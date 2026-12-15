@@ -1,0 +1,21 @@
+*{
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body{
+  font-family: system-ui, -apple-system, sans-serif;
+  background-color: #e2e8f;
+  color: #0f172a;
+}
+
+.phone-shell{
+  max-width: 430px;
+  max-height: 100vh;
+  margin: 0 auto;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+}
