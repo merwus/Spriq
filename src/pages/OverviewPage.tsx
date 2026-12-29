@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { computeStreak, todayKey } from '../services/store';
+import { daysUntilDefense, isDueForReview } from '../services/srs';
 import type { AppDataState, BackendHealth, RouteId } from '../types';
 
 interface OverviewPageProps {
@@ -30,6 +31,8 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
 
   const mathAcc =
     data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
+  const daysLeft = daysUntilDefense(data.defenseDate);
+  const dueReviews = data.hardQuestions.filter(isDueForReview).length;
 
   // Последние 28 дней для тепловой карты активности
   const days = Array.from({ length: 28 }, (_, i) => {
@@ -150,9 +153,18 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
         </div>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="stat-value">{data.hardQuestions.length}</span>
+            <span className="stat-value">
+              {daysLeft !== null && daysLeft >= 0 ? daysLeft : data.hardQuestions.length}
+            </span>
+            {dueReviews > 0 && (
+              <span className="badge badge-warning tabular">Повтор: {dueReviews}</span>
+            )}
           </div>
-          <div className="stat-label">Сложных вопросов к защите</div>
+          <div className="stat-label">
+            {daysLeft !== null && daysLeft >= 0
+              ? 'Дней до защиты'
+              : 'Сложных вопросов к защите'}
+          </div>
         </div>
       </div>
 

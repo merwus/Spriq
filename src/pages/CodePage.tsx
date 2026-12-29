@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { CheckCircle2, Eye, HelpCircle, Play, RotateCcw, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Database,
+  Eye,
+  HelpCircle,
+  Loader2,
+  Play,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
 import { CODE_TASKS } from '../data/codeTasks';
+import { runSqlTask, type SqlRunResult } from '../services/sqlRunner';
 
 interface CodePageProps {
   solvedIds: string[];
@@ -11,6 +21,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [activeId, setActiveId] = useState(CODE_TASKS[0].id);
   const [code, setCode] = useState(CODE_TASKS[0].starterCode);
   const [status, setStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
+  const [running, setRunning] = useState(false);
+  const [sqlResult, setSqlResult] = useState<SqlRunResult | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
 
@@ -22,11 +34,24 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setActiveId(next.id);
     setCode(next.starterCode);
     setStatus('idle');
+    setSqlResult(null);
     setShowHint(false);
     setShowSolution(false);
   }
 
-  function runCheck() {
+  async function runCheck() {
+    if (task.lang === 'sql') {
+      setRunning(true);
+      setSqlResult(null);
+      const res = await runSqlTask(code, task.solution);
+      setSqlResult(res);
+      setRunning(false);
+      const passed = Boolean(res.ok && res.matchesExpected);
+      setStatus(passed ? 'pass' : 'fail');
+      if (passed) onSolve(task.id);
+      return;
+    }
+
     const passed = task.requiredPatterns.every((rx) => rx.test(code));
     setStatus(passed ? 'pass' : 'fail');
     if (passed) onSolve(task.id);
@@ -38,13 +63,18 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         <div>
           <h1 className="page-title">Микропрактика кода</h1>
           <p className="page-subtitle">
-            Принцип «минимум теории — сразу практика»: короткая карточка концепции и проверка
-            запросов SQL и фрагментов Python.
+            SQL-запросы выполняются прямо в браузере на настоящем SQLite (<span className="mono">sql.js</span> WebAssembly).
+            Python проверяется по структуре решения.
           </p>
         </div>
-        <span className="badge badge-accent tabular">
-          Решено: {solvedIds.length} / {CODE_TASKS.length}
-        </span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <span className="badge badge-info">
+            <Database size={12} /> SQLite WASM
+          </span>
+          <span className="badge badge-accent tabular">
+            Решено: {solvedIds.length} / {CODE_TASKS.length}
+          </span>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -88,6 +118,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             <div style={{ fontSize: 14, lineHeight: 1.55 }}>
               <strong>Задача:</strong> {task.prompt}
             </div>
+            {task.lang === 'sql' && (
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
+                Тестовая таблица <span className="mono">attempts(id, user_id, module, score)</span> — 11 строк
+                (пользователи 101, 102, 103).
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -139,6 +175,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               onClick={() => {
                 setCode(task.starterCode);
                 setStatus('idle');
+                setSqlResult(null);
               }}
             >
               <RotateCcw size={13} /> Сбросить
@@ -164,10 +201,79 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           />
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-            <button type="button" className="btn btn-primary" onClick={runCheck}>
-              <Play size={14} /> Проверить решение
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={runCheck}
+              disabled={running}
+            >
+              {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+              {task.lang === 'sql' ? 'Выполнить SQL' : 'Проверить решение'}
             </button>
           </div>
+
+          {/* Реальная таблица результата SQLite */}
+          {sqlResult && sqlResult.ok && sqlResult.columns.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                Результат запроса ({sqlResult.rows.length} строк)
+              </div>
+              <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }} className="mono">
+                  <thead>
+                    <tr style={{ background: 'var(--surface-subtle)' }}>
+                      {sqlResult.columns.map((col) => (
+                        <th
+                          key={col}
+                          style={{
+                            textAlign: 'left',
+                            padding: '8px 10px',
+                            borderBottom: '1px solid var(--border)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sqlResult.rows.map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        {row.map((cell, cIdx) => (
+                          <td
+                            key={cIdx}
+                            style={{
+                              padding: '7px 10px',
+                              borderBottom: rIdx === sqlResult.rows.length - 1 ? 'none' : '1px solid var(--border)',
+                            }}
+                          >
+                            {cell === null ? 'NULL' : String(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {sqlResult && !sqlResult.ok && (
+            <div
+              style={{
+                marginTop: 14,
+                padding: '12px 14px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--danger-soft)',
+                border: '1px solid var(--danger-border)',
+                fontSize: 13,
+              }}
+              className="mono"
+            >
+              SQL Error: {sqlResult.error}
+            </div>
+          )}
 
           {status === 'pass' && (
             <div
@@ -190,7 +296,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           )}
 
-          {status === 'fail' && (
+          {status === 'fail' && (!sqlResult || sqlResult.ok) && (
             <div
               style={{
                 marginTop: 14,
@@ -206,8 +312,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             >
               <XCircle size={18} color="var(--danger)" style={{ flexShrink: 0, marginTop: 1 }} />
               <div>
-                <strong>Пока не хватает ключевых конструкций.</strong> Проверьте условие задачи или
-                откройте подсказку.
+                <strong>
+                  {task.lang === 'sql'
+                    ? 'Запрос выполнился, но результат не совпадает с эталонным.'
+                    : 'Пока не хватает ключевых конструкций.'}
+                </strong>{' '}
+                Проверьте условие задачи или откройте подсказку.
               </div>
             </div>
           )}

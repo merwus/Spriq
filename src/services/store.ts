@@ -10,6 +10,7 @@ export function getDefaultState(): AppDataState {
   return {
     isPro: false,
     theme: 'light',
+    defenseDate: null,
     weeklyDefenseUsed: 0,
     weeklyDefenseLimit: 2,
     defenseCompleted: 0,

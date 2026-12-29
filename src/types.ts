@@ -10,6 +10,16 @@ export type RouteId =
 
 export type DefenseStrictness = 'calm' | 'strict' | 'diploma';
 
+export type ReviewQuality = 'again' | 'hard' | 'good' | 'easy';
+
+export interface SrsMetadata {
+  reps: number;
+  interval: number;
+  ease: number;
+  nextReviewDate: string;
+  lastQuality?: ReviewQuality;
+}
+
 export interface DefenseQuestion {
   id: string;
   question: string;
@@ -17,6 +27,7 @@ export interface DefenseQuestion {
   sourceLocation: string;
   category: string;
   documentName?: string;
+  srs?: SrsMetadata;
 }
 
 export interface DefenseResult {
@@ -109,6 +120,7 @@ export interface BackendHealth {
 export interface AppDataState {
   isPro: boolean;
   theme: 'light' | 'dark';
+  defenseDate: string | null;
   weeklyDefenseUsed: number;
   weeklyDefenseLimit: number;
   defenseCompleted: number;

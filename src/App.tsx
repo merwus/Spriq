@@ -21,6 +21,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { PhilosophyPage } from './pages/PhilosophyPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { fetchBackendHealth } from './services/api';
+import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
   AppDataState,
@@ -28,6 +29,7 @@ import type {
   DefenseQuestion,
   DefenseResult,
   PhilosophyEntry,
+  ReviewQuality,
   RouteId,
 } from './types';
 
@@ -343,6 +345,20 @@ export function App() {
                   theme: prev.theme === 'dark' ? 'light' : 'dark',
                 }))
               }
+              onSetDefenseDate={(date) =>
+                setData((prev) => ({ ...prev, defenseDate: date }))
+              }
+              onReviewHardQuestion={(id, quality: ReviewQuality) => {
+                setData((prev) =>
+                  bumpActivity({
+                    ...prev,
+                    hardQuestions: prev.hardQuestions.map((q) =>
+                      q.id === id ? scheduleNextReview(q, quality, prev.defenseDate) : q,
+                    ),
+                  }),
+                );
+                showToast('Интервал повторения обновлён (SM-2)');
+              }}
               onRemoveHardQuestion={(id) =>
                 setData((prev) => ({
                   ...prev,

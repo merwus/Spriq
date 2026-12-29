@@ -1,11 +1,25 @@
-import { BookmarkX, Cpu, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
-import type { AppDataState, BackendHealth } from '../types';
+import { useState } from 'react';
+import {
+  BookmarkX,
+  CalendarClock,
+  Cpu,
+  Eye,
+  EyeOff,
+  Moon,
+  RotateCcw,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
+import { daysUntilDefense, formatNextReview, isDueForReview } from '../services/srs';
+import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 
 interface ProfilePageProps {
   data: AppDataState;
   backendHealth: BackendHealth | null;
   onTogglePro: () => void;
   onToggleTheme: () => void;
+  onSetDefenseDate: (date: string | null) => void;
+  onReviewHardQuestion: (id: string, quality: ReviewQuality) => void;
   onRemoveHardQuestion: (id: string) => void;
   onResetProgress: () => void;
 }
@@ -15,13 +29,29 @@ export function ProfilePage({
   backendHealth,
   onTogglePro,
   onToggleTheme,
+  onSetDefenseDate,
+  onReviewHardQuestion,
   onRemoveHardQuestion,
   onResetProgress,
 }: ProfilePageProps) {
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+
   const mathAcc =
     data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
   const egeAcc =
     data.egeSolved > 0 ? Math.round((data.egeCorrect / data.egeSolved) * 100) : 0;
+
+  const daysLeft = daysUntilDefense(data.defenseDate);
+  const dueCount = data.hardQuestions.filter(isDueForReview).length;
+
+  function toggleReveal(id: string) {
+    setRevealedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -29,9 +59,59 @@ export function ProfilePage({
         <div>
           <h1 className="page-title">Профиль и настройки</h1>
           <p className="page-subtitle">
-            Управление тарифом Spriq Free / Pro, темой оформления, состоянием локальной модели
-            Transformers и сохранёнными сложными вопросами.
+            Дата защиты, интервальное повторение (SM-2), тариф Spriq Free / Pro, тема оформления и
+            состояние локальной модели Transformers.
           </p>
+        </div>
+      </div>
+
+      {/* Дата защиты и планировщик SM-2 */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
+              <CalendarClock size={18} color="var(--accent)" />
+              Дата защиты и интервальное повторение (SM-2)
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
+              Укажите дату экзамена или защиты диплома — алгоритм SM-2 автоматически подберёт
+              интервалы повторов так, чтобы вы успели закрепить каждый сложный вопрос до этого дня.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              className="input"
+              style={{ width: 170 }}
+              value={data.defenseDate ?? ''}
+              onChange={(e) => onSetDefenseDate(e.target.value || null)}
+            />
+            {data.defenseDate && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onSetDefenseDate(null)}
+              >
+                Очистить
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          {daysLeft !== null && (
+            <span className={`badge ${daysLeft <= 3 ? 'badge-warning' : 'badge-accent'} tabular`}>
+              {daysLeft > 0
+                ? `До защиты: ${daysLeft} дн.`
+                : daysLeft === 0
+                  ? 'Защита сегодня'
+                  : 'Дата защиты прошла'}
+            </span>
+          )}
+          <span className={`badge ${dueCount > 0 ? 'badge-info' : 'badge-success'} tabular`}>
+            {dueCount > 0 ? `К повторению сегодня: ${dueCount}` : 'Все карточки повторены'}
+          </span>
         </div>
       </div>
 
@@ -118,8 +198,8 @@ export function ProfilePage({
         </div>
       </div>
 
-      {/* Сохранённые сложные вопросы */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      {/* Колода интервального повторения SM-2 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
         <h2 className="section-title" style={{ margin: 0 }}>
           Сложные вопросы к защите ({data.hardQuestions.length})
         </h2>
@@ -131,34 +211,99 @@ export function ProfilePage({
       {data.hardQuestions.length === 0 ? (
         <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
           Пока нет отмеченных вопросов. В модуле «Спринт-защита» нажимайте «Сложный», чтобы
-          собрать здесь личный список для повторения.
+          добавить карточку в расписание интервального повторения SM-2.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {data.hardQuestions.map((q) => (
-            <div key={q.id} className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-                    {q.documentName && <span className="badge badge-accent">{q.documentName}</span>}
-                    <span className="badge">{q.category}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {data.hardQuestions.map((q) => {
+            const revealed = revealedIds.has(q.id);
+            const due = isDueForReview(q);
+            return (
+              <div key={q.id} className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                      {q.documentName && <span className="badge badge-accent">{q.documentName}</span>}
+                      <span className="badge">{q.category}</span>
+                      <span className={`badge ${due ? 'badge-warning' : 'badge-success'}`}>
+                        Повтор: {formatNextReview(q.srs?.nextReviewDate)}
+                      </span>
+                      {q.srs && q.srs.reps > 0 && (
+                        <span className="badge mono">rep {q.srs.reps}</span>
+                      )}
+                    </div>
+                    <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10 }}>
+                      {q.question}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleReveal(q.id)}
+                    >
+                      {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                      {revealed ? 'Скрыть ответ' : 'Показать ответ'}
+                    </button>
+
+                    {revealed && (
+                      <div style={{ marginTop: 10 }}>
+                        <div
+                          style={{
+                            padding: '12px 14px',
+                            borderRadius: 'var(--radius-md)',
+                            background: 'var(--success-soft)',
+                            border: '1px solid var(--success-border)',
+                            fontSize: 13.5,
+                            lineHeight: 1.5,
+                            marginBottom: 10,
+                          }}
+                        >
+                          {q.referenceAnswer}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 4 }}>
+                            Как вспомнили?
+                          </span>
+                          {(
+                            [
+                              ['again', 'Не помню'],
+                              ['hard', 'Сложно'],
+                              ['good', 'Нормально'],
+                              ['easy', 'Легко'],
+                            ] as Array<[ReviewQuality, string]>
+                          ).map(([quality, label]) => (
+                            <button
+                              key={quality}
+                              type="button"
+                              className={`btn btn-sm ${quality === 'good' ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={() => {
+                                onReviewHardQuestion(q.id, quality);
+                                setRevealedIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.delete(q.id);
+                                  return next;
+                                });
+                              }}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 6 }}>{q.question}</div>
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    {q.referenceAnswer}
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onRemoveHardQuestion(q.id)}
+                    aria-label="Удалить из сложных"
+                  >
+                    <BookmarkX size={16} />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onRemoveHardQuestion(q.id)}
-                  aria-label="Удалить из сложных"
-                >
-                  <BookmarkX size={16} />
-                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
