@@ -658,7 +658,18 @@ export function CustomCoursesPage({
     }
     setCatFilter(category);
     setSelectedSubId(sub.id);
-    setSelectedKeyword(sub.keywords[0] ?? null);
+    // Ставим ключевое слово под-облака только если по нему уже есть программы в категории,
+    // иначе показываем все программы родительской категории без «пустого» затемнения карты.
+    const catCourses = courses.filter((c) => c.category === category);
+    const hitKw = sub.keywords.find((kw) =>
+      catCourses.some(
+        (c) =>
+          (c.keywords ?? []).some((ck) => ck.toLowerCase().includes(kw.toLowerCase())) ||
+          c.title.toLowerCase().includes(kw.toLowerCase()) ||
+          c.description.toLowerCase().includes(kw.toLowerCase()),
+      ),
+    );
+    setSelectedKeyword(hitKw ?? null);
   }
 
   const filteredCatalog = useMemo(() => {

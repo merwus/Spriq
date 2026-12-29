@@ -48,6 +48,10 @@ function useIsDarkTheme(): boolean {
   return dark;
 }
 
+function safeId(input: string): string {
+  return input.replace(/[^a-zA-Z0-9]+/g, '_');
+}
+
 export function CourseCloudMap({
   courses,
   matchingCourses,
@@ -97,17 +101,17 @@ export function CourseCloudMap({
     [demandByCat],
   );
 
-  // Какие категории и под-облака соответствуют текущим фильтрам (остальные затемняются)
+  // Подсчёт совпадений — выбранное облако и вложенный эллипс ВСЕГДА остаются яркими!
   const { matchingCategories, matchingSubIds } = useMemo(() => {
     const cats = new Set<string>();
     const subs = new Set<string>();
     const q = searchQuery.trim().toLowerCase();
     const kwFilter = selectedKeyword?.trim().toLowerCase() ?? '';
-
     const matchingCourseCats = new Set(matchingCourses.map((c) => c.category));
     const matchingCourseText = matchingCourses
       .map((c) => `${c.title} ${c.description} ${(c.keywords ?? []).join(' ')}`.toLowerCase())
       .join(' | ');
+    const levelOrTypeActive = selectedLevel !== 'ALL' || selectedStepType !== 'ALL';
 
     for (const dom of CLOUD_DOMAINS) {
       if (!hasActiveFilter) {
@@ -116,45 +120,63 @@ export function CourseCloudMap({
         continue;
       }
 
-      const catOk = selectedCategory === 'Все' || selectedCategory === dom.category;
-      const queryHitsDomain =
+      // Явно выбранный маленький эллипс (sub) ВСЕГДА подсвечивает и себя, и родительское облако!
+      const ownsSelectedSub = Boolean(
+        selectedSubId && dom.subdomains.some((s) => s.id === selectedSubId),
+      );
+      if (ownsSelectedSub && selectedSubId) {
+        cats.add(dom.category);
+        subs.add(selectedSubId);
+        continue;
+      }
+
+      // Если пользователь выбрал конкретную категорию или под-облако — другие категории затемняем
+      if (selectedCategory !== 'Все' && selectedCategory !== dom.category) {
+        continue;
+      }
+      if (selectedSubId && !ownsSelectedSub) {
+        continue;
+      }
+
+      const queryHitsDom =
         !q ||
         dom.category.toLowerCase().includes(q) ||
         dom.keywords.some((k) => k.toLowerCase().includes(q));
-      const kwHitsDomain =
-        !kwFilter ||
-        dom.keywords.some((k) => k.toLowerCase().includes(kwFilter));
-      const hasMatchingCourse = matchingCourseCats.has(dom.category);
-      const levelOrTypeActive = selectedLevel !== 'ALL' || selectedStepType !== 'ALL';
+      const kwHitsDom =
+        !kwFilter || dom.keywords.some((k) => k.toLowerCase().includes(kwFilter));
+      const hasCourseHere = matchingCourseCats.has(dom.category);
 
-      const domMatches = levelOrTypeActive
-        ? catOk && hasMatchingCourse
-        : catOk && (hasMatchingCourse || (selectedSubId === null && queryHitsDomain && kwHitsDomain));
+      let domActive = false;
+      if (selectedCategory === dom.category) {
+        domActive = true;
+      } else if (levelOrTypeActive) {
+        domActive = hasCourseHere;
+      } else if (q || kwFilter) {
+        domActive = hasCourseHere || (queryHitsDom && kwHitsDom);
+      } else {
+        domActive = true;
+      }
 
-      if (domMatches) cats.add(dom.category);
+      if (domActive) cats.add(dom.category);
 
       for (const sub of dom.subdomains) {
-        if (!catOk) continue;
-        if (selectedSubId) {
-          if (sub.id === selectedSubId) subs.add(sub.id);
-          continue;
-        }
         const subHitsQuery =
           !q ||
           sub.label.toLowerCase().includes(q) ||
           sub.keywords.some((k) => k.toLowerCase().includes(q));
         const subHitsKw =
-          !kwFilter ||
-          sub.keywords.some((k) => k.toLowerCase().includes(kwFilter));
+          !kwFilter || sub.keywords.some((k) => k.toLowerCase().includes(kwFilter));
         const subHitsCourse =
-          hasMatchingCourse &&
+          hasCourseHere &&
           sub.keywords.some((k) => matchingCourseText.includes(k.toLowerCase()));
 
-        if (levelOrTypeActive) {
-          if (subHitsCourse || (hasMatchingCourse && !q && !kwFilter)) subs.add(sub.id);
-        } else if (subHitsQuery && subHitsKw && (q || kwFilter ? true : domMatches)) {
+        if (selectedCategory === dom.category && !q && !kwFilter && !levelOrTypeActive) {
           subs.add(sub.id);
-        } else if (subHitsCourse) {
+        } else if (subHitsCourse || ((subHitsQuery && subHitsKw) && (q || kwFilter))) {
+          subs.add(sub.id);
+          // Никогда не затемняем родителя, если внутри него светится совпавший подраздел
+          cats.add(dom.category);
+        } else if (levelOrTypeActive && hasCourseHere && !q && !kwFilter) {
           subs.add(sub.id);
         }
       }
@@ -172,153 +194,269 @@ export function CourseCloudMap({
     selectedStepType,
   ]);
 
-  const activeInfo = useMemo(() => {
+  // Объект для нижней информационной строки (hovered приоритетнее, иначе selected)
+  const inspector = useMemo(() => {
     if (hovered?.kind === 'sub') {
+      const share = totalDemand > 0 ? Math.round((hovered.sub.demand3m / totalDemand) * 100) : 0;
       return {
-        title: `${hovered.node.shortLabel} → ${hovered.sub.label}`,
+        title: `${hovered.node.shortLabel} › ${hovered.sub.label}`,
         demand: hovered.sub.demand3m,
+        share,
+        stroke: hovered.node.stroke,
         keywords: hovered.sub.keywords,
         courseCount: courses.filter((c) => c.category === hovered.node.category).length,
       };
     }
     if (hovered?.kind === 'domain') {
-      const demand = demandByCat[hovered.node.category] ?? hovered.node.demand3m;
+      const d = demandByCat[hovered.node.category] ?? hovered.node.demand3m;
       return {
         title: hovered.node.category,
-        demand,
-        keywords: hovered.node.keywords.slice(0, 7),
+        demand: d,
+        share: totalDemand > 0 ? Math.round((d / totalDemand) * 100) : 0,
+        stroke: hovered.node.stroke,
+        keywords: hovered.node.keywords.slice(0, 8),
         courseCount: courses.filter((c) => c.category === hovered.node.category).length,
       };
     }
+    if (selectedCategory !== 'Все') {
+      const dom = CLOUD_DOMAINS.find((d) => d.category === selectedCategory);
+      if (dom) {
+        const sub = selectedSubId
+          ? dom.subdomains.find((s) => s.id === selectedSubId)
+          : null;
+        if (sub) {
+          return {
+            title: `${dom.shortLabel} › ${sub.label}`,
+            demand: sub.demand3m,
+            share: totalDemand > 0 ? Math.round((sub.demand3m / totalDemand) * 100) : 0,
+            stroke: dom.stroke,
+            keywords: sub.keywords,
+            courseCount: matchingCourses.length,
+          };
+        }
+        const d = demandByCat[dom.category] ?? dom.demand3m;
+        return {
+          title: dom.category,
+          demand: d,
+          share: totalDemand > 0 ? Math.round((d / totalDemand) * 100) : 0,
+          stroke: dom.stroke,
+          keywords: dom.keywords.slice(0, 9),
+          courseCount: matchingCourses.length,
+        };
+      }
+    }
     return null;
-  }, [hovered, courses, demandByCat]);
+  }, [hovered, selectedCategory, selectedSubId, courses, matchingCourses, demandByCat, totalDemand]);
+
+  const activeBreadcrumb = useMemo(() => {
+    if (selectedCategory === 'Все') return 'Все направления';
+    const dom = CLOUD_DOMAINS.find((d) => d.category === selectedCategory);
+    const sub = dom && selectedSubId ? dom.subdomains.find((s) => s.id === selectedSubId) : null;
+    if (sub) return `${dom!.shortLabel} › ${sub.label}`;
+    return selectedCategory;
+  }, [selectedCategory, selectedSubId]);
 
   return (
     <div
       className="card"
       style={{
-        padding: '16px 18px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
+        padding: 0,
+        overflow: 'hidden',
+        border: '1px solid var(--border)',
+        boxShadow: 'var(--shadow-sm)',
       }}
     >
-      {/* Заголовок карты */}
+      {/* Верхняя дизайнерская панель карты */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 10,
+          gap: 12,
           flexWrap: 'wrap',
+          padding: '14px 20px',
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--surface)',
         }}
       >
-        <div>
-          <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <TrendingUp size={16} color="var(--accent)" />
-            Карта востребованных направлений (за 3 месяца)
-          </strong>
+            <strong style={{ fontSize: 15, letterSpacing: '-0.015em' }}>
+              Карта востребованных направлений
+            </strong>
+            <span className="badge badge-accent mono" style={{ fontSize: 10.5 }}>
+              {totalDemand.toLocaleString('ru-RU')} уч. / 3 мес.
+            </span>
+          </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Размер облаков отражает интерес пользователей Spriq. Нажмите на большое или вложенное
-            облако для фильтрации — неподходящие разделы затемнятся.
+            Размер облаков показывает реальный интерес пользователей • фокус: <strong style={{ color: 'var(--text-secondary)' }}>{activeBreadcrumb}</strong>
           </div>
         </div>
-        {hasActiveFilter && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}>
-            <RotateCcw size={13} /> Сбросить фильтры
-          </button>
-        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="badge mono" style={{ fontSize: 11 }}>
+            Найдено программ: {matchingCourses.length}
+          </span>
+          {hasActiveFilter && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}>
+              <RotateCcw size={13} /> Сбросить
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Интерактивный SVG-атлас эллипсов-облаков */}
+      {/* Интерактивный атлас эллипсов-облаков */}
       <div
         style={{
           position: 'relative',
-          borderRadius: 'var(--radius-md)',
-          border: '1px solid var(--border)',
           background: isDark
-            ? 'radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.08) 0%, rgba(13, 15, 18, 0.5) 75%)'
-            : 'radial-gradient(circle at 50% 50%, rgba(15, 118, 110, 0.06) 0%, rgba(246, 246, 244, 0.85) 78%)',
-          overflow: 'hidden',
+            ? 'radial-gradient(ellipse 68% 64% at 50% 50%, rgba(20, 184, 166, 0.10) 0%, #0f1318 72%)'
+            : 'radial-gradient(ellipse 68% 64% at 50% 50%, rgba(15, 118, 110, 0.065) 0%, #f7f7f4 74%)',
         }}
       >
         <svg
-          viewBox="0 0 1120 620"
+          viewBox="0 0 1200 660"
           width="100%"
           role="img"
           aria-label="Интерактивная карта облаков разделов обучения за последние 3 месяца"
-          style={{ display: 'block', maxHeight: 500, userSelect: 'none' }}
+          style={{ display: 'block', maxHeight: 540, userSelect: 'none' }}
         >
           <defs>
-            {/* Мягкая тень для вложенных эллипсов, чуть отличающихся по оттенку от родителя */}
-            <filter id="spriqCloudSubShadow" x="-25%" y="-25%" width="150%" height="150%">
+            {/* Тонкая фоновая точечная сетка в стиле студийного атласа */}
+            <pattern id="atlasDotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+              <circle
+                cx="2"
+                cy="2"
+                r="0.9"
+                fill={isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.065)'}
+              />
+            </pattern>
+
+            {/* Атмосферный ореол под центральным облаком */}
+            <radialGradient id="centerAtmosphere" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity={isDark ? '0.20' : '0.11'} />
+              <stop offset="65%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity="0.03" />
+              <stop offset="100%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity="0" />
+            </radialGradient>
+
+            {/* Объёмные мягкие тени */}
+            <filter id="atlasMainShadow" x="-18%" y="-18%" width="136%" height="142%">
               <feDropShadow
                 dx="0"
-                dy="4"
-                stdDeviation="5"
+                dy="10"
+                stdDeviation="13"
                 floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.45' : '0.16'}
+                floodOpacity={isDark ? '0.46' : '0.095'}
               />
             </filter>
-            <filter id="spriqCloudMainShadow" x="-20%" y="-20%" width="140%" height="140%">
+            <filter id="atlasSubShadow" x="-24%" y="-24%" width="148%" height="156%">
+              <feDropShadow
+                dx="0"
+                dy="5"
+                stdDeviation="6.5"
+                floodColor={isDark ? '#000000' : '#0f172a'}
+                floodOpacity={isDark ? '0.52' : '0.16'}
+              />
+            </filter>
+            <filter id="atlasSubHoverShadow" x="-28%" y="-28%" width="156%" height="164%">
               <feDropShadow
                 dx="0"
                 dy="8"
-                stdDeviation="10"
+                stdDeviation="9"
                 floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.38' : '0.09'}
+                floodOpacity={isDark ? '0.62' : '0.22'}
               />
             </filter>
+
+            {/* Градиентная заливка для каждого родительского облака */}
+            {CLOUD_DOMAINS.map((dom) => {
+              const gid = `domGrad_${safeId(dom.category)}`;
+              return (
+                <linearGradient key={gid} id={gid} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={isDark ? dom.fillDarkTop : dom.fillLightTop} />
+                  <stop offset="100%" stopColor={isDark ? dom.fillDarkBottom : dom.fillLightBottom} />
+                </linearGradient>
+              );
+            })}
           </defs>
 
-          {/* Мягкие соединительные линии от центра к остальным направлениям */}
-          {CLOUD_DOMAINS.slice(1).map((dom) => {
-            const active = !hasActiveFilter || matchingCategories.has(dom.category);
-            return (
-              <line
-                key={`link_${dom.category}`}
-                x1={560}
-                y1={318}
-                x2={dom.cx}
-                y2={dom.cy}
-                stroke={isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)'}
-                strokeWidth={1.5}
-                strokeDasharray="4 6"
-                style={{
-                  opacity: active ? 1 : 0.14,
-                  transition: 'opacity 260ms ease',
-                }}
-              />
-            );
-          })}
+          {/* Точечная сетка + концентрические кольца орбит */}
+          <rect width="1200" height="660" fill="url(#atlasDotGrid)" />
+          <ellipse
+            cx="600"
+            cy="332"
+            rx="340"
+            ry="236"
+            fill="url(#centerAtmosphere)"
+          />
+          <ellipse
+            cx="600"
+            cy="332"
+            rx="315"
+            ry="222"
+            fill="none"
+            stroke={isDark ? 'rgba(148,163,184,0.09)' : 'rgba(15,23,42,0.055)'}
+            strokeWidth="1"
+          />
+          <ellipse
+            cx="600"
+            cy="332"
+            rx="475"
+            ry="288"
+            fill="none"
+            stroke={isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.04)'}
+            strokeWidth="1"
+          />
 
-          {/* Большие эллипсы-облака + вложенные под-облака */}
+          {/* Облака и вложенные разделы */}
           {CLOUD_DOMAINS.map((dom) => {
             const isSelectedDom = selectedCategory === dom.category && !selectedSubId;
+            const isParentOfSelectedSub = Boolean(
+              selectedSubId && dom.subdomains.some((s) => s.id === selectedSubId),
+            );
             const isDomMatch = !hasActiveFilter || matchingCategories.has(dom.category);
             const demand = demandByCat[dom.category] ?? dom.demand3m;
             const sharePct = totalDemand > 0 ? Math.round((demand / totalDemand) * 100) : 0;
-            const fill = isDark ? dom.fillDark : dom.fillLight;
             const subFill = isDark ? dom.subFillDark : dom.subFillLight;
             const isHoveredDom = hovered?.kind === 'domain' && hovered.node.category === dom.category;
             const isCenter = dom.category === 'Программирование';
+            const gradId = `domGrad_${safeId(dom.category)}`;
+
+            // Важно: родительская группа НИКОГДА не затемняется, если выбран её внутренний эллипс!
+            const groupDimmed = !isDomMatch && !isParentOfSelectedSub;
 
             return (
               <g
                 key={dom.category}
                 style={{
-                  opacity: isDomMatch ? 1 : 0.16,
-                  filter: isDomMatch ? 'none' : 'grayscale(0.75)',
+                  opacity: groupDimmed ? 0.17 : 1,
+                  filter: groupDimmed ? 'grayscale(0.65)' : 'none',
                   transition: 'opacity 260ms ease, filter 260ms ease',
                 }}
               >
-                {/* Родительское облако */}
+                {/* Активный мягкий ореол вокруг выбранного большого облака */}
+                {(isSelectedDom || isParentOfSelectedSub) && (
+                  <ellipse
+                    cx={dom.cx}
+                    cy={dom.cy}
+                    rx={dom.rx + 7}
+                    ry={dom.ry + 7}
+                    fill="none"
+                    stroke={dom.stroke}
+                    strokeOpacity={isDark ? '0.45' : '0.32'}
+                    strokeWidth="2.5"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+
+                {/* Родительский эллипс */}
                 <g
                   style={{ cursor: 'pointer' }}
                   onMouseEnter={() => setHovered({ kind: 'domain', node: dom })}
                   onMouseLeave={() => setHovered(null)}
                   onClick={() =>
-                    onSelectCategory(selectedCategory === dom.category ? 'Все' : dom.category)
+                    onSelectCategory(selectedCategory === dom.category && !selectedSubId ? 'Все' : dom.category)
                   }
                 >
                   <ellipse
@@ -326,54 +464,64 @@ export function CourseCloudMap({
                     cy={dom.cy}
                     rx={dom.rx}
                     ry={dom.ry}
-                    fill={fill}
-                    stroke={isSelectedDom || isHoveredDom ? dom.stroke : isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)'}
-                    strokeWidth={isSelectedDom ? 3 : isHoveredDom ? 2 : 1.2}
-                    filter="url(#spriqCloudMainShadow)"
-                    style={{ transition: 'stroke 200ms ease, stroke-width 200ms ease' }}
+                    fill={`url(#${gradId})`}
+                    stroke={
+                      isSelectedDom || isHoveredDom
+                        ? dom.stroke
+                        : isDark
+                          ? 'rgba(255,255,255,0.14)'
+                          : 'rgba(255,255,255,0.88)'
+                    }
+                    strokeWidth={isSelectedDom ? 2.6 : isHoveredDom ? 2 : 1.6}
+                    filter="url(#atlasMainShadow)"
+                    style={{ transition: 'stroke 180ms ease, stroke-width 180ms ease' }}
                   />
+
                   {/* Заголовок родительского облака */}
                   <text
                     x={dom.cx}
-                    y={isCenter ? dom.cy - dom.ry + 34 : dom.cy - dom.ry + 28}
+                    y={dom.labelY}
                     textAnchor="middle"
-                    fill={isDark ? '#f3f4f6' : '#111315'}
-                    fontSize={isCenter ? 21 : dom.rx >= 120 ? 15 : 13.5}
+                    fill={isDark ? '#f3f4f6' : '#0f172a'}
+                    fontSize={isCenter ? 22 : dom.rx >= 150 ? 15.5 : 14}
                     fontWeight={800}
+                    letterSpacing="-0.02em"
                     fontFamily="Inter, system-ui, sans-serif"
                   >
                     {dom.shortLabel}
                   </text>
                   <text
                     x={dom.cx}
-                    y={isCenter ? dom.cy - dom.ry + 52 : dom.cy - dom.ry + 44}
+                    y={dom.labelY + (isCenter ? 19 : 16)}
                     textAnchor="middle"
                     fill={isDark ? '#cbd5e1' : '#475569'}
-                    fontSize={isCenter ? 12 : 10.5}
+                    fontSize={isCenter ? 11.5 : 10}
                     fontWeight={600}
                     fontFamily="JetBrains Mono, monospace"
                   >
-                    {demand.toLocaleString('ru-RU')} уч. • {sharePct}%
+                    {demand.toLocaleString('ru-RU')} уч. · {sharePct}%
                   </text>
                 </g>
 
-                {/* Вложенные облака-подразделы (минимально отличающийся оттенок + тень) */}
+                {/* Вложенные эллипсы-подразделы (минимально отличающийся оттенок + мягкая тень) */}
                 {dom.subdomains.map((sub) => {
-                  const subCx = dom.cx + sub.ox * dom.rx;
-                  const subCy = dom.cy + sub.oy * dom.ry + (isCenter ? 18 : 14);
-                  const subRx = dom.rx * sub.rxScale;
-                  const subRy = dom.ry * sub.ryScale;
                   const isSubSelected = selectedSubId === sub.id;
                   const isSubHovered = hovered?.kind === 'sub' && hovered.sub.id === sub.id;
-                  const isSubMatch = !hasActiveFilter || matchingSubIds.has(sub.id);
+                  // Если выбран конкретный маленький эллипс — подсвечен ТОЛЬКО он, остальные внутри родителя приглушены
+                  const isSubBright = selectedSubId
+                    ? isSubSelected
+                    : !hasActiveFilter || matchingSubIds.has(sub.id);
 
                   return (
                     <g
                       key={sub.id}
                       style={{
                         cursor: 'pointer',
-                        opacity: isSubMatch ? 1 : 0.24,
-                        transition: 'opacity 240ms ease',
+                        opacity: isSubBright ? 1 : 0.34,
+                        transition: 'opacity 220ms ease, transform 200ms ease',
+                        transformBox: 'fill-box',
+                        transformOrigin: 'center',
+                        transform: isSubSelected || isSubHovered ? 'scale(1.04)' : 'scale(1)',
                       }}
                       onMouseEnter={(e) => {
                         e.stopPropagation();
@@ -382,17 +530,14 @@ export function CourseCloudMap({
                       onMouseLeave={() => setHovered(null)}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectSubDomain(
-                          dom.category,
-                          isSubSelected ? null : sub,
-                        );
+                        onSelectSubDomain(dom.category, isSubSelected ? null : sub);
                       }}
                     >
                       <ellipse
-                        cx={subCx}
-                        cy={subCy}
-                        rx={subRx}
-                        ry={subRy}
+                        cx={sub.cx}
+                        cy={sub.cy}
+                        rx={sub.rx}
+                        ry={sub.ry}
                         fill={subFill}
                         stroke={
                           isSubSelected
@@ -401,28 +546,34 @@ export function CourseCloudMap({
                               ? dom.stroke
                               : isDark
                                 ? 'rgba(255,255,255,0.16)'
-                                : 'rgba(15,23,42,0.09)'
+                                : 'rgba(255,255,255,0.85)'
                         }
-                        strokeWidth={isSubSelected ? 2.4 : isSubHovered ? 1.8 : 0.9}
-                        filter="url(#spriqCloudSubShadow)"
+                        strokeWidth={isSubSelected ? 2.4 : isSubHovered ? 1.8 : 1.15}
+                        filter={
+                          isSubSelected || isSubHovered
+                            ? 'url(#atlasSubHoverShadow)'
+                            : 'url(#atlasSubShadow)'
+                        }
                       />
                       <text
-                        x={subCx}
-                        y={subCy - 2}
+                        x={sub.cx}
+                        y={sub.cy - (sub.ry >= 30 ? 3 : 2)}
                         textAnchor="middle"
                         fill={isDark ? '#f8fafc' : '#0f172a'}
-                        fontSize={isCenter ? 13 : 10.5}
+                        fontSize={isCenter ? 13 : sub.rx >= 66 ? 11 : 10.2}
                         fontWeight={700}
+                        letterSpacing="-0.01em"
                         fontFamily="Inter, system-ui, sans-serif"
                       >
                         {sub.label}
                       </text>
                       <text
-                        x={subCx}
-                        y={subCy + (isCenter ? 13 : 11)}
+                        x={sub.cx}
+                        y={sub.cy + (sub.ry >= 30 ? 13 : 11)}
                         textAnchor="middle"
-                        fill={isDark ? '#94a3b8' : '#475569'}
-                        fontSize={isCenter ? 10 : 8.5}
+                        fill={isDark ? '#cbd5e1' : '#475569'}
+                        fontSize={isCenter ? 10 : 8.8}
+                        fontWeight={600}
                         fontFamily="JetBrains Mono, monospace"
                       >
                         {sub.demand3m.toLocaleString('ru-RU')}
@@ -434,74 +585,68 @@ export function CourseCloudMap({
             );
           })}
         </svg>
+      </div>
 
-        {/* Компактная плашка деталей при наведении */}
-        {activeInfo && (
-          <div
-            className="card"
-            style={{
-              position: 'absolute',
-              left: 12,
-              bottom: 12,
-              padding: '10px 13px',
-              maxWidth: 320,
-              boxShadow: 'var(--shadow-md)',
-              pointerEvents: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 5,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <strong style={{ fontSize: 13 }}>{activeInfo.title}</strong>
-              <span className="badge badge-accent mono" style={{ fontSize: 10 }}>
-                {activeInfo.demand.toLocaleString('ru-RU')} / 3 мес.
+      {/* Нижняя студийная панель деталей (никогда не перекрывает облака!) */}
+      <div
+        style={{
+          minHeight: 54,
+          padding: '10px 20px',
+          borderTop: '1px solid var(--border)',
+          background: 'var(--surface-hover)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
+        {inspector ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: '50%',
+                  background: inspector.stroke,
+                  flexShrink: 0,
+                }}
+              />
+              <strong style={{ fontSize: 13.5 }}>{inspector.title}</strong>
+              <span className="badge mono" style={{ fontSize: 10.5 }}>
+                {inspector.demand.toLocaleString('ru-RU')} уч. ({inspector.share}%)
+              </span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                курсов: {inspector.courseCount}
               </span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              Курсов в каталоге: {activeInfo.courseCount}
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Sparkles size={12} color="var(--accent)" />
+              {inspector.keywords.slice(0, 7).map((kw) => {
+                const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+                return (
+                  <button
+                    key={kw}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
+                    onClick={() => onSelectKeyword(active ? null : kw)}
+                  >
+                    #{kw}
+                  </button>
+                );
+              })}
             </div>
-            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              {activeInfo.keywords.slice(0, 6).map((kw) => (
-                <span key={kw} className="badge" style={{ fontSize: 10, padding: '1px 6px' }}>
-                  #{kw}
-                </span>
-              ))}
-            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Sparkles size={13} color="var(--accent)" />
+            Наведите на любое облако для подробностей или нажмите на большой/вложенный эллипс для
+            мгновенной фильтрации каталога.
           </div>
         )}
       </div>
-
-      {/* Если выбрано облако/подраздел — показываем его ключевые слова для уточнения */}
-      {selectedCategory !== 'Все' && (() => {
-        const node = CLOUD_DOMAINS.find((d) => d.category === selectedCategory);
-        if (!node) return null;
-        const sub = selectedSubId
-          ? node.subdomains.find((s) => s.id === selectedSubId)
-          : null;
-        const kwList = sub ? sub.keywords : node.keywords;
-        return (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <Sparkles size={12} color="var(--accent)" /> Ключевые слова:
-            </span>
-            {kwList.slice(0, 10).map((kw) => {
-              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-              return (
-                <button
-                  key={kw}
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999 }}
-                  onClick={() => onSelectKeyword(active ? null : kw)}
-                >
-                  #{kw}
-                </button>
-              );
-            })}
-          </div>
-        );
-      })()}
     </div>
   );
 }
