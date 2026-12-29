@@ -8,6 +8,7 @@ import {
   GraduationCap,
   ShieldCheck,
 } from 'lucide-react';
+import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import { computeStreak, todayKey } from '../services/store';
 import { daysUntilDefense, isDueForReview } from '../services/srs';
 import type { AppDataState, BackendHealth, RouteId } from '../types';
@@ -84,7 +85,7 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
       id: 'code',
       title: 'Программирование',
       desc: '7 языков (Python, SQL, TypeScript, Go, Rust, C++, Java): теория, практика и пошаговые подсказки ИИ.',
-      meta: `Темы: ${data.codeSolvedIds.length}/24`,
+      meta: `Темы: ${data.codeSolvedIds.length}/${TOTAL_PROG_TOPICS}`,
       icon: <Code2 size={20} strokeWidth={1.8} />,
     },
     {

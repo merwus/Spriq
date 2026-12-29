@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import { daysUntilDefense, formatNextReview, isDueForReview } from '../services/srs';
 import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 
@@ -193,7 +194,7 @@ export function ProfilePage({
           <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
         </div>
         <div className="card">
-          <div className="stat-value">{data.codeSolvedIds.length}/24</div>
+          <div className="stat-value">{data.codeSolvedIds.length}/{TOTAL_PROG_TOPICS}</div>
           <div className="stat-label">Программирование (тем)</div>
         </div>
       </div>

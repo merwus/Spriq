@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
+  Code2,
   Database,
   ExternalLink,
   Lightbulb,
@@ -13,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   PROGRAMMING_LANGUAGES,
+  TOTAL_PROG_TOPICS,
   type ProgLangId,
 } from '../data/programmingCurriculum';
 import {
@@ -27,23 +31,28 @@ interface CodePageProps {
   onSolve: (taskId: string) => void;
 }
 
+type TopicTab = 'theory' | 'practice';
+
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [langId, setLangId] = useState<ProgLangId>('python');
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [topicTab, setTopicTab] = useState<TopicTab>('theory');
+  const [search, setSearch] = useState('');
+
   const language = useMemo(
     () => PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? PROGRAMMING_LANGUAGES[0],
     [langId],
   );
 
-  const [topicId, setTopicId] = useState<string>(PROGRAMMING_LANGUAGES[0].topics[0].id);
   const topic = useMemo(
-    () => language.topics.find((t) => t.id === topicId) ?? language.topics[0],
-    [language, topicId],
+    () => language.topics.find((t) => t.id === selectedTopicId) ?? null,
+    [language, selectedTopicId],
   );
 
-  const [code, setCode] = useState<string>(topic.starterCode);
-  const [taskPrompt, setTaskPrompt] = useState<string>(topic.taskPrompt);
+  const [code, setCode] = useState('');
+  const [taskPrompt, setTaskPrompt] = useState('');
   const [status, setStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
-  const [feedback, setFeedback] = useState<string>('');
+  const [feedback, setFeedback] = useState('');
   const [sqlResult, setSqlResult] = useState<SqlRunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -51,20 +60,32 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   // Пошаговая подсказка ИИ
   const [hintStep, setHintStep] = useState(0);
   const [hintTotal, setHintTotal] = useState<number | null>(null);
-  const [hintNote, setHintNote] = useState<string>('');
+  const [hintNote, setHintNote] = useState('');
   const [hintLoading, setHintLoading] = useState(false);
 
-  const totalTopicsAll = useMemo(
-    () => PROGRAMMING_LANGUAGES.reduce((acc, l) => acc + l.topics.length, 0),
-    [],
-  );
+  const filteredTopics = useMemo(() => {
+    if (!search.trim()) return language.topics;
+    const q = search.trim().toLowerCase();
+    return language.topics.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) || t.level.toLowerCase().includes(q),
+    );
+  }, [language.topics, search]);
 
-  function loadTopic(nextLangId: ProgLangId, nextTopicId: string) {
-    const langObj =
-      PROGRAMMING_LANGUAGES.find((l) => l.id === nextLangId) ?? PROGRAMMING_LANGUAGES[0];
-    const tObj = langObj.topics.find((t) => t.id === nextTopicId) ?? langObj.topics[0];
-    setLangId(langObj.id);
-    setTopicId(tObj.id);
+  function openLanguage(nextLangId: ProgLangId) {
+    setLangId(nextLangId);
+    setSelectedTopicId(null);
+    setSearch('');
+    setStatus('idle');
+    setFeedback('');
+    setSqlResult(null);
+  }
+
+  function openTopic(topicId: string) {
+    const tObj = language.topics.find((t) => t.id === topicId);
+    if (!tObj) return;
+    setSelectedTopicId(tObj.id);
+    setTopicTab('theory');
     setCode(tObj.starterCode);
     setTaskPrompt(tObj.taskPrompt);
     setStatus('idle');
@@ -76,6 +97,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   async function handleGenerateTask() {
+    if (!topic) return;
     setGenerating(true);
     const res = await requestGeneratedTask(language.name, topic);
     setTaskPrompt(res.prompt);
@@ -83,6 +105,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   async function handleIncrementalHint() {
+    if (!topic) return;
     setHintLoading(true);
     const res = await requestIncrementalHint(language.name, code, topic, hintStep);
     setCode(res.nextCode);
@@ -94,6 +117,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   async function handleCheck() {
+    if (!topic) return;
     setRunning(true);
     setSqlResult(null);
 
@@ -122,6 +146,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   const solvedInLang = language.topics.filter((t) => solvedIds.includes(t.id)).length;
+  const topicIndex = topic ? language.topics.findIndex((t) => t.id === topic.id) : -1;
 
   return (
     <div>
@@ -129,8 +154,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         <div>
           <h1 className="page-title">Программирование</h1>
           <p className="page-subtitle">
-            7 современных языков на базе открытых официальных курсов: теория, сразу практика,
-            проверка ИИ и пошаговые подсказки прямо в редакторе до полного решения.
+            7 современных языков на базе открытых курсов ({TOTAL_PROG_TOPICS} тем). Выберите язык,
+            затем тему из списка и переключитесь между теорией и практикой.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -140,12 +165,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </span>
           )}
           <span className="badge badge-accent tabular">
-            Всего тем: {solvedIds.length} / {totalTopicsAll}
+            Пройдено: {solvedIds.length} / {TOTAL_PROG_TOPICS}
           </span>
         </div>
       </div>
 
-      {/* Выбор языка (7 языков) */}
+      {/* Шаг 1: Выбор языка */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
         {PROGRAMMING_LANGUAGES.map((lang) => {
           const done = lang.topics.filter((t) => solvedIds.includes(t.id)).length;
@@ -155,7 +180,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               key={lang.id}
               type="button"
               className={`btn btn-sm ${active ? 'btn-ink' : 'btn-secondary'}`}
-              onClick={() => loadTopic(lang.id, lang.topics[0].id)}
+              onClick={() => openLanguage(lang.id)}
             >
               {lang.shortName}
               <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
@@ -166,11 +191,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         })}
       </div>
 
-      {/* Открытый курс по выбранному языку */}
+      {/* Информация об открытом курсе */}
       <div className="card-subtle" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
           <div>
-            <strong style={{ fontSize: 14.5 }}>{language.name}</strong>
+            <strong style={{ fontSize: 14.5 }}>
+              {language.name} — {language.topics.length} тем
+            </strong>
             <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginLeft: 8 }}>
               {language.tagline}
             </span>
@@ -195,222 +222,359 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       </div>
 
-      {/* Список тем курса */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-        {language.topics.map((t, idx) => {
-          const isSolved = solvedIds.includes(t.id);
-          const isActive = t.id === topic.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => loadTopic(language.id, t.id)}
-            >
-              <span className="mono" style={{ fontSize: 11 }}>
-                {idx + 1}.
-              </span>
-              {t.title}
-              {isSolved && (
-                <CheckCircle2 size={13} color={isActive ? '#ffffff' : 'var(--success)'} />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        {/* Левая колонка: Теория */}
+      {/* Шаг 2: Выбор темы по списку */}
+      {!topic && (
         <div className="card">
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <span className="badge badge-accent">{language.name}</span>
-            <span className="badge">{topic.level}</span>
-            {solvedIds.includes(topic.id) && (
-              <span className="badge badge-success">Пройдено</span>
-            )}
-          </div>
-          <h2 style={{ fontSize: 19, fontWeight: 700, margin: '0 0 10px' }}>{topic.title}</h2>
-
-          <div className="card-subtle" style={{ fontSize: 14, lineHeight: 1.6, marginBottom: 14 }}>
-            <strong style={{ display: 'block', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
-              Теория
-            </strong>
-            {topic.theory}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+            <h2 className="section-title" style={{ margin: 0 }}>
+              Список тем курса ({filteredTopics.length})
+            </h2>
+            <input
+              className="input"
+              style={{ maxWidth: 260 }}
+              placeholder="Поиск темы или уровня…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
 
-          <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
-            Пример кода
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {filteredTopics.map((t) => {
+              const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
+              const isSolved = solvedIds.includes(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => openTopic(t.id)}
+                  className="card-interactive"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '13px 16px',
+                    borderRadius: 'var(--radius-md)',
+                    border: `1px solid ${isSolved ? 'var(--success-border)' : 'var(--border)'}`,
+                    background: isSolved ? 'var(--success-soft)' : 'var(--surface)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    <span
+                      className="mono"
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'var(--surface-subtle)',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {globalIdx}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
+                        {t.title}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        Теория + практика • {t.level}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    {isSolved ? (
+                      <span className="badge badge-success">
+                        <CheckCircle2 size={12} /> Пройдено
+                      </span>
+                    ) : (
+                      <span className="badge">{t.level}</span>
+                    )}
+                    <ArrowRight size={16} color="var(--text-muted)" />
+                  </div>
+                </button>
+              );
+            })}
           </div>
-          <pre
-            className="card-subtle mono"
-            style={{
-              fontSize: 12.5,
-              lineHeight: 1.6,
-              overflowX: 'auto',
-              margin: '0 0 16px',
-            }}
-          >
-            {topic.example}
-          </pre>
+        </div>
+      )}
 
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
-              <strong style={{ fontSize: 13 }}>Практическое задание</strong>
+      {/* Шаг 3: Внутри выбранной темы — переключатель Теория / Практика */}
+      {topic && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setSelectedTopicId(null)}
+            >
+              <ArrowLeft size={14} /> К списку тем
+            </button>
+
+            <div className="segmented">
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void handleGenerateTask()}
-                disabled={generating}
+                className={`segmented-btn ${topicTab === 'theory' ? 'active' : ''}`}
+                onClick={() => setTopicTab('theory')}
               >
-                {generating ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
-                Новое задание
+                <BookOpen size={14} /> Теория
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${topicTab === 'practice' ? 'active' : ''}`}
+                onClick={() => setTopicTab('practice')}
+              >
+                <Code2 size={14} /> Практика
               </button>
             </div>
-            <p style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>{taskPrompt}</p>
-          </div>
-        </div>
-
-        {/* Правая колонка: Редактор + Подсказки + Проверка */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-              solution.{language.fileExt}
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => loadTopic(language.id, topic.id)}
-            >
-              <RotateCcw size={13} /> Сбросить
-            </button>
           </div>
 
-          <textarea
-            className="textarea mono"
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value);
-              if (status !== 'idle') setStatus('idle');
-            }}
-            spellCheck={false}
-            style={{
-              minHeight: 230,
-              fontSize: 13,
-              lineHeight: 1.6,
-              background: '#111315',
-              color: '#f3f4f6',
-              borderColor: '#252a32',
-            }}
-          />
+          {topicTab === 'theory' && (
+            <div className="card" style={{ maxWidth: 820 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                <span className="badge badge-accent mono">
+                  Тема {topicIndex + 1} / {language.topics.length}
+                </span>
+                <span className="badge">{language.name}</span>
+                <span className="badge">{topic.level}</span>
+                {solvedIds.includes(topic.id) && (
+                  <span className="badge badge-success">Пройдено</span>
+                )}
+              </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void handleIncrementalHint()}
-              disabled={hintLoading || status === 'pass'}
-            >
-              {hintLoading ? <Loader2 size={14} className="spin" /> : <Lightbulb size={14} />}
-              Подсказка{hintTotal ? ` (${hintStep}/${hintTotal})` : ''}
-            </button>
+              <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 14px' }}>{topic.title}</h2>
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handleCheck()}
-              disabled={running}
-            >
-              {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-              Проверить
-            </button>
-          </div>
+              <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--text)', margin: '0 0 18px' }}>
+                {topic.theory}
+              </p>
 
-          {hintNote && (
-            <div
-              className="card-subtle"
-              style={{
-                marginTop: 12,
-                fontSize: 13,
-                borderColor: 'var(--warning-border)',
-                background: 'var(--warning-soft)',
-              }}
-            >
-              <strong>Шаг {hintStep}:</strong> {hintNote}
-            </div>
-          )}
-
-          {/* Реальная таблица результата для SQL */}
-          {sqlResult && sqlResult.ok && sqlResult.columns.length > 0 && (
-            <div style={{ marginTop: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
-                Результат SQLite ({sqlResult.rows.length} строк)
+                Пример кода
               </div>
-              <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }} className="mono">
-                  <thead>
-                    <tr style={{ background: 'var(--surface-subtle)' }}>
-                      {sqlResult.columns.map((col) => (
-                        <th key={col} style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
-                          {col}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sqlResult.rows.map((row, rIdx) => (
-                      <tr key={rIdx}>
-                        {row.map((cell, cIdx) => (
-                          <td key={cIdx} style={{ padding: '7px 10px', borderBottom: rIdx === sqlResult.rows.length - 1 ? 'none' : '1px solid var(--border)' }}>
-                            {cell === null ? 'NULL' : String(cell)}
-                          </td>
+              <pre
+                className="mono"
+                style={{
+                  fontSize: 13.5,
+                  lineHeight: 1.65,
+                  overflowX: 'auto',
+                  margin: '0 0 22px',
+                  padding: '16px 18px',
+                  borderRadius: 'var(--radius-md)',
+                  background: '#111315',
+                  color: '#f3f4f6',
+                }}
+              >
+                {topic.example}
+              </pre>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <a
+                  href={language.courseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  Подробнее в курсе <ExternalLink size={13} />
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setTopicTab('practice')}
+                >
+                  Перейти к практике <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {topicTab === 'practice' && (
+            <div className="card" style={{ maxWidth: 860 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="badge badge-accent">{language.name}</span>
+                  <strong>{topic.title}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void handleGenerateTask()}
+                  disabled={generating}
+                >
+                  {generating ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
+                  Новое задание
+                </button>
+              </div>
+
+              <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.55, marginBottom: 14 }}>
+                <strong>Задание:</strong> {taskPrompt}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  solution.{language.fileExt}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setCode(topic.starterCode);
+                    setStatus('idle');
+                    setFeedback('');
+                    setSqlResult(null);
+                    setHintStep(0);
+                    setHintTotal(null);
+                    setHintNote('');
+                  }}
+                >
+                  <RotateCcw size={13} /> Сбросить
+                </button>
+              </div>
+
+              <textarea
+                className="textarea mono"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  if (status !== 'idle') setStatus('idle');
+                }}
+                spellCheck={false}
+                style={{
+                  minHeight: 240,
+                  fontSize: 13.5,
+                  lineHeight: 1.6,
+                  background: '#111315',
+                  color: '#f3f4f6',
+                  borderColor: '#252a32',
+                }}
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void handleIncrementalHint()}
+                  disabled={hintLoading || status === 'pass'}
+                >
+                  {hintLoading ? <Loader2 size={14} className="spin" /> : <Lightbulb size={14} />}
+                  Подсказка{hintTotal ? ` (${hintStep}/${hintTotal})` : ''}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleCheck()}
+                  disabled={running}
+                >
+                  {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+                  Проверить
+                </button>
+              </div>
+
+              {hintNote && (
+                <div
+                  className="card-subtle"
+                  style={{
+                    marginTop: 12,
+                    fontSize: 13,
+                    borderColor: 'var(--warning-border)',
+                    background: 'var(--warning-soft)',
+                  }}
+                >
+                  <strong>Шаг {hintStep}:</strong> {hintNote}
+                </div>
+              )}
+
+              {sqlResult && sqlResult.ok && sqlResult.columns.length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                    Результат SQLite ({sqlResult.rows.length} строк)
+                  </div>
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }} className="mono">
+                      <thead>
+                        <tr style={{ background: 'var(--surface-subtle)' }}>
+                          {sqlResult.columns.map((col) => (
+                            <th key={col} style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
+                              {col}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sqlResult.rows.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx} style={{ padding: '7px 10px', borderBottom: rIdx === sqlResult.rows.length - 1 ? 'none' : '1px solid var(--border)' }}>
+                                {cell === null ? 'NULL' : String(cell)}
+                              </td>
+                            ))}
+                          </tr>
                         ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
-          {status === 'pass' && (
-            <div
-              style={{
-                marginTop: 14,
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--success-soft)',
-                border: '1px solid var(--success-border)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8,
-                fontSize: 13.5,
-              }}
-            >
-              <CheckCircle2 size={18} color="var(--success)" style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>{feedback}</div>
-            </div>
-          )}
+              {status === 'pass' && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--success-soft)',
+                    border: '1px solid var(--success-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                    fontSize: 13.5,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <CheckCircle2 size={18} color="var(--success)" />
+                    <span>{feedback}</span>
+                  </div>
+                  {topicIndex + 1 < language.topics.length && (
+                    <button
+                      type="button"
+                      className="btn btn-ink btn-sm"
+                      onClick={() => openTopic(language.topics[topicIndex + 1].id)}
+                    >
+                      Следующая тема <ArrowRight size={14} />
+                    </button>
+                  )}
+                </div>
+              )}
 
-          {status === 'fail' && (
-            <div
-              style={{
-                marginTop: 14,
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--danger-soft)',
-                border: '1px solid var(--danger-border)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8,
-                fontSize: 13.5,
-              }}
-            >
-              <XCircle size={18} color="var(--danger)" style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>{feedback}</div>
+              {status === 'fail' && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--danger-soft)',
+                    border: '1px solid var(--danger-border)',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    fontSize: 13.5,
+                  }}
+                >
+                  <XCircle size={18} color="var(--danger)" style={{ flexShrink: 0, marginTop: 1 }} />
+                  <div>{feedback}</div>
+                </div>
+              )}
             </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
