@@ -7,7 +7,6 @@ import {
   Copy,
   Cpu,
   Download,
-  FileText,
   Loader2,
   Megaphone,
   Printer,
@@ -16,6 +15,11 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
+import {
+  BUBBLE_SORT_CODE,
+  BUBBLE_SORT_FILENAME,
+  DefenseBubbleDemo,
+} from '../components/DefenseBubbleDemo';
 import { generateDefenseQuestions, uploadDefenseDocument } from '../services/api';
 import type {
   AppDataState,
@@ -31,34 +35,6 @@ interface DefensePageProps {
   onToast: (message: string) => void;
   onOpenPro: () => void;
 }
-
-const SAMPLES: Array<{ name: string; label: string; text: string }> = [
-  {
-    name: 'Архитектура_Spriq.md',
-    label: 'Архитектура Spriq',
-    text: `1. Цель и аудитория
-Проект Spriq — кроссплатформенная веб-платформа интеллектуальных спринтов и подготовки к защите учебных и рабочих проектов на базе открытых моделей Hugging Face Transformers.
-Целевая аудитория первого этапа — 260 000 активных пользователей в месяц (MAU) к третьему году работы и выручка 60 млн рублей в год.
-
-2. Техническая архитектура
-Архитектура разделена на адаптивный фронтенд React + Vite и Python API FastAPI с ленивой загрузкой открытых моделей (SmolLM2, RuBERT-tiny-toxicity).
-Для соблюдения 152-ФЗ загруженные файлы обрабатываются в оперативной памяти и удаляются сразу после извлечения текста.
-
-3. Риски и устойчивость
-Главные риски проекта: галлюцинации ИИ в расчётах, перерасход вычислительных ресурсов при пиковом трафике и негатив аудитории к рекламе. Риски компенсируются валидацией ответов кодом, лимитом бесплатного тарифа до 2 разборов в неделю и отключением рекламы в чувствительных разделах.`,
-  },
-  {
-    name: 'ml_pipeline.py',
-    label: 'Python ML-пайплайн',
-    text: `1. Подготовка данных и обучение
-Модуль обучения классификатора оттока пользователей использует sklearn Pipeline, StandardScaler и LogisticRegression с регуляризацией C=0.5.
-Данные делятся на train и validation в пропорции 80/20 с сохранением стратификации классов (stratify=y).
-
-2. Метрики качества и ограничения
-Целевая метрика качества — ROC-AUC не ниже 0.86 и Recall >= 0.78 для минимизации пропущенных клиентов в зоне риска.
-Основное ограничение модели: сильный дисбаланс классов (доля оттока 12%) и чувствительность к пропускам в признаках активности за последние 14 дней.`,
-  },
-];
 
 const MODE_OPTIONS: Array<{
   id: DefenseStrictness;
@@ -90,8 +66,8 @@ export function DefensePage({
   onOpenPro,
 }: DefensePageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [docName, setDocName] = useState(SAMPLES[0].name);
-  const [text, setText] = useState(SAMPLES[0].text);
+  const [docName, setDocName] = useState(BUBBLE_SORT_FILENAME);
+  const [text, setText] = useState(BUBBLE_SORT_CODE);
   const [mode, setMode] = useState<DefenseStrictness>('standard');
   const [customPrompt, setCustomPrompt] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -241,23 +217,19 @@ export function DefensePage({
         </div>
       </div>
 
-      {/* Ввод работы и выбор режима */}
+      {/* Ввод работы: слева — пример bubble_sort.py + визуализация + демо Q&A, справа — крупная загрузка и формат */}
       {!analyzing && !result && (
-        <div className="grid-2" style={{ alignItems: 'start' }}>
-          <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
-              <h2 className="section-title" style={{ margin: 0 }}>
-                1. Материал работы
-              </h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
-                Загрузить файл
-              </button>
+        <div className="grid-2" style={{ alignItems: 'start', gap: 18 }}>
+          <DefenseBubbleDemo
+            docName={docName}
+            text={text}
+            onChangeDocName={setDocName}
+            onChangeText={setText}
+          />
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Большая контрастная кнопка загрузки документа НАД выбором формата */}
+            <div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -265,54 +237,58 @@ export function DefensePage({
                 onChange={handleFileChange}
                 hidden
               />
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              {SAMPLES.map((s) => (
-                <button
-                  key={s.name}
-                  type="button"
-                  className={`btn btn-sm ${docName === s.name ? 'btn-ink' : 'btn-secondary'}`}
-                  onClick={() => {
-                    setDocName(s.name);
-                    setText(s.text);
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 14,
+                  padding: '20px 24px',
+                  borderRadius: 'var(--radius-lg)',
+                  border: 'none',
+                  cursor: uploading ? 'wait' : 'pointer',
+                  background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 10px 26px rgba(194, 65, 12, 0.34)',
+                  transition: 'transform 160ms ease, box-shadow 160ms ease',
+                  textAlign: 'left',
+                }}
+              >
+                <span
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(255, 255, 255, 0.2)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
-                  <FileText size={13} /> {s.label}
-                </button>
-              ))}
+                  {uploading ? <Loader2 size={22} className="spin" /> : <Upload size={22} />}
+                </span>
+                <span>
+                  <span style={{ display: 'block', fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                    {uploading ? 'Загружаем документ…' : 'Загрузить свой документ'}
+                  </span>
+                  <span style={{ display: 'block', fontSize: 12.5, opacity: 0.9, marginTop: 2 }}>
+                    PDF, DOCX, TXT, MD или исходный код • файл: {docName}
+                  </span>
+                </span>
+              </button>
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '7px 4px 0' }}>
+                TXT, MD и код читаются прямо в браузере; PDF и DOCX — через Python backend. Файлы не
+                сохраняются на диск (152-ФЗ).
+              </p>
             </div>
 
-            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
-              Название документа
-            </label>
-            <input
-              className="input"
-              value={docName}
-              onChange={(e) => setDocName(e.target.value)}
-              style={{ marginBottom: 12 }}
-              placeholder="Например: Диплом_2026.pdf"
-            />
-
-            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
-              Текст отчёта, разделов или исходный код ({text.length} симв.)
-            </label>
-            <textarea
-              className="textarea"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              style={{ minHeight: 230 }}
-              placeholder="Вставьте тезисы, разделы отчёта или код проекта…"
-            />
-            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '8px 0 0' }}>
-              TXT, MD и код читаются прямо в браузере; PDF и DOCX — через Python backend. Файлы не
-              сохраняются на диск (152-ФЗ).
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="card">
-              <h2 className="section-title">2. Формат принятия работы</h2>
+              <h2 className="section-title">Формат принятия работы</h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {MODE_OPTIONS.map((opt) => {
                   const active = mode === opt.id;
