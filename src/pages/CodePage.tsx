@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ProjectSchemaView } from '../components/ProjectSchemaView';
+import { ProjectTreeView } from '../components/ProjectTreeView';
 import {
   PROGRAMMING_LANGUAGES,
   TOTAL_PROG_TOPICS,
@@ -553,6 +554,17 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             <div style={{ fontSize: 14, lineHeight: 1.55 }}>{language.petProject.outcome}</div>
           </div>
 
+          <div style={{ marginBottom: 18 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 8 }}>
+              Структура файлов и папок пет-проекта
+            </div>
+            <ProjectTreeView
+              language={language}
+              solvedIds={solvedIds}
+              onSelectTopic={(id) => openTopic(id)}
+            />
+          </div>
+
           <div style={{ marginBottom: 20 }}>
             <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 8 }}>
               Источники, на которых построен курс ({language.sources.length})
@@ -778,52 +790,125 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.6, marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <span className="badge badge-warning">Создайте файл</span>
+                  <code
+                    className="mono"
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      padding: '2px 8px',
+                      borderRadius: 6,
+                      background: 'var(--surface)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {getTopicFilename(language, topic, topicIndex)}
+                  </code>
+                </div>
                 <strong>Техническое задание этапа {topicIndex + 1}:</strong> {topic.taskPrompt}
                 <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
                   <li>Сохраняйте рабочий код из предыдущих этапов (не ломая его структуру).</li>
                   <li>Реализуйте новую конструкцию темы «{topic.title}».</li>
-                  <li>После нажатия «Проверить» файл сохранится в схему проекта (<span className="mono">{getTopicFilename(language, topic, topicIndex)}</span>).</li>
+                  <li>После нажатия «Проверить» файл сохранится по этому пути в схеме проекта.</li>
                 </ul>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  {getTopicFilename(language, topic, topicIndex)}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setCode(topic.starterCode);
-                    setStatus('idle');
-                    setFeedback('');
-                    setSqlResult(null);
-                    setHintStep(0);
-                    setHintTotal(null);
-                    setHintNote('');
+              {/* Окошко редактора с шапочкой (название файла, куда пишем код) */}
+              <div
+                style={{
+                  borderRadius: 'var(--radius-md)',
+                  overflow: 'hidden',
+                  border: '1px solid #2a2f38',
+                  background: '#111315',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '9px 14px',
+                    background: '#1a1d23',
+                    borderBottom: '1px solid #2a2f38',
+                    color: '#e5e7eb',
                   }}
                 >
-                  <RotateCcw size={13} /> Сбросить
-                </button>
-              </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span style={{ display: 'inline-flex', gap: 5, flexShrink: 0 }} aria-hidden="true">
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#4b5563' }} />
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#4b5563' }} />
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#4b5563' }} />
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: '#f3f4f6',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {getTopicFilename(language, topic, topicIndex)}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 10,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        background: solvedIds.includes(topic.id) ? 'rgba(16,185,129,0.2)' : 'rgba(148,163,184,0.16)',
+                        color: solvedIds.includes(topic.id) ? '#34d399' : '#9ca3af',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {solvedIds.includes(topic.id) ? 'сохранён' : 'новый файл'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: '#9ca3af', padding: '4px 8px' }}
+                    onClick={() => {
+                      setCode(topic.starterCode);
+                      setStatus('idle');
+                      setFeedback('');
+                      setSqlResult(null);
+                      setHintStep(0);
+                      setHintTotal(null);
+                      setHintNote('');
+                    }}
+                  >
+                    <RotateCcw size={13} /> Сбросить
+                  </button>
+                </div>
 
-              <textarea
-                className="textarea mono"
-                value={code}
-                onChange={(e) => {
-                  setCode(e.target.value);
-                  if (status !== 'idle') setStatus('idle');
-                }}
-                spellCheck={false}
-                style={{
-                  minHeight: 240,
-                  fontSize: 13.5,
-                  lineHeight: 1.6,
-                  background: '#111315',
-                  color: '#f3f4f6',
-                  borderColor: '#252a32',
-                }}
-              />
+                <textarea
+                  className="mono"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    if (status !== 'idle') setStatus('idle');
+                  }}
+                  spellCheck={false}
+                  style={{
+                    width: '100%',
+                    display: 'block',
+                    minHeight: 240,
+                    padding: '14px 16px',
+                    fontSize: 13.5,
+                    lineHeight: 1.6,
+                    background: '#111315',
+                    color: '#f3f4f6',
+                    border: 'none',
+                    outline: 'none',
+                    resize: 'vertical',
+                  }}
+                />
+              </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
                 <button

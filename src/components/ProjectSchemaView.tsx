@@ -7,6 +7,7 @@ import {
   FileCode2,
   Layers,
 } from 'lucide-react';
+import { ProjectTreeView } from './ProjectTreeView';
 import type { ProgLanguage } from '../data/programmingCurriculum';
 import {
   getLanguageFiles,
@@ -105,6 +106,18 @@ export function ProjectSchemaView({
             Всего строк: {totalLines}
           </span>
         </div>
+      </div>
+
+      {/* Дерево папок и файлов пет-проекта */}
+      <div>
+        <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
+          Файловая структура пет-проекта (нажмите на любой файл этапа, чтобы открыть код)
+        </div>
+        <ProjectTreeView
+          language={language}
+          solvedIds={solvedIds}
+          onSelectTopic={(id) => setSelectedTopicId(id)}
+        />
       </div>
 
       {/* Интерактивная ER-подобная схема в стиле DBeaver */}

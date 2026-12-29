@@ -1,3 +1,4 @@
+import { getRealProjectPath } from '../data/petProjectTrees';
 import type { ProgLanguage, ProgTopic } from '../data/programmingCurriculum';
 
 const FILES_KEY = 'spriq_saved_project_files_v1';
@@ -19,15 +20,7 @@ function makeKey(langId: string, topicId: string): string {
 }
 
 export function getTopicFilename(lang: ProgLanguage, topic: ProgTopic, index: number): string {
-  const num = String(index + 1).padStart(2, '0');
-  const slug = topic.id.replace(/^[a-z]+_/, '');
-  if (lang.id === 'sql') return `queries/${num}_${slug}.sql`;
-  if (lang.id === 'typescript') return `src/${num}_${slug}.ts`;
-  if (lang.id === 'go') return `internal/${num}_${slug}.go`;
-  if (lang.id === 'rust') return `src/${num}_${slug}.rs`;
-  if (lang.id === 'cpp') return `src/${num}_${slug}.cpp`;
-  if (lang.id === 'java') return `src/main/${num}_${slug}.java`;
-  return `app/${num}_${slug}.py`;
+  return getRealProjectPath(lang.id, topic, index);
 }
 
 function readAll(): FileStoreMap {
