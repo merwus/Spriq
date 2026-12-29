@@ -43,7 +43,7 @@ type LangSubTab = 'learn' | 'progress';
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
   const [langId, setLangId] = useState<ProgLangId | null>(null);
-  const [langSubTab, setLangSubTab] = useState<LangSubTab>('learn');
+  const [langSubTab, setLangSubTab] = useState<LangSubTab | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [viewingPetProject, setViewingPetProject] = useState(false);
   const [topicTab, setTopicTab] = useState<TopicTab>('theory');
@@ -85,7 +85,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
   function openLanguage(nextLangId: ProgLangId) {
     setLangId(nextLangId);
-    setLangSubTab('learn');
+    setLangSubTab(null);
     setSelectedTopicId(null);
     setViewingPetProject(false);
     setSearch('');
@@ -264,17 +264,71 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
+      {/* Выбор действия после выбора языка: 2 крупные карточки как в Сприках */}
+      {language && !langSubTab && !topic && !viewingPetProject && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLangId(null)}
+            >
+              <ArrowLeft size={14} /> Все языки
+            </button>
+            <span className="badge badge-accent tabular">
+              {language.name}: {solvedInLang} / {language.topics.length} тем
+            </span>
+          </div>
+
+          <div className="grid-2">
+            <button
+              type="button"
+              className="card card-interactive"
+              onClick={() => setLangSubTab('learn')}
+            >
+              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                <BookOpen size={22} />
+              </div>
+              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                Продолжить обучение
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Стартовый пет-проект, список из {language.topics.length} тем, подробная теория и
+                практические задания с пошаговыми подсказками.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="card card-interactive"
+              onClick={() => setLangSubTab('progress')}
+            >
+              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                <GitBranch size={22} />
+              </div>
+              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                Отслеживать прогресс
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Схема файлов проекта в стиле DBeaver, связи между этапами и просмотр всего
+                написанного вами кода.
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Подвкладки выбранного языка: Продолжить обучение / Отслеживать прогресс */}
-      {language && !topic && !viewingPetProject && (
+      {language && langSubTab && !topic && !viewingPetProject && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setLangId(null)}
+                onClick={() => setLangSubTab(null)}
               >
-                <ArrowLeft size={14} /> Все языки
+                <ArrowLeft size={14} /> К выбору ({language.name})
               </button>
               <div className="segmented">
                 <button
