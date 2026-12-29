@@ -30,11 +30,42 @@ import type {
   RouteId,
 } from './types';
 
+const LAST_ROUTE_KEY = 'spriq_last_route_v1';
+const VALID_ROUTES: RouteId[] = [
+  'overview',
+  'defense',
+  'math',
+  'ege',
+  'oge',
+  'code',
+  'games',
+  'profile',
+];
+
+function loadLastRoute(): RouteId {
+  try {
+    const raw = window.localStorage.getItem(LAST_ROUTE_KEY) as RouteId | null;
+    if (raw && VALID_ROUTES.includes(raw)) return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'overview';
+}
+
 export function App() {
-  const [route, setRoute] = useState<RouteId>('overview');
+  const [route, setRoute] = useState<RouteId>(() => loadLastRoute());
   const [data, setData] = useState<AppDataState>(() => loadState());
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Сохранение последней открытой вкладки (чтобы открывалась после F5)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAST_ROUTE_KEY, route);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [route]);
 
   // Сохранение состояния в localStorage
   useEffect(() => {

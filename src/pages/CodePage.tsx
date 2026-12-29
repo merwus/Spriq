@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -43,16 +43,68 @@ interface CodePageProps {
 type TopicTab = 'theory' | 'practice';
 type LangSubTab = 'learn' | 'progress' | 'product';
 
+const CODE_NAV_KEY = 'spriq_code_nav_v1';
+
+interface SavedCodeNav {
+  langId: ProgLangId | null;
+  langSubTab: LangSubTab | null;
+  selectedTopicId: string | null;
+  viewingPetProject: boolean;
+  topicTab: TopicTab;
+}
+
+function loadCodeNav(): SavedCodeNav {
+  try {
+    const raw = window.localStorage.getItem(CODE_NAV_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SavedCodeNav>;
+      return {
+        langId: parsed.langId ?? null,
+        langSubTab: parsed.langSubTab ?? null,
+        selectedTopicId: parsed.selectedTopicId ?? null,
+        viewingPetProject: Boolean(parsed.viewingPetProject),
+        topicTab: parsed.topicTab === 'practice' ? 'practice' : 'theory',
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return {
+    langId: null,
+    langSubTab: null,
+    selectedTopicId: null,
+    viewingPetProject: false,
+    topicTab: 'theory',
+  };
+}
+
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
-  // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
-  const [langId, setLangId] = useState<ProgLangId | null>(null);
-  const [langSubTab, setLangSubTab] = useState<LangSubTab | null>(null);
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [viewingPetProject, setViewingPetProject] = useState(false);
-  const [topicTab, setTopicTab] = useState<TopicTab>('theory');
+  const initialNav = useMemo(() => loadCodeNav(), []);
+  // Восстанавливаем последнее открытое окошко внутри Программирования
+  const [langId, setLangId] = useState<ProgLangId | null>(initialNav.langId);
+  const [langSubTab, setLangSubTab] = useState<LangSubTab | null>(initialNav.langSubTab);
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(initialNav.selectedTopicId);
+  const [viewingPetProject, setViewingPetProject] = useState(initialNav.viewingPetProject);
+  const [topicTab, setTopicTab] = useState<TopicTab>(initialNav.topicTab);
   const [carriedFromFile, setCarriedFromFile] = useState<string | null>(null);
   const [savedFilename, setSavedFilename] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+
+  // Автосохранение позиции навигации в Программировании
+  useEffect(() => {
+    try {
+      const payload: SavedCodeNav = {
+        langId,
+        langSubTab,
+        selectedTopicId,
+        viewingPetProject,
+        topicTab,
+      };
+      window.localStorage.setItem(CODE_NAV_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [langId, langSubTab, selectedTopicId, viewingPetProject, topicTab]);
 
   const language = useMemo(
     () => (langId ? PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? null : null),
