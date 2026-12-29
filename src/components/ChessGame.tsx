@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
-import { ArrowUpDown, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, RotateCcw, Undo2 } from 'lucide-react';
 import { ChessPieceSvg } from './ChessPieces';
 
 const CHESS_STORAGE_KEY = 'spriq_chess_state_v1';
 
 interface SavedChessState {
   pgn: string;
-  flipped: boolean;
+  playerColor: 'w' | 'b';
   reported: boolean;
   lastMove: { from: string; to: string; captured: boolean; seq: number } | null;
 }
@@ -101,7 +101,11 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
     return g;
   });
   const [selected, setSelected] = useState<Square | null>(null);
-  const [flipped, setFlipped] = useState(() => Boolean(initialSaved?.flipped));
+  const [playerColor, setPlayerColor] = useState<'w' | 'b'>(() =>
+    initialSaved?.playerColor === 'b' ? 'b' : 'w',
+  );
+  const botColor: 'w' | 'b' = playerColor === 'w' ? 'b' : 'w';
+  const flipped = playerColor === 'b';
   const [botThinking, setBotThinking] = useState(false);
   const [lastMove, setLastMove] = useState<{
     from: string;
@@ -118,12 +122,12 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   const seqRef = useRef(initialSaved?.lastMove?.seq ?? 0);
   const botTimerRef = useRef<number | null>(null);
 
-  // Сохраняем текущую партию при каждом ходе/перевороте, чтобы смена вкладки не сбрасывала процесс
+  // Сохраняем текущую партию и выбранный цвет, чтобы смена вкладки не сбрасывала процесс
   useEffect(() => {
     try {
       const payload: SavedChessState = {
         pgn: game.pgn(),
-        flipped,
+        playerColor,
         reported,
         lastMove,
       };
@@ -131,11 +135,14 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
     } catch {
       // ignore
     }
-  }, [game, flipped, reported, lastMove]);
+  }, [game, playerColor, reported, lastMove]);
 
-  // Если вкладку переключили прямо во время хода бота — аккуратно завершаем ход при возвращении
+  // Ход бота (включая первый ход белыми, когда пользователь играет за чёрных)
   useEffect(() => {
-    if (game.isGameOver() || game.turn() !== 'b') return;
+    if (game.isGameOver() || game.turn() !== botColor) {
+      setBotThinking(false);
+      return;
+    }
     setBotThinking(true);
     botTimerRef.current = window.setTimeout(() => {
       const afterBot = new Chess();
@@ -158,18 +165,18 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         setGame(afterBot);
         if (!reported && afterBot.isGameOver()) {
           setReported(true);
-          onGameEnd(afterBot.isCheckmate() && afterBot.turn() === 'b');
+          onGameEnd(afterBot.isCheckmate() && afterBot.turn() === botColor);
         }
       }
       setBotThinking(false);
-    }, 360);
+    }, 380);
     return () => {
       if (botTimerRef.current !== null) {
         window.clearTimeout(botTimerRef.current);
         botTimerRef.current = null;
       }
     };
-  }, [game, reported, onGameEnd]);
+  }, [game, botColor, reported, onGameEnd]);
 
   const files = flipped
     ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']
@@ -223,17 +230,19 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
 
   const statusText = useMemo(() => {
     if (game.isCheckmate()) {
-      return game.turn() === 'w' ? 'Мат. Победа бота.' : 'Мат! Вы победили.';
+      return game.turn() === playerColor ? 'Мат. Победа бота.' : 'Мат! Вы победили.';
     }
     if (game.isDraw()) return 'Ничья.';
-    if (game.isCheck()) return game.turn() === 'w' ? 'Вам шах!' : 'Шах боту';
-    return game.turn() === 'w' ? 'Ваш ход (белые)' : 'Бот обдумывает ход…';
-  }, [game]);
+    if (game.isCheck()) return game.turn() === playerColor ? 'Вам шах!' : 'Шах боту';
+    return game.turn() === playerColor
+      ? `Ваш ход (${playerColor === 'w' ? 'белые' : 'чёрные'})`
+      : 'Бот обдумывает ход…';
+  }, [game, playerColor]);
 
   function finishIfNeeded(g: Chess) {
     if (reported || !g.isGameOver()) return;
     setReported(true);
-    onGameEnd(g.isCheckmate() && g.turn() === 'b');
+    onGameEnd(g.isCheckmate() && g.turn() === botColor);
   }
 
   function commitPlayerMove(from: Square, to: Square, promotion: PieceSymbol = 'q') {
@@ -255,14 +264,15 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   }
 
   function handleSquareClick(sq: Square) {
-    if (game.isGameOver() || game.turn() !== 'w' || botThinking || pendingPromotion) return;
+    if (game.isGameOver() || game.turn() !== playerColor || botThinking || pendingPromotion) return;
 
     if (selected && legalTargets.has(sq)) {
       const movingPiece = game.get(selected);
+      const promoRank = playerColor === 'w' ? '8' : '1';
       const isPromo =
         movingPiece?.type === 'p' &&
-        movingPiece.color === 'w' &&
-        sq.endsWith('8');
+        movingPiece.color === playerColor &&
+        sq.endsWith(promoRank);
       if (isPromo) {
         setPendingPromotion({ from: selected, to: sq });
         return;
@@ -272,29 +282,29 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
     }
 
     const piece = game.get(sq);
-    if (piece && piece.color === 'w') {
+    if (piece && piece.color === playerColor) {
       setSelected(sq === selected ? null : sq);
     } else {
       setSelected(null);
     }
   }
 
-  function resetGame() {
+  function resetGame(nextColor: 'w' | 'b' = playerColor) {
     if (botTimerRef.current !== null) {
       window.clearTimeout(botTimerRef.current);
       botTimerRef.current = null;
     }
+    setPlayerColor(nextColor);
     setGame(new Chess());
     setSelected(null);
     setLastMove(null);
     setPendingPromotion(null);
-    setBotThinking(false);
+    setBotThinking(nextColor === 'b');
     setReported(false);
-    try {
-      window.localStorage.removeItem(CHESS_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+  }
+
+  function switchColorAndRestart() {
+    resetGame(playerColor === 'w' ? 'b' : 'w');
   }
 
   function undoMove() {
@@ -333,6 +343,11 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
     movePairs.push({ num: i / 2 + 1, white: history[i], black: history[i + 1] });
   }
 
+  const botCaptured = playerColor === 'w' ? capturedByBlack : capturedByWhite;
+  const playerCaptured = playerColor === 'w' ? capturedByWhite : capturedByBlack;
+  const playerMaterialDiff = playerColor === 'w' ? materialDiff : -materialDiff;
+  const botMaterialDiff = -playerMaterialDiff;
+
   return (
     <div className="game-split-layout">
       {/* Доска */}
@@ -345,7 +360,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
           gap: 10,
         }}
       >
-        {/* Взятые чёрными (противник сверху) */}
+        {/* Взятые ботом (противник сверху) */}
         <div
           style={{
             display: 'flex',
@@ -357,16 +372,16 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginRight: 6 }}>
-              Бот (чёрные)
+              Бот ({botColor === 'w' ? 'белые' : 'чёрные'})
             </span>
-            {capturedByBlack.map((code, idx) => (
+            {botCaptured.map((code, idx) => (
               <span key={`${code}_${idx}`} style={{ width: 18, height: 18, display: 'inline-flex' }}>
                 <ChessPieceSvg code={code} size={18} />
               </span>
             ))}
           </div>
-          {materialDiff < 0 && (
-            <span className="badge mono" style={{ fontSize: 10.5 }}>+{Math.abs(materialDiff)}</span>
+          {botMaterialDiff > 0 && (
+            <span className="badge mono" style={{ fontSize: 10.5 }}>+{botMaterialDiff}</span>
           )}
         </div>
 
@@ -561,7 +576,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                           commitPlayerMove(pendingPromotion.from, pendingPromotion.to, p)
                         }
                       >
-                        <ChessPieceSvg code={`w${p}`} size={36} />
+                        <ChessPieceSvg code={`${playerColor}${p}`} size={36} />
                       </button>
                     ))}
                   </div>
@@ -571,7 +586,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
           </div>
         </div>
 
-        {/* Взятые белыми (игрок снизу) */}
+        {/* Взятые игроком (снизу) */}
         <div
           style={{
             display: 'flex',
@@ -583,16 +598,16 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', marginRight: 6 }}>
-              Вы (белые)
+              Вы ({playerColor === 'w' ? 'белые' : 'чёрные'})
             </span>
-            {capturedByWhite.map((code, idx) => (
+            {playerCaptured.map((code, idx) => (
               <span key={`${code}_${idx}`} style={{ width: 18, height: 18, display: 'inline-flex' }}>
                 <ChessPieceSvg code={code} size={18} />
               </span>
             ))}
           </div>
-          {materialDiff > 0 && (
-            <span className="badge badge-success mono" style={{ fontSize: 10.5 }}>+{materialDiff}</span>
+          {playerMaterialDiff > 0 && (
+            <span className="badge badge-success mono" style={{ fontSize: 10.5 }}>+{playerMaterialDiff}</span>
           )}
         </div>
       </div>
@@ -620,18 +635,18 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={undoMove}
-            disabled={history.length < 2 || botThinking}
+            disabled={history.length < (playerColor === 'w' ? 2 : 3) || botThinking}
           >
             <Undo2 size={14} /> Отменить
           </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => setFlipped((f) => !f)}
+            onClick={switchColorAndRestart}
           >
-            <ArrowUpDown size={14} /> Повернуть
+            <ArrowLeftRight size={14} /> Играть за другой цвет
           </button>
-          <button type="button" className="btn btn-ink btn-sm" onClick={resetGame}>
+          <button type="button" className="btn btn-ink btn-sm" onClick={() => resetGame()}>
             <RotateCcw size={14} /> Новая партия
           </button>
         </div>
@@ -652,7 +667,9 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
           >
             {movePairs.length === 0 ? (
               <span style={{ color: 'var(--text-muted)' }}>
-                Нажмите на белую фигуру, чтобы увидеть доступные ходы.
+                {playerColor === 'w'
+                  ? 'Нажмите на белую фигуру, чтобы увидеть доступные ходы.'
+                  : 'Соперник начинает партию белыми…'}
               </span>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
