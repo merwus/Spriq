@@ -1,260 +1,222 @@
-import {
-  ArrowRight,
-  Calculator,
-  Code2,
-  Cpu,
-  Flame,
-  Gamepad2,
-  GraduationCap,
-  ShieldCheck,
-} from 'lucide-react';
-import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
+import { useMemo } from 'react';
+import { ArrowRight, Flame, Play } from 'lucide-react';
+import { BrandMark } from '../components/BrandMark';
+import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import { computeStreak, todayKey } from '../services/store';
-import { daysUntilDefense, isDueForReview } from '../services/srs';
-import type { AppDataState, BackendHealth, RouteId } from '../types';
+import type { AppDataState, RouteId } from '../types';
 
 interface OverviewPageProps {
   data: AppDataState;
-  backendHealth: BackendHealth | null;
   onNavigate: (route: RouteId) => void;
+  onResumeLearning: (spot: LastLearningSpot | null) => void;
 }
 
-export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPageProps) {
+export function OverviewPage({
+  data,
+  onNavigate,
+  onResumeLearning,
+}: OverviewPageProps) {
   const streak = computeStreak(data.activityByDay);
-  const totalActions =
-    data.mathSolved +
-    data.egeSolved +
-    data.codeSolvedIds.length +
-    data.defenseCompleted +
-    data.gamesPlayed;
+  const lastSpot = useMemo(() => getLastLearningSpot(), []);
 
-  const mathAcc =
-    data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
-  const daysLeft = daysUntilDefense(data.defenseDate);
-  const dueReviews = data.hardQuestions.filter(isDueForReview).length;
+  // Сетка посещаемости и успехов в стиле GitHub: 20 недель × 7 дней = 140 дней
+  const weeks = useMemo(() => {
+    const today = new Date();
+    const cells: Array<{ key: string; count: number; label: string }> = [];
+    const totalDays = 20 * 7;
+    for (let i = totalDays - 1; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = todayKey(d);
+      cells.push({
+        key,
+        count: data.activityByDay[key] ?? 0,
+        label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }),
+      });
+    }
+    const cols: Array<typeof cells> = [];
+    for (let w = 0; w < 20; w++) {
+      cols.push(cells.slice(w * 7, w * 7 + 7));
+    }
+    return cols;
+  }, [data.activityByDay]);
 
-  // Последние 28 дней для тепловой карты активности
-  const days = Array.from({ length: 28 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (27 - i));
-    const key = todayKey(d);
-    const count = data.activityByDay[key] ?? 0;
-    return { key, count, label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) };
-  });
+  const totalActionsInWindow = useMemo(
+    () => weeks.flat().reduce((sum, d) => sum + d.count, 0),
+    [weeks],
+  );
 
-  const modules: Array<{
-    id: RouteId;
-    title: string;
-    desc: string;
-    meta: string;
-    icon: React.ReactNode;
-    accent?: boolean;
-  }> = [
-    {
-      id: 'defense',
-      title: 'Спринт-защита',
-      desc: 'Разбор отчёта, диплома или кода с генерацией каверзных вопросов комиссии.',
-      meta: data.isPro
-        ? 'Безлимит • Pro'
-        : `Лимит недели: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit}`,
-      icon: <ShieldCheck size={20} strokeWidth={1.8} />,
-      accent: true,
-    },
-    {
-      id: 'math',
-      title: 'Сприки',
-      desc: '4 уровня математики (до Лопиталя и линейной алгебры), логика, финансы и блиц.',
-      meta: data.mathSolved > 0 ? `Решено: ${data.mathSolved} (${mathAcc}%)` : '4 подраздела',
-      icon: <Calculator size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: 'ege',
-      title: 'ЕГЭ',
-      desc: '12 направлений, по 100 полных вариантов (ФИПИ, Кабанов, Школково, NeoFamily, Яндекс Учебник).',
-      meta: data.egeSolved > 0 ? `Решено: ${data.egeSolved}` : '1 200 вариантов',
-      icon: <GraduationCap size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: 'oge',
-      title: 'ОГЭ',
-      desc: '10 предметов 9 класса, по 100 полных вариантов и проверка по критериям ФИПИ.',
-      meta: '1 000 вариантов',
-      icon: <GraduationCap size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: 'code',
-      title: 'Программирование',
-      desc: '7 языков (Python, SQL, TypeScript, Go, Rust, C++, Java): теория, практика и пошаговые подсказки ИИ.',
-      meta: `Темы: ${data.codeSolvedIds.length}/${TOTAL_PROG_TOPICS}`,
-      icon: <Code2 size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: 'games',
-      title: 'Мини-игры',
-      desc: 'Шахматы с реальными правилами и морской бой против бота.',
-      meta: data.gamesPlayed > 0 ? `Побед: ${data.gamesWon}/${data.gamesPlayed}` : '2 игры',
-      icon: <Gamepad2 size={20} strokeWidth={1.8} />,
-    },
-  ];
+  function cellColor(count: number): string {
+    if (count === 0) return 'var(--surface-subtle)';
+    if (count <= 2) return 'rgba(15, 118, 110, 0.30)';
+    if (count <= 5) return 'rgba(15, 118, 110, 0.62)';
+    return 'var(--accent)';
+  }
 
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Добро пожаловать в Spriq</h1>
-          <p className="page-subtitle">
-            Единое пространство для тренировки мышления, микрообучения и уверенной подготовки к
-            защите проектов на базе открытых моделей Hugging Face Transformers.
-          </p>
-        </div>
-
-        <span
-          className={`badge ${backendHealth?.genLoaded ? 'badge-success' : 'badge-info'}`}
-          title={
-            backendHealth
-              ? `Устройство: ${backendHealth.device}, модель: ${backendHealth.genModel}`
-              : 'Запустите backend/main.py для работы через Transformers'
-          }
-        >
-          <Cpu size={12} />
-          {backendHealth?.genLoaded
-            ? `Transformers: ${backendHealth.genModel.split('/').pop()}`
-            : backendHealth
-              ? 'API подключён • local-nlp'
-              : 'Автономный режим • local-nlp'}
-        </span>
-      </div>
-
-      {/* Метрики */}
-      <div className="grid-4" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="stat-value">{totalActions}</span>
-            <span className="badge badge-accent">Всего</span>
-          </div>
-          <div className="stat-label">Выполненных активностей</div>
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="stat-value">{streak}</span>
-            <Flame size={18} color={streak > 0 ? '#d97706' : '#888f9a'} />
-          </div>
-          <div className="stat-label">Дней подряд</div>
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</span>
-          </div>
-          <div className="stat-label">Точность в математике</div>
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="stat-value">
-              {daysLeft !== null && daysLeft >= 0 ? daysLeft : data.hardQuestions.length}
-            </span>
-            {dueReviews > 0 && (
-              <span className="badge badge-warning tabular">Повтор: {dueReviews}</span>
-            )}
-          </div>
-          <div className="stat-label">
-            {daysLeft !== null && daysLeft >= 0
-              ? 'Дней до защиты'
-              : 'Сложных вопросов к защите'}
-          </div>
-        </div>
-      </div>
-
-      {/* Карточки модулей */}
-      <h2 className="section-title">Модули платформы</h2>
-      <div className="grid-3" style={{ marginBottom: 24 }}>
-        {modules.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className="card card-interactive"
-            onClick={() => onNavigate(m.id)}
-            style={
-              m.accent
-                ? {
-                    borderColor: 'var(--accent-border)',
-                    background:
-                      'linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 48%)',
-                  }
-                : undefined
-            }
-          >
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
-              <div className={`icon-box ${m.accent ? 'icon-box-accent' : ''}`}>{m.icon}</div>
-              <span className={`badge ${m.accent ? 'badge-accent' : ''}`}>{m.meta}</span>
-            </div>
-            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 6, color: 'var(--text)' }}>
-              {m.title}
-            </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.45 }}>
-              {m.desc}
-            </div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
-                fontWeight: 600,
-                color: m.accent ? 'var(--accent)' : 'var(--text)',
-              }}
-            >
-              Открыть <ArrowRight size={14} />
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* Активность за 28 дней */}
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-          <div>
-            <h2 className="section-title" style={{ margin: 0 }}>
-              Активность за 4 недели
-            </h2>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              Все данные хранятся локально в вашем браузере
-            </p>
-          </div>
-          <span className="badge mono tabular">
-            {days.reduce((acc, d) => acc + d.count, 0)} действий
-          </span>
-        </div>
+    <div
+      style={{
+        maxWidth: 780,
+        margin: '0 auto',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 32,
+        paddingTop: 28,
+        paddingBottom: 24,
+      }}
+    >
+      {/* Минималистичный Hero с акцентом на логотип и название Spriq */}
+      <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(14, minmax(0, 1fr))',
-            gap: 6,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 16,
           }}
         >
-          {days.map((d) => {
-            const bg =
-              d.count === 0
-                ? 'var(--surface-subtle)'
-                : d.count <= 2
-                  ? 'rgba(15, 118, 110, 0.28)'
-                  : d.count <= 5
-                    ? 'rgba(15, 118, 110, 0.58)'
-                    : 'var(--accent)';
-            return (
-              <div
-                key={d.key}
-                title={`${d.label}: ${d.count}`}
-                style={{
-                  aspectRatio: '1',
-                  borderRadius: 5,
-                  background: bg,
-                  border: '1px solid var(--border)',
-                }}
-              />
-            );
-          })}
+          <BrandMark size={64} />
+          <h1
+            style={{
+              fontSize: 54,
+              fontWeight: 800,
+              letterSpacing: '-0.045em',
+              lineHeight: 1,
+              margin: 0,
+            }}
+          >
+            Spriq
+          </h1>
         </div>
-      </div>
+
+        <p
+          style={{
+            margin: 0,
+            fontSize: 16,
+            color: 'var(--text-secondary)',
+            maxWidth: 460,
+            lineHeight: 1.55,
+          }}
+        >
+          Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
+        </p>
+
+        {/* Крупная кнопка «Продолжить обучение» */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 6 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-lg"
+            onClick={() => onResumeLearning(lastSpot)}
+            style={{
+              minWidth: 290,
+              padding: '16px 30px',
+              fontSize: 16.5,
+              fontWeight: 700,
+              borderRadius: 'var(--radius-md)',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+          >
+            <Play size={18} fill="currentColor" />
+            Продолжить обучение
+          </button>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+            {lastSpot
+              ? `Вы остановились: ${lastSpot.label} — ${lastSpot.subtitle}`
+              : 'Выберите ЕГЭ, ОГЭ или курс программирования, чтобы сохранить точку прогресса'}
+          </div>
+        </div>
+      </section>
+
+      {/* Небольшая наглядная сетка посещаемости и успехов (как на GitHub) */}
+      <section className="card" style={{ padding: '20px 22px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginBottom: 14,
+          }}
+        >
+          <div>
+            <strong style={{ fontSize: 14.5 }}>Посещаемость и успехи</strong>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {totalActionsInWindow} действий за последние 20 недель
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="badge badge-warning tabular">
+              <Flame size={12} /> Серия: {streak} дн.
+            </span>
+          </div>
+        </div>
+
+        <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
+          <div style={{ display: 'flex', gap: 4, width: 'max-content', margin: '0 auto' }}>
+            {weeks.map((col, wIdx) => (
+              <div key={wIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {col.map((cell) => (
+                  <div
+                    key={cell.key}
+                    title={`${cell.label}: ${cell.count}`}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: 3,
+                      background: cellColor(cell.count),
+                      border: '1px solid var(--border)',
+                    }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: 5,
+            marginTop: 10,
+            fontSize: 11,
+            color: 'var(--text-muted)',
+          }}
+        >
+          <span>Меньше</span>
+          {[0, 1, 4, 8].map((n) => (
+            <span
+              key={n}
+              style={{
+                width: 11,
+                height: 11,
+                borderRadius: 2,
+                background: cellColor(n),
+                border: '1px solid var(--border)',
+                display: 'inline-block',
+              }}
+            />
+          ))}
+          <span>Больше</span>
+        </div>
+      </section>
+
+      {/* Компактные переходы по основным разделам */}
+      <section style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('learning')}>
+          Обучение <ArrowRight size={13} />
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('defense')}>
+          Спринт-защита <ArrowRight size={13} />
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('spriki')}>
+          Сприки и мини-игры <ArrowRight size={13} />
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('custom_courses')}>
+          Пользовательские программы <ArrowRight size={13} />
+        </button>
+      </section>
     </div>
   );
 }

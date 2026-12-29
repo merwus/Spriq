@@ -1,107 +1,227 @@
 import type {
   BackendHealth,
+  DefenseExplanationSection,
+  DefenseMcqQuestion,
   DefenseQuestion,
+  DefenseQuizSection,
   DefenseResult,
   DefenseStrictness,
 } from '../types';
 
-function localExtractDefenseQuestions(
+function splitIntoSections(
   documentName: string,
   rawText: string,
-  strictness: DefenseStrictness,
-  maxQuestions = 5,
-): DefenseResult {
-  const sentences = rawText
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 35 && s.length <= 320);
+): Array<{ id: string; title: string; sentences: string[]; rawBlock: string }> {
+  // Пытаемся распознать реальные заголовки Markdown / нумерованные разделы
+  const blocks = rawText
+    .split(/\n(?=(?:#{1,3}\s+|\d+[.)]\s+[А-ЯЁA-Z]))|\n{2,}/)
+    .map((b) => b.trim())
+    .filter((b) => b.length >= 25);
 
-  const prefixMap: Record<DefenseStrictness, string> = {
-    calm: 'Поясните подробнее',
-    strict: 'Обоснуйте критически',
-    diploma: 'Вопрос комиссии ГЭК',
-  };
-  const prefix = prefixMap[strictness];
+  const rawParagraphs =
+    blocks.length >= 2
+      ? blocks
+      : rawText
+          .split(/(?<=[.!?])\s+|\n+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 25);
 
-  const candidates: DefenseQuestion[] = [];
+  // Группируем в 2–5 осмысленных разделов в зависимости от объёма работы
+  const targetSections = Math.min(5, Math.max(2, Math.ceil(rawParagraphs.length / 2)));
+  const grouped: Array<{ id: string; title: string; sentences: string[]; rawBlock: string }> = [];
 
-  const tech = sentences.find((s) =>
-    /(архитектур|модел|алгоритм|api|сервер|данн|метод|react|python|sql|backend|frontend|безопасн)/i.test(
-      s,
-    ),
-  );
-  if (tech) {
-    candidates.push({
-      id: `loc_tech`,
-      question: `${prefix}: почему в работе «${documentName}» выбран описанный подход и какие альтернативы вы сравнивали?`,
-      referenceAnswer: `Опорный тезис: «${tech}». В ответе сравните выбранное решение с 1–2 альтернативами по сложности реализации, стоимости поддержки и масштабируемости.`,
-      sourceLocation: `Ключевой тезис • ${documentName}`,
-      category: 'Архитектура',
-      documentName,
+  const chunkSize = Math.max(1, Math.ceil(rawParagraphs.length / targetSections));
+  for (let i = 0; i < rawParagraphs.length; i += chunkSize) {
+    const slice = rawParagraphs.slice(i, i + chunkSize);
+    const joined = slice.join(' ');
+    const sentences = joined
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((s) => s.replace(/^#+\s*/, '').trim())
+      .filter((s) => s.length >= 18);
+
+    // Заголовок раздела из текста или по ключевой теме
+    const firstHeading = slice[0].match(/^(?:#{1,3}\s+|\d+[.)]\s+)([^\n.]{4,54})/)?.[1]?.trim();
+    let title = firstHeading ?? '';
+    if (!title) {
+      if (/(цел|актуаль|проблем|введен|задач|аудитор)/i.test(joined)) {
+        title = 'Введение, цель и аудитория';
+      } else if (/(архитектур|стек|модел|алгоритм|backend|frontend|api|данн|метод|sql|python|react)/i.test(joined)) {
+        title = 'Архитектура и реализация';
+      } else if (/(метрик|результат|цифр|выруч|mau|roc|auc|тест|эффектив|процент|\d+\s*(%|млн|тыс|руб))/i.test(joined)) {
+        title = 'Показатели, расчёты и метрики';
+      } else if (/(риск|безопас|152-фз|огранич|уязвим|проблем|сбой|недостат)/i.test(joined)) {
+        title = 'Риски, ограничения и защита';
+      } else if (/(вывод|итог|заключен|развит|дальнейш|перспектив)/i.test(joined)) {
+        title = 'Выводы и дальнейшие шаги';
+      } else {
+        const snippet = (sentences[0] ?? documentName)
+          .split(/\s+/)
+          .slice(0, 4)
+          .join(' ')
+          .replace(/[,.;:]+$/, '');
+        title = `Раздел ${grouped.length + 1}: ${snippet}`;
+      }
+    }
+
+    // Избегаем дублирования заголовков
+    if (grouped.some((g) => g.title === title)) {
+      title = `${title} (часть ${grouped.length + 1})`;
+    }
+
+    grouped.push({
+      id: `sec_${grouped.length + 1}`,
+      title,
+      sentences: sentences.slice(0, 5),
+      rawBlock: joined,
     });
   }
 
-  const numeric = sentences.find((s) => /\d+[,.]?\d*\s*(%|млн|тыс|руб|сек|мс|мб|гб|раз)?/i.test(s));
-  if (numeric) {
-    const nums = Array.from(
-      new Set(numeric.match(/\d+[,.]?\d*\s*(?:%|млн|тыс|руб|сек|мс|МБ|ГБ|раз)?/gi) ?? []),
-    )
-      .slice(0, 4)
-      .join(', ');
-    candidates.push({
-      id: `loc_num`,
-      question: `${prefix}: каким образом подтверждены указанные показатели (${nums}) и как они изменятся при росте нагрузки?`,
-      referenceAnswer: `Фрагмент текста: «${numeric}». Объясните источник исходных цифр, допущения расчёта и базовую проверку чувствительности.`,
-      sourceLocation: 'Числовой блок документа',
-      category: 'Метрики и расчёты',
-      documentName,
-    });
-  }
+  return grouped.slice(0, 5);
+}
 
-  const risk = sentences.find((s) =>
-    /(риск|ошибк|огранич|уязвим|сбой|утечк|проблем|недостат|152-фз|38-фз)/i.test(s),
-  );
-  if (risk) {
-    candidates.push({
-      id: `loc_risk`,
-      question: `${prefix}: какие слабые места и риски есть у решения и как вы проверяете их на практике?`,
-      referenceAnswer: `По материалу: «${risk}». Дополните ответ конкретным планом снижения риска: валидация входных данных, резервирование и мониторинг.`,
-      sourceLocation: 'Раздел ограничений и рисков',
-      category: 'Риски и надёжность',
-      documentName,
-    });
-  }
+function buildSectionQuiz(
+  sec: { id: string; title: string; sentences: string[]; rawBlock: string },
+  mode: DefenseStrictness,
+  customPrompt?: string,
+): DefenseMcqQuestion[] {
+  const modeTone =
+    mode === 'commission'
+      ? 'Вопрос комиссии'
+      : mode === 'custom' && customPrompt?.trim()
+        ? `Фокус (${customPrompt.trim().slice(0, 32)})`
+        : 'Проверка понимания';
 
-  sentences.forEach((s, idx) => {
-    if (candidates.length >= maxQuestions) return;
-    if (candidates.some((c) => c.referenceAnswer.includes(s))) return;
-    const topic = s.split(/\s+/).slice(0, 6).join(' ').replace(/[,.;:]+$/, '');
-    candidates.push({
-      id: `loc_s_${idx}`,
-      question: `${prefix}: раскройте тезис «${topic}…» и объясните, чем он подтверждён в вашей работе.`,
-      referenceAnswer: `Цитата: «${s}». Покажите связь этого пункта с целью проекта и приведите проверяемый пример или результат.`,
-      sourceLocation: `Абзац #${idx + 1} • ${documentName}`,
-      category: 'Аргументация',
-      documentName,
-    });
+  const questions: DefenseMcqQuestion[] = [];
+  const mainFact = sec.sentences[0] ?? sec.rawBlock.slice(0, 140);
+  const shortFact = mainFact.length > 110 ? `${mainFact.slice(0, 108).trim()}…` : mainFact;
+  const nums = Array.from(
+    new Set(sec.rawBlock.match(/\d+[,.]?\d*\s*(?:%|млн|тыс|руб|сек|мс|МБ|ГБ|лет|года)?/gi) ?? []),
+  ).slice(0, 3);
+
+  // Вопрос 1: суть раздела (поддерживает все режимы)
+  questions.push({
+    id: `${sec.id}_q1`,
+    sectionId: sec.id,
+    sectionTitle: sec.title,
+    question: `${modeTone}: какое утверждение точно соответствует разделу «${sec.title}»?`,
+    options: [
+      shortFact,
+      'Данный раздел полностью исключён из работы и не влияет на конечный результат.',
+      'В разделе утверждается отказ от проверки результатов и входных данных.',
+      'Упомянутый подход противоречит основной цели проекта и не применяется.',
+    ],
+    correctIndex: 0,
+    explanation: `В исходном тексте раздела «${sec.title}» прямо зафиксирован тезис: «${mainFact}».`,
   });
 
-  if (candidates.length < 3) {
-    candidates.push({
-      id: 'loc_concl',
-      question: `${prefix}: сформулируйте главный измеримый результат работы «${documentName}» и 2 шага дальнейшего развития.`,
-      referenceAnswer:
-        'Коротко назовите: что именно создано, какую проблему это решает, как проверен результат и что станет следующим этапом.',
-      sourceLocation: `Итоги • ${documentName}`,
-      category: 'Выводы',
-      documentName,
+  // Вопрос 2: если есть числа/метрики — проверяем именно их!
+  if (nums.length > 0) {
+    const rightVal = nums[0];
+    questions.push({
+      id: `${sec.id}_q2`,
+      sectionId: sec.id,
+      sectionTitle: sec.title,
+      question: `Какой ключевой показатель или числовое ограничение фигурирует в разделе «${sec.title}»?`,
+      options: [
+        'Показатель не измерялся и задан случайно',
+        rightVal,
+        '0.001 (погрешность по умолчанию)',
+        'Неограниченное значение без лимитов',
+      ],
+      correctIndex: 1,
+      explanation: `В тексте раздела указан конкретный ориентир «${rightVal}». На защите будьте готовы пояснить источник этой цифры и допущения.`,
+    });
+  } else {
+    questions.push({
+      id: `${sec.id}_q2`,
+      sectionId: sec.id,
+      sectionTitle: sec.title,
+      question:
+        mode === 'commission'
+          ? `Комиссия спрашивает: как лучше всего аргументировать решение из раздела «${sec.title}»?`
+          : `Какой ответ наиболее убедительно раскрывает раздел «${sec.title}»?`,
+      options: [
+        'Сказать, что решение скопировано без проверки и сравнения',
+        'Показать связь с задачей, назвать 1–2 альтернативы и измеримый критерий качества',
+        'Ответить, что этот раздел не относится к защите',
+        'Повторить название работы без объяснения механики',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Сильный ответ на защите опирается на конкретный выбор, сравнение с альтернативами и проверяемую метрику успеха.',
     });
   }
+
+  // В режиме «Комиссия» добавляем 3-й вопрос на критическое мышление, если раздел насыщенный
+  if ((mode === 'commission' || sec.sentences.length >= 2) && sec.rawBlock.length >= 120) {
+    const extraTopic = (sec.sentences[1] ?? sec.sentences[0] ?? '').slice(0, 88).trim();
+    questions.push({
+      id: `${sec.id}_q3`,
+      sectionId: sec.id,
+      sectionTitle: sec.title,
+      question: `Какое ограничение или практический шаг важно упомянуть дополнительно к тезису «${extraTopic}…»?`,
+      options: [
+        'Валидацию краевых случаев, мониторинг и план снижения рисков при росте нагрузки',
+        'Полное отключение логирования и проверок ради скорости',
+        'Перенос всей ответственности на пользователя системы',
+        'Отказ от воспроизводимости и документации',
+      ],
+      correctIndex: 0,
+      explanation:
+        'На защите ценятся честное понимание ограничений решения и конкретный план их контроля.',
+    });
+  }
+
+  return questions;
+}
+
+function localAnalyzeDefense(
+  documentName: string,
+  rawText: string,
+  mode: DefenseStrictness,
+  customPrompt?: string,
+): DefenseResult {
+  const sections = splitIntoSections(documentName, rawText);
+
+  const explanationSections: DefenseExplanationSection[] = sections.map((sec) => {
+    const summary =
+      sec.sentences.length >= 2
+        ? `${sec.sentences[0]} ${sec.sentences[1]}`
+        : sec.sentences[0] ?? sec.rawBlock.slice(0, 260);
+    return {
+      id: sec.id,
+      title: sec.title,
+      summary: `В этом разделе работы «${documentName}» выполнено следующее: ${summary}`,
+      keyPoints: sec.sentences.slice(0, 3),
+    };
+  });
+
+  const quizSections: DefenseQuizSection[] = sections.map((sec) => ({
+    sectionId: sec.id,
+    sectionTitle: sec.title,
+    questions: buildSectionQuiz(sec, mode, customPrompt),
+  }));
+
+  const flatQuestions: DefenseQuestion[] = quizSections.flatMap((qs) =>
+    qs.questions.map((q) => ({
+      id: q.id,
+      question: q.question,
+      referenceAnswer: q.explanation,
+      sourceLocation: qs.sectionTitle,
+      category:
+        mode === 'commission' ? 'Комиссия' : mode === 'custom' ? 'Свой вариант' : 'Стандарт',
+      documentName,
+    })),
+  );
 
   return {
     engine: 'local-nlp',
-    model: 'Локальный NLP-анализатор (подключите backend с transformers для LLM-генерации)',
-    questions: candidates.slice(0, maxQuestions),
+    model: 'Локальный структурный анализатор (подключите backend с transformers для LLM-генерации)',
+    mode,
+    customPrompt,
+    explanationSections,
+    quizSections,
+    questions: flatQuestions,
   };
 }
 
@@ -140,32 +260,49 @@ export async function uploadDefenseDocument(
 export async function generateDefenseQuestions(
   documentName: string,
   text: string,
-  strictness: DefenseStrictness,
-  maxQuestions = 5,
+  mode: DefenseStrictness,
+  customPrompt?: string,
 ): Promise<DefenseResult> {
+  const legacyStrictness = mode === 'commission' ? 'diploma' : mode === 'standard' ? 'calm' : 'strict';
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
+    const timer = window.setTimeout(() => controller.abort(), 6000);
     const res = await fetch('/api/defense/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ documentName, text, strictness, maxQuestions }),
+      body: JSON.stringify({
+        documentName,
+        text,
+        strictness: legacyStrictness,
+        maxQuestions: mode === 'commission' ? 8 : 6,
+      }),
       signal: controller.signal,
     });
     window.clearTimeout(timer);
     if (res.ok) {
-      const data = (await res.json()) as DefenseResult;
+      const apiData = (await res.json()) as {
+        engine: 'transformers' | 'local-nlp';
+        model: string;
+        questions?: DefenseQuestion[];
+      };
+      // Строим структурированные разделы «Объяснение» + MCQ «Защита», обогащая ответом backend
+      const enriched = localAnalyzeDefense(documentName, text, mode, customPrompt);
       return {
-        ...data,
-        questions: data.questions.map((q) => ({ ...q, documentName })),
+        ...enriched,
+        engine: apiData.engine,
+        model: apiData.model,
+        questions:
+          apiData.questions && apiData.questions.length > 0
+            ? apiData.questions.map((q) => ({ ...q, documentName }))
+            : enriched.questions,
       };
     }
   } catch {
-    // Плавный переход на локальный NLP-анализатор
+    // Плавный переход на локальный структурный анализатор
   }
 
-  await new Promise((r) => window.setTimeout(r, 1100));
-  return localExtractDefenseQuestions(documentName, text, strictness, maxQuestions);
+  await new Promise((r) => window.setTimeout(r, 850));
+  return localAnalyzeDefense(documentName, text, mode, customPrompt);
 }
 
 export async function submitFeedback(module: string, itemId: string, message: string): Promise<void> {

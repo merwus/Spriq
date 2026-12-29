@@ -59,6 +59,7 @@ import {
 } from '../data/programmingCurriculum';
 import { getExpandedTheory } from '../data/theoryExpander';
 import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
+import { saveLastLearningSpot } from '../services/resumeTracker';
 import {
   getPreviousWorkingFile,
   getProjectFile,
@@ -151,7 +152,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   );
   const [choosingPetProject, setChoosingPetProject] = useState(false);
 
-  // Автосохранение позиции навигации в Программировании
+  // Автосохранение позиции навигации в Программировании + точка «Продолжить обучение»
   useEffect(() => {
     try {
       const payload: SavedCodeNav = {
@@ -166,6 +167,44 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       window.localStorage.setItem(CODE_NAV_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
+    }
+
+    if (hubTab === 'languages' && langId) {
+      const langObj = PROGRAMMING_LANGUAGES.find((l) => l.id === langId);
+      const tObj = langObj?.topics.find((t) => t.id === selectedTopicId);
+      if (langObj && tObj) {
+        saveLastLearningSpot({
+          route: 'learning',
+          learningSection: 'code',
+          label: `${langObj.name} • ${topicTab === 'practice' ? 'Практика' : 'Теория'}`,
+          subtitle: tObj.title,
+        });
+      } else if (langObj) {
+        saveLastLearningSpot({
+          route: 'learning',
+          learningSection: 'code',
+          label: `Программирование • ${langObj.name}`,
+          subtitle:
+            langSubTab === 'progress'
+              ? 'Дерево развития и файлы'
+              : langSubTab === 'product'
+                ? 'Сборка продукта'
+                : 'Список тем курса',
+        });
+      }
+    } else if (hubTab && hubTab !== 'languages') {
+      const sec = CS_HUB_SECTIONS.find((s) => s.id === hubTab);
+      const lesson = selectedCsLessonId
+        ? ALL_CS_LESSONS.find((l) => l.id === selectedCsLessonId)
+        : null;
+      if (sec) {
+        saveLastLearningSpot({
+          route: 'learning',
+          learningSection: 'code',
+          label: sec.title,
+          subtitle: lesson ? lesson.title : 'Обзор раздела',
+        });
+      }
     }
   }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab]);
 

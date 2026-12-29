@@ -32,6 +32,7 @@ import {
   type ShortCheckResponse,
   type SyncReport,
 } from '../services/egeApi';
+import { loadExamNav, saveExamNav, saveLastLearningSpot } from '../services/resumeTracker';
 
 interface ExamPageProps {
   exam: ExamKind;
@@ -87,18 +88,59 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
   const [syncReports, setSyncReports] = useState<SyncReport[] | null>(null);
   const [lastSyncText, setLastSyncText] = useState<string>('каждые 12 ч');
 
-  // Сброс при переключении ЕГЭ ↔ ОГЭ
+  // Восстановление сохранённой позиции при переключении ЕГЭ ↔ ОГЭ (для «Продолжить обучение» и F5)
   useEffect(() => {
-    setSubjectId(null);
-    setActiveVariant(null);
-    setMode('variants');
+    const saved = loadExamNav(exam);
+    if (saved && saved.subjectId && subjects.some((s) => s.id === saved.subjectId)) {
+      setSubjectId(saved.subjectId);
+      setMode(saved.mode);
+      setSelectedNumber(saved.selectedNumber || 1);
+      setActiveTaskId(saved.activeTaskId);
+      if (saved.activeVariantNumber !== null) {
+        const list = getVariantSummaries(exam, saved.subjectId, 100);
+        const found = list.find((v) => v.number === saved.activeVariantNumber) ?? null;
+        setActiveVariant(found);
+      } else {
+        setActiveVariant(null);
+      }
+    } else {
+      setSubjectId(null);
+      setActiveVariant(null);
+      setMode('variants');
+      setSelectedNumber(1);
+    }
     setSourceFilter('all');
     setYearFilter('all');
     setDiffFilter('all');
     setSearchQuery('');
-    setSelectedNumber(1);
     setSyncReports(null);
   }, [exam, subjects]);
+
+  // Автосохранение позиции для кнопки «Продолжить обучение»
+  useEffect(() => {
+    saveExamNav({
+      exam,
+      subjectId,
+      mode,
+      activeVariantNumber: activeVariant?.number ?? null,
+      activeTaskId,
+      selectedNumber,
+    });
+    if (subjectId) {
+      const subjMeta = subjects.find((s) => s.id === subjectId);
+      const taskLabel = activeTaskId ? activeTaskId.split('_').pop() : null;
+      saveLastLearningSpot({
+        route: 'learning',
+        learningSection: exam,
+        label: `${examLabel} • ${subjMeta?.name ?? subjectId}`,
+        subtitle: activeVariant
+          ? `Вариант №${activeVariant.number}${taskLabel ? `, задание ${taskLabel}` : ''}`
+          : mode === 'number'
+            ? `Нарешивание номера №${selectedNumber}`
+            : 'Выбор варианта',
+      });
+    }
+  }, [exam, examLabel, subjects, subjectId, mode, activeVariant, activeTaskId, selectedNumber]);
 
   useEffect(() => {
     let active = true;

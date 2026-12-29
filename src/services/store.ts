@@ -10,6 +10,8 @@ export function getDefaultState(): AppDataState {
   return {
     isPro: false,
     theme: 'light',
+    username: 'Студент',
+    avatarColor: '#0f766e',
     defenseDate: null,
     weeklyDefenseUsed: 0,
     weeklyDefenseLimit: 2,

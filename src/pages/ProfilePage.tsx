@@ -17,6 +17,7 @@ import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 interface ProfilePageProps {
   data: AppDataState;
   backendHealth: BackendHealth | null;
+  onUpdateIdentity: (username: string, avatarColor: string) => void;
   onTogglePro: () => void;
   onToggleTheme: () => void;
   onSetDefenseDate: (date: string | null) => void;
@@ -25,9 +26,12 @@ interface ProfilePageProps {
   onResetProgress: () => void;
 }
 
+const AVATAR_COLORS = ['#0f766e', '#0284c7', '#7c3aed', '#ea580c', '#e11d48', '#16a34a'];
+
 export function ProfilePage({
   data,
   backendHealth,
+  onUpdateIdentity,
   onTogglePro,
   onToggleTheme,
   onSetDefenseDate,
@@ -36,6 +40,7 @@ export function ProfilePage({
   onResetProgress,
 }: ProfilePageProps) {
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  const initials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
 
   const mathAcc =
     data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
@@ -63,6 +68,61 @@ export function ProfilePage({
             Дата защиты, интервальное повторение (SM-2), тариф Spriq Free / Pro, тема оформления и
             состояние локальной модели Transformers.
           </p>
+        </div>
+      </div>
+
+      {/* Профиль пользователя (юзернейм и аватар) */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: '50%',
+              background: data.avatarColor || '#0f766e',
+              color: '#fff',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 20,
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            {initials}
+          </div>
+          <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Юзернейм (отображается в правом верхнем углу)
+              <input
+                className="input"
+                style={{ marginTop: 4, maxWidth: 280 }}
+                value={data.username}
+                maxLength={28}
+                onChange={(e) => onUpdateIdentity(e.target.value, data.avatarColor)}
+                placeholder="Ваш никнейм"
+              />
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Цвет аватара:</span>
+              {AVATAR_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => onUpdateIdentity(data.username, c)}
+                  aria-label={c}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    background: c,
+                    border: data.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
+                    cursor: 'pointer',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 

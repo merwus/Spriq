@@ -1,14 +1,12 @@
 export type RouteId =
   | 'overview'
+  | 'learning'
   | 'defense'
-  | 'math'
-  | 'ege'
-  | 'oge'
-  | 'code'
-  | 'games'
+  | 'spriki'
+  | 'custom_courses'
   | 'profile';
 
-export type DefenseStrictness = 'calm' | 'strict' | 'diploma';
+export type DefenseStrictness = 'standard' | 'commission' | 'custom';
 
 export type ReviewQuality = 'again' | 'hard' | 'good' | 'easy';
 
@@ -30,9 +28,36 @@ export interface DefenseQuestion {
   srs?: SrsMetadata;
 }
 
+export interface DefenseExplanationSection {
+  id: string;
+  title: string;
+  summary: string;
+  keyPoints: string[];
+}
+
+export interface DefenseMcqQuestion {
+  id: string;
+  sectionId: string;
+  sectionTitle: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface DefenseQuizSection {
+  sectionId: string;
+  sectionTitle: string;
+  questions: DefenseMcqQuestion[];
+}
+
 export interface DefenseResult {
   engine: 'transformers' | 'local-nlp';
   model: string;
+  mode: DefenseStrictness;
+  customPrompt?: string;
+  explanationSections: DefenseExplanationSection[];
+  quizSections: DefenseQuizSection[];
   questions: DefenseQuestion[];
 }
 
@@ -93,6 +118,8 @@ export interface BackendHealth {
 export interface AppDataState {
   isPro: boolean;
   theme: 'light' | 'dark';
+  username: string;
+  avatarColor: string;
   defenseDate: string | null;
   weeklyDefenseUsed: number;
   weeklyDefenseLimit: number;

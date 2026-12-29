@@ -1,24 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
+  BookOpen,
   Calculator,
-  Code2,
-  Gamepad2,
-  GraduationCap,
+  FolderKanban,
   LayoutDashboard,
   Moon,
   ShieldCheck,
   Sun,
-  User,
 } from 'lucide-react';
 import { BrandMark } from './components/BrandMark';
-import { CodePage } from './pages/CodePage';
+import { CustomCoursesPage } from './pages/CustomCoursesPage';
 import { DefensePage } from './pages/DefensePage';
-import { ExamPage } from './pages/ExamPage';
-import { GamesPage } from './pages/GamesPage';
+import { LearningPage } from './pages/LearningPage';
 import { MathPage } from './pages/MathPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { fetchBackendHealth } from './services/api';
+import type { LastLearningSpot, LearningSectionId } from './services/resumeTracker';
 import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
@@ -33,19 +31,21 @@ import type {
 const LAST_ROUTE_KEY = 'spriq_last_route_v1';
 const VALID_ROUTES: RouteId[] = [
   'overview',
+  'learning',
   'defense',
-  'math',
-  'ege',
-  'oge',
-  'code',
-  'games',
+  'spriki',
+  'custom_courses',
   'profile',
 ];
 
 function loadLastRoute(): RouteId {
   try {
-    const raw = window.localStorage.getItem(LAST_ROUTE_KEY) as RouteId | null;
-    if (raw && VALID_ROUTES.includes(raw)) return raw;
+    const raw = window.localStorage.getItem(LAST_ROUTE_KEY);
+    if (!raw) return 'overview';
+    if (VALID_ROUTES.includes(raw as RouteId)) return raw as RouteId;
+    // Миграция старых сохранённых маршрутов
+    if (raw === 'ege' || raw === 'oge' || raw === 'code') return 'learning';
+    if (raw === 'math' || raw === 'games') return 'spriki';
   } catch {
     // Ignore storage errors
   }
@@ -57,6 +57,8 @@ export function App() {
   const [data, setData] = useState<AppDataState>(() => loadState());
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [requestedLearningSection, setRequestedLearningSection] =
+    useState<LearningSectionId | null>(null);
 
   // Сохранение последней открытой вкладки (чтобы открывалась после F5)
   useEffect(() => {
@@ -67,17 +69,14 @@ export function App() {
     }
   }, [route]);
 
-  // Сохранение состояния в localStorage
   useEffect(() => {
     saveState(data);
   }, [data]);
 
-  // Синхронизация темы
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', data.theme);
   }, [data.theme]);
 
-  // Проверка доступности Python-бэкенда с Hugging Face transformers
   useEffect(() => {
     let active = true;
     void fetchBackendHealth().then((health) => {
@@ -93,6 +92,21 @@ export function App() {
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
+  }
+
+  function handleResumeLearning(spot: LastLearningSpot | null) {
+    if (!spot) {
+      setRoute('learning');
+      return;
+    }
+    if (spot.route === 'custom_courses') {
+      setRoute('custom_courses');
+      return;
+    }
+    if (spot.learningSection) {
+      setRequestedLearningSection(spot.learningSection);
+    }
+    setRoute('learning');
   }
 
   function handleCompleteDefense(_res: DefenseResult) {
@@ -146,7 +160,7 @@ export function App() {
         codeSolvedIds: [...prev.codeSolvedIds, taskId],
       });
     });
-    showToast('Задача по коду засчитана');
+    showToast('Шаг засчитан');
   }
 
   function handleGameEnd(won: boolean) {
@@ -164,90 +178,74 @@ export function App() {
       ...getDefaultState(),
       theme: prev.theme,
       isPro: prev.isPro,
+      username: prev.username,
+      avatarColor: prev.avatarColor,
     }));
     showToast('Статистика сброшена');
   }
 
-  const navMain: Array<{ id: RouteId; label: string; icon: React.ReactNode; badge?: string }> = [
-    { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={18} strokeWidth={1.8} /> },
+  const navItems: Array<{ id: RouteId; label: string; icon: React.ReactNode; badge?: string }> = [
+    { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
+    { id: 'learning', label: 'Обучение', icon: <BookOpen size={19} strokeWidth={1.8} /> },
     {
       id: 'defense',
       label: 'Спринт-защита',
-      icon: <ShieldCheck size={18} strokeWidth={1.8} />,
+      icon: <ShieldCheck size={19} strokeWidth={1.8} />,
       badge: data.hardQuestions.length > 0 ? String(data.hardQuestions.length) : undefined,
     },
-  ];
-
-  const navPractice: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
-    { id: 'math', label: 'Сприки', icon: <Calculator size={18} strokeWidth={1.8} /> },
-    { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
-    { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
-    { id: 'code', label: 'Программирование', icon: <Code2 size={18} strokeWidth={1.8} /> },
-    { id: 'games', label: 'Мини-игры', icon: <Gamepad2 size={18} strokeWidth={1.8} /> },
+    { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
+    {
+      id: 'custom_courses',
+      label: 'Пользовательские программы',
+      icon: <FolderKanban size={19} strokeWidth={1.8} />,
+    },
   ];
 
   const mobileTabs: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
+    { id: 'learning', label: 'Обучение', icon: <BookOpen size={19} strokeWidth={1.8} /> },
     { id: 'defense', label: 'Защита', icon: <ShieldCheck size={19} strokeWidth={1.8} /> },
-    { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={19} strokeWidth={1.8} /> },
-    { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={19} strokeWidth={1.8} /> },
-    { id: 'profile', label: 'Профиль', icon: <User size={19} strokeWidth={1.8} /> },
+    { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
+    { id: 'custom_courses', label: 'Курсы', icon: <FolderKanban size={19} strokeWidth={1.8} /> },
   ];
+
+  const avatarInitials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar */}
-      <aside className="sidebar">
+      {/* Desktop Sidebar — раскрывается при наведении мыши */}
+      <aside className="sidebar" aria-label="Боковая панель">
         <div className="brand-row">
           <BrandMark size={34} />
-          <div>
+          <div className="sidebar-label">
             <div className="brand-title">Spriq</div>
-            <div className="brand-sub">Интеллектуальные спринты</div>
+            <div className="brand-sub">Учёба и практика</div>
           </div>
         </div>
 
-        <nav aria-label="Основная навигация">
-          {navMain.map((item) => (
+        <nav aria-label="Основная навигация" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
+              title={item.label}
               className={`nav-item ${route === item.id ? 'active' : ''}`}
               onClick={() => setRoute(item.id)}
             >
               {item.icon}
-              <span>{item.label}</span>
-              {item.badge && <span className="nav-item-badge">{item.badge}</span>}
-            </button>
-          ))}
-
-          <div className="nav-section-label">Тренировки</div>
-          {navPractice.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item ${route === item.id ? 'active' : ''}`}
-              onClick={() => setRoute(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
+              <span className="sidebar-label">{item.label}</span>
+              {item.badge && (
+                <span className="nav-item-badge sidebar-label">{item.badge}</span>
+              )}
             </button>
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className={`nav-item ${route === 'profile' ? 'active' : ''}`}
-            onClick={() => setRoute('profile')}
-          >
-            <User size={18} strokeWidth={1.8} />
-            <span>Профиль</span>
-            <span className="nav-item-badge">{data.isPro ? 'PRO' : 'FREE'}</span>
-          </button>
-
+        <div className="sidebar-footer" style={{ marginTop: 'auto' }}>
           <button
             type="button"
             className="nav-item"
+            title={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
             onClick={() =>
               setData((prev) => ({
                 ...prev,
@@ -255,8 +253,14 @@ export function App() {
               }))
             }
           >
-            {data.theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
-            <span>{data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}</span>
+            {data.theme === 'dark' ? (
+              <Sun size={19} strokeWidth={1.8} />
+            ) : (
+              <Moon size={19} strokeWidth={1.8} />
+            )}
+            <span className="sidebar-label">
+              {data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+            </span>
           </button>
         </div>
       </aside>
@@ -268,9 +272,20 @@ export function App() {
           <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className={`badge ${data.isPro ? 'badge-accent' : ''}`}>
-            {data.isPro ? 'PRO' : 'FREE'}
-          </span>
+          <button
+            type="button"
+            className="profile-chip"
+            onClick={() => setRoute('profile')}
+            aria-label="Открыть профиль"
+          >
+            <span
+              className="profile-avatar"
+              style={{ background: data.avatarColor || '#0f766e' }}
+            >
+              {avatarInitials}
+            </span>
+            <span>{data.username || 'Студент'}</span>
+          </button>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -290,12 +305,44 @@ export function App() {
 
       {/* Main Content */}
       <div className="main-area">
+        {/* Desktop Top-Right Profile */}
+        <div className="desktop-topbar no-print">
+          <button
+            type="button"
+            className="profile-chip"
+            onClick={() => setRoute('profile')}
+          >
+            <span
+              className="profile-avatar"
+              style={{ background: data.avatarColor || '#0f766e' }}
+            >
+              {avatarInitials}
+            </span>
+            <span>{data.username || 'Студент'}</span>
+            <span className={`badge ${data.isPro ? 'badge-accent' : ''}`} style={{ padding: '1px 6px', fontSize: 10 }}>
+              {data.isPro ? 'PRO' : 'FREE'}
+            </span>
+          </button>
+        </div>
+
         <main className="main-content" key={route}>
           {route === 'overview' && (
             <OverviewPage
               data={data}
-              backendHealth={backendHealth}
               onNavigate={setRoute}
+              onResumeLearning={handleResumeLearning}
+            />
+          )}
+
+          {route === 'learning' && (
+            <LearningPage
+              egeSolved={data.egeSolved}
+              egeCorrect={data.egeCorrect}
+              codeSolvedIds={data.codeSolvedIds}
+              onEgeAnswer={handleEgeAnswer}
+              onCodeSolve={handleCodeSolve}
+              requestedSection={requestedLearningSection}
+              onClearRequestedSection={() => setRequestedLearningSection(null)}
             />
           )}
 
@@ -309,47 +356,25 @@ export function App() {
             />
           )}
 
-          {route === 'math' && (
+          {route === 'spriki' && (
             <MathPage
               isPro={data.isPro}
               totalSolved={data.mathSolved}
               totalCorrect={data.mathCorrect}
               bestStreak={data.mathBestStreak}
+              gamesWon={data.gamesWon}
+              gamesPlayed={data.gamesPlayed}
+              onGameEnd={handleGameEnd}
               onAnswer={handleMathAnswer}
               onToast={showToast}
             />
           )}
 
-          {route === 'ege' && (
-            <ExamPage
-              exam="ege"
-              totalSolved={data.egeSolved}
-              totalCorrect={data.egeCorrect}
-              onAnswer={handleEgeAnswer}
-            />
-          )}
-
-          {route === 'oge' && (
-            <ExamPage
-              exam="oge"
-              totalSolved={data.egeSolved}
-              totalCorrect={data.egeCorrect}
-              onAnswer={handleEgeAnswer}
-            />
-          )}
-
-          {route === 'code' && (
-            <CodePage
-              solvedIds={data.codeSolvedIds}
-              onSolve={handleCodeSolve}
-            />
-          )}
-
-          {route === 'games' && (
-            <GamesPage
-              gamesWon={data.gamesWon}
-              gamesPlayed={data.gamesPlayed}
-              onGameEnd={handleGameEnd}
+          {route === 'custom_courses' && (
+            <CustomCoursesPage
+              username={data.username || 'Студент'}
+              onStepSolved={handleCodeSolve}
+              onToast={showToast}
             />
           )}
 
@@ -357,6 +382,9 @@ export function App() {
             <ProfilePage
               data={data}
               backendHealth={backendHealth}
+              onUpdateIdentity={(username, avatarColor) =>
+                setData((prev) => ({ ...prev, username, avatarColor }))
+              }
               onTogglePro={() =>
                 setData((prev) => ({ ...prev, isPro: !prev.isPro }))
               }

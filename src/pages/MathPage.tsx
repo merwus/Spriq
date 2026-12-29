@@ -7,9 +7,11 @@ import {
   Coins,
   Flag,
   Flame,
+  Gamepad2,
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { GamesPage } from './GamesPage';
 import { LogicSection } from '../components/LogicSection';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
@@ -19,11 +21,14 @@ interface MathPageProps {
   totalSolved: number;
   totalCorrect: number;
   bestStreak: number;
+  gamesWon: number;
+  gamesPlayed: number;
+  onGameEnd: (won: boolean) => void;
   onAnswer: (correct: boolean, currentStreak: number) => void;
   onToast: (message: string) => void;
 }
 
-type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz';
+type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz' | 'games';
 
 interface TextProblem {
   id: string;
@@ -395,6 +400,9 @@ export function MathPage({
   totalSolved,
   totalCorrect,
   bestStreak,
+  gamesWon,
+  gamesPlayed,
+  onGameEnd,
   onAnswer,
   onToast,
 }: MathPageProps) {
@@ -488,6 +496,11 @@ export function MathPage({
             <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Блиц</div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Короткие вопросы по информатике и общей эрудиции.</div>
           </button>
+          <button type="button" className="card card-interactive" onClick={() => setSection('games')}>
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Gamepad2 size={20} /></div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Мини-игры</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Шахматы с реальными правилами и морской бой против бота.</div>
+          </button>
         </div>
       )}
 
@@ -546,6 +559,13 @@ export function MathPage({
           }}
         >
           <Sparkles size={14} /> Блиц
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${section === 'games' ? 'active' : ''}`}
+          onClick={() => setSection('games')}
+        >
+          <Gamepad2 size={14} /> Мини-игры
         </button>
       </div>
       )}
@@ -729,8 +749,17 @@ export function MathPage({
         />
       )}
 
+      {/* Подраздел: Мини-игры */}
+      {section === 'games' && (
+        <GamesPage
+          gamesWon={gamesWon}
+          gamesPlayed={gamesPlayed}
+          onGameEnd={onGameEnd}
+        />
+      )}
+
       {/* Подразделы: Финансы / Блиц */}
-      {section !== null && section !== 'math' && section !== 'logic' && currentText && (
+      {section !== null && section !== 'math' && section !== 'logic' && section !== 'games' && currentText && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <span className={`badge ${currentText.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
