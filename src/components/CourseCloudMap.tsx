@@ -52,6 +52,57 @@ function safeId(input: string): string {
   return input.replace(/[^a-zA-Z0-9]+/g, '_');
 }
 
+/** Рисует мягкий клубок облака (пересекающиеся округлые лопасти, объединённые общей тенью). */
+function PuffCluster({
+  cx,
+  cy,
+  r,
+  fill,
+  highlight,
+  stroke,
+  strokeWidth,
+  filterId,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  fill: string;
+  highlight: string;
+  stroke: string;
+  strokeWidth: number;
+  filterId: string;
+}) {
+  const rx = r * 1.18;
+  const ry = r * 0.78;
+  return (
+    <g filter={`url(#${filterId})`}>
+      {/* Основная форма клубка из 4 перекрывающихся эллипсов */}
+      <ellipse cx={cx - r * 0.42} cy={cy + r * 0.08} rx={rx * 0.62} ry={ry * 0.78} fill={fill} />
+      <ellipse cx={cx + r * 0.42} cy={cy + r * 0.08} rx={rx * 0.62} ry={ry * 0.78} fill={fill} />
+      <ellipse cx={cx} cy={cy - r * 0.16} rx={rx * 0.72} ry={ry * 0.76} fill={fill} />
+      <ellipse
+        cx={cx}
+        cy={cy + r * 0.05}
+        rx={rx * 0.88}
+        ry={ry * 0.76}
+        fill={fill}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+      />
+      {/* Деликатный верхний блик, создающий мягкий объём */}
+      <ellipse
+        cx={cx - r * 0.12}
+        cy={cy - r * 0.22}
+        rx={rx * 0.46}
+        ry={ry * 0.30}
+        fill={highlight}
+        opacity={0.55}
+        style={{ pointerEvents: 'none' }}
+      />
+    </g>
+  );
+}
+
 export function CourseCloudMap({
   courses,
   matchingCourses,
@@ -83,7 +134,7 @@ export function CourseCloudMap({
       selectedStepType !== 'ALL',
   );
 
-  // Реальный + базовый спрос за последние 3 месяца (90 дней)
+  // Реальный + базовый спрос за 3 месяца
   const demandByCat = useMemo(() => {
     const out: Record<string, number> = {};
     for (const dom of CLOUD_DOMAINS) {
@@ -101,7 +152,7 @@ export function CourseCloudMap({
     [demandByCat],
   );
 
-  // Подсчёт совпадений — выбранное облако и вложенный эллипс ВСЕГДА остаются яркими!
+  // Вычисление совпадений: выбранный клубок и его облако НИКОГДА не затемняются!
   const { matchingCategories, matchingSubIds } = useMemo(() => {
     const cats = new Set<string>();
     const subs = new Set<string>();
@@ -120,7 +171,6 @@ export function CourseCloudMap({
         continue;
       }
 
-      // Явно выбранный маленький эллипс (sub) ВСЕГДА подсвечивает и себя, и родительское облако!
       const ownsSelectedSub = Boolean(
         selectedSubId && dom.subdomains.some((s) => s.id === selectedSubId),
       );
@@ -130,13 +180,8 @@ export function CourseCloudMap({
         continue;
       }
 
-      // Если пользователь выбрал конкретную категорию или под-облако — другие категории затемняем
-      if (selectedCategory !== 'Все' && selectedCategory !== dom.category) {
-        continue;
-      }
-      if (selectedSubId && !ownsSelectedSub) {
-        continue;
-      }
+      if (selectedCategory !== 'Все' && selectedCategory !== dom.category) continue;
+      if (selectedSubId && !ownsSelectedSub) continue;
 
       const queryHitsDom =
         !q ||
@@ -147,15 +192,10 @@ export function CourseCloudMap({
       const hasCourseHere = matchingCourseCats.has(dom.category);
 
       let domActive = false;
-      if (selectedCategory === dom.category) {
-        domActive = true;
-      } else if (levelOrTypeActive) {
-        domActive = hasCourseHere;
-      } else if (q || kwFilter) {
-        domActive = hasCourseHere || (queryHitsDom && kwHitsDom);
-      } else {
-        domActive = true;
-      }
+      if (selectedCategory === dom.category) domActive = true;
+      else if (levelOrTypeActive) domActive = hasCourseHere;
+      else if (q || kwFilter) domActive = hasCourseHere || (queryHitsDom && kwHitsDom);
+      else domActive = true;
 
       if (domActive) cats.add(dom.category);
 
@@ -172,9 +212,8 @@ export function CourseCloudMap({
 
         if (selectedCategory === dom.category && !q && !kwFilter && !levelOrTypeActive) {
           subs.add(sub.id);
-        } else if (subHitsCourse || ((subHitsQuery && subHitsKw) && (q || kwFilter))) {
+        } else if (subHitsCourse || (subHitsQuery && subHitsKw && (q || kwFilter))) {
           subs.add(sub.id);
-          // Никогда не затемняем родителя, если внутри него светится совпавший подраздел
           cats.add(dom.category);
         } else if (levelOrTypeActive && hasCourseHere && !q && !kwFilter) {
           subs.add(sub.id);
@@ -194,7 +233,21 @@ export function CourseCloudMap({
     selectedStepType,
   ]);
 
-  // Объект для нижней информационной строки (hovered приоритетнее, иначе selected)
+  // Сортировка слоёв (z-order): активное/наведённое облако всегда выносится поверх соседей!
+  const orderedDomains = useMemo(() => {
+    const activeCat = hovered?.node.category ?? (selectedCategory !== 'Все' ? selectedCategory : null);
+    return [...CLOUD_DOMAINS].sort((a, b) => {
+      // Сначала большие задние облака, потом меньшие слегка накладываются сверху
+      const aTop = a.category === activeCat ? 1 : 0;
+      const bTop = b.category === activeCat ? 1 : 0;
+      if (aTop !== bTop) return aTop - bTop;
+      // Центр «Программирование» — крупный якорь позади краёв, но чуть выше дальних если выбран
+      if (a.category === 'Программирование') return -1;
+      if (b.category === 'Программирование') return 1;
+      return b.demand3m - a.demand3m;
+    });
+  }, [hovered, selectedCategory]);
+
   const inspector = useMemo(() => {
     if (hovered?.kind === 'sub') {
       const share = totalDemand > 0 ? Math.round((hovered.sub.demand3m / totalDemand) * 100) : 0;
@@ -221,9 +274,7 @@ export function CourseCloudMap({
     if (selectedCategory !== 'Все') {
       const dom = CLOUD_DOMAINS.find((d) => d.category === selectedCategory);
       if (dom) {
-        const sub = selectedSubId
-          ? dom.subdomains.find((s) => s.id === selectedSubId)
-          : null;
+        const sub = selectedSubId ? dom.subdomains.find((s) => s.id === selectedSubId) : null;
         if (sub) {
           return {
             title: `${dom.shortLabel} › ${sub.label}`,
@@ -266,7 +317,7 @@ export function CourseCloudMap({
         boxShadow: 'var(--shadow-sm)',
       }}
     >
-      {/* Верхняя дизайнерская панель карты */}
+      {/* Верхняя панель карты */}
       <div
         style={{
           display: 'flex',
@@ -274,7 +325,7 @@ export function CourseCloudMap({
           alignItems: 'center',
           gap: 12,
           flexWrap: 'wrap',
-          padding: '14px 20px',
+          padding: '13px 18px',
           borderBottom: '1px solid var(--border)',
           background: 'var(--surface)',
         }}
@@ -283,20 +334,21 @@ export function CourseCloudMap({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <TrendingUp size={16} color="var(--accent)" />
             <strong style={{ fontSize: 15, letterSpacing: '-0.015em' }}>
-              Карта востребованных направлений
+              Облако востребованных направлений
             </strong>
             <span className="badge badge-accent mono" style={{ fontSize: 10.5 }}>
               {totalDemand.toLocaleString('ru-RU')} уч. / 3 мес.
             </span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Размер облаков показывает реальный интерес пользователей • фокус: <strong style={{ color: 'var(--text-secondary)' }}>{activeBreadcrumb}</strong>
+            Чем крупнее облако и его клубок — тем выше спрос • фокус:{' '}
+            <strong style={{ color: 'var(--text-secondary)' }}>{activeBreadcrumb}</strong>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="badge mono" style={{ fontSize: 11 }}>
-            Найдено программ: {matchingCourses.length}
+            Курсов: {matchingCourses.length}
           </span>
           {hasActiveFilter && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}>
@@ -306,184 +358,226 @@ export function CourseCloudMap({
         </div>
       </div>
 
-      {/* Интерактивный атлас эллипсов-облаков */}
+      {/* Компактная легенда оттенков направлений */}
       <div
         style={{
-          position: 'relative',
+          display: 'flex',
+          gap: 6,
+          flexWrap: 'wrap',
+          padding: '8px 18px',
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--surface-hover)',
+          alignItems: 'center',
+        }}
+      >
+        {CLOUD_DOMAINS.map((dom) => {
+          const active = selectedCategory === dom.category;
+          const dimmed = hasActiveFilter && !matchingCategories.has(dom.category);
+          return (
+            <button
+              key={`leg_${dom.category}`}
+              type="button"
+              onClick={() => onSelectCategory(active ? 'Все' : dom.category)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 11,
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer',
+                border: `1px solid ${active ? dom.stroke : 'var(--border)'}`,
+                background: active ? (isDark ? dom.fillDarkTop : dom.fillLightTop) : 'var(--surface)',
+                color: 'var(--text)',
+                opacity: dimmed ? 0.32 : 1,
+                transition: 'opacity 200ms ease, border-color 180ms ease',
+              }}
+            >
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: dom.stroke,
+                }}
+              />
+              {dom.shortLabel}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Тесная композиция переплетающихся облаков с клубками */}
+      <div
+        style={{
           background: isDark
-            ? 'radial-gradient(ellipse 68% 64% at 50% 50%, rgba(20, 184, 166, 0.10) 0%, #0f1318 72%)'
-            : 'radial-gradient(ellipse 68% 64% at 50% 50%, rgba(15, 118, 110, 0.065) 0%, #f7f7f4 74%)',
+            ? 'radial-gradient(ellipse 75% 75% at 50% 50%, rgba(20, 184, 166, 0.08) 0%, #0d1117 85%)'
+            : 'radial-gradient(ellipse 75% 75% at 50% 50%, rgba(255, 255, 255, 1) 0%, #eef2f5 88%)',
         }}
       >
         <svg
-          viewBox="0 0 1200 660"
+          viewBox="0 0 1120 600"
           width="100%"
           role="img"
-          aria-label="Интерактивная карта облаков разделов обучения за последние 3 месяца"
+          aria-label="Карта облаков востребованных разделов обучения за последние 3 месяца"
           style={{ display: 'block', maxHeight: 540, userSelect: 'none' }}
         >
           <defs>
-            {/* Тонкая фоновая точечная сетка в стиле студийного атласа */}
-            <pattern id="atlasDotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
-              <circle
-                cx="2"
-                cy="2"
-                r="0.9"
-                fill={isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.065)'}
-              />
-            </pattern>
-
-            {/* Атмосферный ореол под центральным облаком */}
-            <radialGradient id="centerAtmosphere" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity={isDark ? '0.20' : '0.11'} />
-              <stop offset="65%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity="0.03" />
-              <stop offset="100%" stopColor={isDark ? '#14b8a6' : '#0f766e'} stopOpacity="0" />
-            </radialGradient>
-
-            {/* Объёмные мягкие тени */}
-            <filter id="atlasMainShadow" x="-18%" y="-18%" width="136%" height="142%">
+            {/* Мягкая внешняя тень всего облака */}
+            <filter id="cumulusOuterShadow" x="-16%" y="-16%" width="132%" height="140%">
               <feDropShadow
                 dx="0"
-                dy="10"
-                stdDeviation="13"
-                floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.46' : '0.095'}
-              />
-            </filter>
-            <filter id="atlasSubShadow" x="-24%" y="-24%" width="148%" height="156%">
-              <feDropShadow
-                dx="0"
-                dy="5"
-                stdDeviation="6.5"
+                dy="8"
+                stdDeviation="11"
                 floodColor={isDark ? '#000000' : '#0f172a'}
                 floodOpacity={isDark ? '0.52' : '0.16'}
               />
             </filter>
-            <filter id="atlasSubHoverShadow" x="-28%" y="-28%" width="156%" height="164%">
+            {/* Выраженная тень для активного / наведённого облака */}
+            <filter id="cumulusActiveShadow" x="-18%" y="-18%" width="136%" height="144%">
               <feDropShadow
                 dx="0"
-                dy="8"
-                stdDeviation="9"
+                dy="12"
+                stdDeviation="15"
                 floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.62' : '0.22'}
+                floodOpacity={isDark ? '0.68' : '0.26'}
+              />
+            </filter>
+            {/* Деликатная тень клубков-подразделов внутри облака */}
+            <filter id="puffSubShadow" x="-26%" y="-26%" width="152%" height="160%">
+              <feDropShadow
+                dx="0"
+                dy="4"
+                stdDeviation="5.5"
+                floodColor={isDark ? '#000000' : '#0f172a'}
+                floodOpacity={isDark ? '0.56' : '0.19'}
+              />
+            </filter>
+            <filter id="puffSubHoverShadow" x="-30%" y="-30%" width="160%" height="168%">
+              <feDropShadow
+                dx="0"
+                dy="7"
+                stdDeviation="8"
+                floodColor={isDark ? '#000000' : '#0f172a'}
+                floodOpacity={isDark ? '0.68' : '0.28'}
               />
             </filter>
 
-            {/* Градиентная заливка для каждого родительского облака */}
-            {CLOUD_DOMAINS.map((dom) => {
-              const gid = `domGrad_${safeId(dom.category)}`;
-              return (
-                <linearGradient key={gid} id={gid} x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor={isDark ? dom.fillDarkTop : dom.fillLightTop} />
-                  <stop offset="100%" stopColor={isDark ? dom.fillDarkBottom : dom.fillLightBottom} />
-                </linearGradient>
-              );
-            })}
+            {/* Индивидуальный градиент для каждого направления */}
+            {CLOUD_DOMAINS.map((dom) => (
+              <linearGradient
+                key={`g_${dom.category}`}
+                id={`cloudGrad_${safeId(dom.category)}`}
+                x1="15%"
+                y1="0%"
+                x2="85%"
+                y2="100%"
+              >
+                <stop offset="0%" stopColor={isDark ? dom.fillDarkTop : dom.fillLightTop} />
+                <stop offset="100%" stopColor={isDark ? dom.fillDarkBottom : dom.fillLightBottom} />
+              </linearGradient>
+            ))}
           </defs>
 
-          {/* Точечная сетка + концентрические кольца орбит */}
-          <rect width="1200" height="660" fill="url(#atlasDotGrid)" />
-          <ellipse
-            cx="600"
-            cy="332"
-            rx="340"
-            ry="236"
-            fill="url(#centerAtmosphere)"
-          />
-          <ellipse
-            cx="600"
-            cy="332"
-            rx="315"
-            ry="222"
-            fill="none"
-            stroke={isDark ? 'rgba(148,163,184,0.09)' : 'rgba(15,23,42,0.055)'}
-            strokeWidth="1"
-          />
-          <ellipse
-            cx="600"
-            cy="332"
-            rx="475"
-            ry="288"
-            fill="none"
-            stroke={isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.04)'}
-            strokeWidth="1"
-          />
-
-          {/* Облака и вложенные разделы */}
-          {CLOUD_DOMAINS.map((dom) => {
+          {orderedDomains.map((dom) => {
             const isSelectedDom = selectedCategory === dom.category && !selectedSubId;
             const isParentOfSelectedSub = Boolean(
               selectedSubId && dom.subdomains.some((s) => s.id === selectedSubId),
             );
             const isDomMatch = !hasActiveFilter || matchingCategories.has(dom.category);
+            const isHoveredDom = hovered?.kind === 'domain' && hovered.node.category === dom.category;
+            const isActiveLayer = isSelectedDom || isHoveredDom || isParentOfSelectedSub;
+            const groupDimmed = !isDomMatch && !isParentOfSelectedSub;
+
             const demand = demandByCat[dom.category] ?? dom.demand3m;
             const sharePct = totalDemand > 0 ? Math.round((demand / totalDemand) * 100) : 0;
+            const gradUrl = `url(#cloudGrad_${safeId(dom.category)})`;
             const subFill = isDark ? dom.subFillDark : dom.subFillLight;
-            const isHoveredDom = hovered?.kind === 'domain' && hovered.node.category === dom.category;
+            const subHi = isDark ? dom.subFillDarkHi : dom.subFillLightHi;
             const isCenter = dom.category === 'Программирование';
-            const gradId = `domGrad_${safeId(dom.category)}`;
 
-            // Важно: родительская группа НИКОГДА не затемняется, если выбран её внутренний эллипс!
-            const groupDimmed = !isDomMatch && !isParentOfSelectedSub;
+            // Сортируем клубки так, чтобы наведённый или выбранный всегда всплывал наверх внутри облака
+            const orderedSubs = [...dom.subdomains].sort((a, b) => {
+              const aUp = selectedSubId === a.id || (hovered?.kind === 'sub' && hovered.sub.id === a.id) ? 1 : 0;
+              const bUp = selectedSubId === b.id || (hovered?.kind === 'sub' && hovered.sub.id === b.id) ? 1 : 0;
+              if (aUp !== bUp) return aUp - bUp;
+              return b.demand3m - a.demand3m;
+            });
 
             return (
               <g
                 key={dom.category}
                 style={{
-                  opacity: groupDimmed ? 0.17 : 1,
-                  filter: groupDimmed ? 'grayscale(0.65)' : 'none',
-                  transition: 'opacity 260ms ease, filter 260ms ease',
+                  opacity: groupDimmed ? 0.16 : 1,
+                  filter: groupDimmed ? 'grayscale(0.7)' : 'none',
+                  transition: 'opacity 250ms ease, filter 250ms ease',
                 }}
               >
-                {/* Активный мягкий ореол вокруг выбранного большого облака */}
-                {(isSelectedDom || isParentOfSelectedSub) && (
-                  <ellipse
-                    cx={dom.cx}
-                    cy={dom.cy}
-                    rx={dom.rx + 7}
-                    ry={dom.ry + 7}
-                    fill="none"
-                    stroke={dom.stroke}
-                    strokeOpacity={isDark ? '0.45' : '0.32'}
-                    strokeWidth="2.5"
-                    style={{ pointerEvents: 'none' }}
-                  />
-                )}
-
-                {/* Родительский эллипс */}
+                {/* Силуэт большого облака из тесно слитых лопастей + тень */}
                 <g
                   style={{ cursor: 'pointer' }}
+                  filter={isActiveLayer ? 'url(#cumulusActiveShadow)' : 'url(#cumulusOuterShadow)'}
                   onMouseEnter={() => setHovered({ kind: 'domain', node: dom })}
                   onMouseLeave={() => setHovered(null)}
                   onClick={() =>
-                    onSelectCategory(selectedCategory === dom.category && !selectedSubId ? 'Все' : dom.category)
+                    onSelectCategory(
+                      selectedCategory === dom.category && !selectedSubId ? 'Все' : dom.category,
+                    )
                   }
                 >
+                  {/* Обводка-ореол при выборе */}
+                  {(isSelectedDom || isParentOfSelectedSub) &&
+                    dom.lobes.map((l, idx) => (
+                      <ellipse
+                        key={`rim_${idx}`}
+                        cx={dom.cx + l.ox}
+                        cy={dom.cy + l.oy}
+                        rx={l.rx + 4}
+                        ry={l.ry + 4}
+                        fill={dom.stroke}
+                        opacity={0.42}
+                      />
+                    ))}
+
+                  {/* Лопасти облака */}
+                  {dom.lobes.map((l, idx) => (
+                    <ellipse
+                      key={`lobe_${idx}`}
+                      cx={dom.cx + l.ox}
+                      cy={dom.cy + l.oy}
+                      rx={l.rx}
+                      ry={l.ry}
+                      fill={gradUrl}
+                    />
+                  ))}
                   <ellipse
                     cx={dom.cx}
                     cy={dom.cy}
-                    rx={dom.rx}
-                    ry={dom.ry}
-                    fill={`url(#${gradId})`}
-                    stroke={
-                      isSelectedDom || isHoveredDom
-                        ? dom.stroke
-                        : isDark
-                          ? 'rgba(255,255,255,0.14)'
-                          : 'rgba(255,255,255,0.88)'
-                    }
-                    strokeWidth={isSelectedDom ? 2.6 : isHoveredDom ? 2 : 1.6}
-                    filter="url(#atlasMainShadow)"
-                    style={{ transition: 'stroke 180ms ease, stroke-width 180ms ease' }}
+                    rx={dom.mainRx}
+                    ry={dom.mainRy}
+                    fill={gradUrl}
                   />
+                  {/* Верхний мягкий свет на шапке облака */}
+                  <ellipse
+                    cx={dom.cx - dom.mainRx * 0.08}
+                    cy={dom.cy - dom.mainRy * 0.42}
+                    rx={dom.mainRx * 0.62}
+                    ry={dom.mainRy * 0.28}
+                    fill="#ffffff"
+                    opacity={isDark ? 0.06 : 0.36}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                </g>
 
-                  {/* Заголовок родительского облака */}
+                {/* Название и спрос большого облака */}
+                <g style={{ pointerEvents: 'none' }}>
                   <text
-                    x={dom.cx}
+                    x={dom.labelX}
                     y={dom.labelY}
                     textAnchor="middle"
-                    fill={isDark ? '#f3f4f6' : '#0f172a'}
-                    fontSize={isCenter ? 22 : dom.rx >= 150 ? 15.5 : 14}
+                    fill={isDark ? '#f8fafc' : '#0f172a'}
+                    fontSize={isCenter ? 21 : dom.mainRx >= 138 ? 14.5 : 13}
                     fontWeight={800}
                     letterSpacing="-0.02em"
                     fontFamily="Inter, system-ui, sans-serif"
@@ -491,23 +585,23 @@ export function CourseCloudMap({
                     {dom.shortLabel}
                   </text>
                   <text
-                    x={dom.cx}
-                    y={dom.labelY + (isCenter ? 19 : 16)}
+                    x={dom.labelX}
+                    y={dom.labelY + (isCenter ? 17 : 14)}
                     textAnchor="middle"
-                    fill={isDark ? '#cbd5e1' : '#475569'}
-                    fontSize={isCenter ? 11.5 : 10}
-                    fontWeight={600}
+                    fill={isDark ? '#e2e8f0' : '#334155'}
+                    fontSize={isCenter ? 11.2 : 9.6}
+                    fontWeight={700}
                     fontFamily="JetBrains Mono, monospace"
+                    opacity={0.85}
                   >
-                    {demand.toLocaleString('ru-RU')} уч. · {sharePct}%
+                    {demand.toLocaleString('ru-RU')} · {sharePct}%
                   </text>
                 </g>
 
-                {/* Вложенные эллипсы-подразделы (минимально отличающийся оттенок + мягкая тень) */}
-                {dom.subdomains.map((sub) => {
+                {/* Вложенные клубки-подразделы (размер = востребованность внутри облака!) */}
+                {orderedSubs.map((sub) => {
                   const isSubSelected = selectedSubId === sub.id;
                   const isSubHovered = hovered?.kind === 'sub' && hovered.sub.id === sub.id;
-                  // Если выбран конкретный маленький эллипс — подсвечен ТОЛЬКО он, остальные внутри родителя приглушены
                   const isSubBright = selectedSubId
                     ? isSubSelected
                     : !hasActiveFilter || matchingSubIds.has(sub.id);
@@ -517,11 +611,11 @@ export function CourseCloudMap({
                       key={sub.id}
                       style={{
                         cursor: 'pointer',
-                        opacity: isSubBright ? 1 : 0.34,
-                        transition: 'opacity 220ms ease, transform 200ms ease',
+                        opacity: isSubBright ? 1 : 0.32,
+                        transition: 'opacity 220ms ease, transform 180ms ease',
                         transformBox: 'fill-box',
                         transformOrigin: 'center',
-                        transform: isSubSelected || isSubHovered ? 'scale(1.04)' : 'scale(1)',
+                        transform: isSubSelected || isSubHovered ? 'scale(1.06)' : 'scale(1)',
                       }}
                       onMouseEnter={(e) => {
                         e.stopPropagation();
@@ -533,48 +627,45 @@ export function CourseCloudMap({
                         onSelectSubDomain(dom.category, isSubSelected ? null : sub);
                       }}
                     >
-                      <ellipse
+                      <PuffCluster
                         cx={sub.cx}
                         cy={sub.cy}
-                        rx={sub.rx}
-                        ry={sub.ry}
+                        r={sub.baseR}
                         fill={subFill}
+                        highlight={subHi}
                         stroke={
-                          isSubSelected
-                            ? dom.stroke
-                            : isSubHovered
-                              ? dom.stroke
-                              : isDark
-                                ? 'rgba(255,255,255,0.16)'
-                                : 'rgba(255,255,255,0.85)'
-                        }
-                        strokeWidth={isSubSelected ? 2.4 : isSubHovered ? 1.8 : 1.15}
-                        filter={
                           isSubSelected || isSubHovered
-                            ? 'url(#atlasSubHoverShadow)'
-                            : 'url(#atlasSubShadow)'
+                            ? dom.stroke
+                            : isDark
+                              ? 'rgba(255,255,255,0.14)'
+                              : 'rgba(255,255,255,0.65)'
                         }
+                        strokeWidth={isSubSelected ? 2.2 : isSubHovered ? 1.7 : 0.8}
+                        filterId={isSubSelected || isSubHovered ? 'puffSubHoverShadow' : 'puffSubShadow'}
                       />
                       <text
                         x={sub.cx}
-                        y={sub.cy - (sub.ry >= 30 ? 3 : 2)}
+                        y={sub.cy - 2}
                         textAnchor="middle"
                         fill={isDark ? '#f8fafc' : '#0f172a'}
-                        fontSize={isCenter ? 13 : sub.rx >= 66 ? 11 : 10.2}
+                        fontSize={sub.baseR >= 48 ? 12.2 : sub.baseR >= 38 ? 10.6 : 9.4}
                         fontWeight={700}
-                        letterSpacing="-0.01em"
+                        letterSpacing="-0.015em"
                         fontFamily="Inter, system-ui, sans-serif"
+                        style={{ pointerEvents: 'none' }}
                       >
                         {sub.label}
                       </text>
                       <text
                         x={sub.cx}
-                        y={sub.cy + (sub.ry >= 30 ? 13 : 11)}
+                        y={sub.cy + (sub.baseR >= 44 ? 12 : 10)}
                         textAnchor="middle"
-                        fill={isDark ? '#cbd5e1' : '#475569'}
-                        fontSize={isCenter ? 10 : 8.8}
+                        fill={isDark ? '#cbd5e1' : '#334155'}
+                        fontSize={sub.baseR >= 44 ? 9.6 : 8.4}
                         fontWeight={600}
                         fontFamily="JetBrains Mono, monospace"
+                        opacity={0.85}
+                        style={{ pointerEvents: 'none' }}
                       >
                         {sub.demand3m.toLocaleString('ru-RU')}
                       </text>
@@ -587,13 +678,13 @@ export function CourseCloudMap({
         </svg>
       </div>
 
-      {/* Нижняя студийная панель деталей (никогда не перекрывает облака!) */}
+      {/* Нижняя панель деталей */}
       <div
         style={{
-          minHeight: 54,
-          padding: '10px 20px',
+          minHeight: 50,
+          padding: '10px 18px',
           borderTop: '1px solid var(--border)',
-          background: 'var(--surface-hover)',
+          background: 'var(--surface)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -603,7 +694,7 @@ export function CourseCloudMap({
       >
         {inspector ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
               <span
                 style={{
                   width: 10,
@@ -642,8 +733,8 @@ export function CourseCloudMap({
         ) : (
           <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={13} color="var(--accent)" />
-            Наведите на любое облако для подробностей или нажмите на большой/вложенный эллипс для
-            мгновенной фильтрации каталога.
+            Наведите на облако или клубок — он всплывёт поверх соседей с подробной статистикой.
+            Клик фильтрует каталог, остальное затемняется.
           </div>
         )}
       </div>
