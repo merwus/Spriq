@@ -15,6 +15,19 @@ export interface ProgTopic {
   milestone?: string;
 }
 
+export interface CourseSource {
+  name: string;
+  url: string;
+  kind: 'Официальная' | 'Интерактивный курс' | 'Учебник';
+}
+
+export interface PetProjectSpec {
+  title: string;
+  summary: string;
+  features: string[];
+  outcome: string;
+}
+
 export interface ProgLanguage {
   id: ProgLangId;
   name: string;
@@ -22,9 +35,11 @@ export interface ProgLanguage {
   fileExt: string;
   courseTitle: string;
   courseUrl: string;
+  sources: CourseSource[];
   tagline: string;
   capstoneTitle: string;
   capstoneGoal: string;
+  petProject: PetProjectSpec;
   topics: ProgTopic[];
 }
 
@@ -68,9 +83,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'py',
     courseTitle: 'The Python Tutorial (docs.python.org)',
     courseUrl: 'https://docs.python.org/3/tutorial/',
+    sources: [
+      { name: 'The Python Tutorial', url: 'https://docs.python.org/3/tutorial/', kind: 'Официальная' },
+      { name: 'Code-basics: Python', url: 'https://code-basics.com/languages/python', kind: 'Интерактивный курс' },
+      { name: 'Metanit: Руководство по Python', url: 'https://metanit.com/python/tutorial/', kind: 'Учебник' },
+      { name: 'Exercism: Python Track', url: 'https://exercism.org/tracks/python', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Бэкенд, автоматизация, анализ данных и ML',
-    capstoneTitle: 'Сквозной проект: Движок трекера подготовки Spriq CLI',
-    capstoneGoal: 'Шаг за шагом собираем ядро консольного трекера: модели данных, парсинг ввода, статистику попыток, сортировку лидеров, сохранение в файл, генераторы и асинхронную загрузку.',
+    capstoneTitle: 'Пет-проект: Консольный трекер привычек и учёбы',
+    capstoneGoal: 'Создадим небольшой удобный CLI-трекер для ежедневной подготовки: добавление целей, отметка выполнения, подсчёт статистики и сохранение в файл.',
+    petProject: {
+      title: 'Консольный трекер привычек и учёбы (CLI + JSON)',
+      summary: 'Небольшая полезная программа для терминала, которая помогает записывать учебные задачи, отмечать прогресс и сохранять историю между запусками.',
+      features: [
+        'Добавление новой задачи с названием и категорией',
+        'Просмотр списка задач со статусом выполнения',
+        'Отметка задачи выполненной и подсчёт процента прогресса',
+        'Фильтрация и сортировка задач по статусу или длине',
+        'Сохранение данных в локальный файл (with open)',
+      ],
+      outcome: 'Готовая утилита, которую можно запускать в терминале и положить в своё портфолио на GitHub.',
+    },
     topics: [
       makeTopic(
         'py_vars',
@@ -297,9 +330,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'sql',
     courseTitle: 'PostgreSQL Documentation (postgresql.org)',
     courseUrl: 'https://www.postgresql.org/docs/current/tutorial.html',
+    sources: [
+      { name: 'PostgreSQL Tutorial', url: 'https://www.postgresql.org/docs/current/tutorial.html', kind: 'Официальная' },
+      { name: 'SQL Academy (тренажёр)', url: 'https://sql-academy.org/ru/trainer', kind: 'Интерактивный курс' },
+      { name: 'SQL-Ex (задачник)', url: 'https://www.sql-ex.ru/', kind: 'Интерактивный курс' },
+      { name: 'SQLBolt', url: 'https://sqlbolt.com/', kind: 'Учебник' },
+    ],
     tagline: 'Реляционные БД и аналитика (реальный SQLite WASM)',
-    capstoneTitle: 'Сквозной проект: Аналитическая витрина Spriq Analytics',
-    capstoneGoal: 'Проходим путь аналитика данных от первых выборок до сложных оконных функций и накопительных метрик по таблице попыток students/attempts.',
+    capstoneTitle: 'Пет-проект: Аналитика для учебной платформы',
+    capstoneGoal: 'Соберём набор SQL-запросов для дашборда статистики: активные студенты, популярные модули, ранги лучших результатов и накопительный итог.',
+    petProject: {
+      title: 'Аналитический дашборд попыток студентов (SQL)',
+      summary: 'Реальный набор SQL-отчётов поверх таблицы attempts(id, user_id, module, score), отвечающий на вопросы владельца сервиса.',
+      features: [
+        'Поиск попыток с высоким баллом и фильтрация по модулю',
+        'Топ-3 лучших результатов и список активных предметов',
+        'Подсчёт количества попыток и среднего балла по каждому ученику',
+        'Ранжирование результатов внутри группы через оконные функции',
+        'Выделение учеников выше среднего уровня через подзапросы и CTE',
+      ],
+      outcome: 'Готовый портфель SQL-запросов, похожий на тестовое задание на позицию junior-аналитика.',
+    },
     topics: [
       makeTopic('sql_select', 'SELECT и выбор столбцов', 'Базовый', 'SELECT указывает, какие колонки вернуть, FROM — из какой таблицы.', `SELECT user_id, score FROM attempts;`, 'Выберите столбцы `user_id` и `score` из таблицы `attempts`.', `-- таблица attempts(id, user_id, module, score)\n`, `SELECT user_id, score FROM attempts;`, [/select/i, /user_id/i, /score/i, /from\s+attempts/i], 'Выбраны user_id и score.'),
       makeTopic('sql_where', 'Фильтрация WHERE', 'Базовый', 'WHERE отбирает строки, удовлетворяющие условию (=, !=, >=, AND, OR).', `SELECT * FROM attempts WHERE score >= 80;`, 'Выберите `user_id, score` из `attempts` где `score >= 85`.', `SELECT user_id, score FROM attempts\n`, `SELECT user_id, score FROM attempts\nWHERE score >= 85;`, [/where\s+score\s*>=\s*85/i], 'Отфильтрованы строки с score >= 85.'),
@@ -326,9 +377,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'ts',
     courseTitle: 'TypeScript Handbook (typescriptlang.org)',
     courseUrl: 'https://www.typescriptlang.org/docs/handbook/intro.html',
+    sources: [
+      { name: 'TypeScript Handbook', url: 'https://www.typescriptlang.org/docs/handbook/intro.html', kind: 'Официальная' },
+      { name: 'Code-basics: TypeScript', url: 'https://code-basics.com/languages/typescript', kind: 'Интерактивный курс' },
+      { name: 'TypeScript Deep Dive', url: 'https://basarat.gitbook.io/typescript/', kind: 'Учебник' },
+      { name: 'Exercism: TypeScript Track', url: 'https://exercism.org/tracks/typescript', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Типизированный JavaScript для веб-приложений и Node.js',
-    capstoneTitle: 'Сквозной проект: Типобезопасное ядро API-клиента Spriq',
-    capstoneGoal: 'Собираем контракты данных для фронтенда: модели пользователей, union-статусы, дженерики, utility-типы, type guards и асинхронные запросы.',
+    capstoneTitle: 'Пет-проект: Типобезопасный Todo-движок',
+    capstoneGoal: 'Построим надёжное ядро менеджера задач со строгими типами, статусами, фильтрами и безопасными асинхронными вызовами.',
+    petProject: {
+      title: 'Типобезопасный менеджер задач (Todo Core)',
+      summary: 'Библиотека типов и функций для фронтенда, в которой компилятор заранее ловит ошибки статусов, пустых полей и неверных ответов API.',
+      features: [
+        'Строгие интерфейсы User, Config и ролей доступа',
+        'Состояния загрузки и ошибок через discriminated unions',
+        'Фильтрация и выборка полей через Partial, Pick и Omit',
+        'Хранение счётчиков в типизированном словаре Record',
+        'Безопасная проверка неизвестных данных через Type Guards',
+      ],
+      outcome: 'Чистое TS-ядро, которое легко подключить к любому React- или Node.js-проекту.',
+    },
     topics: [
       makeTopic('ts_primitives', 'Базовые типы и аннотации', 'Базовый', 'TypeScript поддерживает string, number, boolean, null, undefined.', `const title: string = "Spriq";\nconst count: number = 10;`, 'Объявите `const app: string = "Spriq";` и `const version: number = 1;`.', `// переменные с типами\n`, `const app: string = "Spriq";\nconst version: number = 1;`, [/const\s+app\s*:\s*string/, /const\s+version\s*:\s*number/], 'Типы заданы явно.'),
       makeTopic('ts_arrays', 'Типизация массивов', 'Базовый', 'Массив чисел записывается как number[] или Array<number>.', `const scores: number[] = [80, 90];`, 'Создайте массив строк `const tags: string[] = ["ts", "react"];`.', `// массив строк\n`, `const tags: string[] = ["ts", "react"];`, [/const\s+tags\s*:\s*string\[\]/], 'Массив строк типизирован.'),
@@ -355,9 +424,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'go',
     courseTitle: 'A Tour of Go (go.dev/tour)',
     courseUrl: 'https://go.dev/tour/',
+    sources: [
+      { name: 'A Tour of Go', url: 'https://go.dev/tour/', kind: 'Официальная' },
+      { name: 'Go by Example', url: 'https://gobyexample.com/', kind: 'Учебник' },
+      { name: 'Code-basics: Go', url: 'https://code-basics.com/languages/go', kind: 'Интерактивный курс' },
+      { name: 'Exercism: Go Track', url: 'https://exercism.org/tracks/go', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Серверы, микросервисы и облачная инфраструктура',
-    capstoneTitle: 'Сквозной проект: Микросервис очереди проверки задач',
-    capstoneGoal: 'Проектируем бэкенд-сервис на Go: структуры, интерфейсы, обработка ошибок, безопасное закрытие ресурсов через defer, горутины и каналы.',
+    capstoneTitle: 'Пет-проект: Проверяльщик доступности сайтов',
+    capstoneGoal: 'Разберём основы конкурентного Go на примере утилиты, которая хранит список задач/URL, обрабатывает ошибки и параллельно рассылает результаты через каналы.',
+    petProject: {
+      title: 'Конкурентный URL Health Checker (Go)',
+      summary: 'Классический мини-проект на Go: программа хранит список сервисов, запускает проверки параллельно в горутинах и собирает статусы через каналы.',
+      features: [
+        'Структуры и методы для описания проверяемого сервиса',
+        'Слайсы и карты (map) для учёта результатов проверок',
+        'Явная обработка ошибок в стиле if err != nil',
+        'Гарантированное освобождение ресурсов через defer',
+        'Параллельные воркеры на горутинах и каналах',
+      ],
+      outcome: 'Практический шаблон бэкенд-утилиты, идеально подходящий для первого резюме Go-разработчика.',
+    },
     topics: [
       makeTopic('go_vars', 'Переменные и короткое объявление :=', 'Базовый', 'Внутри функций Go позволяет объявлять переменные без var с помощью :=.', `name := "Spriq"\ncount := 10`, 'Объявите `lang := "Go"` и `year := 2026`.', `// переменные\n`, `lang := "Go"\nyear := 2026`, [/lang\s*:=\s*["']Go["']/, /year\s*:=\s*2026/], 'Переменные объявлены.'),
       makeTopic('go_func', 'Функции и типы', 'Базовый', 'Типы параметров пишутся после имени: func square(n int) int.', `func add(a, b int) int { return a + b }`, 'Напишите `func square(n int) int` возвращающую `n * n`.', `package main\n\n`, `package main\n\nfunc square(n int) int {\n    return n * n\n}`, [/func\s+square\s*\(\s*n\s+int\s*\)\s*int/, /return\s+n\s*\*\s*n/], 'square(5) → 25.'),
@@ -384,9 +471,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'rs',
     courseTitle: 'The Rust Programming Language (The Book)',
     courseUrl: 'https://doc.rust-lang.org/book/',
+    sources: [
+      { name: 'The Rust Book', url: 'https://doc.rust-lang.org/book/', kind: 'Официальная' },
+      { name: 'Rust by Example', url: 'https://doc.rust-lang.org/rust-by-example/', kind: 'Учебник' },
+      { name: 'Code-basics: Rust', url: 'https://code-basics.com/languages/rust', kind: 'Интерактивный курс' },
+      { name: 'Exercism: Rust Track', url: 'https://exercism.org/tracks/rust', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Системное программирование и безопасность памяти',
-    capstoneTitle: 'Сквозной проект: Безопасный парсер и анализатор текстов',
-    capstoneGoal: 'Строим надёжную утилиту без утечек и null-ошибок: владение, заимствование, Option/Result, структуры, трейты, итераторы и замыкания.',
+    capstoneTitle: 'Пет-проект: Быстрый анализатор текста',
+    capstoneGoal: 'Собираем безопасную CLI-утилиту, которая разбирает строки без паник и null-ошибок с помощью Option, Result, итераторов и трейтов.',
+    petProject: {
+      title: 'Безопасный анализатор заметок (Rust CLI)',
+      summary: 'Мини-утилита на Rust: читает текст, безопасно парсит числа и команды, группирует состояния и выводит статистику.',
+      features: [
+        'Работа с неизменяемыми и изменяемыми данными (let / mut)',
+        'Заимствование строк (&str) без лишнего копирования в памяти',
+        'Структуры, enum-статусы и исчерпывающий match',
+        'Безопасный разбор ввода через Option и Result',
+        'Обработка коллекций через цепочки итераторов и замыкания',
+      ],
+      outcome: 'Быстрый бинарник с гарантиями безопасности памяти прямо на уровне компилятора.',
+    },
     topics: [
       makeTopic('rs_let', 'Неизменяемость let / mut', 'Базовый', 'В Rust переменные по умолчанию неизменяемы; для изменения нужен mut.', `let mut x = 1;\nx += 2;`, 'Создайте `let mut score = 10;` и выполните `score += 5;`.', `fn main() {\n    \n}`, `fn main() {\n    let mut score = 10;\n    score += 5;\n}`, [/let\s+mut\s+score\s*=\s*10/, /score\s*\+=\s*5/], 'score == 15.'),
       makeTopic('rs_types', 'Скалярные типы i32, f64, bool', 'Базовый', 'Rust строго типизирован: целые (i32, u64), вещественные (f64), bool, char.', `let flag: bool = true;`, 'Объявите `let age: i32 = 20;`.', `// i32\n`, `let age: i32 = 20;`, [/let\s+age\s*:\s*i32\s*=\s*20/], 'Тип i32 указан явно.'),
@@ -413,9 +518,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'cpp',
     courseTitle: 'cppreference & Modern C++ Guide',
     courseUrl: 'https://en.cppreference.com/',
+    sources: [
+      { name: 'cppreference.com', url: 'https://en.cppreference.com/', kind: 'Официальная' },
+      { name: 'LearnCpp.com', url: 'https://www.learncpp.com/', kind: 'Учебник' },
+      { name: 'Metanit: Руководство по C++', url: 'https://metanit.com/cpp/tutorial/', kind: 'Учебник' },
+      { name: 'Exercism: C++ Track', url: 'https://exercism.org/tracks/cpp', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Алгоритмы, производительность и системная разработка',
-    capstoneTitle: 'Сквозной проект: Движок лидерборда и кэша на Modern C++',
-    capstoneGoal: 'Разрабатываем быстрый модуль подсчёта рейтингов: STL-контейнеры, ссылки const&, алгоритмы сортировки, RAII, шаблоны и constexpr.',
+    capstoneTitle: 'Пет-проект: Быстрый лидерборд игроков',
+    capstoneGoal: 'Соберём модуль хранения и сортировки рейтингов с помощью контейнеров STL, ссылок const&, алгоритмов и умных указателей.',
+    petProject: {
+      title: 'Движок рейтинга и лидерборда (Modern C++)',
+      summary: 'Небольшое производительное ядро для подсчёта очков игроков, хранения частот и мгновенной сортировки результатов.',
+      features: [
+        'Хранение записей в std::vector и быстрый подсчёт в unordered_map',
+        'Передача строк по const std::string& без копирования',
+        'Сортировка через std::sort и лямбда-функции',
+        'Безопасное владение памятью через std::unique_ptr (RAII)',
+        'Обобщённые функции на шаблонах (template) и constexpr',
+      ],
+      outcome: 'Фундамент для олимпиадных решений, игровых модулей и собеседований по C++.',
+    },
     topics: [
       makeTopic('cpp_io', 'Ввод/вывод std::cout и std::cin', 'Базовый', 'Потоки из <iostream> обеспечивают типобезопасный ввод и вывод.', `std::cout << "Hi" << std::endl;`, 'Выведите `"Spriq"` с помощью `std::cout << "Spriq";`.', `#include <iostream>\n`, `#include <iostream>\nint main() {\n    std::cout << "Spriq";\n}`, [/std::cout\s*<<\s*"Spriq"/], 'Выведено Spriq.'),
       makeTopic('cpp_auto', 'Вывод типов auto', 'Базовый', 'auto автоматически определяет тип инициализатора, упрощая длинные типы итераторов.', `auto x = 42;`, 'Объявите `auto count = 10;` и `const auto pi = 3.14;`.', `// auto\n`, `auto count = 10;\nconst auto pi = 3.14;`, [/auto\s+count\s*=\s*10/, /const\s+auto\s+pi/], 'Типы выведены.'),
@@ -442,9 +565,27 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     fileExt: 'java',
     courseTitle: 'Oracle Java Documentation (docs.oracle.com)',
     courseUrl: 'https://docs.oracle.com/en/java/',
+    sources: [
+      { name: 'Oracle Java Docs', url: 'https://docs.oracle.com/en/java/', kind: 'Официальная' },
+      { name: 'Metanit: Руководство по Java', url: 'https://metanit.com/java/tutorial/', kind: 'Учебник' },
+      { name: 'Code-basics: Java', url: 'https://code-basics.com/languages/java', kind: 'Интерактивный курс' },
+      { name: 'Exercism: Java Track', url: 'https://exercism.org/tracks/java', kind: 'Интерактивный курс' },
+    ],
     tagline: 'Enterprise-системы, банки, Android и Spring Boot',
-    capstoneTitle: 'Сквозной проект: Сервис управления курсами (Java 17+)',
-    capstoneGoal: 'Создаём бизнес-слой приложения: неизменяемые record-модели, коллекции, Stream API, Optional, обработка исключений, generics и CompletableFuture.',
+    capstoneTitle: 'Пет-проект: Учёт студентов и курсов',
+    capstoneGoal: 'Реализуем чистый бизнес-слой приложения на Java 17+: неизменяемые record-классы, коллекции, Stream API, Optional и асинхронные операции.',
+    petProject: {
+      title: 'Мини-сервис учёта студентов и оценок (Java 17+)',
+      summary: 'Простой, но архитектурно взрослый каркас модели данных и фильтрации студентов без лишнего шаблонного кода.',
+      features: [
+        'Модели User и уровней сложности через record и enum',
+        'Хранение курсов в List, HashSet и HashMap',
+        'Выборка и преобразование оценок через Stream API',
+        'Защита от NullPointerException с помощью Optional',
+        'Обработка ошибок и фоновые задачи через CompletableFuture',
+      ],
+      outcome: 'Отличная база для перехода к Spring Boot и учебным курсовым проектам.',
+    },
     topics: [
       makeTopic('java_vars', 'Типы и вывод var', 'Базовый', 'С Java 10 локальные переменные можно объявлять через var, сохраняя строгую типизацию.', `var title = "Spriq";\nint count = 5;`, 'Объявите `String lang = "Java";` и `int year = 2026;`.', `// переменные\n`, `String lang = "Java";\nint year = 2026;`, [/String\s+lang\s*=\s*"Java"/, /int\s+year\s*=\s*2026/], 'Переменные объявлены.'),
       makeTopic('java_if', 'Условия и switch-выражение', 'Базовый', 'Современный switch возвращает значение с помощью стрелочной записи case ->.', `String res = switch (day) { case 1 -> "Пн"; default -> "Другой"; };`, 'Напишите `if (score >= 80) { return "ok"; }`.', `// условие\n`, `if (score >= 80) {\n    return "ok";\n}`, [/if\s*\(\s*score\s*>=\s*80\s*\)/], 'Проверка балла.'),

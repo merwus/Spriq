@@ -35,6 +35,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
   const [langId, setLangId] = useState<ProgLangId | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [viewingPetProject, setViewingPetProject] = useState(false);
   const [topicTab, setTopicTab] = useState<TopicTab>('theory');
   const [search, setSearch] = useState('');
 
@@ -73,6 +74,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   function openLanguage(nextLangId: ProgLangId) {
     setLangId(nextLangId);
     setSelectedTopicId(null);
+    setViewingPetProject(false);
     setSearch('');
     setStatus('idle');
     setFeedback('');
@@ -83,6 +85,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     if (!language) return;
     const tObj = language.topics.find((t) => t.id === topicId);
     if (!tObj) return;
+    setViewingPetProject(false);
     setSelectedTopicId(tObj.id);
     setTopicTab('theory');
     setCode(tObj.starterCode);
@@ -215,8 +218,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
-      {/* Шаг 2: Внутри языка — сквозной проект + список тем */}
-      {language && !topic && (
+      {/* Шаг 2: Внутри языка — список тем (с выделенным пунктом Пет-проекта ПЕРЕД темой 1) */}
+      {language && !topic && !viewingPetProject && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <button
@@ -226,50 +229,32 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             >
               <ArrowLeft size={14} /> Все языки
             </button>
-            <a
-              href={language.courseUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="badge badge-info"
-              style={{ textDecoration: 'none' }}
-            >
-              <BookOpen size={11} /> {language.courseTitle} <ExternalLink size={10} />
-            </a>
-          </div>
-
-          <div
-            className="card"
-            style={{
-              marginBottom: 16,
-              borderColor: 'var(--accent-border)',
-              background: 'linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 60%)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Layers size={18} color="var(--accent)" />
-                <strong style={{ fontSize: 16 }}>{language.capstoneTitle}</strong>
-              </div>
-              <span className="badge badge-accent tabular">
-                Этапов выполнено: {solvedInLang} / {language.topics.length}
-              </span>
-            </div>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.55 }}>
-              {language.capstoneGoal}
-            </p>
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{ width: `${Math.round((solvedInLang / language.topics.length) * 100)}%` }}
-              />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {language.sources.map((src) => (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="badge badge-info"
+                  style={{ textDecoration: 'none' }}
+                >
+                  {src.name} <ExternalLink size={10} />
+                </a>
+              ))}
             </div>
           </div>
 
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-              <h2 className="section-title" style={{ margin: 0 }}>
-                Темы курса ({filteredTopics.length})
-              </h2>
+              <div>
+                <h2 className="section-title" style={{ margin: 0 }}>
+                  {language.name} — список тем ({filteredTopics.length})
+                </h2>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  Прогресс: {solvedInLang} / {language.topics.length} тем • Источников: {language.sources.length}
+                </div>
+              </div>
               <input
                 className="input"
                 style={{ maxWidth: 260 }}
@@ -280,6 +265,55 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {/* Выделенный цветом пункт ПЕРЕД первой темой: описание пет-проекта */}
+              {!search.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setViewingPetProject(true)}
+                  className="card-interactive"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '14px 16px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1.5px solid var(--warning-border)',
+                    background: 'var(--warning-soft)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'var(--warning)',
+                        color: '#ffffff',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Layers size={15} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
+                        {language.petProject.title}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        Описание пет-проекта • каждую тему применяем для сборки этой задачи
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    <span className="badge badge-warning">Пет-проект</span>
+                    <ArrowRight size={16} color="var(--warning)" />
+                  </div>
+                </button>
+              )}
+
               {filteredTopics.map((t) => {
                 const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
                 const isSolved = solvedIds.includes(t.id);
@@ -345,6 +379,75 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
+      {/* Экран описания пет-проекта */}
+      {language && viewingPetProject && !topic && (
+        <div className="card" style={{ maxWidth: 860, borderColor: 'var(--warning-border)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setViewingPetProject(false)}
+            >
+              <ArrowLeft size={14} /> К списку тем
+            </button>
+            <span className="badge badge-warning">Стартовый пет-проект • {language.name}</span>
+          </div>
+
+          <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 10px' }}>
+            {language.petProject.title}
+          </h2>
+          <p style={{ fontSize: 15, lineHeight: 1.65, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+            {language.petProject.summary}
+          </p>
+
+          <div className="card-subtle" style={{ marginBottom: 16, background: 'var(--warning-soft)', borderColor: 'var(--warning-border)' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--warning)', marginBottom: 8 }}>
+              Что мы реализуем шаг за шагом
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7 }}>
+              {language.petProject.features.map((f, i) => (
+                <li key={i}>{f}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="card-subtle" style={{ marginBottom: 18 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent)', marginBottom: 4 }}>
+              Итог курса
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.55 }}>{language.petProject.outcome}</div>
+          </div>
+
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 8 }}>
+              Источники, на которых построен курс ({language.sources.length})
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {language.sources.map((src) => (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="badge badge-info"
+                  style={{ textDecoration: 'none' }}
+                >
+                  {src.name} ({src.kind}) <ExternalLink size={10} />
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => openTopic(language.topics[0].id)}
+          >
+            Начать с темы 1: {language.topics[0].title} <ArrowRight size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Шаг 3: Внутри темы — переключатель Теория / Практика */}
       {language && topic && expandedTheory && (
         <div>
@@ -388,26 +491,48 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 )}
               </div>
 
-              <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 14px' }}>{topic.title}</h2>
+              <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 10px' }}>{topic.title}</h2>
+              <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.55 }}>
+                {expandedTheory.intro}
+              </p>
 
               <div className="card-subtle" style={{ marginBottom: 16 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent)', marginBottom: 4 }}>
-                  1. Суть концепции
+                  1. Подробное объяснение концепции
                 </div>
                 <p style={{ fontSize: 15, lineHeight: 1.7, margin: 0 }}>{expandedTheory.concept}</p>
               </div>
 
               <div style={{ marginBottom: 16 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  2. Как это работает на практике
+                  2. Как это работает в реальной разработке
                 </div>
-                <p style={{ fontSize: 14.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: 0 }}>
+                <p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: 0 }}>
                   {expandedTheory.howItWorks}
                 </p>
               </div>
 
+              <div className="grid-2" style={{ gap: 10, marginBottom: 16 }}>
+                <div className="card-subtle">
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 4 }}>
+                    Подход новичка
+                  </div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                    {expandedTheory.noviceVsPro.novice}
+                  </div>
+                </div>
+                <div className="card-subtle" style={{ borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 4 }}>
+                    Как пишут в продакшене
+                  </div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+                    {expandedTheory.noviceVsPro.pro}
+                  </div>
+                </div>
+              </div>
+
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
-                3. Разбор примера
+                3. Разбор примера кода
               </div>
               <pre
                 className="mono"
@@ -427,7 +552,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
               <div className="card-subtle" style={{ marginBottom: 16, borderColor: 'var(--warning-border)', background: 'var(--warning-soft)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                  <AlertCircle size={14} /> Частые ошибки и на что обратить внимание
+                  <AlertCircle size={14} /> 4. Частые ошибки и на что обратить внимание
                 </div>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6 }}>
                   {expandedTheory.pitfalls.map((p, i) => (
@@ -436,25 +561,47 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </ul>
               </div>
 
-              <div className="card-subtle" style={{ marginBottom: 20 }}>
+              <div className="card-subtle" style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                  5. Чек-лист перед практикой
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+                  {expandedTheory.checklist.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="card-subtle" style={{ marginBottom: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 4 }}>
-                  <Layers size={14} /> Роль в сквозном проекте
+                  <Layers size={14} /> Роль в пет-проекте
                 </div>
                 <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                   {expandedTheory.capstoneConnection}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <a
-                  href={language.courseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-secondary btn-sm"
-                  style={{ textDecoration: 'none' }}
-                >
-                  Официальная документация <ExternalLink size={13} />
-                </a>
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                  Источники темы ({expandedTheory.sources.length})
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {expandedTheory.sources.map((src) => (
+                    <a
+                      key={src.url}
+                      href={src.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="badge badge-info"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      {src.name} <ExternalLink size={10} />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-primary"
