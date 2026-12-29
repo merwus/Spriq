@@ -13,6 +13,8 @@ export interface ProgTopic {
   requiredPatterns: RegExp[];
   expectedSummary: string;
   milestone?: string;
+  addonId?: string;
+  filePath?: string;
 }
 
 export interface CourseSource {

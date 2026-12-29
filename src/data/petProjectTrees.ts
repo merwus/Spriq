@@ -192,11 +192,26 @@ const EXTRA_PROJECT_FILES: Record<ProgLangId, Array<{ path: string; fileType: 'c
   ],
 };
 
+const DEFAULT_EXT: Record<ProgLangId, string> = {
+  python: 'py',
+  sql: 'sql',
+  typescript: 'ts',
+  go: 'go',
+  rust: 'rs',
+  cpp: 'cpp',
+  java: 'java',
+};
+
 export function getRealProjectPath(langId: ProgLangId, topic: ProgTopic, index: number): string {
+  if (topic.filePath) return topic.filePath;
   const list = PATH_MAPS[langId];
-  if (list && list[index]) return list[index];
+  if (list && list[index] && !topic.addonId) return list[index];
   const slug = topic.id.replace(/^[a-z]+_/, '');
-  return `${langId}_project/src/${String(index + 1).padStart(2, '0')}_${slug}.txt`;
+  const ext = DEFAULT_EXT[langId] ?? 'txt';
+  if (topic.addonId) {
+    return `${langId}_project/addons/${topic.addonId}/${slug}.${ext}`;
+  }
+  return `${langId}_project/src/${String(index + 1).padStart(2, '0')}_${slug}.${ext}`;
 }
 
 export function buildProjectTree(

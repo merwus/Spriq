@@ -16,8 +16,11 @@ export function getExpandedTheory(
   topic: ProgTopic,
   stepNumber: number,
   totalSteps: number,
+  addonMeta?: { name: string; sources: CourseSource[] },
 ): ExpandedTheory {
-  const sourceNames = lang.sources.map((s) => s.name).join(', ');
+  const effectiveSources =
+    addonMeta && addonMeta.sources.length > 0 ? addonMeta.sources : lang.sources;
+  const sourceNames = effectiveSources.map((s) => s.name).join(', ');
 
   const langFocus: Record<string, string> = {
     python:
@@ -44,7 +47,9 @@ export function getExpandedTheory(
         : `Продвинутая тема, которая отличает уверенного разработчика от новичка. Материалы ${sourceNames} показывают, как этот инструмент помогает писать безопасный, быстрый и масштабируемый код.`;
 
   return {
-    intro: `Раздел «${topic.title}» обобщает подходы из ${lang.sources.length} проверенных источников (${sourceNames}). Ниже разобраны суть идеи, поведение в реальном коде и типичные ошибки.`,
+    intro: addonMeta
+      ? `Дополнение «${addonMeta.name}» • раздел «${topic.title}». Материал расширяет базовый курс ${lang.name} на базе документации (${sourceNames}).`
+      : `Раздел «${topic.title}» обобщает подходы из ${effectiveSources.length} проверенных источников (${sourceNames}). Ниже разобраны суть идеи, поведение в реальном коде и типичные ошибки.`,
     concept: topic.theory,
     howItWorks: `${levelNotes} ${langFocus[lang.id] ?? ''}`,
     noviceVsPro: {
@@ -65,7 +70,9 @@ export function getExpandedTheory(
       'Могу объяснить каждую строку примера кода ниже своими словами.',
       `Готов применить «${topic.title}» на практике как этап ${stepNumber} пет-проекта «${lang.petProject.title}».`,
     ],
-    capstoneConnection: `Этап ${stepNumber} из ${totalSteps} пет-проекта «${lang.petProject.title}». Вы добавляете конкретный рабочий модуль в единое приложение на языке ${lang.name}.`,
-    sources: lang.sources,
+    capstoneConnection: addonMeta
+      ? `Модуль дополнения «${addonMeta.name}» (этап ${stepNumber} из ${totalSteps}) для целевого проекта «${lang.petProject.title}». Вы добавляете специализированный слой поверх базового курса ${lang.name}.`
+      : `Этап ${stepNumber} из ${totalSteps} пет-проекта «${lang.petProject.title}». Вы добавляете конкретный рабочий модуль в единое приложение на языке ${lang.name}.`,
+    sources: effectiveSources,
   };
 }
