@@ -36,7 +36,7 @@ export interface DefenseResult {
   questions: DefenseQuestion[];
 }
 
-export type MathDifficulty = 'basic' | 'medium' | 'advanced';
+export type MathDifficulty = 'elementary' | 'powers' | 'highschool' | 'university';
 
 export interface MathProblem {
   id: string;

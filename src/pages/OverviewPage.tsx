@@ -61,9 +61,9 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
     },
     {
       id: 'math',
-      title: 'Быстрая математика',
-      desc: 'Устный счёт, проценты, степени и логика с точной проверкой ответа.',
-      meta: data.mathSolved > 0 ? `Решено: ${data.mathSolved} (${mathAcc}%)` : 'Начать серию',
+      title: 'Сприки',
+      desc: '4 уровня математики (до Лопиталя и линейной алгебры), логика, финансы и блиц.',
+      meta: data.mathSolved > 0 ? `Решено: ${data.mathSolved} (${mathAcc}%)` : '4 подраздела',
       icon: <Calculator size={20} strokeWidth={1.8} />,
     },
     {

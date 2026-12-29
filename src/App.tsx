@@ -148,7 +148,7 @@ export function App() {
   ];
 
   const navPractice: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
-    { id: 'math', label: 'Быстрая математика', icon: <Calculator size={18} strokeWidth={1.8} /> },
+    { id: 'math', label: 'Сприки', icon: <Calculator size={18} strokeWidth={1.8} /> },
     { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'code', label: 'Программирование', icon: <Code2 size={18} strokeWidth={1.8} /> },

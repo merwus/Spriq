@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Flag, Flame, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  Brain,
+  Calculator,
+  CheckCircle2,
+  Coins,
+  Flag,
+  Flame,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
 
@@ -12,102 +22,399 @@ interface MathPageProps {
   onToast: (message: string) => void;
 }
 
+type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz';
+
+interface TextProblem {
+  id: string;
+  category: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  isPartnerExample?: boolean;
+  partnerBrand?: string;
+  erid?: string;
+}
+
 function buildOptions(correct: number, step: number): number[] {
   const set = new Set<number>([correct]);
-  const deltas = [-step, step, -step * 2, step * 2, -2, 3, 5, -4, 6];
+  const deltas = [-step, step, -step * 2, step * 2, -2, 3, 5, -4, 6, 1, -1];
   for (const d of deltas) {
     if (set.size >= 4) break;
-    const candidate = correct + d;
-    if (candidate > 0) set.add(candidate);
+    const candidate = Number((correct + d).toFixed(2));
+    if (candidate !== correct && candidate >= -50) set.add(candidate);
   }
   return Array.from(set).sort(() => Math.random() - 0.5);
 }
 
-function generateProblem(difficulty: MathDifficulty, allowPartner: boolean): MathProblem {
+function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean): MathProblem {
   const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
-  if (allowPartner && Math.random() < 0.22) {
+  if (allowPartner && Math.random() < 0.16 && difficulty !== 'university') {
     const amount = (10 + Math.floor(Math.random() * 11)) * 100;
     const pct = [10, 15, 20][Math.floor(Math.random() * 3)];
     const ans = (amount * pct) / 100;
     return {
       id,
-      category: 'Проценты',
-      question: `Заказ в сервисе доставки «БыстроМаркет» составил ${amount} руб. По карте начисляется кэшбэк ${pct}%. Сколько рублей вернётся?`,
+      category: 'Партнёрский пример',
+      question: `Заказ в «БыстроМаркет» составил ${amount} руб. По карте действует кэшбэк ${pct}%. Сколько рублей вернётся?`,
       correctAnswer: ans,
       options: buildOptions(ans, 25),
-      explanation: `${amount} × ${pct}% = ${amount} × ${pct / 100} = ${ans} руб.`,
+      explanation: `${amount} × ${pct / 100} = ${ans} руб.`,
       isPartnerExample: true,
       partnerBrand: 'Партнёрский пример • БыстроМаркет',
       erid: 'erid: 2VtzquSpriqMath01',
     };
   }
 
-  if (difficulty === 'basic') {
+  // Уровень 1: Начальная школа
+  if (difficulty === 'elementary') {
     const mode = Math.floor(Math.random() * 3);
     if (mode === 0) {
-      const a = 17 + Math.floor(Math.random() * 48);
-      const b = 13 + Math.floor(Math.random() * 36);
+      const a = 5 + Math.floor(Math.random() * 40);
+      const b = 4 + Math.floor(Math.random() * 30);
       return {
         id,
-        category: 'Устный счёт',
+        category: 'Сложение',
         question: `${a} + ${b} = ?`,
         correctAnswer: a + b,
-        options: buildOptions(a + b, 4),
+        options: buildOptions(a + b, 3),
         explanation: `${a} + ${b} = ${a + b}.`,
       };
     }
     if (mode === 1) {
-      const a = 11 + Math.floor(Math.random() * 9);
-      const b = 6 + Math.floor(Math.random() * 7);
+      const b = 5 + Math.floor(Math.random() * 25);
+      const ans = 4 + Math.floor(Math.random() * 35);
+      const a = b + ans;
+      return {
+        id,
+        category: 'Вычитание',
+        question: `${a} − ${b} = ?`,
+        correctAnswer: ans,
+        options: buildOptions(ans, 4),
+        explanation: `${a} − ${b} = ${ans}.`,
+      };
+    }
+    const d = 2 + Math.floor(Math.random() * 8);
+    const ans = 3 + Math.floor(Math.random() * 10);
+    return {
+      id,
+      category: 'Деление',
+      question: `${d * ans} : ${d} = ?`,
+      correctAnswer: ans,
+      options: buildOptions(ans, 2),
+      explanation: `${d} × ${ans} = ${d * ans}, значит результат равен ${ans}.`,
+    };
+  }
+
+  // Уровень 2: Умножение и степени
+  if (difficulty === 'powers') {
+    const mode = Math.floor(Math.random() * 3);
+    if (mode === 0) {
+      const a = 11 + Math.floor(Math.random() * 14);
+      const b = 6 + Math.floor(Math.random() * 9);
       return {
         id,
         category: 'Умножение',
         question: `${a} × ${b} = ?`,
         correctAnswer: a * b,
         options: buildOptions(a * b, b),
-        explanation: `${a} × ${b} = 10 × ${b} + ${a - 10} × ${b} = ${a * b}.`,
+        explanation: `${a} × ${b} = 10·${b} + ${a - 10}·${b} = ${a * b}.`,
       };
     }
-    const base = (4 + Math.floor(Math.random() * 9)) * 100;
-    const ans = base / 10;
+    if (mode === 1) {
+      const base = 3 + Math.floor(Math.random() * 10);
+      return {
+        id,
+        category: 'Квадраты',
+        question: `Вычислите: ${base}²`,
+        correctAnswer: base * base,
+        options: buildOptions(base * base, base),
+        explanation: `${base}² = ${base} × ${base} = ${base * base}.`,
+      };
+    }
+    const exp = 3 + Math.floor(Math.random() * 7);
+    const ans = 2 ** exp;
     return {
       id,
-      category: 'Проценты',
-      question: `Найдите 10% от ${base}`,
+      category: 'Степени двойки',
+      question: `Чему равно 2^${exp}?`,
       correctAnswer: ans,
-      options: buildOptions(ans, 10),
-      explanation: `10% — это десятая часть: ${base} / 10 = ${ans}.`,
+      options: buildOptions(ans, Math.max(4, Math.floor(ans / 4))),
+      explanation: `Последовательное удвоение ${exp} раз даёт ${ans}.`,
     };
   }
 
-  if (difficulty === 'medium') {
-    const x = 4 + Math.floor(Math.random() * 9);
-    const k = 2 + Math.floor(Math.random() * 4);
-    const b = 5 + Math.floor(Math.random() * 14);
-    const rhs = k * x + b;
+  // Уровень 3: Старшая школа (логарифмы, пределы, производные, дискриминант)
+  if (difficulty === 'highschool') {
+    const mode = Math.floor(Math.random() * 4);
+    if (mode === 0) {
+      const exp = 2 + Math.floor(Math.random() * 5);
+      const base = Math.random() < 0.6 ? 2 : 3;
+      const val = base ** (base === 3 ? Math.min(exp, 4) : exp);
+      const ans = base === 3 ? Math.min(exp, 4) : exp;
+      return {
+        id,
+        category: 'Логарифмы',
+        question: `Найдите значение: log_${base}(${val})`,
+        correctAnswer: ans,
+        options: buildOptions(ans, 1),
+        explanation: `Так как ${base}^${ans} = ${val}, то log_${base}(${val}) = ${ans}.`,
+      };
+    }
+    if (mode === 1) {
+      const a = 2 + Math.floor(Math.random() * 5);
+      const c = 1 + Math.floor(Math.random() * 6);
+      const x = 1 + Math.floor(Math.random() * 4);
+      const ans = a * x + c;
+      return {
+        id,
+        category: 'Производная',
+        question: `f(x) = ${(a / 2).toFixed(1).replace('.0', '')}x² + ${c}x − 5. Найдите f'(${x})`,
+        correctAnswer: ans,
+        options: buildOptions(ans, 2),
+        explanation: `f'(x) = ${a}x + ${c}. При x = ${x}: ${a}·${x} + ${c} = ${ans}.`,
+      };
+    }
+    if (mode === 2) {
+      const k = 2 + Math.floor(Math.random() * 7);
+      const b = 1 + Math.floor(Math.random() * 5);
+      return {
+        id,
+        category: 'Предел дроби',
+        question: `Вычислите lim (x → ∞) (${k}x² + ${b}x) / (x² + 1)`,
+        correctAnswer: k,
+        options: buildOptions(k, 1),
+        explanation: `Степени числителя и знаменателя равны (2), поэтому предел равен отношению старших коэффициентов: ${k}/1 = ${k}.`,
+      };
+    }
+    const r = 2 + Math.floor(Math.random() * 5);
+    const ans = r * r;
     return {
       id,
-      category: 'Уравнение',
-      question: `Решите уравнение: ${k}x + ${b} = ${rhs}`,
-      correctAnswer: x,
-      options: buildOptions(x, 1),
-      explanation: `${k}x = ${rhs} − ${b} = ${rhs - b}, откуда x = ${rhs - b} / ${k} = ${x}.`,
+      category: 'Уравнения и корни',
+      question: `Если √x = ${r}, чему равен x?`,
+      correctAnswer: ans,
+      options: buildOptions(ans, r),
+      explanation: `Возводим обе части в квадрат: x = ${r}² = ${ans}.`,
     };
   }
 
-  const base = 4 + Math.floor(Math.random() * 8);
-  const add = 7 + Math.floor(Math.random() * 18);
-  const ans = base * base - add;
+  // Уровень 4: Университет (10 разновидностей мат. анализа, линала, дифуров, рядов, ТФКП)
+  const uniKind = Math.floor(Math.random() * 10);
+  if (uniKind === 0) {
+    const k = 2 + Math.floor(Math.random() * 7);
+    return {
+      id,
+      category: 'Правило Лопиталя',
+      question: `Вычислите lim (x → 0) sin(${k}x) / x`,
+      correctAnswer: k,
+      options: buildOptions(k, 1),
+      explanation: `Неопределённость 0/0. По правилу Лопиталя: lim (${k}·cos(${k}x)) / 1 = ${k}.`,
+    };
+  }
+  if (uniKind === 1) {
+    const k = 2 + Math.floor(Math.random() * 6);
+    return {
+      id,
+      category: 'Правило Лопиталя (exp)',
+      question: `Вычислите lim (x → 0) (e^(${k}x) − 1) / x`,
+      correctAnswer: k,
+      options: buildOptions(k, 1),
+      explanation: `Неопределённость 0/0. Производная числителя: ${k}·e^(${k}x), знаменателя: 1. При x → 0 ответ: ${k}.`,
+    };
+  }
+  if (uniKind === 2) {
+    const k = 2 + Math.floor(Math.random() * 5);
+    const ans = k * k;
+    return {
+      id,
+      category: 'Правило Лопиталя (0/0, 2-й порядок)',
+      question: `Вычислите lim (x → 0) 2·(1 − cos(${k}x)) / x²`,
+      correctAnswer: ans,
+      options: buildOptions(ans, k),
+      explanation: `Дважды применяя Лопиталя (или эквивалентность 1 − cos(${k}x) ~ ${k * k}x²/2): 2·(${k * k}/2) = ${ans}.`,
+    };
+  }
+  if (uniKind === 3) {
+    const k = 1 + Math.floor(Math.random() * 5);
+    return {
+      id,
+      category: '2-й замечательный предел',
+      question: `Если lim (x → ∞) (1 + ${k}/x)^x = e^α, найдите α`,
+      correctAnswer: k,
+      options: buildOptions(k, 1),
+      explanation: `По второму замечательному пределу (1 + k/x)^x → e^k, значит α = ${k}.`,
+    };
+  }
+  if (uniKind === 4) {
+    const k = 2 + Math.floor(Math.random() * 5);
+    const b = 2 + Math.floor(Math.random() * 3);
+    const ans = k * b * b;
+    return {
+      id,
+      category: 'Определённый интеграл',
+      question: `Вычислите ∫₀^${b} ${2 * k}x dx`,
+      correctAnswer: ans,
+      options: buildOptions(ans, k),
+      explanation: `Первообразная: ${k}x². По формуле Ньютона–Лейбница: ${k}·${b}² − 0 = ${ans}.`,
+    };
+  }
+  if (uniKind === 5) {
+    const a = 1 + Math.floor(Math.random() * 5);
+    const d = 2 + Math.floor(Math.random() * 5);
+    const b = 1 + Math.floor(Math.random() * 4);
+    const c = 1 + Math.floor(Math.random() * 3);
+    const det = a * d - b * c;
+    return {
+      id,
+      category: 'Линейная алгебра (det)',
+      question: `Найдите определитель матрицы [[${a}, ${b}], [${c}, ${d}]]`,
+      correctAnswer: det,
+      options: buildOptions(det, 2),
+      explanation: `det(A) = ${a}·${d} − ${b}·${c} = ${a * d} − ${b * c} = ${det}.`,
+    };
+  }
+  if (uniKind === 6) {
+    const a1 = 1 + Math.floor(Math.random() * 4);
+    const a2 = 2 + Math.floor(Math.random() * 4);
+    const b1 = 2 + Math.floor(Math.random() * 4);
+    const b2 = 1 + Math.floor(Math.random() * 3);
+    const dot = a1 * b1 + a2 * b2;
+    return {
+      id,
+      category: 'Скалярное произведение',
+      question: `Найдите скалярное произведение векторов a = (${a1}, ${a2}) и b = (${b1}, ${b2})`,
+      correctAnswer: dot,
+      options: buildOptions(dot, 3),
+      explanation: `a · b = ${a1}·${b1} + ${a2}·${b2} = ${a1 * b1} + ${a2 * b2} = ${dot}.`,
+    };
+  }
+  if (uniKind === 7) {
+    const k = 2 + Math.floor(Math.random() * 5);
+    const x = 1 + Math.floor(Math.random() * 3);
+    const y = 2 + Math.floor(Math.random() * 3);
+    const ans = 2 * k * x * y;
+    return {
+      id,
+      category: 'Частная производная',
+      question: `f(x, y) = ${k}x²y. Найдите ∂f/∂x в точке (${x}, ${y})`,
+      correctAnswer: ans,
+      options: buildOptions(ans, 4),
+      explanation: `∂f/∂x = ${2 * k}xy. В точке (${x}, ${y}): ${2 * k}·${x}·${y} = ${ans}.`,
+    };
+  }
+  if (uniKind === 8) {
+    const a = 2 + Math.floor(Math.random() * 6);
+    const ans = a * 2;
+    return {
+      id,
+      category: 'Геометрический ряд',
+      question: `Найдите сумму сходящегося ряда ∑ (n=0..∞) ${a} · (1/2)^n`,
+      correctAnswer: ans,
+      options: buildOptions(ans, 2),
+      explanation: `S = a₁ / (1 − q) = ${a} / (1 − 0.5) = ${ans}.`,
+    };
+  }
+  const triples: Array<[number, number, number]> = [
+    [3, 4, 5],
+    [6, 8, 10],
+    [5, 12, 13],
+    [8, 15, 17],
+  ];
+  const [re, im, mod] = triples[Math.floor(Math.random() * triples.length)];
   return {
     id,
-    category: 'Степени',
-    question: `Вычислите: ${base}² − ${add}`,
-    correctAnswer: ans,
-    options: buildOptions(ans, 4),
-    explanation: `${base}² = ${base * base}, затем ${base * base} − ${add} = ${ans}.`,
+    category: 'Комплексные числа',
+    question: `Найдите модуль комплексного числа |${re} + ${im}i|`,
+    correctAnswer: mod,
+    options: buildOptions(mod, 2),
+    explanation: `|z| = √(${re}² + ${im}²) = √${re * re + im * im} = ${mod}.`,
   };
 }
+
+const LOGIC_BANK: TextProblem[] = [
+  {
+    id: 'lg_1',
+    category: 'Числовые последовательности',
+    question: 'Продолжите последовательность: 2, 6, 12, 20, 30, …',
+    options: ['38', '40', '42', '44'],
+    correctIndex: 2,
+    explanation: 'Разности растут на +2: +4, +6, +8, +10, значит дальше +12 ⇒ 42.',
+  },
+  {
+    id: 'lg_2',
+    category: 'Логика',
+    question: 'В комнате 3 лампочки, а снаружи 3 выключателя. За какое минимальное число заходов в комнату можно точно определить, какой выключатель к какой лампочке относится?',
+    options: ['1', '2', '3', '4'],
+    correctIndex: 0,
+    explanation: 'Включить первый на 2 минуты и выключить, включить второй и войти: горящая — №2, тёплая выключенная — №1, холодная — №3.',
+  },
+  {
+    id: 'lg_3',
+    category: 'Комбинаторика',
+    question: 'Сколькими способами можно расставить 4 разные книги на одной полке?',
+    options: ['12', '16', '24', '32'],
+    correctIndex: 2,
+    explanation: 'Число перестановок: 4! = 4 × 3 × 2 × 1 = 24.',
+  },
+];
+
+const FINANCE_BANK: TextProblem[] = [
+  {
+    id: 'fn_1',
+    category: 'Сложный процент',
+    question: 'Вклад 100 000 руб. под 10% годовых с капитализацией. Сколько будет на счёте через 2 года?',
+    options: ['110 000 руб.', '120 000 руб.', '121 000 руб.', '125 000 руб.'],
+    correctIndex: 2,
+    explanation: '100 000 × 1.1² = 100 000 × 1.21 = 121 000 руб.',
+  },
+  {
+    id: 'fn_2',
+    category: 'Скидки',
+    question: 'Цена сначала выросла на 20%, а потом упала на 20%. Как изменилась итоговая цена относительно исходной?',
+    options: ['Не изменилась', 'Снизилась на 4%', 'Выросла на 4%', 'Снизилась на 2%'],
+    correctIndex: 1,
+    explanation: '1.2 × 0.8 = 0.96 ⇒ цена стала на 4% ниже исходной.',
+  },
+  {
+    id: 'fn_3',
+    category: 'Партнёрский пример',
+    question: 'Подписка стоит 1 000 руб./мес. При оплате за год действует скидка 30%. Сколько вы сэкономите за 12 месяцев?',
+    options: ['2 400 руб.', '3 000 руб.', '3 600 руб.', '4 000 руб.'],
+    correctIndex: 2,
+    explanation: 'Без скидки: 12 000 руб. Скидка 30%: 12 000 × 0.3 = 3 600 руб.',
+    isPartnerExample: true,
+    partnerBrand: 'Партнёрский пример • Spriq Pro',
+    erid: 'erid: 2VtzquSpriqFin01',
+  },
+];
+
+const BLITZ_BANK: TextProblem[] = [
+  {
+    id: 'bl_1',
+    category: 'Информатика',
+    question: 'Какая алгоритмическая сложность у бинарного поиска в отсортированном массиве?',
+    options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+    correctIndex: 1,
+    explanation: 'На каждом шаге область поиска делится пополам ⇒ O(log n).',
+  },
+  {
+    id: 'bl_2',
+    category: 'Эрудиция',
+    question: 'Какая структура данных работает по принципу LIFO (последним пришёл — первым ушёл)?',
+    options: ['Очередь', 'Стек', 'Хеш-таблица', 'Куча'],
+    correctIndex: 1,
+    explanation: 'Стек (Stack): push/pop выполняются с одной вершины.',
+  },
+];
+
+const DIFFICULTY_META: Array<{ id: MathDifficulty; label: string; desc: string }> = [
+  { id: 'elementary', label: '1. Начальная школа', desc: 'Сложение, вычитание, деление' },
+  { id: 'powers', label: '2. Умножение и степени', desc: 'Умножение, квадраты, 2ⁿ' },
+  { id: 'highschool', label: '3. Старшая школа', desc: 'Логарифмы, пределы, производные' },
+  { id: 'university', label: '4. Университет', desc: 'Лопиталь, интегралы, det, ряды (10 типов)' },
+];
 
 export function MathPage({
   isPro,
@@ -117,20 +424,25 @@ export function MathPage({
   onAnswer,
   onToast,
 }: MathPageProps) {
-  const [difficulty, setDifficulty] = useState<MathDifficulty>('basic');
-  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('basic', !isPro));
+  const [section, setSection] = useState<SprikiSection>('math');
+  const [difficulty, setDifficulty] = useState<MathDifficulty>('elementary');
+  const [problem, setProblem] = useState<MathProblem>(() =>
+    generateMathProblem('elementary', !isPro),
+  );
   const [selected, setSelected] = useState<number | null>(null);
+  const [textIdx, setTextIdx] = useState(0);
+  const [textSelected, setTextSelected] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
 
-  const nextProblem = useCallback(
+  const nextMath = useCallback(
     (diff: MathDifficulty = difficulty) => {
       setSelected(null);
-      setProblem(generateProblem(diff, !isPro));
+      setProblem(generateMathProblem(diff, !isPro));
     },
     [difficulty, isPro],
   );
 
-  const pickOption = useCallback(
+  const pickMath = useCallback(
     (value: number) => {
       if (selected !== null) return;
       const correct = value === problem.correctAnswer;
@@ -144,30 +456,35 @@ export function MathPage({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (section !== 'math') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (selected === null && ['1', '2', '3', '4'].includes(e.key)) {
         const opt = problem.options[Number(e.key) - 1];
-        if (opt !== undefined) pickOption(opt);
+        if (opt !== undefined) pickMath(opt);
       } else if (selected !== null && e.key === 'Enter') {
-        nextProblem();
+        nextMath();
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [nextProblem, pickOption, problem.options, selected]);
+  }, [nextMath, pickMath, problem.options, section, selected]);
+
+  const textBank =
+    section === 'logic' ? LOGIC_BANK : section === 'finance' ? FINANCE_BANK : BLITZ_BANK;
+  const currentText = textBank[textIdx % textBank.length];
 
   const accuracy = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
   const answered = selected !== null;
   const isCorrect = selected === problem.correctAnswer;
 
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div style={{ maxWidth: 780 }}>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Быстрая математика</h1>
+          <h1 className="page-title">Сприки</h1>
           <p className="page-subtitle">
-            Тренировка устного счёта, процентов и уравнений с точной проверкой ответа. Горячие
-            клавиши: <span className="mono">1–4</span> и <span className="mono">Enter</span>.
+            Короткие интеллектуальные тренировки: 4 уровня математики (от начальной школы до
+            правила Лопиталя и линейной алгебры), логика, финансы и блиц-вопросы.
           </p>
         </div>
         <span className="badge badge-warning tabular">
@@ -175,136 +492,290 @@ export function MathPage({
         </span>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <div className="segmented">
-          {([
-            ['basic', 'Базовый'],
-            ['medium', 'Средний'],
-            ['advanced', 'Продвинутый'],
-          ] as Array<[MathDifficulty, string]>).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`segmented-btn ${difficulty === id ? 'active' : ''}`}
-              onClick={() => {
-                setDifficulty(id);
-                nextProblem(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <span className="badge tabular">
-          Решено: {totalSolved} • Точность: {accuracy}%
-        </span>
+      {/* Подразделы Сприков */}
+      <div className="segmented" style={{ marginBottom: 16 }}>
+        <button
+          type="button"
+          className={`segmented-btn ${section === 'math' ? 'active' : ''}`}
+          onClick={() => setSection('math')}
+        >
+          <Calculator size={14} /> Математика
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${section === 'logic' ? 'active' : ''}`}
+          onClick={() => {
+            setSection('logic');
+            setTextIdx(0);
+            setTextSelected(null);
+          }}
+        >
+          <Brain size={14} /> Логика
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${section === 'finance' ? 'active' : ''}`}
+          onClick={() => {
+            setSection('finance');
+            setTextIdx(0);
+            setTextSelected(null);
+          }}
+        >
+          <Coins size={14} /> Финансы
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${section === 'blitz' ? 'active' : ''}`}
+          onClick={() => {
+            setSection('blitz');
+            setTextIdx(0);
+            setTextSelected(null);
+          }}
+        >
+          <Sparkles size={14} /> Блиц
+        </button>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-          <span className={`badge ${problem.isPartnerExample ? 'badge-info' : ''}`}>
-            {problem.isPartnerExample ? problem.partnerBrand : problem.category}
-          </span>
-          {problem.erid && (
-            <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-              {problem.erid}
+      {/* Подраздел: Математика (4 уровня сложности) */}
+      {section === 'math' && (
+        <>
+          <div className="grid-4" style={{ gap: 8, marginBottom: 16 }}>
+            {DIFFICULTY_META.map((d) => {
+              const active = difficulty === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => {
+                    setDifficulty(d.id);
+                    nextMath(d.id);
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-md)',
+                    border: `1.5px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+                    background: active ? 'var(--accent-soft)' : 'var(--surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
+                    {d.label}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {d.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Клавиши: 1–4 для ответа, Enter — дальше
             </span>
-          )}
-        </div>
+            <span className="badge tabular">
+              Решено: {totalSolved} • Точность: {accuracy}%
+            </span>
+          </div>
 
-        <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.35, marginBottom: 20 }}>
-          {problem.question}
-        </div>
+          <div className="card" style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+              <span className={`badge ${problem.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
+                {problem.isPartnerExample ? problem.partnerBrand : problem.category}
+              </span>
+              {problem.erid && (
+                <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  {problem.erid}
+                </span>
+              )}
+            </div>
 
-        <div className="grid-2">
-          {problem.options.map((opt, idx) => {
-            let borderColor = 'var(--border)';
-            let bg = 'var(--surface)';
-            if (answered) {
-              if (opt === problem.correctAnswer) {
-                borderColor = 'var(--success)';
-                bg = 'var(--success-soft)';
-              } else if (opt === selected) {
-                borderColor = 'var(--danger)';
-                bg = 'var(--danger-soft)';
-              }
-            }
-            return (
-              <button
-                key={`${opt}_${idx}`}
-                type="button"
-                onClick={() => pickOption(opt)}
-                disabled={answered}
+            <div className="mono" style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.4, marginBottom: 20 }}>
+              {problem.question}
+            </div>
+
+            <div className="grid-2">
+              {problem.options.map((opt, idx) => {
+                let borderColor = 'var(--border)';
+                let bg = 'var(--surface)';
+                if (answered) {
+                  if (opt === problem.correctAnswer) {
+                    borderColor = 'var(--success)';
+                    bg = 'var(--success-soft)';
+                  } else if (opt === selected) {
+                    borderColor = 'var(--danger)';
+                    bg = 'var(--danger-soft)';
+                  }
+                }
+                return (
+                  <button
+                    key={`${opt}_${idx}`}
+                    type="button"
+                    onClick={() => pickMath(opt)}
+                    disabled={answered}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '15px 16px',
+                      borderRadius: 'var(--radius-md)',
+                      border: `1.5px solid ${borderColor}`,
+                      background: bg,
+                      fontSize: 17,
+                      fontWeight: 600,
+                      cursor: answered ? 'default' : 'pointer',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {idx + 1}
+                      </span>
+                      <span className="tabular">{opt}</span>
+                    </span>
+                    {answered && opt === problem.correctAnswer && (
+                      <CheckCircle2 size={18} color="var(--success)" />
+                    )}
+                    {answered && opt === selected && opt !== problem.correctAnswer && (
+                      <XCircle size={18} color="var(--danger)" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {answered && (
+              <div
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '15px 16px',
+                  marginTop: 18,
+                  padding: '14px 16px',
                   borderRadius: 'var(--radius-md)',
-                  border: `1.5px solid ${borderColor}`,
-                  background: bg,
-                  fontSize: 17,
-                  fontWeight: 600,
-                  cursor: answered ? 'default' : 'pointer',
-                  transition: 'all 0.14s ease',
+                  background: isCorrect ? 'var(--success-soft)' : 'var(--danger-soft)',
+                  border: `1px solid ${isCorrect ? 'var(--success-border)' : 'var(--danger-border)'}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {idx + 1}
-                  </span>
-                  <span className="tabular">{opt}</span>
-                </span>
-                {answered && opt === problem.correctAnswer && (
-                  <CheckCircle2 size={18} color="var(--success)" />
-                )}
-                {answered && opt === selected && opt !== problem.correctAnswer && (
-                  <XCircle size={18} color="var(--danger)" />
-                )}
-              </button>
-            );
-          })}
-        </div>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: isCorrect ? 'var(--success)' : 'var(--danger)' }}>
+                    {isCorrect ? 'Верно' : 'Неверно'}
+                  </div>
+                  <div style={{ fontSize: 13.5, marginTop: 2 }}>{problem.explanation}</div>
+                </div>
+                <button type="button" className="btn btn-ink btn-sm" onClick={() => nextMath()}>
+                  Дальше <ArrowRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
 
-        {answered && (
-          <div
-            style={{
-              marginTop: 18,
-              padding: '14px 16px',
-              borderRadius: 'var(--radius-md)',
-              background: isCorrect ? 'var(--success-soft)' : 'var(--danger-soft)',
-              border: `1px solid ${isCorrect ? 'var(--success-border)' : 'var(--danger-border)'}`,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              void submitFeedback('spriki_math', problem.id, problem.question);
+              onToast('Спасибо, сообщение об ошибке зафиксировано');
             }}
           >
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14, color: isCorrect ? 'var(--success)' : 'var(--danger)' }}>
-                {isCorrect ? 'Верно' : 'Неверно'}
-              </div>
-              <div style={{ fontSize: 13, marginTop: 2 }}>{problem.explanation}</div>
-            </div>
-            <button type="button" className="btn btn-ink btn-sm" onClick={() => nextProblem()}>
-              Дальше <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
-      </div>
+            <Flag size={14} /> Сообщить об ошибке в задаче
+          </button>
+        </>
+      )}
 
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm"
-        onClick={() => {
-          void submitFeedback('math', problem.id, problem.question);
-          onToast('Спасибо, сообщение об ошибке зафиксировано');
-        }}
-      >
-        <Flag size={14} /> Сообщить об ошибке в задаче
-      </button>
+      {/* Подразделы: Логика / Финансы / Блиц */}
+      {section !== 'math' && currentText && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <span className={`badge ${currentText.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
+              {currentText.isPartnerExample ? currentText.partnerBrand : currentText.category}
+            </span>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {(textIdx % textBank.length) + 1} / {textBank.length}
+            </span>
+          </div>
+
+          <h2 style={{ fontSize: 19, fontWeight: 600, margin: '0 0 18px', lineHeight: 1.45 }}>
+            {currentText.question}
+          </h2>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {currentText.options.map((opt, idx) => {
+              const done = textSelected !== null;
+              let borderColor = 'var(--border)';
+              let bg = 'var(--surface)';
+              if (done) {
+                if (idx === currentText.correctIndex) {
+                  borderColor = 'var(--success)';
+                  bg = 'var(--success-soft)';
+                } else if (idx === textSelected) {
+                  borderColor = 'var(--danger)';
+                  bg = 'var(--danger-soft)';
+                }
+              }
+              return (
+                <button
+                  key={`${currentText.id}_${idx}`}
+                  type="button"
+                  disabled={done}
+                  onClick={() => {
+                    const ok = idx === currentText.correctIndex;
+                    setTextSelected(idx);
+                    const nextStreak = ok ? streak + 1 : 0;
+                    setStreak(nextStreak);
+                    onAnswer(ok, nextStreak);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    textAlign: 'left',
+                    padding: '13px 16px',
+                    borderRadius: 'var(--radius-md)',
+                    border: `1.5px solid ${borderColor}`,
+                    background: bg,
+                    fontSize: 15,
+                    cursor: done ? 'default' : 'pointer',
+                  }}
+                >
+                  <span>{opt}</span>
+                  {done && idx === currentText.correctIndex && <CheckCircle2 size={18} color="var(--success)" />}
+                  {done && idx === textSelected && idx !== currentText.correctIndex && <XCircle size={18} color="var(--danger)" />}
+                </button>
+              );
+            })}
+          </div>
+
+          {textSelected !== null && (
+            <div
+              style={{
+                marginTop: 16,
+                padding: '14px 16px',
+                borderRadius: 'var(--radius-md)',
+                background: textSelected === currentText.correctIndex ? 'var(--success-soft)' : 'var(--danger-soft)',
+                border: `1px solid ${textSelected === currentText.correctIndex ? 'var(--success-border)' : 'var(--danger-border)'}`,
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>
+                {textSelected === currentText.correctIndex ? 'Верно' : 'Неверно'}
+              </div>
+              <div style={{ fontSize: 13.5, marginBottom: 12 }}>{currentText.explanation}</div>
+              <button
+                type="button"
+                className="btn btn-ink btn-sm"
+                onClick={() => {
+                  setTextSelected(null);
+                  setTextIdx((i) => (i + 1) % textBank.length);
+                }}
+              >
+                Дальше <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
