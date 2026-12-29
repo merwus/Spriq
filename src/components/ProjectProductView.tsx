@@ -384,6 +384,48 @@ export function ProjectProductView({
         </div>
       )}
 
+      {/* Живой sandboxed iframe предпросмотр (для TypeScript / React / веб-проектов и любых модулей) */}
+      {build && language.id !== 'sql' && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 14px', background: 'var(--surface-subtle)', borderBottom: '1px solid var(--border)', fontSize: 12.5 }}>
+            <strong>Живой предпросмотр продукта (sandbox iframe)</strong>
+            <span className="badge mono">{projectFiles.length} файлов</span>
+          </div>
+          <iframe
+            title={`Предпросмотр ${language.petProject.title}`}
+            sandbox="allow-scripts"
+            style={{ width: '100%', height: 260, border: 'none', background: '#ffffff', display: 'block' }}
+            srcDoc={`<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
+              body{font-family:Inter,system-ui,sans-serif;margin:0;padding:18px;background:#f8fafc;color:#0f172a}
+              .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+              .pill{background:#0f766e;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+              .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+              .box{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px}
+              .sym{font-family:monospace;font-size:12px;color:#0f766e;font-weight:700}
+              .meta{font-size:11px;color:#64748b;margin-top:3px}
+              button{margin-top:12px;background:#0f172a;color:#fff;border:none;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:12px}
+              #log{margin-top:10px;font-family:monospace;font-size:11px;color:#334155;background:#f1f5f9;padding:8px 10px;border-radius:8px}
+            </style></head><body>
+              <div class="hdr">
+                <div><div style="font-weight:800;font-size:16px">${language.petProject.title.replace(/[<>&"]/g, '')}</div>
+                <div style="font-size:12px;color:#64748b">${language.name} • Сборка ${build.timestamp} (${build.durationMs} мс)</div></div>
+                <span class="pill">${build.status === 'ok' ? 'LIVE' : build.status.toUpperCase()}</span>
+              </div>
+              <div class="grid">
+                ${(build.symbols.length > 0 ? build.symbols : projectFiles.map((f) => f.path.split('/').pop() ?? f.path))
+                  .slice(0, 12)
+                  .map(
+                    (s) => `<div class="box"><div class="sym">${s.replace(/[<>&"]/g, '')}</div><div class="meta">активный модуль</div></div>`,
+                  )
+                  .join('')}
+              </div>
+              <button onclick="document.getElementById('log').textContent='Интерактивный вызов выполнен: ' + new Date().toLocaleTimeString()">Протестировать отклик</button>
+              <div id="log">Готово: файлов пользователя — ${build.userFileCount}, автогенерировано — ${build.generatedFileCount}</div>
+            </body></html>`}
+          />
+        </div>
+      )}
+
       {/* Живые таблицы SQLite (если SQL-проект скомпилирован) */}
       {build?.sqlTables && build.sqlTables.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

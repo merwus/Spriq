@@ -28,6 +28,8 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
+import { Breadcrumbs, type BreadcrumbItem } from '../components/Breadcrumbs';
+import { CodeEditor } from '../components/CodeEditor';
 import { CsHubSection } from '../components/CsHubSection';
 import { ProjectProductView } from '../components/ProjectProductView';
 import { ProjectSchemaView } from '../components/ProjectSchemaView';
@@ -59,6 +61,7 @@ import {
 } from '../data/programmingCurriculum';
 import { getExpandedTheory } from '../data/theoryExpander';
 import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
+import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
 import { saveLastLearningSpot } from '../services/resumeTracker';
 import {
   getPreviousWorkingFile,
@@ -252,6 +255,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [status, setStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
   const [feedback, setFeedback] = useState('');
   const [sqlResult, setSqlResult] = useState<SqlRunResult | null>(null);
+  const [runLog, setRunLog] = useState<SandboxRunResult | null>(null);
   const [running, setRunning] = useState(false);
 
   // Пошаговая подсказка ИИ
@@ -434,10 +438,29 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     }
 
     const res = await checkCodeWithAi(language.name, code, topic);
+    // Параллельно запускаем реальный sandbox / backend тест для вывода в терминал
+    let sandboxRes: SandboxRunResult | null = null;
+    if (language.id === 'python') {
+      sandboxRes = await runSandboxCode('python', code);
+    } else if (language.id === 'typescript') {
+      const strippedJs = code
+        .replace(/\bexport\s+type\s+[^;]+;/g, '')
+        .replace(/\binterface\s+\w+\s*\{[^}]*\}/g, '')
+        .replace(/:\s*[A-Za-z_][\w<>\[\]|\s&]*(?=[,=;)\n])/g, '');
+      sandboxRes = await runSandboxCode('javascript', strippedJs);
+    }
+    setRunLog(sandboxRes);
     setRunning(false);
-    setStatus(res.passed ? 'pass' : 'fail');
-    setFeedback(res.feedback);
-    if (res.passed) {
+    const passed = res.passed && (sandboxRes ? sandboxRes.exitCode === 0 : true);
+    setStatus(passed ? 'pass' : 'fail');
+    setFeedback(
+      passed
+        ? res.feedback
+        : sandboxRes && sandboxRes.exitCode !== 0
+          ? `Ошибка выполнения: ${sandboxRes.stderr}`
+          : res.feedback,
+    );
+    if (passed) {
       const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
       setSavedFilename(saved.filename);
       onSolve(topic.id);
@@ -467,8 +490,57 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     topic && isTopicOptionalForProject(topic, activePetProject),
   );
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    {
+      label: 'Программирование',
+      onClick: () => {
+        setHubTab(null);
+        setLangId(null);
+        setLangSubTab(null);
+        setSelectedTopicId(null);
+        setSelectedCsLessonId(null);
+      },
+    },
+  ];
+  if (hubTab === 'languages') {
+    breadcrumbs.push({
+      label: 'Языки',
+      onClick: () => {
+        setLangId(null);
+        setLangSubTab(null);
+        setSelectedTopicId(null);
+      },
+    });
+    if (baseLanguage) {
+      breadcrumbs.push({
+        label: baseLanguage.name,
+        onClick: () => {
+          setLangSubTab(null);
+          setSelectedTopicId(null);
+          setViewingPetProject(false);
+        },
+      });
+      if (langSubTab) {
+        breadcrumbs.push({
+          label:
+            langSubTab === 'learn'
+              ? 'Обучение'
+              : langSubTab === 'progress'
+                ? 'Прогресс'
+                : 'Продукт',
+          onClick: () => setSelectedTopicId(null),
+        });
+      }
+      if (topic) breadcrumbs.push({ label: topic.title });
+    }
+  } else if (hubTab) {
+    const sec = CS_HUB_SECTIONS.find((s) => s.id === hubTab);
+    if (sec) breadcrumbs.push({ label: sec.title, onClick: () => setSelectedCsLessonId(null) });
+  }
+
   return (
     <div>
+      {hubTab !== null && <Breadcrumbs items={breadcrumbs} />}
       <div className="page-header">
         <div>
           <h1 className="page-title">Программирование</h1>
@@ -2246,29 +2318,40 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   </button>
                 </div>
 
-                <textarea
-                  className="mono"
+                <CodeEditor
                   value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value);
+                  lang={language.id}
+                  minHeight={240}
+                  onChange={(next) => {
+                    setCode(next);
                     if (status !== 'idle') setStatus('idle');
                   }}
-                  spellCheck={false}
-                  style={{
-                    width: '100%',
-                    display: 'block',
-                    minHeight: 240,
-                    padding: '14px 16px',
-                    fontSize: 13.5,
-                    lineHeight: 1.6,
-                    background: '#111315',
-                    color: '#f3f4f6',
-                    border: 'none',
-                    outline: 'none',
-                    resize: 'vertical',
-                  }}
+                  onRun={() => void handleCheck()}
                 />
               </div>
+
+              {runLog && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid #262b33',
+                    background: '#0b0d10',
+                    color: '#e5e7eb',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 10px', background: '#15181e', fontSize: 10.5, color: '#9ca3af' }}>
+                    <span>Терминал ({runLog.engine})</span>
+                    <span style={{ color: runLog.exitCode === 0 ? '#34d399' : '#f87171' }}>
+                      exit {runLog.exitCode} • {runLog.durationMs} мс
+                    </span>
+                  </div>
+                  <pre className="mono" style={{ margin: 0, padding: '8px 12px', fontSize: 12, whiteSpace: 'pre-wrap' }}>
+                    {[runLog.stdout, runLog.stderr ? `[stderr] ${runLog.stderr}` : ''].filter(Boolean).join('\n') || '(вывод пуст)'}
+                  </pre>
+                </div>
+              )}
 
               <div
                 style={{

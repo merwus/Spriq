@@ -115,6 +115,18 @@ export interface BackendHealth {
   toxicityLoaded: boolean;
 }
 
+export type ActivityCategory =
+  | 'ege'
+  | 'oge'
+  | 'lang'
+  | 'cs'
+  | 'custom'
+  | 'defense'
+  | 'spriki'
+  | 'games';
+
+export type DayActivityBreakdown = Partial<Record<ActivityCategory, number>>;
+
 export interface AppDataState {
   isPro: boolean;
   theme: 'light' | 'dark';
@@ -129,9 +141,14 @@ export interface AppDataState {
   mathBestStreak: number;
   egeSolved: number;
   egeCorrect: number;
+  ogeSolved: number;
+  ogeCorrect: number;
   codeSolvedIds: string[];
+  csSolvedIds: string[];
+  customStepSolvedIds: string[];
   gamesWon: number;
   gamesPlayed: number;
   hardQuestions: DefenseQuestion[];
   activityByDay: Record<string, number>;
+  activityDetailsByDay: Record<string, DayActivityBreakdown>;
 }

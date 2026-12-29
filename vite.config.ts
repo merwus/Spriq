@@ -33,6 +33,33 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 550,
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/@codemirror/lang-')) return undefined;
+          if (id.includes('node_modules/@codemirror') || id.includes('node_modules/@lezer/common')) {
+            return 'codemirror-core';
+          }
+          if (id.includes('node_modules/chess.js')) return 'chess';
+          if (id.includes('node_modules/sql.js')) return 'sqljs';
+          if (id.includes('node_modules/lucide-react')) return 'icons';
+          if (id.includes('src/data/mastery/') || id.includes('src/data/programmingCurriculum')) {
+            return 'curriculum-core';
+          }
+          if (id.includes('src/data/langAddonsCatalog') || id.includes('src/data/petProjectsCatalog')) {
+            return 'curriculum-addons';
+          }
+          if (id.includes('src/data/cs/')) return 'cs-handbook';
+          if (id.includes('src/data/egeCatalog') || id.includes('src/data/examCatalog')) {
+            return 'exam-catalog';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

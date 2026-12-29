@@ -1,15 +1,29 @@
-import { useMemo } from 'react';
-import { ArrowRight, Flame, Play } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowRight, CalendarClock, Flame, Play } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
+import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
-import type { AppDataState, RouteId } from '../types';
+import type { ActivityCategory, AppDataState, RouteId } from '../types';
 
 interface OverviewPageProps {
   data: AppDataState;
   onNavigate: (route: RouteId) => void;
   onResumeLearning: (spot: LastLearningSpot | null) => void;
 }
+
+const CAT_LABELS: Record<ActivityCategory, string> = {
+  ege: 'ЕГЭ',
+  oge: 'ОГЭ',
+  lang: 'Языки кода',
+  cs: 'CS и принципы',
+  custom: 'Пользовательские курсы',
+  defense: 'Спринт-защита',
+  spriki: 'Сприки',
+  games: 'Мини-игры',
+};
+
+const WEEKDAY_LABELS = ['Пн', '', 'Ср', '', 'Пт', '', ''];
 
 export function OverviewPage({
   data,
@@ -18,11 +32,13 @@ export function OverviewPage({
 }: OverviewPageProps) {
   const streak = computeStreak(data.activityByDay);
   const lastSpot = useMemo(() => getLastLearningSpot(), []);
+  const dueReviews = data.hardQuestions.filter(isDueForReview).length;
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
 
   // Сетка посещаемости и успехов в стиле GitHub: 20 недель × 7 дней = 140 дней
-  const weeks = useMemo(() => {
+  const { weeks, monthLabels } = useMemo(() => {
     const today = new Date();
-    const cells: Array<{ key: string; count: number; label: string }> = [];
+    const cells: Array<{ key: string; count: number; label: string; month: string }> = [];
     const totalDays = 20 * 7;
     for (let i = totalDays - 1; i >= 0; i--) {
       const d = new Date(today);
@@ -31,20 +47,32 @@ export function OverviewPage({
       cells.push({
         key,
         count: data.activityByDay[key] ?? 0,
-        label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }),
+        label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
+        month: d.toLocaleDateString('ru-RU', { month: 'short' }),
       });
     }
     const cols: Array<typeof cells> = [];
+    const mLabels: string[] = [];
+    let prevMonth = '';
     for (let w = 0; w < 20; w++) {
-      cols.push(cells.slice(w * 7, w * 7 + 7));
+      const col = cells.slice(w * 7, w * 7 + 7);
+      cols.push(col);
+      const m = col[0].month;
+      mLabels.push(m !== prevMonth ? m : '');
+      prevMonth = m;
     }
-    return cols;
+    return { weeks: cols, monthLabels: mLabels };
   }, [data.activityByDay]);
 
   const totalActionsInWindow = useMemo(
     () => weeks.flat().reduce((sum, d) => sum + d.count, 0),
     [weeks],
   );
+
+  const selectedCell = selectedDayKey
+    ? weeks.flat().find((c) => c.key === selectedDayKey) ?? null
+    : null;
+  const selectedBreakdown = selectedDayKey ? data.activityDetailsByDay[selectedDayKey] : undefined;
 
   function cellColor(count: number): string {
     if (count === 0) return 'var(--surface-subtle)';
@@ -60,20 +88,14 @@ export function OverviewPage({
         margin: '0 auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: 32,
-        paddingTop: 28,
+        gap: 30,
+        paddingTop: 24,
         paddingBottom: 24,
       }}
     >
       {/* Минималистичный Hero с акцентом на логотип и название Spriq */}
       <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 16,
-          }}
-        >
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}>
           <BrandMark size={64} />
           <h1
             style={{
@@ -100,8 +122,7 @@ export function OverviewPage({
           Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
         </p>
 
-        {/* Крупная кнопка «Продолжить обучение» */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 4 }}>
           <button
             type="button"
             className="btn btn-primary btn-lg"
@@ -123,10 +144,21 @@ export function OverviewPage({
               ? `Вы остановились: ${lastSpot.label} — ${lastSpot.subtitle}`
               : 'Выберите ЕГЭ, ОГЭ или курс программирования, чтобы сохранить точку прогресса'}
           </div>
+
+          {dueReviews > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onNavigate('profile')}
+              style={{ color: 'var(--warning)', fontSize: 12.5 }}
+            >
+              <CalendarClock size={14} /> К повторению сегодня (SM-2): {dueReviews}
+            </button>
+          )}
         </div>
       </section>
 
-      {/* Небольшая наглядная сетка посещаемости и успехов (как на GitHub) */}
+      {/* Интерактивная сетка посещаемости и успехов (как на GitHub) */}
       <section className="card" style={{ padding: '20px 22px' }}>
         <div
           style={{
@@ -141,37 +173,84 @@ export function OverviewPage({
           <div>
             <strong style={{ fontSize: 14.5 }}>Посещаемость и успехи</strong>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {totalActionsInWindow} действий за последние 20 недель
+              {totalActionsInWindow} действий за 20 недель • нажмите на день для подробностей
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="badge badge-warning tabular">
-              <Flame size={12} /> Серия: {streak} дн.
-            </span>
-          </div>
+          <span className="badge badge-warning tabular">
+            <Flame size={12} /> Серия: {streak} дн.
+          </span>
         </div>
 
         <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
-          <div style={{ display: 'flex', gap: 4, width: 'max-content', margin: '0 auto' }}>
-            {weeks.map((col, wIdx) => (
-              <div key={wIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {col.map((cell) => (
-                  <div
-                    key={cell.key}
-                    title={`${cell.label}: ${cell.count}`}
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 3,
-                      background: cellColor(cell.count),
-                      border: '1px solid var(--border)',
-                    }}
-                  />
+          <div style={{ width: 'max-content', margin: '0 auto' }}>
+            {/* Подписи месяцев */}
+            <div style={{ display: 'flex', gap: 4, marginLeft: 24, marginBottom: 4, fontSize: 10, color: 'var(--text-muted)' }}>
+              {monthLabels.map((m, idx) => (
+                <div key={idx} style={{ width: 14, overflow: 'visible', whiteSpace: 'nowrap' }}>
+                  {m}
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+              {/* Подписи дней недели */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 9.5, color: 'var(--text-muted)', width: 18 }}>
+                {WEEKDAY_LABELS.map((wd, i) => (
+                  <div key={i} style={{ height: 14, lineHeight: '14px' }}>{wd}</div>
                 ))}
               </div>
-            ))}
+
+              <div style={{ display: 'flex', gap: 4 }}>
+                {weeks.map((col, wIdx) => (
+                  <div key={wIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {col.map((cell) => {
+                      const active = selectedDayKey === cell.key;
+                      return (
+                        <button
+                          key={cell.key}
+                          type="button"
+                          onClick={() => setSelectedDayKey((prev) => (prev === cell.key ? null : cell.key))}
+                          title={`${cell.label}: ${cell.count}`}
+                          aria-label={`${cell.label}: ${cell.count}`}
+                          style={{
+                            width: 14,
+                            height: 14,
+                            padding: 0,
+                            borderRadius: 3,
+                            background: cellColor(cell.count),
+                            border: active ? '2px solid var(--text)' : '1px solid var(--border)',
+                            cursor: 'pointer',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* Расшифровка выбранного дня */}
+        {selectedCell && (
+          <div className="card-subtle" style={{ marginTop: 12, fontSize: 12.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <strong>{selectedCell.label}</strong> — {selectedCell.count} действий
+              {selectedBreakdown && Object.keys(selectedBreakdown).length > 0 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                  {(Object.entries(selectedBreakdown) as Array<[ActivityCategory, number]>).map(([k, v]) => (
+                    <span key={k} className="badge badge-accent tabular">
+                      {CAT_LABELS[k] ?? k}: {v}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedDayKey(null)}>
+              Скрыть
+            </button>
+          </div>
+        )}
 
         <div
           style={{
@@ -202,7 +281,6 @@ export function OverviewPage({
         </div>
       </section>
 
-      {/* Компактные переходы по основным разделам */}
       <section style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('learning')}>
           Обучение <ArrowRight size={13} />

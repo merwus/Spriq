@@ -20,10 +20,46 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import sqlite3
+
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from auth import (
+    check_rate_limit,
+    clear_session_cookie,
+    extract_session_token,
+    get_optional_user,
+    require_current_user,
+    set_session_cookie,
+    validate_avatar_color,
+    validate_registration,
+)
+from auth_db import (
+    create_session,
+    create_user,
+    find_user_for_login,
+    get_user_progress,
+    init_auth_db,
+    is_account_locked,
+    public_user,
+    record_failed_login,
+    record_successful_login,
+    revoke_session,
+    save_user_progress,
+    update_user_profile,
+    verify_password,
+)
+from courses_db import (
+    add_comment,
+    delete_course,
+    init_courses_db,
+    list_comments,
+    list_courses,
+    rate_course,
+    upsert_course,
+)
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
 from ege_parser import sync_subject_sources
@@ -32,21 +68,37 @@ from scheduler import get_sync_status, run_sync_cycle, start_background_schedule
 from nlp_engine import engine
 
 init_db()
+init_auth_db()
+init_courses_db()
 start_background_scheduler()
 
 app = FastAPI(
     title="Spriq API",
     description="API платформы интеллектуальных спринтов на базе Hugging Face Transformers",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 FEEDBACK_FILE = Path(__file__).parent / "feedback.jsonl"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
@@ -109,6 +161,204 @@ class ProjectFileItem(BaseModel):
 class ProjectCompileRequest(BaseModel):
     lang: str
     files: list[ProjectFileItem]
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=28)
+    email: str = Field(..., min_length=5, max_length=160)
+    password: str = Field(..., min_length=8, max_length=128)
+    avatarColor: str = "#0f766e"
+
+
+class LoginRequest(BaseModel):
+    identifier: str = Field(..., min_length=3, max_length=160)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    username: str | None = Field(default=None, min_length=3, max_length=28)
+    avatarColor: str | None = None
+
+
+class ProgressSaveRequest(BaseModel):
+    state: dict
+
+
+class CustomCourseUpsertRequest(BaseModel):
+    id: str = Field(..., min_length=3, max_length=80)
+    title: str = Field(..., min_length=3, max_length=140)
+    author: str = Field(default="Автор", max_length=60)
+    description: str = Field(default="", max_length=1500)
+    category: str = Field(default="Программирование", max_length=60)
+    level: str = Field(default="Базовый", max_length=32)
+    accent: str = Field(default="#0891b2", max_length=16)
+    modules: list[dict]
+    learnersCount: int = 1
+
+
+class CourseCommentRequest(BaseModel):
+    stepId: str | None = None
+    author: str | None = None
+    text: str = Field(..., min_length=2, max_length=1200)
+
+
+class CourseRateRequest(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+
+
+@app.post("/api/auth/register")
+def auth_register(req: RegisterRequest, request: Request, response: Response) -> dict:
+    check_rate_limit(request, "register", limit=8, window_seconds=600)
+    username, email = validate_registration(req.username, req.email, req.password)
+    color = validate_avatar_color(req.avatarColor)
+    try:
+        user = create_user(username=username, email=email, password=req.password, avatar_color=color)
+    except sqlite3.IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="Пользователь с таким логином или почтой уже существует.",
+        )
+    token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
+    set_session_cookie(response, token)
+    return {"user": user, "token": token}
+
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
+    check_rate_limit(request, "login", limit=15, window_seconds=300)
+    row = find_user_for_login(req.identifier)
+    # Единое сообщение об ошибке — защита от перебора логинов (user enumeration)
+    if not row:
+        raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
+    if is_account_locked(row):
+        raise HTTPException(
+            status_code=423,
+            detail="Слишком много неудачных попыток входа. Аккаунт временно заблокирован на 15 минут.",
+        )
+    if not verify_password(req.password, str(row["password_hash"]), str(row["password_salt"])):
+        record_failed_login(int(row["id"]), int(row["failed_attempts"]))
+        raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
+
+    record_successful_login(int(row["id"]))
+    user = public_user(row)
+    token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
+    set_session_cookie(response, token)
+    return {"user": user, "token": token}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response) -> dict:
+    token = extract_session_token(request)
+    if token:
+        revoke_session(token)
+    clear_session_cookie(response)
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request) -> dict:
+    user = get_optional_user(request)
+    if not user:
+        return {"authenticated": False, "user": None}
+    return {"authenticated": True, "user": user}
+
+
+@app.put("/api/auth/profile")
+def auth_update_profile(req: ProfileUpdateRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    color = validate_avatar_color(req.avatarColor) if req.avatarColor is not None else None
+    try:
+        updated = update_user_profile(user["id"], username=req.username, avatar_color=color)
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Этот логин уже занят.")
+    return {"user": updated}
+
+
+@app.get("/api/user/progress")
+def user_progress_get(request: Request) -> dict:
+    user = require_current_user(request)
+    saved = get_user_progress(user["id"])
+    return {"progress": saved}
+
+
+@app.put("/api/user/progress")
+def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    try:
+        updated_at = save_user_progress(user["id"], req.state)
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    return {"ok": True, "updatedAt": updated_at}
+
+
+# --- Пользовательские программы (Stepik-сервер, комментарии, рейтинги) ---
+
+@app.get("/api/courses")
+def courses_list(q: str | None = None) -> dict:
+    return {"courses": list_courses(search=q)}
+
+
+@app.post("/api/courses")
+def courses_upsert(req: CustomCourseUpsertRequest, request: Request) -> dict:
+    user = get_optional_user(request)
+    author_name = user["username"] if user else req.author
+    author_uid = user["id"] if user else None
+    try:
+        saved = upsert_course(
+            {
+                **req.model_dump(),
+                "author": author_name,
+                "accent": validate_avatar_color(req.accent),
+            },
+            author_user_id=author_uid,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"course": saved}
+
+
+@app.delete("/api/courses/{course_id}")
+def courses_delete(course_id: str, request: Request) -> dict:
+    user = require_current_user(request)
+    try:
+        ok = delete_course(course_id, user["id"])
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if not ok:
+        raise HTTPException(status_code=404, detail="Программа не найдена.")
+    return {"ok": True}
+
+
+@app.get("/api/courses/{course_id}/comments")
+def courses_comments_list(course_id: str, stepId: str | None = None) -> dict:
+    return {"comments": list_comments(course_id, step_id=stepId)}
+
+
+@app.post("/api/courses/{course_id}/comments")
+def courses_comments_add(course_id: str, req: CourseCommentRequest, request: Request) -> dict:
+    user = get_optional_user(request)
+    author_name = user["username"] if user else (req.author or "Гость")
+    try:
+        comment = add_comment(
+            course_id=course_id,
+            author=author_name,
+            text=req.text.strip(),
+            user_id=user["id"] if user else None,
+            step_id=req.stepId,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"comment": comment}
+
+
+@app.post("/api/courses/{course_id}/rate")
+def courses_rate(course_id: str, req: CourseRateRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    try:
+        stats = rate_course(course_id, user["id"], req.rating)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return stats
 
 
 @app.get("/api/health")

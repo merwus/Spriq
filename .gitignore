@@ -28,5 +28,7 @@ backend/__pycache__/
 backend/.env
 backend/*.jsonl
 backend/*.db
+backend/*.db-wal
+backend/*.db-shm
 backend/.venv/
 

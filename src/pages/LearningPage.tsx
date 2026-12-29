@@ -1,29 +1,47 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Code2, GraduationCap } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ArrowLeft, Code2, GraduationCap, Loader2 } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import {
   loadLearningSection,
   saveLearningSection,
   type LearningSectionId,
 } from '../services/resumeTracker';
-import { CodePage } from './CodePage';
-import { ExamPage } from './ExamPage';
+
+const CodePage = lazy(() => import('./CodePage').then((m) => ({ default: m.CodePage })));
+const ExamPage = lazy(() => import('./ExamPage').then((m) => ({ default: m.ExamPage })));
 
 interface LearningPageProps {
   egeSolved: number;
   egeCorrect: number;
+  ogeSolved: number;
+  ogeCorrect: number;
   codeSolvedIds: string[];
+  csSolvedIds: string[];
   onEgeAnswer: (correct: boolean) => void;
+  onOgeAnswer: (correct: boolean) => void;
   onCodeSolve: (taskId: string) => void;
   requestedSection?: LearningSectionId | null;
   onClearRequestedSection?: () => void;
 }
 
+function SectionLoader() {
+  return (
+    <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 48, color: 'var(--text-secondary)' }}>
+      <Loader2 size={20} className="spin" /> Загрузка модуля…
+    </div>
+  );
+}
+
 export function LearningPage({
   egeSolved,
   egeCorrect,
+  ogeSolved,
+  ogeCorrect,
   codeSolvedIds,
+  csSolvedIds,
   onEgeAnswer,
+  onOgeAnswer,
   onCodeSolve,
   requestedSection,
   onClearRequestedSection,
@@ -45,9 +63,12 @@ export function LearningPage({
     saveLearningSection(next);
   }
 
+  const allSolvedCode = [...codeSolvedIds, ...csSolvedIds];
+
   if (!section) {
     return (
       <div>
+        <Breadcrumbs items={[{ label: 'Обучение' }]} />
         <div className="page-header">
           <div>
             <h1 className="page-title">Обучение</h1>
@@ -122,6 +143,20 @@ export function LearningPage({
 
   return (
     <div>
+      <Breadcrumbs
+        items={[
+          { label: 'Обучение', onClick: () => openSection(null) },
+          {
+            label:
+              section === 'ege'
+                ? 'ЕГЭ'
+                : section === 'oge'
+                  ? 'ОГЭ'
+                  : 'Программирование',
+          },
+        ]}
+      />
+
       <div
         style={{
           display: 'flex',
@@ -165,27 +200,29 @@ export function LearningPage({
         </div>
       </div>
 
-      {section === 'ege' && (
-        <ExamPage
-          exam="ege"
-          totalSolved={egeSolved}
-          totalCorrect={egeCorrect}
-          onAnswer={onEgeAnswer}
-        />
-      )}
+      <Suspense fallback={<SectionLoader />}>
+        {section === 'ege' && (
+          <ExamPage
+            exam="ege"
+            totalSolved={egeSolved}
+            totalCorrect={egeCorrect}
+            onAnswer={onEgeAnswer}
+          />
+        )}
 
-      {section === 'oge' && (
-        <ExamPage
-          exam="oge"
-          totalSolved={egeSolved}
-          totalCorrect={egeCorrect}
-          onAnswer={onEgeAnswer}
-        />
-      )}
+        {section === 'oge' && (
+          <ExamPage
+            exam="oge"
+            totalSolved={ogeSolved}
+            totalCorrect={ogeCorrect}
+            onAnswer={onOgeAnswer}
+          />
+        )}
 
-      {section === 'code' && (
-        <CodePage solvedIds={codeSolvedIds} onSolve={onCodeSolve} />
-      )}
+        {section === 'code' && (
+          <CodePage solvedIds={allSolvedCode} onSolve={onCodeSolve} />
+        )}
+      </Suspense>
     </div>
   );
 }

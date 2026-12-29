@@ -79,9 +79,24 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
   const [selectedNumber, setSelectedNumber] = useState<number>(1);
   const [drillVariantIdx, setDrillVariantIdx] = useState<number>(0);
 
-  // Сохранённые ответы по задачам
-  const [attempts, setAttempts] = useState<Record<string, TaskAttempt>>({});
+  // Сохранённые ответы по задачам (персистируются в localStorage!)
+  const [attempts, setAttempts] = useState<Record<string, TaskAttempt>>(() => {
+    try {
+      const raw = window.localStorage.getItem('spriq_exam_attempts_v1');
+      return raw ? (JSON.parse(raw) as Record<string, TaskAttempt>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('spriq_exam_attempts_v1', JSON.stringify(attempts));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [attempts]);
 
   // Автосинхронизация раз в 12 часов
   const [syncing, setSyncing] = useState(false);

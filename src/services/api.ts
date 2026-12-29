@@ -79,8 +79,41 @@ function splitIntoSections(
   return grouped.slice(0, 5);
 }
 
+function shuffleOptions(
+  correct: string,
+  distractors: string[],
+): { options: string[]; correctIndex: number } {
+  const uniqueDistractors = Array.from(
+    new Set(distractors.map((d) => d.trim()).filter((d) => d.length > 0 && d !== correct.trim())),
+  ).slice(0, 3);
+  const pool = [correct, ...uniqueDistractors];
+  // Fisher-Yates shuffle
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return { options: pool, correctIndex: pool.indexOf(correct) };
+}
+
+function perturbNumericToken(token: string): string[] {
+  const m = token.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if (!m) return ['В два раза меньше', 'В полтора раза больше', 'Без ограничений'];
+  const num = Number(m[1].replace(',', '.'));
+  const unit = m[2] ? ` ${m[2].trim()}` : '';
+  const fmt = (v: number) =>
+    Number.isInteger(num) ? `${Math.max(1, Math.round(v))}${unit}` : `${v.toFixed(2)}${unit}`;
+  return [
+    fmt(num * 0.5),
+    fmt(num * 1.5),
+    fmt(num < 1 ? Math.min(0.99, num + 0.12) : num * 2),
+  ];
+}
+
 function buildSectionQuiz(
   sec: { id: string; title: string; sentences: string[]; rawBlock: string },
+  allSections: Array<{ id: string; title: string; sentences: string[]; rawBlock: string }>,
   mode: DefenseStrictness,
   customPrompt?: string,
 ): DefenseMcqQuestion[] {
@@ -93,82 +126,92 @@ function buildSectionQuiz(
 
   const questions: DefenseMcqQuestion[] = [];
   const mainFact = sec.sentences[0] ?? sec.rawBlock.slice(0, 140);
-  const shortFact = mainFact.length > 110 ? `${mainFact.slice(0, 108).trim()}…` : mainFact;
+  const shortFact = mainFact.length > 118 ? `${mainFact.slice(0, 115).trim()}…` : mainFact;
   const nums = Array.from(
     new Set(sec.rawBlock.match(/\d+[,.]?\d*\s*(?:%|млн|тыс|руб|сек|мс|МБ|ГБ|лет|года)?/gi) ?? []),
   ).slice(0, 3);
 
-  // Вопрос 1: суть раздела (поддерживает все режимы)
+  // Реалистичные дистракторы из ДРУГИХ разделов того же отчёта!
+  const otherFacts = allSections
+    .filter((o) => o.id !== sec.id)
+    .flatMap((o) => o.sentences)
+    .map((s) => (s.length > 118 ? `${s.slice(0, 115).trim()}…` : s))
+    .filter((s) => s !== shortFact && s.length > 24);
+
+  const fallbackDistractors = [
+    `В разделе «${sec.title}» описан отложенный эксперимент, перенесённый на следующую версию без оценки метрик.`,
+    `Основная реализация вынесена во внешний сторонний сервис без локальной проверки и контроля ошибок.`,
+    `Выводы раздела «${sec.title}» основаны исключительно на качественном осмотре без числовой проверки.`,
+  ];
+
+  const q1Set = shuffleOptions(shortFact, [...otherFacts.slice(0, 2), ...fallbackDistractors]);
   questions.push({
     id: `${sec.id}_q1`,
     sectionId: sec.id,
     sectionTitle: sec.title,
-    question: `${modeTone}: какое утверждение точно соответствует разделу «${sec.title}»?`,
-    options: [
-      shortFact,
-      'Данный раздел полностью исключён из работы и не влияет на конечный результат.',
-      'В разделе утверждается отказ от проверки результатов и входных данных.',
-      'Упомянутый подход противоречит основной цели проекта и не применяется.',
-    ],
-    correctIndex: 0,
-    explanation: `В исходном тексте раздела «${sec.title}» прямо зафиксирован тезис: «${mainFact}».`,
+    question: `${modeTone}: какое положение относится именно к разделу «${sec.title}»?`,
+    options: q1Set.options,
+    correctIndex: q1Set.correctIndex,
+    explanation: `В исходном тексте раздела «${sec.title}» зафиксировано: «${mainFact}».`,
   });
 
-  // Вопрос 2: если есть числа/метрики — проверяем именно их!
+  // Вопрос 2: правдоподобные числовые возмущения либо защита архитектурного выбора
   if (nums.length > 0) {
     const rightVal = nums[0];
+    const q2Set = shuffleOptions(rightVal, perturbNumericToken(rightVal));
     questions.push({
       id: `${sec.id}_q2`,
       sectionId: sec.id,
       sectionTitle: sec.title,
-      question: `Какой ключевой показатель или числовое ограничение фигурирует в разделе «${sec.title}»?`,
-      options: [
-        'Показатель не измерялся и задан случайно',
-        rightVal,
-        '0.001 (погрешность по умолчанию)',
-        'Неограниченное значение без лимитов',
-      ],
-      correctIndex: 1,
-      explanation: `В тексте раздела указан конкретный ориентир «${rightVal}». На защите будьте готовы пояснить источник этой цифры и допущения.`,
+      question: `Какой точный показатель или ограничение указаны в разделе «${sec.title}»?`,
+      options: q2Set.options,
+      correctIndex: q2Set.correctIndex,
+      explanation: `В тексте раздела указан ориентир «${rightVal}». На защите будьте готовы пояснить, как получена эта цифра и как она изменится при росте нагрузки.`,
     });
   } else {
+    const q2Set = shuffleOptions(
+      'Связать выбор с целью проекта, сравнить с 1–2 альтернативами и назвать проверяемую метрику качества.',
+      [
+        'Сослаться на популярность технологии в рейтингах без разбора ограничений и стоимости поддержки.',
+        'Ограничиться пересказом оглавления документа и избегать сравнения с альтернативами.',
+        'Утверждать, что выбранный подход не имеет недостатков и работает при любой нагрузке.',
+      ],
+    );
     questions.push({
       id: `${sec.id}_q2`,
       sectionId: sec.id,
       sectionTitle: sec.title,
       question:
         mode === 'commission'
-          ? `Комиссия спрашивает: как лучше всего аргументировать решение из раздела «${sec.title}»?`
-          : `Какой ответ наиболее убедительно раскрывает раздел «${sec.title}»?`,
-      options: [
-        'Сказать, что решение скопировано без проверки и сравнения',
-        'Показать связь с задачей, назвать 1–2 альтернативы и измеримый критерий качества',
-        'Ответить, что этот раздел не относится к защите',
-        'Повторить название работы без объяснения механики',
-      ],
-      correctIndex: 1,
+          ? `Комиссия спрашивает: как убедительнее всего обосновать решения раздела «${sec.title}»?`
+          : `Какой ответ наиболее точно раскрывает суть раздела «${sec.title}»?`,
+      options: q2Set.options,
+      correctIndex: q2Set.correctIndex,
       explanation:
-        'Сильный ответ на защите опирается на конкретный выбор, сравнение с альтернативами и проверяемую метрику успеха.',
+        'Сильный ответ на защите опирается на конкретные компромиссы, сравнение альтернатив и проверяемый критерий качества.',
     });
   }
 
-  // В режиме «Комиссия» добавляем 3-й вопрос на критическое мышление, если раздел насыщенный
+  // Вопрос 3: критический разбор ограничений для насыщенных разделов или режима «Комиссия»
   if ((mode === 'commission' || sec.sentences.length >= 2) && sec.rawBlock.length >= 120) {
     const extraTopic = (sec.sentences[1] ?? sec.sentences[0] ?? '').slice(0, 88).trim();
+    const q3Set = shuffleOptions(
+      'Валидация краевых случаев, мониторинг метрик и чёткий план снижения рисков при росте нагрузки.',
+      [
+        'Снижение требований к проверке входных данных ради ускорения первичного прототипа.',
+        'Хранение промежуточных результатов и файлов только вручную без автоматических проверок.',
+        'Упрощение архитектуры путём отказа от ограничений прав доступа и логирования ошибок.',
+      ],
+    );
     questions.push({
       id: `${sec.id}_q3`,
       sectionId: sec.id,
       sectionTitle: sec.title,
-      question: `Какое ограничение или практический шаг важно упомянуть дополнительно к тезису «${extraTopic}…»?`,
-      options: [
-        'Валидацию краевых случаев, мониторинг и план снижения рисков при росте нагрузки',
-        'Полное отключение логирования и проверок ради скорости',
-        'Перенос всей ответственности на пользователя системы',
-        'Отказ от воспроизводимости и документации',
-      ],
-      correctIndex: 0,
+      question: `Какой шаг лучше всего закрывает уязвимости тезиса «${extraTopic}…»?`,
+      options: q3Set.options,
+      correctIndex: q3Set.correctIndex,
       explanation:
-        'На защите ценятся честное понимание ограничений решения и конкретный план их контроля.',
+        'На защите комиссия оценивает зрелость оценки рисков: контроль краевых условий, наблюдаемость и воспроизводимость.',
     });
   }
 
@@ -199,7 +242,7 @@ function localAnalyzeDefense(
   const quizSections: DefenseQuizSection[] = sections.map((sec) => ({
     sectionId: sec.id,
     sectionTitle: sec.title,
-    questions: buildSectionQuiz(sec, mode, customPrompt),
+    questions: buildSectionQuiz(sec, sections, mode, customPrompt),
   }));
 
   const flatQuestions: DefenseQuestion[] = quizSections.flatMap((qs) =>

@@ -157,9 +157,14 @@ a:focus-visible {
 }
 
 .sidebar:hover,
-.sidebar:focus-within {
+.sidebar:focus-within,
+.sidebar.pinned {
   width: 248px;
   box-shadow: var(--shadow-md);
+}
+
+.sidebar.pinned {
+  box-shadow: none;
 }
 
 .sidebar .sidebar-label {
@@ -170,7 +175,8 @@ a:focus-visible {
 }
 
 .sidebar:hover .sidebar-label,
-.sidebar:focus-within .sidebar-label {
+.sidebar:focus-within .sidebar-label,
+.sidebar.pinned .sidebar-label {
   opacity: 1;
   pointer-events: auto;
 }
@@ -251,6 +257,11 @@ a:focus-visible {
 
 .main-area {
   margin-left: 68px;
+  transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.main-area.sidebar-pinned {
+  margin-left: 248px;
 }
 
 .desktop-topbar {

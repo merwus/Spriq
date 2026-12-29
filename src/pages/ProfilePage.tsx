@@ -1,22 +1,32 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   BookmarkX,
   CalendarClock,
   Cpu,
+  Download,
   Eye,
   EyeOff,
+  LogIn,
+  LogOut,
   Moon,
   RotateCcw,
   ShieldCheck,
   Sun,
+  Upload,
 } from 'lucide-react';
+import { ALL_CS_LESSONS } from '../data/cs/csHubCatalog';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
+import type { AuthUser } from '../services/authApi';
+import { clearAllSpriqStorage, downloadFullBackup, restoreFullBackup } from '../services/backup';
 import { daysUntilDefense, formatNextReview, isDueForReview } from '../services/srs';
 import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 
 interface ProfilePageProps {
   data: AppDataState;
+  authUser: AuthUser | null;
   backendHealth: BackendHealth | null;
+  onOpenAuth: () => void;
+  onLogout: () => void;
   onUpdateIdentity: (username: string, avatarColor: string) => void;
   onTogglePro: () => void;
   onToggleTheme: () => void;
@@ -24,13 +34,17 @@ interface ProfilePageProps {
   onReviewHardQuestion: (id: string, quality: ReviewQuality) => void;
   onRemoveHardQuestion: (id: string) => void;
   onResetProgress: () => void;
+  onToast: (message: string) => void;
 }
 
 const AVATAR_COLORS = ['#0f766e', '#0284c7', '#7c3aed', '#ea580c', '#e11d48', '#16a34a'];
 
 export function ProfilePage({
   data,
+  authUser,
   backendHealth,
+  onOpenAuth,
+  onLogout,
   onUpdateIdentity,
   onTogglePro,
   onToggleTheme,
@@ -38,7 +52,9 @@ export function ProfilePage({
   onReviewHardQuestion,
   onRemoveHardQuestion,
   onResetProgress,
+  onToast,
 }: ProfilePageProps) {
+  const backupRef = useRef<HTMLInputElement | null>(null);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const initials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
 
@@ -46,6 +62,8 @@ export function ProfilePage({
     data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
   const egeAcc =
     data.egeSolved > 0 ? Math.round((data.egeCorrect / data.egeSolved) * 100) : 0;
+  const ogeAcc =
+    data.ogeSolved > 0 ? Math.round((data.ogeCorrect / data.ogeSolved) * 100) : 0;
 
   const daysLeft = daysUntilDefense(data.defenseDate);
   const dueCount = data.hardQuestions.filter(isDueForReview).length;
@@ -59,69 +77,176 @@ export function ProfilePage({
     });
   }
 
+  async function handleImportBackup(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const restored = restoreFullBackup(await file.text());
+      onToast(`Восстановлено ключей: ${restored}. Перезагрузка…`);
+      window.setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Ошибка чтения файла резервной копии');
+    } finally {
+      if (backupRef.current) backupRef.current.value = '';
+    }
+  }
+
+  function handleFullWipe() {
+    const deleted = clearAllSpriqStorage();
+    onResetProgress();
+    onToast(`Полный сброс выполнен (очищено записей: ${deleted})`);
+  }
+
   return (
-    <div style={{ maxWidth: 860 }}>
+    <div style={{ maxWidth: 880 }}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Профиль и настройки</h1>
           <p className="page-subtitle">
-            Дата защиты, интервальное повторение (SM-2), тариф Spriq Free / Pro, тема оформления и
-            состояние локальной модели Transformers.
+            Аккаунт и синхронизация с БД, раздельные счётчики успехов, резервное копирование и
+            интервальное повторение SM-2.
           </p>
         </div>
       </div>
 
-      {/* Профиль пользователя (юзернейм и аватар) */}
+      {/* Аккаунт (авторизация / регистрация) и профиль */}
       <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              background: data.avatarColor || '#0f766e',
-              color: '#fff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 20,
-              fontWeight: 800,
-              flexShrink: 0,
-            }}
-          >
-            {initials}
-          </div>
-          <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Юзернейм (отображается в правом верхнем углу)
-              <input
-                className="input"
-                style={{ marginTop: 4, maxWidth: 280 }}
-                value={data.username}
-                maxLength={28}
-                onChange={(e) => onUpdateIdentity(e.target.value, data.avatarColor)}
-                placeholder="Ваш никнейм"
-              />
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Цвет аватара:</span>
-              {AVATAR_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => onUpdateIdentity(data.username, c)}
-                  aria-label={c}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    background: c,
-                    border: data.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
-                    cursor: 'pointer',
-                  }}
-                />
-              ))}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 260 }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: data.avatarColor || '#0f766e',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 20,
+                fontWeight: 800,
+                flexShrink: 0,
+              }}
+            >
+              {initials}
             </div>
+            <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className={`badge ${authUser ? 'badge-success' : 'badge-info'}`}>
+                  {authUser ? `Вход: ${authUser.email}` : 'Локальный режим (без входа)'}
+                </span>
+              </div>
+              <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Юзернейм
+                <input
+                  className="input"
+                  style={{ marginTop: 4, maxWidth: 260 }}
+                  value={data.username}
+                  maxLength={28}
+                  onChange={(e) => onUpdateIdentity(e.target.value, data.avatarColor)}
+                />
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Цвет:</span>
+                {AVATAR_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => onUpdateIdentity(data.username, c)}
+                    aria-label={c}
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      background: c,
+                      border: data.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {authUser ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
+                <LogOut size={14} /> Выйти из аккаунта
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+                <LogIn size={14} /> Войти / Регистрация
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Раздельная сводная статистика */}
+      <h2 className="section-title">Раздельная статистика</h2>
+      <div className="grid-3" style={{ gap: 12, marginBottom: 20 }}>
+        <div className="card">
+          <div className="stat-value">{data.egeSolved > 0 ? `${egeAcc}%` : '—'}</div>
+          <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
+        </div>
+        <div className="card">
+          <div className="stat-value">{data.ogeSolved > 0 ? `${ogeAcc}%` : '—'}</div>
+          <div className="stat-label">ОГЭ ({data.ogeSolved} заданий)</div>
+        </div>
+        <div className="card">
+          <div className="stat-value">{data.codeSolvedIds.length}/{TOTAL_PROG_TOPICS}</div>
+          <div className="stat-label">Языки программирования (тем)</div>
+        </div>
+        <div className="card">
+          <div className="stat-value">{data.csSolvedIds.length}/{ALL_CS_LESSONS.length}</div>
+          <div className="stat-label">CS, алгоритмы и принципы</div>
+        </div>
+        <div className="card">
+          <div className="stat-value">{data.customStepSolvedIds.length}</div>
+          <div className="stat-label">Пользовательские курсы (шагов)</div>
+        </div>
+        <div className="card">
+          <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
+          <div className="stat-label">Сприки ({data.mathSolved}) • Игры: {data.gamesWon}/{data.gamesPlayed}</div>
+        </div>
+      </div>
+
+      {/* Резервное копирование и полный сброс */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <strong style={{ fontSize: 15 }}>Резервная копия и сброс данных</strong>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              Включает прогресс, файлы пет-проектов, ответы ЕГЭ/ОГЭ, дерево дополнений и ваши курсы.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                downloadFullBackup();
+                onToast('Резервная копия Spriq скачана');
+              }}
+            >
+              <Download size={14} /> Экспорт JSON
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => backupRef.current?.click()}
+            >
+              <Upload size={14} /> Импорт JSON
+            </button>
+            <input ref={backupRef} type="file" accept=".json" hidden onChange={handleImportBackup} />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ color: 'var(--danger)' }}
+              onClick={handleFullWipe}
+            >
+              <RotateCcw size={13} /> Полный сброс
+            </button>
           </div>
         </div>
       </div>
@@ -135,11 +260,9 @@ export function ProfilePage({
               Дата защиты и интервальное повторение (SM-2)
             </div>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-              Укажите дату экзамена или защиты диплома — алгоритм SM-2 автоматически подберёт
-              интервалы повторов так, чтобы вы успели закрепить каждый сложный вопрос до этого дня.
+              Укажите дату экзамена или защиты диплома для оптимального расписания повторов.
             </p>
           </div>
-
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <input
               type="date"
@@ -149,25 +272,16 @@ export function ProfilePage({
               onChange={(e) => onSetDefenseDate(e.target.value || null)}
             />
             {data.defenseDate && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => onSetDefenseDate(null)}
-              >
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSetDefenseDate(null)}>
                 Очистить
               </button>
             )}
           </div>
         </div>
-
         <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
           {daysLeft !== null && (
             <span className={`badge ${daysLeft <= 3 ? 'badge-warning' : 'badge-accent'} tabular`}>
-              {daysLeft > 0
-                ? `До защиты: ${daysLeft} дн.`
-                : daysLeft === 0
-                  ? 'Защита сегодня'
-                  : 'Дата защиты прошла'}
+              {daysLeft > 0 ? `До защиты: ${daysLeft} дн.` : daysLeft === 0 ? 'Защита сегодня' : 'Дата прошла'}
             </span>
           )}
           <span className={`badge ${dueCount > 0 ? 'badge-info' : 'badge-success'} tabular`}>
@@ -177,7 +291,6 @@ export function ProfilePage({
       </div>
 
       <div className="grid-2" style={{ marginBottom: 20 }}>
-        {/* Тариф */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <div style={{ fontWeight: 700, fontSize: 16 }}>
@@ -189,26 +302,21 @@ export function ProfilePage({
           </div>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.5 }}>
             {data.isPro
-              ? 'Реклама ожидания и партнёрские примеры отключены. Доступны безлимитные разборы в «Спринт-защите» и экспорт шпаргалки в .md.'
-              : `Лимит в «Спринт-защите»: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} на неделе. В математике и на экране ожидания показаны помеченные партнёрские примеры.`}
+              ? 'Реклама ожидания отключена. Безлимитные разборы в «Спринт-защите» и экспорт .md.'
+              : `Лимит в «Спринт-защите»: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} на неделе.`}
           </p>
-          <button
-            type="button"
-            className={`btn btn-sm ${data.isPro ? 'btn-secondary' : 'btn-primary'}`}
-            onClick={onTogglePro}
-          >
+          <button type="button" className={`btn btn-sm ${data.isPro ? 'btn-secondary' : 'btn-primary'}`} onClick={onTogglePro}>
             <ShieldCheck size={14} />
             {data.isPro ? 'Переключить на Free' : 'Протестировать Spriq Pro'}
           </button>
         </div>
 
-        {/* Тема и Backend */}
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <div style={{ fontWeight: 600, fontSize: 14 }}>Тема оформления</div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {data.theme === 'dark' ? 'Тёмная' : 'Светлая (бумажная)'}
+                {data.theme === 'dark' ? 'Тёмная' : 'Светлая'}
               </div>
             </div>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onToggleTheme}>
@@ -216,63 +324,25 @@ export function ProfilePage({
               {data.theme === 'dark' ? 'Светлая' : 'Тёмная'}
             </button>
           </div>
-
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
-              <Cpu size={14} /> Статус Hugging Face Transformers
+              <Cpu size={14} /> Hugging Face Transformers & БД
             </div>
-            {backendHealth ? (
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                API подключён • Режим: <strong className="mono">{backendHealth.engine}</strong>
-                <br />
-                Модель: <span className="mono">{backendHealth.genModel}</span> ({backendHealth.device})
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Backend сейчас не запущен — работает встроенный локальный NLP-режим. Для запуска
-                открытых моделей выполните <span className="mono">uvicorn main:app --port 8000</span> в{' '}
-                <span className="mono">backend/</span>.
-              </div>
-            )}
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              {backendHealth
+                ? `Backend активен • ${backendHealth.engine} • ${backendHealth.genModel}`
+                : 'Backend не запущен — работает автономный режим. Для входа в аккаунт и серверных курсов запустите uvicorn main:app --port 8000.'}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Статистика */}
-      <h2 className="section-title">Сводная статистика</h2>
-      <div className="grid-4" style={{ marginBottom: 24 }}>
-        <div className="card">
-          <div className="stat-value">{data.defenseCompleted}</div>
-          <div className="stat-label">Разборов защиты</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
-          <div className="stat-label">Математика ({data.mathSolved} задач)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.egeSolved > 0 ? `${egeAcc}%` : '—'}</div>
-          <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.codeSolvedIds.length}/{TOTAL_PROG_TOPICS}</div>
-          <div className="stat-label">Программирование (тем)</div>
-        </div>
-      </div>
-
-      {/* Колода интервального повторения SM-2 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-        <h2 className="section-title" style={{ margin: 0 }}>
-          Сложные вопросы к защите ({data.hardQuestions.length})
-        </h2>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onResetProgress}>
-          <RotateCcw size={13} /> Сбросить прогресс
-        </button>
-      </div>
-
+      {/* Сложные вопросы SM-2 */}
+      <h2 className="section-title">Сложные вопросы к защите ({data.hardQuestions.length})</h2>
       {data.hardQuestions.length === 0 ? (
         <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-          Пока нет отмеченных вопросов. В модуле «Спринт-защита» нажимайте «Сложный», чтобы
-          добавить карточку в расписание интервального повторения SM-2.
+          Пока нет отмеченных вопросов. В «Спринт-защите» нажимайте «Сложный», чтобы добавить
+          карточку в расписание SM-2.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -289,50 +359,19 @@ export function ProfilePage({
                       <span className={`badge ${due ? 'badge-warning' : 'badge-success'}`}>
                         Повтор: {formatNextReview(q.srs?.nextReviewDate)}
                       </span>
-                      {q.srs && q.srs.reps > 0 && (
-                        <span className="badge mono">rep {q.srs.reps}</span>
-                      )}
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10 }}>
-                      {q.question}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => toggleReveal(q.id)}
-                    >
+                    <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10 }}>{q.question}</div>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleReveal(q.id)}>
                       {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
                       {revealed ? 'Скрыть ответ' : 'Показать ответ'}
                     </button>
-
                     {revealed && (
                       <div style={{ marginTop: 10 }}>
-                        <div
-                          style={{
-                            padding: '12px 14px',
-                            borderRadius: 'var(--radius-md)',
-                            background: 'var(--success-soft)',
-                            border: '1px solid var(--success-border)',
-                            fontSize: 13.5,
-                            lineHeight: 1.5,
-                            marginBottom: 10,
-                          }}
-                        >
+                        <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--success-soft)', border: '1px solid var(--success-border)', fontSize: 13.5, lineHeight: 1.5, marginBottom: 10 }}>
                           {q.referenceAnswer}
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 4 }}>
-                            Как вспомнили?
-                          </span>
-                          {(
-                            [
-                              ['again', 'Не помню'],
-                              ['hard', 'Сложно'],
-                              ['good', 'Нормально'],
-                              ['easy', 'Легко'],
-                            ] as Array<[ReviewQuality, string]>
-                          ).map(([quality, label]) => (
+                          {([['again', 'Не помню'], ['hard', 'Сложно'], ['good', 'Нормально'], ['easy', 'Легко']] as Array<[ReviewQuality, string]>).map(([quality, label]) => (
                             <button
                               key={quality}
                               type="button"
@@ -353,12 +392,7 @@ export function ProfilePage({
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => onRemoveHardQuestion(q.id)}
-                    aria-label="Удалить из сложных"
-                  >
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemoveHardQuestion(q.id)} aria-label="Удалить">
                     <BookmarkX size={16} />
                   </button>
                 </div>

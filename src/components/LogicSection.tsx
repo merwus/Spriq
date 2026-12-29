@@ -81,11 +81,25 @@ function SudokuWidget({
     setChecked('idle');
   }
 
-  function hasRowColConflict(r: number, c: number, val: number): boolean {
+  function getBoxDims(size: number): [number, number] {
+    if (size === 4) return [2, 2];
+    if (size === 6) return [2, 3];
+    return [3, 3];
+  }
+
+  function hasConflict(r: number, c: number, val: number): boolean {
     if (val === 0) return false;
     for (let i = 0; i < puzzle.size; i++) {
       if (i !== c && board[r][i] === val) return true;
       if (i !== r && board[i][c] === val) return true;
+    }
+    const [boxRows, boxCols] = getBoxDims(puzzle.size);
+    const startR = Math.floor(r / boxRows) * boxRows;
+    const startC = Math.floor(c / boxCols) * boxCols;
+    for (let rr = startR; rr < startR + boxRows; rr++) {
+      for (let cc = startC; cc < startC + boxCols; cc++) {
+        if ((rr !== r || cc !== c) && board[rr][cc] === val) return true;
+      }
     }
     return false;
   }
@@ -94,7 +108,7 @@ function SudokuWidget({
     for (let r = 0; r < puzzle.size; r++) {
       for (let c = 0; c < puzzle.size; c++) {
         const val = board[r][c];
-        if (val === 0 || hasRowColConflict(r, c, val)) {
+        if (val === 0 || hasConflict(r, c, val)) {
           setChecked('err');
           onSolved(false);
           return;
@@ -104,6 +118,8 @@ function SudokuWidget({
     setChecked('ok');
     onSolved(true);
   }
+
+  const [boxRows, boxCols] = getBoxDims(puzzle.size);
 
   return (
     <div className="card">
@@ -126,14 +142,15 @@ function SudokuWidget({
       </div>
 
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-        Заполните пустые клетки цифрами от 1 до {puzzle.size} без повторов в строках и столбцах.
+        Заполните пустые клетки цифрами от 1 до {puzzle.size} без повторов в строках, столбцах и
+        блоках {boxRows}×{boxCols}.
       </p>
 
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: `repeat(${puzzle.size}, minmax(0, 1fr))`,
-          gap: 2,
+          gap: 1,
           background: 'var(--border-strong)',
           padding: 2,
           borderRadius: 'var(--radius-sm)',
@@ -145,7 +162,15 @@ function SudokuWidget({
           row.map((val, c) => {
             const locked = puzzle.initial[r][c] !== 0;
             const selected = activeCell?.[0] === r && activeCell?.[1] === c;
-            const conflict = !locked && hasRowColConflict(r, c, val);
+            const conflict = !locked && hasConflict(r, c, val);
+            const borderBottom =
+              (r + 1) % boxRows === 0 && r !== puzzle.size - 1
+                ? '2px solid var(--text-muted)'
+                : 'none';
+            const borderRight =
+              (c + 1) % boxCols === 0 && c !== puzzle.size - 1
+                ? '2px solid var(--text-muted)'
+                : 'none';
             return (
               <button
                 key={`${r}_${c}`}
@@ -155,6 +180,8 @@ function SudokuWidget({
                 style={{
                   aspectRatio: '1',
                   border: selected ? '2px solid var(--accent)' : 'none',
+                  borderBottom: selected ? '2px solid var(--accent)' : borderBottom,
+                  borderRight: selected ? '2px solid var(--accent)' : borderRight,
                   background: conflict
                     ? 'var(--danger-soft)'
                     : selected

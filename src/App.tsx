@@ -1,22 +1,35 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Calculator,
   FolderKanban,
   LayoutDashboard,
+  Loader2,
   Moon,
+  Pin,
+  PinOff,
+  Search,
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import { AuthModal } from './components/AuthModal';
 import { BrandMark } from './components/BrandMark';
-import { CustomCoursesPage } from './pages/CustomCoursesPage';
-import { DefensePage } from './pages/DefensePage';
-import { LearningPage } from './pages/LearningPage';
-import { MathPage } from './pages/MathPage';
+import { CommandPalette, type CommandPaletteTarget } from './components/CommandPalette';
 import { OverviewPage } from './pages/OverviewPage';
-import { ProfilePage } from './pages/ProfilePage';
 import { fetchBackendHealth } from './services/api';
-import type { LastLearningSpot, LearningSectionId } from './services/resumeTracker';
+import {
+  fetchCurrentUser,
+  fetchServerProgress,
+  logoutUser,
+  saveServerProgress,
+  updateServerProfile,
+  type AuthUser,
+} from './services/authApi';
+import {
+  saveLearningSection,
+  type LastLearningSpot,
+  type LearningSectionId,
+} from './services/resumeTracker';
 import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
@@ -28,7 +41,14 @@ import type {
   RouteId,
 } from './types';
 
+const LearningPage = lazy(() => import('./pages/LearningPage').then((m) => ({ default: m.LearningPage })));
+const DefensePage = lazy(() => import('./pages/DefensePage').then((m) => ({ default: m.DefensePage })));
+const MathPage = lazy(() => import('./pages/MathPage').then((m) => ({ default: m.MathPage })));
+const CustomCoursesPage = lazy(() => import('./pages/CustomCoursesPage').then((m) => ({ default: m.CustomCoursesPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+
 const LAST_ROUTE_KEY = 'spriq_last_route_v1';
+const SIDEBAR_PIN_KEY = 'spriq_sidebar_pinned_v1';
 const VALID_ROUTES: RouteId[] = [
   'overview',
   'learning',
@@ -43,35 +63,67 @@ function loadLastRoute(): RouteId {
     const raw = window.localStorage.getItem(LAST_ROUTE_KEY);
     if (!raw) return 'overview';
     if (VALID_ROUTES.includes(raw as RouteId)) return raw as RouteId;
-    // Миграция старых сохранённых маршрутов
     if (raw === 'ege' || raw === 'oge' || raw === 'code') return 'learning';
     if (raw === 'math' || raw === 'games') return 'spriki';
   } catch {
-    // Ignore storage errors
+    // ignore
   }
   return 'overview';
+}
+
+function PageLoader() {
+  return (
+    <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 56, color: 'var(--text-secondary)' }}>
+      <Loader2 size={22} className="spin" /> Загрузка раздела…
+    </div>
+  );
 }
 
 export function App() {
   const [route, setRoute] = useState<RouteId>(() => loadLastRoute());
   const [data, setData] = useState<AppDataState>(() => loadState());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_PIN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [requestedLearningSection, setRequestedLearningSection] =
     useState<LearningSectionId | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
 
-  // Сохранение последней открытой вкладки (чтобы открывалась после F5)
   useEffect(() => {
     try {
       window.localStorage.setItem(LAST_ROUTE_KEY, route);
     } catch {
-      // Ignore storage errors
+      // ignore
     }
   }, [route]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_PIN_KEY, sidebarPinned ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sidebarPinned]);
+
+  useEffect(() => {
     saveState(data);
-  }, [data]);
+    // Мягкая фоновая синхронизация с БД при активной авторизации
+    if (authUser) {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = window.setTimeout(() => {
+        void saveServerProgress(data);
+      }, 900);
+    }
+  }, [data, authUser]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', data.theme);
@@ -82,9 +134,31 @@ export function App() {
     void fetchBackendHealth().then((health) => {
       if (active) setBackendHealth(health);
     });
+    void fetchCurrentUser().then((user) => {
+      if (active && user) {
+        setAuthUser(user);
+        setData((prev) => ({
+          ...prev,
+          username: user.username,
+          avatarColor: user.avatarColor,
+        }));
+      }
+    });
     return () => {
       active = false;
     };
+  }, []);
+
+  // Глобальный Ctrl+K / Cmd+K для командной палитры
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   function showToast(message: string) {
@@ -92,6 +166,47 @@ export function App() {
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
+  }
+
+  function handlePaletteSelect(target: CommandPaletteTarget) {
+    if (target.learningSection) {
+      saveLearningSection(target.learningSection);
+      setRequestedLearningSection(target.learningSection);
+    }
+    if (target.langId || target.topicId || target.csLessonId) {
+      try {
+        const navPayload = target.csLessonId
+          ? {
+              hubTab: 'algorithms',
+              selectedCsLessonId: target.csLessonId,
+              langId: null,
+              langSubTab: null,
+              selectedTopicId: null,
+              viewingPetProject: false,
+              topicTab: 'theory',
+            }
+          : {
+              hubTab: 'languages',
+              selectedCsLessonId: null,
+              langId: target.langId ?? null,
+              langSubTab: target.topicId ? 'learn' : null,
+              selectedTopicId: target.topicId ?? null,
+              viewingPetProject: false,
+              topicTab: 'theory',
+            };
+        // Для CS-главы определяем точную вкладку по id
+        if (target.csLessonId) {
+          if (target.csLessonId.startsWith('cs_prin_')) navPayload.hubTab = 'principles';
+          else if (target.csLessonId.startsWith('cs_pat_')) navPayload.hubTab = 'patterns';
+          else if (target.csLessonId.startsWith('cs_sd_')) navPayload.hubTab = 'system_design';
+          else if (target.csLessonId.startsWith('cs_eng_')) navPayload.hubTab = 'engineering';
+        }
+        window.localStorage.setItem('spriq_code_nav_v1', JSON.stringify(navPayload));
+      } catch {
+        // ignore
+      }
+    }
+    setRoute(target.route);
   }
 
   function handleResumeLearning(spot: LastLearningSpot | null) {
@@ -109,13 +224,44 @@ export function App() {
     setRoute('learning');
   }
 
+  async function handleAuthSuccess(user: AuthUser) {
+    setAuthUser(user);
+    const serverState = await fetchServerProgress();
+    if (serverState) {
+      setData((prev) => ({
+        ...prev,
+        ...serverState,
+        username: user.username,
+        avatarColor: user.avatarColor,
+      }));
+      showToast(`С возвращением, ${user.username}! Прогресс синхронизирован.`);
+    } else {
+      setData((prev) => ({
+        ...prev,
+        username: user.username,
+        avatarColor: user.avatarColor,
+      }));
+      void saveServerProgress({ ...data, username: user.username, avatarColor: user.avatarColor });
+      showToast(`Аккаунт ${user.username} подключён!`);
+    }
+  }
+
+  async function handleLogout() {
+    await logoutUser();
+    setAuthUser(null);
+    showToast('Вы вышли из аккаунта (локальный режим)');
+  }
+
   function handleCompleteDefense(_res: DefenseResult) {
     setData((prev) =>
-      bumpActivity({
-        ...prev,
-        weeklyDefenseUsed: prev.isPro ? prev.weeklyDefenseUsed : prev.weeklyDefenseUsed + 1,
-        defenseCompleted: prev.defenseCompleted + 1,
-      }),
+      bumpActivity(
+        {
+          ...prev,
+          weeklyDefenseUsed: prev.isPro ? prev.weeklyDefenseUsed : prev.weeklyDefenseUsed + 1,
+          defenseCompleted: prev.defenseCompleted + 1,
+        },
+        'defense',
+      ),
     );
   }
 
@@ -133,43 +279,73 @@ export function App() {
 
   function handleMathAnswer(correct: boolean, currentStreak: number) {
     setData((prev) =>
-      bumpActivity({
-        ...prev,
-        mathSolved: prev.mathSolved + 1,
-        mathCorrect: prev.mathCorrect + (correct ? 1 : 0),
-        mathBestStreak: Math.max(prev.mathBestStreak, currentStreak),
-      }),
+      bumpActivity(
+        {
+          ...prev,
+          mathSolved: prev.mathSolved + 1,
+          mathCorrect: prev.mathCorrect + (correct ? 1 : 0),
+          mathBestStreak: Math.max(prev.mathBestStreak, currentStreak),
+        },
+        'spriki',
+      ),
     );
   }
 
   function handleEgeAnswer(correct: boolean) {
     setData((prev) =>
-      bumpActivity({
-        ...prev,
-        egeSolved: prev.egeSolved + 1,
-        egeCorrect: prev.egeCorrect + (correct ? 1 : 0),
-      }),
+      bumpActivity(
+        {
+          ...prev,
+          egeSolved: prev.egeSolved + 1,
+          egeCorrect: prev.egeCorrect + (correct ? 1 : 0),
+        },
+        'ege',
+      ),
+    );
+  }
+
+  function handleOgeAnswer(correct: boolean) {
+    setData((prev) =>
+      bumpActivity(
+        {
+          ...prev,
+          ogeSolved: prev.ogeSolved + 1,
+          ogeCorrect: prev.ogeCorrect + (correct ? 1 : 0),
+        },
+        'oge',
+      ),
     );
   }
 
   function handleCodeSolve(taskId: string) {
     setData((prev) => {
+      if (taskId.startsWith('cs_')) {
+        if (prev.csSolvedIds.includes(taskId)) return prev;
+        return bumpActivity({ ...prev, csSolvedIds: [...prev.csSolvedIds, taskId] }, 'cs');
+      }
+      if (taskId.startsWith('cc_') || taskId.startsWith('step_')) {
+        if (prev.customStepSolvedIds.includes(taskId)) return prev;
+        return bumpActivity(
+          { ...prev, customStepSolvedIds: [...prev.customStepSolvedIds, taskId] },
+          'custom',
+        );
+      }
       if (prev.codeSolvedIds.includes(taskId)) return prev;
-      return bumpActivity({
-        ...prev,
-        codeSolvedIds: [...prev.codeSolvedIds, taskId],
-      });
+      return bumpActivity({ ...prev, codeSolvedIds: [...prev.codeSolvedIds, taskId] }, 'lang');
     });
-    showToast('Шаг засчитан');
+    showToast('Прогресс засчитан');
   }
 
   function handleGameEnd(won: boolean) {
     setData((prev) =>
-      bumpActivity({
-        ...prev,
-        gamesPlayed: prev.gamesPlayed + 1,
-        gamesWon: prev.gamesWon + (won ? 1 : 0),
-      }),
+      bumpActivity(
+        {
+          ...prev,
+          gamesPlayed: prev.gamesPlayed + 1,
+          gamesWon: prev.gamesWon + (won ? 1 : 0),
+        },
+        'games',
+      ),
     );
   }
 
@@ -178,10 +354,9 @@ export function App() {
       ...getDefaultState(),
       theme: prev.theme,
       isPro: prev.isPro,
-      username: prev.username,
-      avatarColor: prev.avatarColor,
+      username: authUser?.username ?? prev.username,
+      avatarColor: authUser?.avatarColor ?? prev.avatarColor,
     }));
-    showToast('Статистика сброшена');
   }
 
   const navItems: Array<{ id: RouteId; label: string; icon: React.ReactNode; badge?: string }> = [
@@ -213,8 +388,8 @@ export function App() {
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar — раскрывается при наведении мыши */}
-      <aside className="sidebar" aria-label="Боковая панель">
+      {/* Desktop Sidebar — раскрывается по наведению или закрепляется кнопкой */}
+      <aside className={`sidebar ${sidebarPinned ? 'pinned' : ''}`} aria-label="Боковая панель">
         <div className="brand-row">
           <BrandMark size={34} />
           <div className="sidebar-label">
@@ -234,14 +409,23 @@ export function App() {
             >
               {item.icon}
               <span className="sidebar-label">{item.label}</span>
-              {item.badge && (
-                <span className="nav-item-badge sidebar-label">{item.badge}</span>
-              )}
+              {item.badge && <span className="nav-item-badge sidebar-label">{item.badge}</span>}
             </button>
           ))}
         </nav>
 
-        <div className="sidebar-footer" style={{ marginTop: 'auto' }}>
+        <div className="sidebar-footer" style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <button
+            type="button"
+            className="nav-item"
+            title={sidebarPinned ? 'Открепить панель' : 'Закрепить панель'}
+            onClick={() => setSidebarPinned((p) => !p)}
+          >
+            {sidebarPinned ? <PinOff size={18} strokeWidth={1.8} /> : <Pin size={18} strokeWidth={1.8} />}
+            <span className="sidebar-label">
+              {sidebarPinned ? 'Режим наведения' : 'Закрепить панель'}
+            </span>
+          </button>
           <button
             type="button"
             className="nav-item"
@@ -253,11 +437,7 @@ export function App() {
               }))
             }
           >
-            {data.theme === 'dark' ? (
-              <Sun size={19} strokeWidth={1.8} />
-            ) : (
-              <Moon size={19} strokeWidth={1.8} />
-            )}
+            {data.theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
             <span className="sidebar-label">
               {data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
             </span>
@@ -271,58 +451,48 @@ export function App() {
           <BrandMark size={28} />
           <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button
-            type="button"
-            className="profile-chip"
-            onClick={() => setRoute('profile')}
-            aria-label="Открыть профиль"
-          >
-            <span
-              className="profile-avatar"
-              style={{ background: data.avatarColor || '#0f766e' }}
-            >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 6 }} aria-label="Поиск" onClick={() => setPaletteOpen(true)}>
+            <Search size={17} />
+          </button>
+          <button type="button" className="profile-chip" onClick={() => setRoute('profile')} aria-label="Профиль">
+            <span className="profile-avatar" style={{ background: data.avatarColor || '#0f766e' }}>
               {avatarInitials}
             </span>
             <span>{data.username || 'Студент'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ padding: 6 }}
-            aria-label="Сменить тему"
-            onClick={() =>
-              setData((prev) => ({
-                ...prev,
-                theme: prev.theme === 'dark' ? 'light' : 'dark',
-              }))
-            }
-          >
-            {data.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
       </header>
 
       {/* Main Content */}
-      <div className="main-area">
-        {/* Desktop Top-Right Profile */}
-        <div className="desktop-topbar no-print">
+      <div className={`main-area ${sidebarPinned ? 'sidebar-pinned' : ''}`}>
+        <div className="desktop-topbar no-print" style={{ justifyContent: 'space-between' }}>
           <button
             type="button"
-            className="profile-chip"
-            onClick={() => setRoute('profile')}
+            className="btn btn-secondary btn-sm"
+            onClick={() => setPaletteOpen(true)}
+            style={{ color: 'var(--text-secondary)', gap: 8 }}
           >
-            <span
-              className="profile-avatar"
-              style={{ background: data.avatarColor || '#0f766e' }}
-            >
-              {avatarInitials}
-            </span>
-            <span>{data.username || 'Студент'}</span>
-            <span className={`badge ${data.isPro ? 'badge-accent' : ''}`} style={{ padding: '1px 6px', fontSize: 10 }}>
-              {data.isPro ? 'PRO' : 'FREE'}
-            </span>
+            <Search size={14} /> Поиск по Spriq…
+            <span className="badge mono" style={{ fontSize: 10, padding: '0 5px' }}>Ctrl+K</span>
           </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {!authUser && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAuthOpen(true)}>
+                Войти
+              </button>
+            )}
+            <button type="button" className="profile-chip" onClick={() => setRoute('profile')}>
+              <span className="profile-avatar" style={{ background: data.avatarColor || '#0f766e' }}>
+                {avatarInitials}
+              </span>
+              <span>{data.username || 'Студент'}</span>
+              <span className={`badge ${data.isPro ? 'badge-accent' : ''}`} style={{ padding: '1px 6px', fontSize: 10 }}>
+                {data.isPro ? 'PRO' : 'FREE'}
+              </span>
+            </button>
+          </div>
         </div>
 
         <main className="main-content" key={route}>
@@ -334,89 +504,101 @@ export function App() {
             />
           )}
 
-          {route === 'learning' && (
-            <LearningPage
-              egeSolved={data.egeSolved}
-              egeCorrect={data.egeCorrect}
-              codeSolvedIds={data.codeSolvedIds}
-              onEgeAnswer={handleEgeAnswer}
-              onCodeSolve={handleCodeSolve}
-              requestedSection={requestedLearningSection}
-              onClearRequestedSection={() => setRequestedLearningSection(null)}
-            />
-          )}
+          <Suspense fallback={<PageLoader />}>
+            {route === 'learning' && (
+              <LearningPage
+                egeSolved={data.egeSolved}
+                egeCorrect={data.egeCorrect}
+                ogeSolved={data.ogeSolved}
+                ogeCorrect={data.ogeCorrect}
+                codeSolvedIds={data.codeSolvedIds}
+                csSolvedIds={data.csSolvedIds}
+                onEgeAnswer={handleEgeAnswer}
+                onOgeAnswer={handleOgeAnswer}
+                onCodeSolve={handleCodeSolve}
+                requestedSection={requestedLearningSection}
+                onClearRequestedSection={() => setRequestedLearningSection(null)}
+              />
+            )}
 
-          {route === 'defense' && (
-            <DefensePage
-              data={data}
-              onCompleteDefense={handleCompleteDefense}
-              onToggleHard={handleToggleHard}
-              onToast={showToast}
-              onOpenPro={() => setRoute('profile')}
-            />
-          )}
+            {route === 'defense' && (
+              <DefensePage
+                data={data}
+                onCompleteDefense={handleCompleteDefense}
+                onToggleHard={handleToggleHard}
+                onToast={showToast}
+                onOpenPro={() => setRoute('profile')}
+              />
+            )}
 
-          {route === 'spriki' && (
-            <MathPage
-              isPro={data.isPro}
-              totalSolved={data.mathSolved}
-              totalCorrect={data.mathCorrect}
-              bestStreak={data.mathBestStreak}
-              gamesWon={data.gamesWon}
-              gamesPlayed={data.gamesPlayed}
-              onGameEnd={handleGameEnd}
-              onAnswer={handleMathAnswer}
-              onToast={showToast}
-            />
-          )}
+            {route === 'spriki' && (
+              <MathPage
+                isPro={data.isPro}
+                totalSolved={data.mathSolved}
+                totalCorrect={data.mathCorrect}
+                bestStreak={data.mathBestStreak}
+                gamesWon={data.gamesWon}
+                gamesPlayed={data.gamesPlayed}
+                onGameEnd={handleGameEnd}
+                onAnswer={handleMathAnswer}
+                onToast={showToast}
+              />
+            )}
 
-          {route === 'custom_courses' && (
-            <CustomCoursesPage
-              username={data.username || 'Студент'}
-              onStepSolved={handleCodeSolve}
-              onToast={showToast}
-            />
-          )}
+            {route === 'custom_courses' && (
+              <CustomCoursesPage
+                username={data.username || 'Студент'}
+                onStepSolved={handleCodeSolve}
+                onToast={showToast}
+              />
+            )}
 
-          {route === 'profile' && (
-            <ProfilePage
-              data={data}
-              backendHealth={backendHealth}
-              onUpdateIdentity={(username, avatarColor) =>
-                setData((prev) => ({ ...prev, username, avatarColor }))
-              }
-              onTogglePro={() =>
-                setData((prev) => ({ ...prev, isPro: !prev.isPro }))
-              }
-              onToggleTheme={() =>
-                setData((prev) => ({
-                  ...prev,
-                  theme: prev.theme === 'dark' ? 'light' : 'dark',
-                }))
-              }
-              onSetDefenseDate={(date) =>
-                setData((prev) => ({ ...prev, defenseDate: date }))
-              }
-              onReviewHardQuestion={(id, quality: ReviewQuality) => {
-                setData((prev) =>
-                  bumpActivity({
+            {route === 'profile' && (
+              <ProfilePage
+                data={data}
+                authUser={authUser}
+                backendHealth={backendHealth}
+                onOpenAuth={() => setAuthOpen(true)}
+                onLogout={() => void handleLogout()}
+                onUpdateIdentity={(username, avatarColor) => {
+                  setData((prev) => ({ ...prev, username, avatarColor }));
+                  if (authUser) {
+                    void updateServerProfile(username, avatarColor);
+                  }
+                }}
+                onTogglePro={() => setData((prev) => ({ ...prev, isPro: !prev.isPro }))}
+                onToggleTheme={() =>
+                  setData((prev) => ({
                     ...prev,
-                    hardQuestions: prev.hardQuestions.map((q) =>
-                      q.id === id ? scheduleNextReview(q, quality, prev.defenseDate) : q,
+                    theme: prev.theme === 'dark' ? 'light' : 'dark',
+                  }))
+                }
+                onSetDefenseDate={(date) => setData((prev) => ({ ...prev, defenseDate: date }))}
+                onReviewHardQuestion={(id, quality: ReviewQuality) => {
+                  setData((prev) =>
+                    bumpActivity(
+                      {
+                        ...prev,
+                        hardQuestions: prev.hardQuestions.map((q) =>
+                          q.id === id ? scheduleNextReview(q, quality, prev.defenseDate) : q,
+                        ),
+                      },
+                      'defense',
                     ),
-                  }),
-                );
-                showToast('Интервал повторения обновлён (SM-2)');
-              }}
-              onRemoveHardQuestion={(id) =>
-                setData((prev) => ({
-                  ...prev,
-                  hardQuestions: prev.hardQuestions.filter((q) => q.id !== id),
-                }))
-              }
-              onResetProgress={handleResetProgress}
-            />
-          )}
+                  );
+                  showToast('Интервал повторения обновлён (SM-2)');
+                }}
+                onRemoveHardQuestion={(id) =>
+                  setData((prev) => ({
+                    ...prev,
+                    hardQuestions: prev.hardQuestions.filter((q) => q.id !== id),
+                  }))
+                }
+                onResetProgress={handleResetProgress}
+                onToast={showToast}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
@@ -434,6 +616,19 @@ export function App() {
           </button>
         ))}
       </nav>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onSelect={handlePaletteSelect}
+      />
+
+      <AuthModal
+        open={authOpen}
+        defaultColor={data.avatarColor}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={(user) => void handleAuthSuccess(user)}
+      />
 
       {toast && (
         <div className="toast" role="status">
