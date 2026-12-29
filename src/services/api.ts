@@ -3,7 +3,6 @@ import type {
   DefenseQuestion,
   DefenseResult,
   DefenseStrictness,
-  PhilosophyAnalysis,
 } from '../types';
 
 function localExtractDefenseQuestions(
@@ -106,74 +105,6 @@ function localExtractDefenseQuestions(
   };
 }
 
-function localAnalyzePhilosophy(prompt: string, reflection: string): PhilosophyAnalysis {
-  const lower = reflection.toLowerCase();
-  const toxic = ['ненавижу', 'убить', 'дурак', 'идиот', 'тупой', 'мерзость'];
-  if (toxic.some((w) => lower.includes(w))) {
-    return {
-      engine: 'local-nlp',
-      model: 'Локальный NLP-фильтр',
-      safe: false,
-      school: 'Требуется редакция',
-      thinkers: '',
-      depthScore: 0,
-      comment:
-        'В заметке найдены резкие или деструктивные формулировки. Попробуйте переписать мысль через спокойный аргумент.',
-    };
-  }
-
-  const schools = [
-    {
-      name: 'Стоицизм',
-      thinkers: 'Марк Аврелий, Сенека, Эпиктет',
-      keys: ['контрол', 'приня', 'спокой', 'выбор', 'воля', 'долг', 'разум', 'внутрен'],
-      note: 'Вы чётко разделяете то, что зависит от вас, и внешние обстоятельства.',
-    },
-    {
-      name: 'Экзистенциализм',
-      thinkers: 'Ж.-П. Сартр, А. Камю, В. Франкл',
-      keys: ['смысл', 'свобод', 'ответствен', 'жизн', 'одиноч', 'тревог', 'судьб'],
-      note: 'В центре мысли — личная ответственность и поиск собственного смысла.',
-    },
-    {
-      name: 'Утилитаризм',
-      thinkers: 'И. Бентам, Дж. С. Милль, П. Сингер',
-      keys: ['польз', 'благо', 'обществ', 'последств', 'большин', 'результат', 'вред'],
-      note: 'Оценка решений строится через последствия и общее благо.',
-    },
-    {
-      name: 'Деонтология',
-      thinkers: 'Иммануил Кант',
-      keys: ['правил', 'закон', 'принцип', 'уваж', 'честн', 'морал', 'справедлив'],
-      note: 'Вы опираетесь на устойчивые этические принципы и ценность человека.',
-    },
-    {
-      name: 'Рационализм',
-      thinkers: 'Р. Декарт, К. Поппер',
-      keys: ['факт', 'провер', 'опыт', 'гипотез', 'логик', 'знани', 'доказат', 'сомнен'],
-      note: 'Рассуждение опирается на проверку гипотез, логику и опыт.',
-    },
-  ];
-
-  const ranked = schools
-    .map((s) => ({ s, score: s.keys.filter((k) => lower.includes(k)).length }))
-    .sort((a, b) => b.score - a.score);
-
-  const best = ranked[0];
-  const words = reflection.split(/\s+/).filter(Boolean).length;
-  const depthScore = Math.min(100, Math.max(40, 32 + words * 2 + best.score * 8));
-
-  return {
-    engine: 'local-nlp',
-    model: 'Локальный NLP-анализатор',
-    safe: true,
-    school: best.s.name,
-    thinkers: best.s.thinkers,
-    depthScore,
-    comment: `По вопросу «${prompt.slice(0, 56)}…» ваша позиция ближе всего к направлению «${best.s.name}» (${best.s.thinkers}). ${best.s.note} Попробуйте добавить один сильный контраргумент к своей точке зрения.`,
-  };
-}
-
 export async function fetchBackendHealth(): Promise<BackendHealth | null> {
   try {
     const controller = new AbortController();
@@ -235,31 +166,6 @@ export async function generateDefenseQuestions(
 
   await new Promise((r) => window.setTimeout(r, 1100));
   return localExtractDefenseQuestions(documentName, text, strictness, maxQuestions);
-}
-
-export async function analyzePhilosophyReflection(
-  prompt: string,
-  reflection: string,
-): Promise<PhilosophyAnalysis> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('/api/philosophy/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, reflection }),
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    if (res.ok) {
-      return (await res.json()) as PhilosophyAnalysis;
-    }
-  } catch {
-    // Фоллбэк на локальный анализатор
-  }
-
-  await new Promise((r) => window.setTimeout(r, 600));
-  return localAnalyzePhilosophy(prompt, reflection);
 }
 
 export async function submitFeedback(module: string, itemId: string, message: string): Promise<void> {

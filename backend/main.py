@@ -53,11 +53,6 @@ class DefenseRequest(BaseModel):
     maxQuestions: int = Field(default=5, ge=2, le=8)
 
 
-class PhilosophyRequest(BaseModel):
-    prompt: str = Field(..., min_length=5, max_length=500)
-    reflection: str = Field(..., min_length=15, max_length=6000)
-
-
 class FeedbackRequest(BaseModel):
     module: str
     itemId: str
@@ -164,11 +159,6 @@ def generate_defense(req: DefenseRequest) -> dict:
         strictness=req.strictness,
         max_questions=req.maxQuestions,
     )
-
-
-@app.post("/api/philosophy/analyze")
-def analyze_philosophy(req: PhilosophyRequest) -> dict:
-    return engine.analyze_philosophy(req.prompt, req.reflection)
 
 
 @app.post("/api/feedback")

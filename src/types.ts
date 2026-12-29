@@ -5,7 +5,6 @@ export type RouteId =
   | 'ege'
   | 'oge'
   | 'code'
-  | 'philosophy'
   | 'games'
   | 'profile';
 
@@ -79,33 +78,6 @@ export interface CodeTask {
   expectedSummary: string;
 }
 
-export interface PhilosophyPrompt {
-  id: string;
-  period: 'Вопрос дня' | 'Дилемма недели';
-  theme: string;
-  question: string;
-  context: string;
-}
-
-export interface PhilosophyAnalysis {
-  engine: 'transformers' | 'local-nlp';
-  model: string;
-  safe: boolean;
-  school: string;
-  thinkers: string;
-  depthScore: number;
-  comment: string;
-}
-
-export interface PhilosophyEntry {
-  id: string;
-  date: string;
-  promptTitle: string;
-  text: string;
-  school: string;
-  depthScore: number;
-}
-
 export interface BackendHealth {
   ok: boolean;
   engine: 'transformers' | 'local-nlp';
@@ -134,6 +106,5 @@ export interface AppDataState {
   gamesWon: number;
   gamesPlayed: number;
   hardQuestions: DefenseQuestion[];
-  philosophyEntries: PhilosophyEntry[];
   activityByDay: Record<string, number>;
 }

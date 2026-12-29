@@ -23,7 +23,6 @@ export function getDefaultState(): AppDataState {
     gamesWon: 0,
     gamesPlayed: 0,
     hardQuestions: [],
-    philosophyEntries: [],
     activityByDay: {},
   };
 }

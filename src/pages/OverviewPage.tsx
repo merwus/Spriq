@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  BookOpen,
   Calculator,
   Code2,
   Cpu,
@@ -26,7 +25,6 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
     data.egeSolved +
     data.codeSolvedIds.length +
     data.defenseCompleted +
-    data.philosophyEntries.length +
     data.gamesPlayed;
 
   const mathAcc =
@@ -88,16 +86,6 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
       desc: '7 языков (Python, SQL, TypeScript, Go, Rust, C++, Java): теория, практика и пошаговые подсказки ИИ.',
       meta: `Темы: ${data.codeSolvedIds.length}/24`,
       icon: <Code2 size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: 'philosophy',
-      title: 'Философия дня',
-      desc: 'Осмысление дилеммы и разбор аргументов без рекламы.',
-      meta:
-        data.philosophyEntries.length > 0
-          ? `Заметок: ${data.philosophyEntries.length}`
-          : 'Без рекламы',
-      icon: <BookOpen size={20} strokeWidth={1.8} />,
     },
     {
       id: 'games',

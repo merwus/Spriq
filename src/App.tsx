@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  BookOpen,
   Calculator,
   Code2,
   Gamepad2,
@@ -18,7 +17,6 @@ import { ExamPage } from './pages/ExamPage';
 import { GamesPage } from './pages/GamesPage';
 import { MathPage } from './pages/MathPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { PhilosophyPage } from './pages/PhilosophyPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { fetchBackendHealth } from './services/api';
 import { scheduleNextReview } from './services/srs';
@@ -28,7 +26,6 @@ import type {
   BackendHealth,
   DefenseQuestion,
   DefenseResult,
-  PhilosophyEntry,
   ReviewQuality,
   RouteId,
 } from './types';
@@ -121,15 +118,6 @@ export function App() {
     showToast('Задача по коду засчитана');
   }
 
-  function handleSavePhilosophy(entry: PhilosophyEntry) {
-    setData((prev) =>
-      bumpActivity({
-        ...prev,
-        philosophyEntries: [entry, ...prev.philosophyEntries],
-      }),
-    );
-  }
-
   function handleGameEnd(won: boolean) {
     setData((prev) =>
       bumpActivity({
@@ -164,7 +152,6 @@ export function App() {
     { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'code', label: 'Программирование', icon: <Code2 size={18} strokeWidth={1.8} /> },
-    { id: 'philosophy', label: 'Философия дня', icon: <BookOpen size={18} strokeWidth={1.8} /> },
     { id: 'games', label: 'Мини-игры', icon: <Gamepad2 size={18} strokeWidth={1.8} /> },
   ];
 
@@ -324,14 +311,6 @@ export function App() {
             <CodePage
               solvedIds={data.codeSolvedIds}
               onSolve={handleCodeSolve}
-            />
-          )}
-
-          {route === 'philosophy' && (
-            <PhilosophyPage
-              entries={data.philosophyEntries}
-              onSaveEntry={handleSavePhilosophy}
-              onToast={showToast}
             />
           )}
 
