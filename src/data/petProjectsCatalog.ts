@@ -1,4 +1,5 @@
 import type { PetProjectSpec, ProgLangId, ProgLanguage, ProgTopic } from './programmingCurriculum';
+import { getCustomPresetById, isCustomPetProjectId } from '../services/customPetProjectsStore';
 
 export interface PetProjectOption extends PetProjectSpec {
   id: string;
@@ -627,6 +628,9 @@ export function getActivePetProject(
 ): PetProjectOption | null {
   const id = overrideId !== undefined ? overrideId : getSavedPetProjectId(lang.id);
   if (!id) return null;
+  if (isCustomPetProjectId(id)) {
+    return getCustomPresetById(lang.id, id);
+  }
   const list = PET_PROJECTS_CATALOG[lang.id] ?? [];
   return list.find((p) => p.id === id) ?? null;
 }

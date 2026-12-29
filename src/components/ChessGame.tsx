@@ -1,0 +1,600 @@
+import { useMemo, useRef, useState } from 'react';
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
+import { ArrowUpDown, RotateCcw, Undo2 } from 'lucide-react';
+import { ChessPieceSvg } from './ChessPieces';
+
+const PIECE_VALUE: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+const BOT_PIECE_WEIGHT: Record<string, number> = {
+  p: 10,
+  n: 30,
+  b: 32,
+  r: 50,
+  q: 90,
+  k: 900,
+};
+
+function pickBotChessMove(game: Chess): string | null {
+  const moves = game.moves({ verbose: true });
+  if (moves.length === 0) return null;
+
+  let bestScore = -9999;
+  let bestMoves: string[] = [];
+
+  for (const m of moves) {
+    let score = Math.random() * 4;
+    if (m.captured) score += BOT_PIECE_WEIGHT[m.captured] ?? 10;
+    if (m.promotion) score += 80;
+    if (['d4', 'd5', 'e4', 'e5', 'c4', 'c5'].includes(m.to)) score += 6;
+    game.move(m);
+    if (game.isCheckmate()) score += 1000;
+    else if (game.isCheck()) score += 12;
+    game.undo();
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [m.san];
+    } else if (Math.abs(score - bestScore) < 1) {
+      bestMoves.push(m.san);
+    }
+  }
+
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)] ?? moves[0].san;
+}
+
+function sqToCoords(sq: string, flipped: boolean): { col: number; row: number } {
+  const f = sq.charCodeAt(0) - 97;
+  const r = 8 - parseInt(sq[1], 10);
+  return flipped ? { col: 7 - f, row: 7 - r } : { col: f, row: r };
+}
+
+function findKingSquare(game: Chess, color: 'w' | 'b'): Square | null {
+  const board = game.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (cell && cell.color === color && cell.type === 'k') {
+        return cell.square;
+      }
+    }
+  }
+  return null;
+}
+
+export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
+  const [game, setGame] = useState(() => new Chess());
+  const [selected, setSelected] = useState<Square | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [botThinking, setBotThinking] = useState(false);
+  const [lastMove, setLastMove] = useState<{
+    from: string;
+    to: string;
+    captured: boolean;
+    seq: number;
+  } | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<{
+    from: Square;
+    to: Square;
+  } | null>(null);
+  const [reported, setReported] = useState(false);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const seqRef = useRef(0);
+
+  const files = flipped
+    ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']
+    : ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const ranks = flipped
+    ? ['1', '2', '3', '4', '5', '6', '7', '8']
+    : ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+  const legalMovesFromSelected = useMemo(() => {
+    if (!selected) return [];
+    return game.moves({ square: selected, verbose: true });
+  }, [game, selected]);
+
+  const legalTargets = useMemo(
+    () => new Set(legalMovesFromSelected.map((m) => m.to)),
+    [legalMovesFromSelected],
+  );
+
+  const checkKingSq = useMemo(() => {
+    if (!game.isCheck()) return null;
+    return findKingSquare(game, game.turn());
+  }, [game]);
+
+  const { capturedByWhite, capturedByBlack, materialDiff } = useMemo(() => {
+    const start: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+    const countW: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+    const countB: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+    for (const row of game.board()) {
+      for (const p of row) {
+        if (!p || p.type === 'k') continue;
+        if (p.color === 'w') countW[p.type] += 1;
+        else countB[p.type] += 1;
+      }
+    }
+    const byW: string[] = [];
+    const byB: string[] = [];
+    let scoreW = 0;
+    let scoreB = 0;
+    for (const t of ['q', 'r', 'b', 'n', 'p']) {
+      scoreW += countW[t] * PIECE_VALUE[t];
+      scoreB += countB[t] * PIECE_VALUE[t];
+      for (let i = 0; i < Math.max(0, start[t] - countB[t]); i++) byW.push(`b${t}`);
+      for (let i = 0; i < Math.max(0, start[t] - countW[t]); i++) byB.push(`w${t}`);
+    }
+    return {
+      capturedByWhite: byW,
+      capturedByBlack: byB,
+      materialDiff: scoreW - scoreB,
+    };
+  }, [game]);
+
+  const statusText = useMemo(() => {
+    if (game.isCheckmate()) {
+      return game.turn() === 'w' ? 'Мат. Победа бота.' : 'Мат! Вы победили.';
+    }
+    if (game.isDraw()) return 'Ничья.';
+    if (game.isCheck()) return game.turn() === 'w' ? 'Вам шах!' : 'Шах боту';
+    return game.turn() === 'w' ? 'Ваш ход (белые)' : 'Бот обдумывает ход…';
+  }, [game]);
+
+  function finishIfNeeded(g: Chess) {
+    if (reported || !g.isGameOver()) return;
+    setReported(true);
+    onGameEnd(g.isCheckmate() && g.turn() === 'b');
+  }
+
+  function commitPlayerMove(from: Square, to: Square, promotion: PieceSymbol = 'q') {
+    const next = new Chess(game.fen());
+    const mv = next.move({ from, to, promotion });
+    if (!mv) return;
+    seqRef.current += 1;
+    setSelected(null);
+    setPendingPromotion(null);
+    setLastMove({ from: mv.from, to: mv.to, captured: Boolean(mv.captured), seq: seqRef.current });
+    setGame(next);
+    finishIfNeeded(next);
+
+    if (!next.isGameOver()) {
+      setBotThinking(true);
+      window.setTimeout(() => {
+        const afterBot = new Chess(next.fen());
+        const san = pickBotChessMove(afterBot);
+        if (san) {
+          const botMv = afterBot.move(san);
+          seqRef.current += 1;
+          setLastMove({
+            from: botMv.from,
+            to: botMv.to,
+            captured: Boolean(botMv.captured),
+            seq: seqRef.current,
+          });
+          setGame(afterBot);
+          finishIfNeeded(afterBot);
+        }
+        setBotThinking(false);
+      }, 360);
+    }
+  }
+
+  function handleSquareClick(sq: Square) {
+    if (game.isGameOver() || game.turn() !== 'w' || botThinking || pendingPromotion) return;
+
+    if (selected && legalTargets.has(sq)) {
+      const movingPiece = game.get(selected);
+      const isPromo =
+        movingPiece?.type === 'p' &&
+        movingPiece.color === 'w' &&
+        sq.endsWith('8');
+      if (isPromo) {
+        setPendingPromotion({ from: selected, to: sq });
+        return;
+      }
+      commitPlayerMove(selected, sq);
+      return;
+    }
+
+    const piece = game.get(sq);
+    if (piece && piece.color === 'w') {
+      setSelected(sq === selected ? null : sq);
+    } else {
+      setSelected(null);
+    }
+  }
+
+  function resetGame() {
+    setGame(new Chess());
+    setSelected(null);
+    setLastMove(null);
+    setPendingPromotion(null);
+    setBotThinking(false);
+    setReported(false);
+  }
+
+  function undoMove() {
+    if (botThinking) return;
+    const next = new Chess(game.fen());
+    next.undo();
+    next.undo();
+    setSelected(null);
+    setPendingPromotion(null);
+    setLastMove(null);
+    setReported(false);
+    setGame(next);
+  }
+
+  // Дельта последнего хода для плавной анимации скольжения фигуры
+  const slideDelta = useMemo(() => {
+    if (!lastMove) return { dx: 0, dy: 0 };
+    const cellSize = (boardRef.current?.clientWidth ?? 440) / 8;
+    const fromC = sqToCoords(lastMove.from, flipped);
+    const toC = sqToCoords(lastMove.to, flipped);
+    return {
+      dx: (fromC.col - toC.col) * cellSize,
+      dy: (fromC.row - toC.row) * cellSize,
+    };
+  }, [lastMove, flipped]);
+
+  const history = game.history();
+  const movePairs: Array<{ num: number; white: string; black?: string }> = [];
+  for (let i = 0; i < history.length; i += 2) {
+    movePairs.push({ num: i / 2 + 1, white: history[i], black: history[i + 1] });
+  }
+
+  return (
+    <div className="game-split-layout">
+      {/* Доска */}
+      <div
+        className="card"
+        style={{
+          padding: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
+        {/* Взятые чёрными (противник сверху) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            minHeight: 24,
+            padding: '0 4px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginRight: 6 }}>
+              Бот (чёрные)
+            </span>
+            {capturedByBlack.map((code, idx) => (
+              <span key={`${code}_${idx}`} style={{ width: 18, height: 18, display: 'inline-flex' }}>
+                <ChessPieceSvg code={code} size={18} />
+              </span>
+            ))}
+          </div>
+          {materialDiff < 0 && (
+            <span className="badge mono" style={{ fontSize: 10.5 }}>+{Math.abs(materialDiff)}</span>
+          )}
+        </div>
+
+        {/* Рамка с идеальными квадратами 8×8 */}
+        <div
+          style={{
+            position: 'relative',
+            padding: 8,
+            borderRadius: 14,
+            background: 'linear-gradient(145deg, #3c4743 0%, #262f2c 100%)',
+            boxShadow: '0 10px 28px rgba(17, 19, 21, 0.22), inset 0 1px 0 rgba(255,255,255,0.12)',
+          }}
+        >
+          <div
+            ref={boardRef}
+            style={{
+              position: 'relative',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
+              gridTemplateRows: 'repeat(8, minmax(0, 1fr))',
+              width: '100%',
+              aspectRatio: '1 / 1',
+              borderRadius: 8,
+              overflow: 'hidden',
+              boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.35)',
+            }}
+          >
+            {ranks.map((rank, rIdx) =>
+              files.map((file, fIdx) => {
+                const sq = `${file}${rank}` as Square;
+                const piece = game.get(sq);
+                const isLight = (rIdx + fIdx) % 2 === 0;
+                const isSelected = selected === sq;
+                const isTarget = legalTargets.has(sq);
+                const isLast = lastMove?.from === sq || lastMove?.to === sq;
+                const isMovedHere = lastMove?.to === sq;
+                const isCheckHere = checkKingSq === sq;
+
+                let bg = isLight ? '#f3efe6' : '#6c928a';
+                if (isLast) bg = isLight ? '#e8eab3' : '#9eb878';
+                if (isSelected) bg = isLight ? '#99f6e4' : '#2dd4bf';
+
+                return (
+                  <button
+                    key={sq}
+                    type="button"
+                    onClick={() => handleSquareClick(sq)}
+                    aria-label={`Клетка ${sq}`}
+                    className={isCheckHere ? 'chess-check-cell' : undefined}
+                    style={{
+                      position: 'relative',
+                      width: '100%',
+                      height: '100%',
+                      minWidth: 0,
+                      minHeight: 0,
+                      aspectRatio: '1 / 1',
+                      boxSizing: 'border-box',
+                      border: 'none',
+                      padding: 0,
+                      margin: 0,
+                      background: bg,
+                      cursor: game.isGameOver() || botThinking ? 'default' : 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                      userSelect: 'none',
+                      transition: 'background-color 140ms ease',
+                    }}
+                  >
+                    {piece && (
+                      <span
+                        key={isMovedHere ? `mv_${lastMove.seq}` : `${sq}_${piece.color}${piece.type}`}
+                        className={isMovedHere ? 'chess-piece-anim' : undefined}
+                        style={
+                          isMovedHere
+                            ? ({
+                                width: '88%',
+                                height: '88%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                zIndex: 2,
+                                '--dx': `${slideDelta.dx}px`,
+                                '--dy': `${slideDelta.dy}px`,
+                              } as React.CSSProperties)
+                            : {
+                                width: '88%',
+                                height: '88%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                zIndex: 2,
+                                transform: isSelected ? 'scale(1.06) translateY(-1px)' : 'scale(1)',
+                                transition: 'transform 140ms ease',
+                              }
+                        }
+                      >
+                        <ChessPieceSvg code={`${piece.color}${piece.type}`} size="100%" />
+                      </span>
+                    )}
+
+                    {/* Вспышка взятия */}
+                    {isMovedHere && lastMove.captured && (
+                      <span key={`cap_${lastMove.seq}`} className="chess-capture-burst" />
+                    )}
+
+                    {/* Подсветка легальных ходов */}
+                    {isTarget && !piece && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          width: '28%',
+                          height: '28%',
+                          borderRadius: '50%',
+                          background: 'rgba(15, 23, 42, 0.24)',
+                          boxShadow: '0 0 0 1px rgba(255,255,255,0.2)',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    )}
+                    {isTarget && piece && <span className="chess-capture-ring" />}
+
+                    {/* Координаты внутри углов */}
+                    {fIdx === 0 && (
+                      <span
+                        className="mono"
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          left: 3,
+                          fontSize: 'clamp(8px, 1.4vw, 10px)',
+                          fontWeight: 700,
+                          lineHeight: 1,
+                          color: isLight ? 'rgba(70, 96, 90, 0.85)' : 'rgba(243, 239, 230, 0.9)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {rank}
+                      </span>
+                    )}
+                    {rIdx === 7 && (
+                      <span
+                        className="mono"
+                        style={{
+                          position: 'absolute',
+                          bottom: 2,
+                          right: 3,
+                          fontSize: 'clamp(8px, 1.4vw, 10px)',
+                          fontWeight: 700,
+                          lineHeight: 1,
+                          color: isLight ? 'rgba(70, 96, 90, 0.85)' : 'rgba(243, 239, 230, 0.9)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {file}
+                      </span>
+                    )}
+                  </button>
+                );
+              }),
+            )}
+
+            {/* Выбор фигуры для превращения пешки */}
+            {pendingPromotion && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: 'rgba(15, 23, 42, 0.56)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 10,
+                }}
+                onClick={() => setPendingPromotion(null)}
+              >
+                <div
+                  className="card"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', padding: 16 }}
+                >
+                  <strong style={{ fontSize: 13.5 }}>Превращение пешки</strong>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {(['q', 'r', 'b', 'n'] as PieceSymbol[]).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ width: 52, height: 52, padding: 6 }}
+                        onClick={() =>
+                          commitPlayerMove(pendingPromotion.from, pendingPromotion.to, p)
+                        }
+                      >
+                        <ChessPieceSvg code={`w${p}`} size={36} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Взятые белыми (игрок снизу) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            minHeight: 24,
+            padding: '0 4px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', marginRight: 6 }}>
+              Вы (белые)
+            </span>
+            {capturedByWhite.map((code, idx) => (
+              <span key={`${code}_${idx}`} style={{ width: 18, height: 18, display: 'inline-flex' }}>
+                <ChessPieceSvg code={code} size={18} />
+              </span>
+            ))}
+          </div>
+          {materialDiff > 0 && (
+            <span className="badge badge-success mono" style={{ fontSize: 10.5 }}>+{materialDiff}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Боковая панель партии */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <span className={`badge ${game.isCheck() ? 'badge-warning' : game.isCheckmate() ? 'badge-success' : 'badge-accent'}`} style={{ gap: 6 }}>
+            {statusText}
+            {botThinking && (
+              <span style={{ display: 'inline-flex', gap: 3, marginLeft: 2 }}>
+                <span className="thinking-dot" />
+                <span className="thinking-dot" />
+                <span className="thinking-dot" />
+              </span>
+            )}
+          </span>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Ход: {Math.max(1, Math.ceil(history.length / 2))}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={undoMove}
+            disabled={history.length < 2 || botThinking}
+          >
+            <Undo2 size={14} /> Отменить
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setFlipped((f) => !f)}
+          >
+            <ArrowUpDown size={14} /> Повернуть
+          </button>
+          <button type="button" className="btn btn-ink btn-sm" onClick={resetGame}>
+            <RotateCcw size={14} /> Новая партия
+          </button>
+        </div>
+
+        <div>
+          <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
+            История партии
+          </div>
+          <div
+            className="card-subtle mono"
+            style={{
+              minHeight: 160,
+              maxHeight: 280,
+              overflowY: 'auto',
+              fontSize: 12.5,
+              padding: '8px 10px',
+            }}
+          >
+            {movePairs.length === 0 ? (
+              <span style={{ color: 'var(--text-muted)' }}>
+                Нажмите на белую фигуру, чтобы увидеть доступные ходы.
+              </span>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {movePairs.map((pair) => (
+                  <div
+                    key={pair.num}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '32px 1fr 1fr',
+                      gap: 6,
+                      padding: '2px 4px',
+                      borderRadius: 4,
+                      background:
+                        pair.num === movePairs.length ? 'var(--accent-soft)' : 'transparent',
+                    }}
+                  >
+                    <span style={{ color: 'var(--text-muted)' }}>{pair.num}.</span>
+                    <strong>{pair.white}</strong>
+                    <span style={{ color: 'var(--text-secondary)' }}>{pair.black ?? ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

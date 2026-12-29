@@ -19,18 +19,22 @@ import {
   Layers,
   Lightbulb,
   Loader2,
+  MessageSquarePlus,
   Network,
+  Pencil,
   Play,
   Rocket,
   RotateCcw,
   Sparkles,
   Target,
+  Trash2,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import { Breadcrumbs, type BreadcrumbItem } from '../components/Breadcrumbs';
 import { CodeEditor } from '../components/CodeEditor';
 import { CsHubSection } from '../components/CsHubSection';
+import { PetProjectChatModal } from '../components/PetProjectChatModal';
 import { ProjectProductView } from '../components/ProjectProductView';
 import { ProjectSchemaView } from '../components/ProjectSchemaView';
 import { ProjectTreeView } from '../components/ProjectTreeView';
@@ -62,6 +66,16 @@ import {
 import { getExpandedTheory } from '../data/theoryExpander';
 import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
 import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
+import {
+  buildAdaptedTheoryNote,
+  buildGoalCodeSnippet,
+  createNewCustomPresetDraft,
+  deleteCustomPreset,
+  getAllCustomPresetsMap,
+  MAX_CUSTOM_PET_PRESETS,
+  saveCustomPreset,
+  type CustomPetPreset,
+} from '../services/customPetProjectsStore';
 import { saveLastLearningSpot } from '../services/resumeTracker';
 import {
   getPreviousWorkingFile,
@@ -154,6 +168,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     getAllSelectedAddonsMap(),
   );
   const [choosingPetProject, setChoosingPetProject] = useState(false);
+  const [customPresetsMap, setCustomPresetsMap] = useState(() => getAllCustomPresetsMap());
+  const [chatModalPreset, setChatModalPreset] = useState<CustomPetPreset | null>(null);
+  const [chatEditingExisting, setChatEditingExisting] = useState(false);
 
   // Автосохранение позиции навигации в Программировании + точка «Продолжить обучение»
   useEffect(() => {
@@ -216,10 +233,25 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     [langId],
   );
 
+  const customPresetsForLang = useMemo(
+    () => (baseLanguage ? customPresetsMap[baseLanguage.id] ?? [] : []),
+    [baseLanguage, customPresetsMap],
+  );
+
   const savedPetIdForLang = baseLanguage ? selectedPetMap[baseLanguage.id] ?? null : null;
+  const activeCustomPreset = useMemo(
+    () =>
+      savedPetIdForLang
+        ? customPresetsForLang.find((p) => p.id === savedPetIdForLang) ?? null
+        : null,
+    [customPresetsForLang, savedPetIdForLang],
+  );
   const activePetProject = useMemo(
-    () => (baseLanguage ? getActivePetProject(baseLanguage, savedPetIdForLang) : null),
-    [baseLanguage, savedPetIdForLang],
+    () =>
+      baseLanguage
+        ? activeCustomPreset ?? getActivePetProject(baseLanguage, savedPetIdForLang)
+        : null,
+    [baseLanguage, activeCustomPreset, savedPetIdForLang],
   );
 
   const langAddons = useMemo(
@@ -349,6 +381,45 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setLangSubTab(null);
     setSelectedTopicId(null);
     setViewingPetProject(false);
+  }
+
+  function openNewCustomPresetChat() {
+    if (!baseLanguage) return;
+    if (customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS) return;
+    const draft = createNewCustomPresetDraft(baseLanguage, customPresetsForLang.length);
+    setChatEditingExisting(false);
+    setChatModalPreset(draft);
+  }
+
+  function openEditCustomPresetChat(preset: CustomPetPreset) {
+    setChatEditingExisting(true);
+    setChatModalPreset(preset);
+  }
+
+  function handleSaveCustomPreset(preset: CustomPetPreset) {
+    if (!baseLanguage) return;
+    const updatedList = saveCustomPreset(preset);
+    setCustomPresetsMap((prev) => ({ ...prev, [baseLanguage.id]: updatedList }));
+    setChatModalPreset(null);
+    handleSelectPetProject(preset.id);
+  }
+
+  function handleDeleteCustomPreset(presetId: string) {
+    if (!baseLanguage) return;
+    const updatedList = deleteCustomPreset(baseLanguage.id, presetId);
+    setCustomPresetsMap((prev) => ({ ...prev, [baseLanguage.id]: updatedList }));
+    if (chatModalPreset?.id === presetId) setChatModalPreset(null);
+    if (selectedPetMap[baseLanguage.id] === presetId) {
+      const fallbackId = updatedList[0]?.id ?? '';
+      saveSelectedPetProjectId(baseLanguage.id, fallbackId);
+      setSelectedPetMap((prev) => {
+        const copy = { ...prev };
+        if (fallbackId) copy[baseLanguage.id] = fallbackId;
+        else delete copy[baseLanguage.id];
+        return copy;
+      });
+      if (!fallbackId) setChoosingPetProject(true);
+    }
   }
 
   function handleToggleAddon(addonId: string) {
@@ -852,7 +923,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               {savedPetIdForLang ? `Назад к ${baseLanguage.name}` : 'Все языки'}
             </button>
             <span className="badge badge-warning">
-              <Target size={12} /> 5 вариантов цели • {baseLanguage.name}
+              <Target size={12} /> 5 готовых + до {MAX_CUSTOM_PET_PRESETS} своих • {baseLanguage.name}
             </span>
           </div>
 
@@ -873,11 +944,117 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               Выберите целевой пет-проект для курса {baseLanguage.name}
             </h2>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 740 }}>
-              Выбор сохраняется автоматически. Темы и ветки дополнений, которые не обязательны для
-              выбранного проекта, будут отмечены полупрозрачностью — но останутся доступными для
-              полного мастерства в языке.
+              Выбор сохраняется автоматически. Можно выбрать один из 5 готовых проектов или описать
+              собственную идею в чате с ИИ — одновременно поддерживается до {MAX_CUSTOM_PET_PRESETS}{' '}
+              пользовательских пресетов с возможностью корректировки цели.
             </p>
           </div>
+
+          {/* Пользовательские пресеты (до 2 одновременно) */}
+          <div className="card" style={{ marginBottom: 20, borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                marginBottom: customPresetsForLang.length > 0 ? 12 : 0,
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: 15.5, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <Sparkles size={16} color="var(--accent)" />
+                  Ваши собственные цели ({customPresetsForLang.length} / {MAX_CUSTOM_PET_PRESETS})
+                </strong>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  ИИ задаст уточняющие вопросы, сформирует паспорт цели, адаптирует теорию и подготовит каркас кода.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS}
+                onClick={openNewCustomPresetChat}
+                title={
+                  customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS
+                    ? 'Достигнут лимит 2 пресетов — скорректируйте или удалите один из существующих'
+                    : 'Открыть чат с ИИ для создания новой цели'
+                }
+              >
+                <MessageSquarePlus size={15} />{' '}
+                {customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS
+                  ? 'Лимит пресетов (2/2)'
+                  : 'Описать свою идею с ИИ'}
+              </button>
+            </div>
+
+            {customPresetsForLang.length > 0 && (
+              <div className="grid-2" style={{ gap: 12 }}>
+                {customPresetsForLang.map((preset) => {
+                  const isCurrent = savedPetIdForLang === preset.id;
+                  return (
+                    <div
+                      key={preset.id}
+                      className="card"
+                      style={{
+                        borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: 16,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="badge badge-accent mono">Пресет {preset.slotIndex + 1}</span>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <span className="badge badge-info">{preset.domain}</span>
+                          {isCurrent && (
+                            <span className="badge badge-success">
+                              <CheckCircle2 size={11} /> Выбран
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 16, fontWeight: 700 }}>{preset.title}</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                        {preset.summary}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleSelectPetProject(preset.id)}
+                        >
+                          {isCurrent ? 'Продолжить' : 'Выбрать'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openEditCustomPresetChat(preset)}
+                        >
+                          <Pencil size={13} /> Скорректировать
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: 'var(--danger)', marginLeft: 'auto' }}
+                          onClick={() => handleDeleteCustomPreset(preset.id)}
+                          aria-label="Удалить пресет"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <h3 className="section-title" style={{ fontSize: 13.5, marginBottom: 10 }}>
+            Готовые целевые пет-проекты (5)
+          </h3>
 
           <div className="grid-2" style={{ gap: 14 }}>
             {(PET_PROJECTS_CATALOG[baseLanguage.id] ?? []).map((proj) => {
@@ -1065,22 +1242,38 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   </span>
                 ))}
               </div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--warning-soft)',
-                  border: '1px solid var(--warning-border)',
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: 'var(--text)',
-                }}
-              >
-                <Target size={15} color="var(--warning)" />
-                {language.petProject.title}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '6px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: activeCustomPreset ? 'var(--accent-soft)' : 'var(--warning-soft)',
+                    border: `1px solid ${activeCustomPreset ? 'var(--accent-border)' : 'var(--warning-border)'}`,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                  }}
+                >
+                  <Target size={15} color={activeCustomPreset ? 'var(--accent)' : 'var(--warning)'} />
+                  {language.petProject.title}
+                  {activeCustomPreset && (
+                    <span className="badge badge-accent mono" style={{ fontSize: 10 }}>
+                      Свой #{activeCustomPreset.slotIndex + 1}
+                    </span>
+                  )}
+                </div>
+                {activeCustomPreset && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => openEditCustomPresetChat(activeCustomPreset)}
+                  >
+                    <Pencil size={13} /> Скорректировать цель
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1157,7 +1350,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   Изменить целевой продукт
                 </div>
                 <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  Выбрать другую цель пет-проекта из 5 доступных вариантов для {language.name}.
+                  Выбрать другой проект из 5 готовых вариантов или настроить до {MAX_CUSTOM_PET_PRESETS}{' '}
+                  своих пресетов в чате с ИИ.
                 </div>
               </button>
             </div>
@@ -1687,6 +1881,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             >
               Начать с темы 1: {language.topics[0].title} <ArrowRight size={15} />
             </button>
+            {activeCustomPreset && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => openEditCustomPresetChat(activeCustomPreset)}
+              >
+                <Pencil size={14} /> Скорректировать в чате с ИИ
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
@@ -1792,6 +1995,38 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   <span className="badge badge-success">Пройдено</span>
                 )}
               </div>
+
+              {activeCustomPreset && (
+                <div
+                  className="card-subtle"
+                  style={{
+                    marginBottom: 14,
+                    borderColor: 'var(--accent-border)',
+                    background: 'var(--accent-soft)',
+                    fontSize: 13,
+                    lineHeight: 1.55,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 240 }}>
+                    <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--accent)' }}>
+                      <Sparkles size={13} /> Адаптация теории под вашу цель:
+                    </strong>{' '}
+                    {buildAdaptedTheoryNote(activeCustomPreset, topic.title)}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => openEditCustomPresetChat(activeCustomPreset)}
+                  >
+                    <Pencil size={12} /> Уточнить
+                  </button>
+                </div>
+              )}
 
               <h2 style={{ fontSize: 23, fontWeight: 700, margin: '0 0 8px' }}>{topic.title}</h2>
               <p
@@ -2236,6 +2471,31 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   <li>Реализуйте новую конструкцию темы «{topic.title}».</li>
                   <li>После нажатия «Проверить» файл сохранится по этому пути в проекте.</li>
                 </ul>
+                {activeCustomPreset && (
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        const snippet = buildGoalCodeSnippet(
+                          activeCustomPreset,
+                          language.id,
+                          topic.title,
+                        );
+                        setCode((prev) => (prev.trim() ? `${prev}\n\n${snippet}` : snippet));
+                      }}
+                    >
+                      <Sparkles size={13} /> Вставить каркас кода моей цели
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => openEditCustomPresetChat(activeCustomPreset)}
+                    >
+                      <Pencil size={12} /> Скорректировать цель
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div
@@ -2540,6 +2800,18 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           )}
         </div>
+      )}
+
+      {baseLanguage && chatModalPreset && (
+        <PetProjectChatModal
+          open={Boolean(chatModalPreset)}
+          language={baseLanguage}
+          initialPreset={chatModalPreset}
+          isEditingExisting={chatEditingExisting}
+          onClose={() => setChatModalPreset(null)}
+          onSave={handleSaveCustomPreset}
+          onDelete={chatEditingExisting ? handleDeleteCustomPreset : undefined}
+        />
       )}
     </div>
   );

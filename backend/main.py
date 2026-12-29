@@ -153,6 +153,14 @@ class CodeHintRequest(BaseModel):
     hintNotes: list[str] = Field(default_factory=list)
 
 
+class PetProjectChatRequest(BaseModel):
+    lang: str
+    userMessage: str = Field(..., min_length=1, max_length=2000)
+    currentTitle: str = ""
+    spec: dict = Field(default_factory=dict)
+    history: list[dict] = Field(default_factory=list)
+
+
 class ProjectFileItem(BaseModel):
     path: str
     code: str
@@ -533,6 +541,35 @@ def code_check(req: CodeCheckRequest) -> dict:
             else "Код пока не совпадает с ожидаемым решением. Используйте кнопку «Подсказка», чтобы получить следующий шаг."
         ),
     }
+
+
+@app.post("/api/code/pet-chat")
+def code_pet_chat(req: PetProjectChatRequest) -> dict:
+    """
+    Уточняющий чат с ИИ (Hugging Face Transformers) для проектирования
+    пользовательского целевого пет-проекта, адаптации теории и генерации кода.
+    """
+    pipe = engine._ensure_gen_pipeline()
+    if pipe is not None:
+        spec_json = json.dumps(req.spec, ensure_ascii=False)[:800]
+        prompt = (
+            f"Ты — наставник по архитектуре на языке {req.lang}. "
+            f"Проект: {req.currentTitle}. Текущие детали: {spec_json}. "
+            f"Последнее сообщение ученика: {req.userMessage}. "
+            "Коротко подтверди, что учёл информацию, и задай ОДИН конкретный уточняющий вопрос "
+            "по архитектуре, хранению данных, интерфейсу или фокусу теории/кода (до 3 предложений на русском)."
+        )
+        try:
+            out = pipe(prompt, max_new_tokens=160, do_sample=False)
+            text = (out[0].get("generated_text") or "").strip()
+            if prompt in text:
+                text = text.replace(prompt, "").strip()
+            if len(text) > 20:
+                return {"reply": text[:520], "engine": "transformers"}
+        except Exception:
+            pass
+    # Если веса модели ещё не загружены, клиент использует свой структурированный диалог
+    return {"reply": "", "engine": "local-architect"}
 
 
 @app.post("/api/project/compile")
