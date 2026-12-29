@@ -57,7 +57,7 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
   const examLabel = exam === 'ege' ? 'ЕГЭ' : 'ОГЭ';
   const subjects = useMemo(() => getSubjectsForExam(exam), [exam]);
 
-  const [subjectId, setSubjectId] = useState<string>(subjects[0].id);
+  const [subjectId, setSubjectId] = useState<string | null>(null);
   const [mode, setMode] = useState<ExamMode>('variants');
 
   // Фильтры списка из 100 вариантов
@@ -89,7 +89,7 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
 
   // Сброс при переключении ЕГЭ ↔ ОГЭ
   useEffect(() => {
-    setSubjectId(subjects[0].id);
+    setSubjectId(null);
     setActiveVariant(null);
     setMode('variants');
     setSourceFilter('all');
@@ -321,24 +321,63 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
       </div>
 
       {/* Выбор предмета */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-        {subjects.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => {
-              setSubjectId(s.id);
-              setActiveVariant(null);
-              setActiveTaskId(null);
-              setSelectedNumber(1);
-              setSyncReports(null);
-            }}
-            className={`btn btn-sm ${s.id === meta.id ? 'btn-ink' : 'btn-secondary'}`}
-          >
-            {s.shortName}
-          </button>
-        ))}
-      </div>
+      {!subjectId && (
+        <div className="grid-3">
+          {subjects.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="card card-interactive"
+              onClick={() => {
+                setSubjectId(s.id);
+                setActiveVariant(null);
+                setActiveTaskId(null);
+                setSelectedNumber(1);
+                setSyncReports(null);
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <strong style={{ fontSize: 16 }}>{s.shortName}</strong>
+                <span className="badge badge-accent">100 вар.</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                {s.totalTasks} заданий • макс. {s.maxPrimary} б.
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {subjectId && (
+        <>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => {
+                setSubjectId(null);
+                setActiveVariant(null);
+              }}
+            >
+              ← Все предметы
+            </button>
+            {subjects.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setSubjectId(s.id);
+                  setActiveVariant(null);
+                  setActiveTaskId(null);
+                  setSelectedNumber(1);
+                  setSyncReports(null);
+                }}
+                className={`btn btn-sm ${s.id === meta.id ? 'btn-ink' : 'btn-secondary'}`}
+              >
+                {s.shortName}
+              </button>
+            ))}
+          </div>
 
       {/* Источники */}
       <div className="card-subtle" style={{ marginBottom: 14 }}>
@@ -922,6 +961,8 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

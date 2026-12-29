@@ -12,6 +12,7 @@ export interface ProgTopic {
   hintNotes: string[];
   requiredPatterns: RegExp[];
   expectedSummary: string;
+  milestone?: string;
 }
 
 export interface ProgLanguage {
@@ -22,6 +23,8 @@ export interface ProgLanguage {
   courseTitle: string;
   courseUrl: string;
   tagline: string;
+  capstoneTitle: string;
+  capstoneGoal: string;
   topics: ProgTopic[];
 }
 
@@ -66,6 +69,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'The Python Tutorial (docs.python.org)',
     courseUrl: 'https://docs.python.org/3/tutorial/',
     tagline: 'Бэкенд, автоматизация, анализ данных и ML',
+    capstoneTitle: 'Сквозной проект: Движок трекера подготовки Spriq CLI',
+    capstoneGoal: 'Шаг за шагом собираем ядро консольного трекера: модели данных, парсинг ввода, статистику попыток, сортировку лидеров, сохранение в файл, генераторы и асинхронную загрузку.',
     topics: [
       makeTopic(
         'py_vars',
@@ -293,6 +298,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'PostgreSQL Documentation (postgresql.org)',
     courseUrl: 'https://www.postgresql.org/docs/current/tutorial.html',
     tagline: 'Реляционные БД и аналитика (реальный SQLite WASM)',
+    capstoneTitle: 'Сквозной проект: Аналитическая витрина Spriq Analytics',
+    capstoneGoal: 'Проходим путь аналитика данных от первых выборок до сложных оконных функций и накопительных метрик по таблице попыток students/attempts.',
     topics: [
       makeTopic('sql_select', 'SELECT и выбор столбцов', 'Базовый', 'SELECT указывает, какие колонки вернуть, FROM — из какой таблицы.', `SELECT user_id, score FROM attempts;`, 'Выберите столбцы `user_id` и `score` из таблицы `attempts`.', `-- таблица attempts(id, user_id, module, score)\n`, `SELECT user_id, score FROM attempts;`, [/select/i, /user_id/i, /score/i, /from\s+attempts/i], 'Выбраны user_id и score.'),
       makeTopic('sql_where', 'Фильтрация WHERE', 'Базовый', 'WHERE отбирает строки, удовлетворяющие условию (=, !=, >=, AND, OR).', `SELECT * FROM attempts WHERE score >= 80;`, 'Выберите `user_id, score` из `attempts` где `score >= 85`.', `SELECT user_id, score FROM attempts\n`, `SELECT user_id, score FROM attempts\nWHERE score >= 85;`, [/where\s+score\s*>=\s*85/i], 'Отфильтрованы строки с score >= 85.'),
@@ -320,6 +327,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'TypeScript Handbook (typescriptlang.org)',
     courseUrl: 'https://www.typescriptlang.org/docs/handbook/intro.html',
     tagline: 'Типизированный JavaScript для веб-приложений и Node.js',
+    capstoneTitle: 'Сквозной проект: Типобезопасное ядро API-клиента Spriq',
+    capstoneGoal: 'Собираем контракты данных для фронтенда: модели пользователей, union-статусы, дженерики, utility-типы, type guards и асинхронные запросы.',
     topics: [
       makeTopic('ts_primitives', 'Базовые типы и аннотации', 'Базовый', 'TypeScript поддерживает string, number, boolean, null, undefined.', `const title: string = "Spriq";\nconst count: number = 10;`, 'Объявите `const app: string = "Spriq";` и `const version: number = 1;`.', `// переменные с типами\n`, `const app: string = "Spriq";\nconst version: number = 1;`, [/const\s+app\s*:\s*string/, /const\s+version\s*:\s*number/], 'Типы заданы явно.'),
       makeTopic('ts_arrays', 'Типизация массивов', 'Базовый', 'Массив чисел записывается как number[] или Array<number>.', `const scores: number[] = [80, 90];`, 'Создайте массив строк `const tags: string[] = ["ts", "react"];`.', `// массив строк\n`, `const tags: string[] = ["ts", "react"];`, [/const\s+tags\s*:\s*string\[\]/], 'Массив строк типизирован.'),
@@ -347,6 +356,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'A Tour of Go (go.dev/tour)',
     courseUrl: 'https://go.dev/tour/',
     tagline: 'Серверы, микросервисы и облачная инфраструктура',
+    capstoneTitle: 'Сквозной проект: Микросервис очереди проверки задач',
+    capstoneGoal: 'Проектируем бэкенд-сервис на Go: структуры, интерфейсы, обработка ошибок, безопасное закрытие ресурсов через defer, горутины и каналы.',
     topics: [
       makeTopic('go_vars', 'Переменные и короткое объявление :=', 'Базовый', 'Внутри функций Go позволяет объявлять переменные без var с помощью :=.', `name := "Spriq"\ncount := 10`, 'Объявите `lang := "Go"` и `year := 2026`.', `// переменные\n`, `lang := "Go"\nyear := 2026`, [/lang\s*:=\s*["']Go["']/, /year\s*:=\s*2026/], 'Переменные объявлены.'),
       makeTopic('go_func', 'Функции и типы', 'Базовый', 'Типы параметров пишутся после имени: func square(n int) int.', `func add(a, b int) int { return a + b }`, 'Напишите `func square(n int) int` возвращающую `n * n`.', `package main\n\n`, `package main\n\nfunc square(n int) int {\n    return n * n\n}`, [/func\s+square\s*\(\s*n\s+int\s*\)\s*int/, /return\s+n\s*\*\s*n/], 'square(5) → 25.'),
@@ -374,6 +385,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'The Rust Programming Language (The Book)',
     courseUrl: 'https://doc.rust-lang.org/book/',
     tagline: 'Системное программирование и безопасность памяти',
+    capstoneTitle: 'Сквозной проект: Безопасный парсер и анализатор текстов',
+    capstoneGoal: 'Строим надёжную утилиту без утечек и null-ошибок: владение, заимствование, Option/Result, структуры, трейты, итераторы и замыкания.',
     topics: [
       makeTopic('rs_let', 'Неизменяемость let / mut', 'Базовый', 'В Rust переменные по умолчанию неизменяемы; для изменения нужен mut.', `let mut x = 1;\nx += 2;`, 'Создайте `let mut score = 10;` и выполните `score += 5;`.', `fn main() {\n    \n}`, `fn main() {\n    let mut score = 10;\n    score += 5;\n}`, [/let\s+mut\s+score\s*=\s*10/, /score\s*\+=\s*5/], 'score == 15.'),
       makeTopic('rs_types', 'Скалярные типы i32, f64, bool', 'Базовый', 'Rust строго типизирован: целые (i32, u64), вещественные (f64), bool, char.', `let flag: bool = true;`, 'Объявите `let age: i32 = 20;`.', `// i32\n`, `let age: i32 = 20;`, [/let\s+age\s*:\s*i32\s*=\s*20/], 'Тип i32 указан явно.'),
@@ -401,6 +414,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'cppreference & Modern C++ Guide',
     courseUrl: 'https://en.cppreference.com/',
     tagline: 'Алгоритмы, производительность и системная разработка',
+    capstoneTitle: 'Сквозной проект: Движок лидерборда и кэша на Modern C++',
+    capstoneGoal: 'Разрабатываем быстрый модуль подсчёта рейтингов: STL-контейнеры, ссылки const&, алгоритмы сортировки, RAII, шаблоны и constexpr.',
     topics: [
       makeTopic('cpp_io', 'Ввод/вывод std::cout и std::cin', 'Базовый', 'Потоки из <iostream> обеспечивают типобезопасный ввод и вывод.', `std::cout << "Hi" << std::endl;`, 'Выведите `"Spriq"` с помощью `std::cout << "Spriq";`.', `#include <iostream>\n`, `#include <iostream>\nint main() {\n    std::cout << "Spriq";\n}`, [/std::cout\s*<<\s*"Spriq"/], 'Выведено Spriq.'),
       makeTopic('cpp_auto', 'Вывод типов auto', 'Базовый', 'auto автоматически определяет тип инициализатора, упрощая длинные типы итераторов.', `auto x = 42;`, 'Объявите `auto count = 10;` и `const auto pi = 3.14;`.', `// auto\n`, `auto count = 10;\nconst auto pi = 3.14;`, [/auto\s+count\s*=\s*10/, /const\s+auto\s+pi/], 'Типы выведены.'),
@@ -428,6 +443,8 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     courseTitle: 'Oracle Java Documentation (docs.oracle.com)',
     courseUrl: 'https://docs.oracle.com/en/java/',
     tagline: 'Enterprise-системы, банки, Android и Spring Boot',
+    capstoneTitle: 'Сквозной проект: Сервис управления курсами (Java 17+)',
+    capstoneGoal: 'Создаём бизнес-слой приложения: неизменяемые record-модели, коллекции, Stream API, Optional, обработка исключений, generics и CompletableFuture.',
     topics: [
       makeTopic('java_vars', 'Типы и вывод var', 'Базовый', 'С Java 10 локальные переменные можно объявлять через var, сохраняя строгую типизацию.', `var title = "Spriq";\nint count = 5;`, 'Объявите `String lang = "Java";` и `int year = 2026;`.', `// переменные\n`, `String lang = "Java";\nint year = 2026;`, [/String\s+lang\s*=\s*"Java"/, /int\s+year\s*=\s*2026/], 'Переменные объявлены.'),
       makeTopic('java_if', 'Условия и switch-выражение', 'Базовый', 'Современный switch возвращает значение с помощью стрелочной записи case ->.', `String res = switch (day) { case 1 -> "Пн"; default -> "Другой"; };`, 'Напишите `if (score >= 80) { return "ok"; }`.', `// условие\n`, `if (score >= 80) {\n    return "ok";\n}`, [/if\s*\(\s*score\s*>=\s*80\s*\)/], 'Проверка балла.'),

@@ -558,7 +558,7 @@ function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
 }
 
 export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) {
-  const [game, setGame] = useState<'chess' | 'battleship'>('chess');
+  const [game, setGame] = useState<'chess' | 'battleship' | null>(null);
 
   return (
     <div>
@@ -566,8 +566,8 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
         <div>
           <h1 className="page-title">Интеллектуальные мини-игры</h1>
           <p className="page-subtitle">
-            Короткая перезагрузка для мозга: полноценные шахматы по правилам FIDE и морской бой
-            против тактического бота.
+            Выберите игру: полноценные шахматы по правилам FIDE или морской бой против тактического
+            бота.
           </p>
         </div>
         <span className="badge tabular">
@@ -575,27 +575,68 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
         </span>
       </div>
 
-      <div className="segmented" style={{ marginBottom: 16 }}>
-        <button
-          type="button"
-          className={`segmented-btn ${game === 'chess' ? 'active' : ''}`}
-          onClick={() => setGame('chess')}
-        >
-          <Crown size={14} /> Шахматы
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${game === 'battleship' ? 'active' : ''}`}
-          onClick={() => setGame('battleship')}
-        >
-          <Crosshair size={14} /> Морской бой
-        </button>
-      </div>
+      {!game && (
+        <div className="grid-2">
+          <button
+            type="button"
+            className="card card-interactive"
+            onClick={() => setGame('chess')}
+          >
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+              <Crown size={22} />
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Шахматы</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+              Полные правила FIDE (chess.js), подсветка ходов, история партии и отмена хода.
+            </div>
+          </button>
 
-      {game === 'chess' ? (
-        <ChessGame onGameEnd={onGameEnd} />
-      ) : (
-        <BattleshipGame onGameEnd={onGameEnd} />
+          <button
+            type="button"
+            className="card card-interactive"
+            onClick={() => setGame('battleship')}
+          >
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+              <Crosshair size={22} />
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Морской бой</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+              Классическое поле 10×10, полный флот и бот с логикой добивания раненых кораблей.
+            </div>
+          </button>
+        </div>
+      )}
+
+      {game && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 10, flexWrap: 'wrap' }}>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${game === 'chess' ? 'active' : ''}`}
+                onClick={() => setGame('chess')}
+              >
+                <Crown size={14} /> Шахматы
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${game === 'battleship' ? 'active' : ''}`}
+                onClick={() => setGame('battleship')}
+              >
+                <Crosshair size={14} /> Морской бой
+              </button>
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGame(null)}>
+              Все игры
+            </button>
+          </div>
+
+          {game === 'chess' ? (
+            <ChessGame onGameEnd={onGameEnd} />
+          ) : (
+            <BattleshipGame onGameEnd={onGameEnd} />
+          )}
+        </div>
       )}
     </div>
   );

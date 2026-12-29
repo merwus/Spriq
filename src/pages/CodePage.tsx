@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -7,11 +8,11 @@ import {
   Code2,
   Database,
   ExternalLink,
+  Layers,
   Lightbulb,
   Loader2,
   Play,
   RotateCcw,
-  Sparkles,
   XCircle,
 } from 'lucide-react';
 import {
@@ -19,11 +20,8 @@ import {
   TOTAL_PROG_TOPICS,
   type ProgLangId,
 } from '../data/programmingCurriculum';
-import {
-  checkCodeWithAi,
-  requestGeneratedTask,
-  requestIncrementalHint,
-} from '../services/codeApi';
+import { getExpandedTheory } from '../data/theoryExpander';
+import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
 import { runSqlTask, type SqlRunResult } from '../services/sqlRunner';
 
 interface CodePageProps {
@@ -34,28 +32,27 @@ interface CodePageProps {
 type TopicTab = 'theory' | 'practice';
 
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
-  const [langId, setLangId] = useState<ProgLangId>('python');
+  // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
+  const [langId, setLangId] = useState<ProgLangId | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [topicTab, setTopicTab] = useState<TopicTab>('theory');
   const [search, setSearch] = useState('');
 
   const language = useMemo(
-    () => PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? PROGRAMMING_LANGUAGES[0],
+    () => (langId ? PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? null : null),
     [langId],
   );
 
   const topic = useMemo(
-    () => language.topics.find((t) => t.id === selectedTopicId) ?? null,
+    () => (language && selectedTopicId ? language.topics.find((t) => t.id === selectedTopicId) ?? null : null),
     [language, selectedTopicId],
   );
 
   const [code, setCode] = useState('');
-  const [taskPrompt, setTaskPrompt] = useState('');
   const [status, setStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
   const [feedback, setFeedback] = useState('');
   const [sqlResult, setSqlResult] = useState<SqlRunResult | null>(null);
   const [running, setRunning] = useState(false);
-  const [generating, setGenerating] = useState(false);
 
   // Пошаговая подсказка ИИ
   const [hintStep, setHintStep] = useState(0);
@@ -64,13 +61,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [hintLoading, setHintLoading] = useState(false);
 
   const filteredTopics = useMemo(() => {
+    if (!language) return [];
     if (!search.trim()) return language.topics;
     const q = search.trim().toLowerCase();
     return language.topics.filter(
       (t) =>
         t.title.toLowerCase().includes(q) || t.level.toLowerCase().includes(q),
     );
-  }, [language.topics, search]);
+  }, [language, search]);
 
   function openLanguage(nextLangId: ProgLangId) {
     setLangId(nextLangId);
@@ -82,12 +80,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   function openTopic(topicId: string) {
+    if (!language) return;
     const tObj = language.topics.find((t) => t.id === topicId);
     if (!tObj) return;
     setSelectedTopicId(tObj.id);
     setTopicTab('theory');
     setCode(tObj.starterCode);
-    setTaskPrompt(tObj.taskPrompt);
     setStatus('idle');
     setFeedback('');
     setSqlResult(null);
@@ -96,16 +94,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setHintNote('');
   }
 
-  async function handleGenerateTask() {
-    if (!topic) return;
-    setGenerating(true);
-    const res = await requestGeneratedTask(language.name, topic);
-    setTaskPrompt(res.prompt);
-    setGenerating(false);
-  }
-
   async function handleIncrementalHint() {
-    if (!topic) return;
+    if (!language || !topic) return;
     setHintLoading(true);
     const res = await requestIncrementalHint(language.name, code, topic, hintStep);
     setCode(res.nextCode);
@@ -117,7 +107,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   async function handleCheck() {
-    if (!topic) return;
+    if (!language || !topic) return;
     setRunning(true);
     setSqlResult(null);
 
@@ -129,7 +119,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       setStatus(passed ? 'pass' : 'fail');
       setFeedback(
         passed
-          ? `Отлично! SQL-запрос вернул верную таблицу. ${topic.expectedSummary}`
+          ? `Отлично! Этап сквозного проекта выполнен. ${topic.expectedSummary}`
           : sqlRes.ok
             ? 'Запрос выполнился, но строки не совпадают с эталонным результатом. Нажмите «Подсказка» для следующего шага.'
             : `Ошибка SQL: ${sqlRes.error}`,
@@ -145,8 +135,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     if (res.passed) onSolve(topic.id);
   }
 
-  const solvedInLang = language.topics.filter((t) => solvedIds.includes(t.id)).length;
-  const topicIndex = topic ? language.topics.findIndex((t) => t.id === topic.id) : -1;
+  const solvedInLang = language
+    ? language.topics.filter((t) => solvedIds.includes(t.id)).length
+    : 0;
+  const topicIndex =
+    language && topic ? language.topics.findIndex((t) => t.id === topic.id) : -1;
+  const expandedTheory =
+    language && topic
+      ? getExpandedTheory(language, topic, topicIndex + 1, language.topics.length)
+      : null;
 
   return (
     <div>
@@ -154,12 +151,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         <div>
           <h1 className="page-title">Программирование</h1>
           <p className="page-subtitle">
-            7 современных языков на базе открытых курсов ({TOTAL_PROG_TOPICS} тем). Выберите язык,
-            затем тему из списка и переключитесь между теорией и практикой.
+            7 современных языков на базе открытых курсов ({TOTAL_PROG_TOPICS} тем). Каждый курс —
+            единый сквозной проект, к которому ведёт каждое практическое задание.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {language.id === 'sql' && (
+          {language?.id === 'sql' && (
             <span className="badge badge-info">
               <Database size={12} /> SQLite WASM
             </span>
@@ -170,131 +167,46 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       </div>
 
-      {/* Шаг 1: Выбор языка */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-        {PROGRAMMING_LANGUAGES.map((lang) => {
-          const done = lang.topics.filter((t) => solvedIds.includes(t.id)).length;
-          const active = lang.id === language.id;
-          return (
-            <button
-              key={lang.id}
-              type="button"
-              className={`btn btn-sm ${active ? 'btn-ink' : 'btn-secondary'}`}
-              onClick={() => openLanguage(lang.id)}
-            >
-              {lang.shortName}
-              <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
-                {done}/{lang.topics.length}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Информация об открытом курсе */}
-      <div className="card-subtle" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-          <div>
-            <strong style={{ fontSize: 14.5 }}>
-              {language.name} — {language.topics.length} тем
-            </strong>
-            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginLeft: 8 }}>
-              {language.tagline}
-            </span>
-          </div>
-          <a
-            href={language.courseUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="badge badge-info"
-            style={{ textDecoration: 'none' }}
-          >
-            <BookOpen size={11} /> {language.courseTitle} <ExternalLink size={10} />
-          </a>
-        </div>
-        <div className="progress-track" style={{ marginTop: 8 }}>
-          <div
-            className="progress-fill"
-            style={{
-              width: `${Math.round((solvedInLang / language.topics.length) * 100)}%`,
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Шаг 2: Выбор темы по списку */}
-      {!topic && (
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-            <h2 className="section-title" style={{ margin: 0 }}>
-              Список тем курса ({filteredTopics.length})
-            </h2>
-            <input
-              className="input"
-              style={{ maxWidth: 260 }}
-              placeholder="Поиск темы или уровня…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {filteredTopics.map((t) => {
-              const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
-              const isSolved = solvedIds.includes(t.id);
+      {/* Шаг 1: Выбор языка (по умолчанию показаны только карточки языков!) */}
+      {!language && (
+        <div>
+          <h2 className="section-title">Выберите язык программирования</h2>
+          <div className="grid-3">
+            {PROGRAMMING_LANGUAGES.map((lang) => {
+              const done = lang.topics.filter((t) => solvedIds.includes(t.id)).length;
               return (
                 <button
-                  key={t.id}
+                  key={lang.id}
                   type="button"
-                  onClick={() => openTopic(t.id)}
-                  className="card-interactive"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '13px 16px',
-                    borderRadius: 'var(--radius-md)',
-                    border: `1px solid ${isSolved ? 'var(--success-border)' : 'var(--border)'}`,
-                    background: isSolved ? 'var(--success-soft)' : 'var(--surface)',
-                  }}
+                  className="card card-interactive"
+                  onClick={() => openLanguage(lang.id)}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                    <span
-                      className="mono"
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 8,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: 'var(--surface-subtle)',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {globalIdx}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <strong style={{ fontSize: 18 }}>{lang.name}</strong>
+                    <span className="badge badge-accent mono">
+                      {done}/{lang.topics.length}
                     </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
-                        {t.title}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        Теория + практика • {t.level}
-                      </div>
-                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    {isSolved ? (
-                      <span className="badge badge-success">
-                        <CheckCircle2 size={12} /> Пройдено
-                      </span>
-                    ) : (
-                      <span className="badge">{t.level}</span>
-                    )}
-                    <ArrowRight size={16} color="var(--text-muted)" />
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10, lineHeight: 1.45 }}>
+                    {lang.tagline}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                      borderTop: '1px solid var(--border)',
+                      paddingTop: 10,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <Layers size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                    {lang.capstoneTitle}
+                  </div>
+                  <div className="progress-track">
+                    <div
+                      className="progress-fill"
+                      style={{ width: `${Math.round((done / lang.topics.length) * 100)}%` }}
+                    />
                   </div>
                 </button>
               );
@@ -303,8 +215,138 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
-      {/* Шаг 3: Внутри выбранной темы — переключатель Теория / Практика */}
-      {topic && (
+      {/* Шаг 2: Внутри языка — сквозной проект + список тем */}
+      {language && !topic && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLangId(null)}
+            >
+              <ArrowLeft size={14} /> Все языки
+            </button>
+            <a
+              href={language.courseUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="badge badge-info"
+              style={{ textDecoration: 'none' }}
+            >
+              <BookOpen size={11} /> {language.courseTitle} <ExternalLink size={10} />
+            </a>
+          </div>
+
+          <div
+            className="card"
+            style={{
+              marginBottom: 16,
+              borderColor: 'var(--accent-border)',
+              background: 'linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 60%)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={18} color="var(--accent)" />
+                <strong style={{ fontSize: 16 }}>{language.capstoneTitle}</strong>
+              </div>
+              <span className="badge badge-accent tabular">
+                Этапов выполнено: {solvedInLang} / {language.topics.length}
+              </span>
+            </div>
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.55 }}>
+              {language.capstoneGoal}
+            </p>
+            <div className="progress-track">
+              <div
+                className="progress-fill"
+                style={{ width: `${Math.round((solvedInLang / language.topics.length) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+              <h2 className="section-title" style={{ margin: 0 }}>
+                Темы курса ({filteredTopics.length})
+              </h2>
+              <input
+                className="input"
+                style={{ maxWidth: 260 }}
+                placeholder="Поиск темы или уровня…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {filteredTopics.map((t) => {
+                const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
+                const isSolved = solvedIds.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => openTopic(t.id)}
+                    className="card-interactive"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '13px 16px',
+                      borderRadius: 'var(--radius-md)',
+                      border: `1px solid ${isSolved ? 'var(--success-border)' : 'var(--border)'}`,
+                      background: isSolved ? 'var(--success-soft)' : 'var(--surface)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                      <span
+                        className="mono"
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 8,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: 'var(--surface-subtle)',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {globalIdx}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
+                          {t.title}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          Этап {globalIdx} проекта • Теория + практика • {t.level}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      {isSolved ? (
+                        <span className="badge badge-success">
+                          <CheckCircle2 size={12} /> Пройдено
+                        </span>
+                      ) : (
+                        <span className="badge">{t.level}</span>
+                      )}
+                      <ArrowRight size={16} color="var(--text-muted)" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Шаг 3: Внутри темы — переключатель Теория / Практика */}
+      {language && topic && expandedTheory && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <button
@@ -334,10 +376,10 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           </div>
 
           {topicTab === 'theory' && (
-            <div className="card" style={{ maxWidth: 820 }}>
+            <div className="card" style={{ maxWidth: 860 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
                 <span className="badge badge-accent mono">
-                  Тема {topicIndex + 1} / {language.topics.length}
+                  Этап {topicIndex + 1} / {language.topics.length}
                 </span>
                 <span className="badge">{language.name}</span>
                 <span className="badge">{topic.level}</span>
@@ -348,12 +390,24 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
               <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 14px' }}>{topic.title}</h2>
 
-              <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--text)', margin: '0 0 18px' }}>
-                {topic.theory}
-              </p>
+              <div className="card-subtle" style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent)', marginBottom: 4 }}>
+                  1. Суть концепции
+                </div>
+                <p style={{ fontSize: 15, lineHeight: 1.7, margin: 0 }}>{expandedTheory.concept}</p>
+              </div>
 
-              <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
-                Пример кода
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  2. Как это работает на практике
+                </div>
+                <p style={{ fontSize: 14.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: 0 }}>
+                  {expandedTheory.howItWorks}
+                </p>
+              </div>
+
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                3. Разбор примера
               </div>
               <pre
                 className="mono"
@@ -361,7 +415,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   fontSize: 13.5,
                   lineHeight: 1.65,
                   overflowX: 'auto',
-                  margin: '0 0 22px',
+                  margin: '0 0 18px',
                   padding: '16px 18px',
                   borderRadius: 'var(--radius-md)',
                   background: '#111315',
@@ -371,6 +425,26 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 {topic.example}
               </pre>
 
+              <div className="card-subtle" style={{ marginBottom: 16, borderColor: 'var(--warning-border)', background: 'var(--warning-soft)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                  <AlertCircle size={14} /> Частые ошибки и на что обратить внимание
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6 }}>
+                  {expandedTheory.pitfalls.map((p, i) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="card-subtle" style={{ marginBottom: 20 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 4 }}>
+                  <Layers size={14} /> Роль в сквозном проекте
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  {expandedTheory.capstoneConnection}
+                </div>
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <a
                   href={language.courseUrl}
@@ -379,44 +453,41 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   className="btn btn-secondary btn-sm"
                   style={{ textDecoration: 'none' }}
                 >
-                  Подробнее в курсе <ExternalLink size={13} />
+                  Официальная документация <ExternalLink size={13} />
                 </a>
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={() => setTopicTab('practice')}
                 >
-                  Перейти к практике <ArrowRight size={15} />
+                  Перейти к практике этапа {topicIndex + 1} <ArrowRight size={15} />
                 </button>
               </div>
             </div>
           )}
 
           {topicTab === 'practice' && (
-            <div className="card" style={{ maxWidth: 860 }}>
+            <div className="card" style={{ maxWidth: 880 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className="badge badge-accent">{language.name}</span>
+                  <span className="badge badge-accent mono">
+                    Этап {topicIndex + 1} / {language.topics.length}
+                  </span>
                   <strong>{topic.title}</strong>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => void handleGenerateTask()}
-                  disabled={generating}
-                >
-                  {generating ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
-                  Новое задание
-                </button>
+                <span className="badge">{language.capstoneTitle}</span>
               </div>
 
-              <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.55, marginBottom: 14 }}>
-                <strong>Задание:</strong> {taskPrompt}
+              <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.6, marginBottom: 14 }}>
+                <strong>Задача этапа:</strong> {topic.taskPrompt}
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6 }}>
+                  {expandedTheory.capstoneConnection}
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  solution.{language.fileExt}
+                  step_{topicIndex + 1}.{language.fileExt}
                 </span>
                 <button
                   type="button"
@@ -547,7 +618,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       className="btn btn-ink btn-sm"
                       onClick={() => openTopic(language.topics[topicIndex + 1].id)}
                     >
-                      Следующая тема <ArrowRight size={14} />
+                      К этапу {topicIndex + 2} <ArrowRight size={14} />
                     </button>
                   )}
                 </div>

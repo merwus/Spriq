@@ -211,7 +211,7 @@ function SudokuWidget({
 
 export function LogicSection({ onResult }: LogicSectionProps) {
   const [difficulty, setDifficulty] = useState<LogicDifficulty>('easy');
-  const [taskType, setTaskType] = useState<LogicTaskType>('all');
+  const [taskType, setTaskType] = useState<LogicTaskType | null>(null);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -274,13 +274,20 @@ export function LogicSection({ onResult }: LogicSectionProps) {
         ))}
       </div>
 
+      {/* По умолчанию — выбор вида задания */}
+      {!taskType && (
+        <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
+          Выберите уровень сложности и вид логического задания выше, чтобы начать.
+        </div>
+      )}
+
       {/* Интерактивный Судоку */}
       {taskType === 'sudoku' && (
         <SudokuWidget key={sudokuForDiff.id} puzzle={sudokuForDiff} onSolved={onResult} />
       )}
 
       {/* Остальные 9 видов задач */}
-      {taskType !== 'sudoku' && current && (
+      {taskType !== null && taskType !== 'sudoku' && current && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

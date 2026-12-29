@@ -398,8 +398,8 @@ export function MathPage({
   onAnswer,
   onToast,
 }: MathPageProps) {
-  const [section, setSection] = useState<SprikiSection>('math');
-  const [difficulty, setDifficulty] = useState<MathDifficulty>('elementary');
+  const [section, setSection] = useState<SprikiSection | null>(null);
+  const [difficulty, setDifficulty] = useState<MathDifficulty | null>(null);
   const [problem, setProblem] = useState<MathProblem>(() =>
     generateMathProblem('elementary', !isPro),
   );
@@ -409,7 +409,7 @@ export function MathPage({
   const [streak, setStreak] = useState(0);
 
   const nextMath = useCallback(
-    (diff: MathDifficulty = difficulty) => {
+    (diff: MathDifficulty = difficulty ?? 'elementary') => {
       setSelected(null);
       setProblem(generateMathProblem(diff, !isPro));
     },
@@ -465,12 +465,52 @@ export function MathPage({
         </span>
       </div>
 
-      {/* Подразделы Сприков */}
+      {/* По умолчанию показываем только выбор подраздела */}
+      {!section && (
+        <div className="grid-2">
+          <button type="button" className="card card-interactive" onClick={() => { setSection('math'); setDifficulty(null); }}>
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Calculator size={20} /></div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Математика</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>4 уровня сложности: от начальной школы до правила Лопиталя и линейной алгебры.</div>
+          </button>
+          <button type="button" className="card card-interactive" onClick={() => setSection('logic')}>
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Brain size={20} /></div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Логика</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>10 видов задач: Судоку, спички, рыцари и лжецы, силлогизмы и др.</div>
+          </button>
+          <button type="button" className="card card-interactive" onClick={() => { setSection('finance'); setTextIdx(0); setTextSelected(null); }}>
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Coins size={20} /></div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Финансы</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Сложный процент, скидки, кэшбэк и оценка выгоды.</div>
+          </button>
+          <button type="button" className="card card-interactive" onClick={() => { setSection('blitz'); setTextIdx(0); setTextSelected(null); }}>
+            <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Sparkles size={20} /></div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Блиц</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Короткие вопросы по информатике и общей эрудиции.</div>
+          </button>
+        </div>
+      )}
+
+      {/* Подразделы Сприков (когда выбран подраздел) */}
+      {section && (
       <div className="segmented" style={{ marginBottom: 16 }}>
         <button
           type="button"
+          className="segmented-btn"
+          onClick={() => {
+            setSection(null);
+            setDifficulty(null);
+          }}
+        >
+          ← Все разделы
+        </button>
+        <button
+          type="button"
           className={`segmented-btn ${section === 'math' ? 'active' : ''}`}
-          onClick={() => setSection('math')}
+          onClick={() => {
+            setSection('math');
+            setDifficulty(null);
+          }}
         >
           <Calculator size={14} /> Математика
         </button>
@@ -508,9 +548,29 @@ export function MathPage({
           <Sparkles size={14} /> Блиц
         </button>
       </div>
+      )}
 
       {/* Подраздел: Математика (4 уровня сложности) */}
-      {section === 'math' && (
+      {section === 'math' && !difficulty && (
+        <div className="grid-2">
+          {DIFFICULTY_META.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className="card card-interactive"
+              onClick={() => {
+                setDifficulty(d.id);
+                nextMath(d.id);
+              }}
+            >
+              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>{d.label}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{d.desc}</div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {section === 'math' && difficulty && (
         <>
           <div className="grid-4" style={{ gap: 8, marginBottom: 16 }}>
             {DIFFICULTY_META.map((d) => {
@@ -670,7 +730,7 @@ export function MathPage({
       )}
 
       {/* Подразделы: Финансы / Блиц */}
-      {section !== 'math' && section !== 'logic' && currentText && (
+      {section !== null && section !== 'math' && section !== 'logic' && currentText && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <span className={`badge ${currentText.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
