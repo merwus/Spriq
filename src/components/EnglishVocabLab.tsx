@@ -1,0 +1,464 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Loader2,
+  Search,
+  Sparkles,
+  Volume2,
+  Zap,
+} from 'lucide-react';
+import { CEFR_ORDER } from '../data/englishCourseData';
+import type { CefrLevel, EnglishVocabItem } from '../data/englishTypes';
+import {
+  formatNextIntervalLabel,
+  getEnglishSrsSummary,
+  isWordDue,
+  type WordSrsMap,
+} from '../services/englishSrs';
+import { loadVocabLevel, type VocabManifest } from '../services/englishVocabLoader';
+import type { ReviewQuality } from '../types';
+
+const PAGE_SIZE = 36;
+
+type StatusFilter = 'all' | 'new' | 'due' | 'learning' | 'mastered' | 'leech';
+
+interface EnglishVocabLabProps {
+  manifest: VocabManifest;
+  initialLevel: CefrLevel;
+  srsMap: WordSrsMap;
+  learnedIds: string[];
+  accent: 'en-US' | 'en-GB';
+  onSpeak: (text: string, rate?: number) => void;
+  onGradeWord: (item: EnglishVocabItem, quality: ReviewQuality) => void;
+  onToggleLearned: (wordId: string) => void;
+  onStartDynamicSession: (kind: 'new_words' | 'srs_review' | 'level_sprint', cefr: CefrLevel, items: EnglishVocabItem[]) => void;
+}
+
+export function EnglishVocabLab({
+  manifest,
+  initialLevel,
+  srsMap,
+  learnedIds,
+  onSpeak,
+  onGradeWord,
+  onToggleLearned,
+  onStartDynamicSession,
+}: EnglishVocabLabProps) {
+  const [level, setLevel] = useState<CefrLevel>(initialLevel);
+  const [items, setItems] = useState<EnglishVocabItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [queryInput, setQueryInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [posFilter, setPosFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(0);
+  const [flashcardMode, setFlashcardMode] = useState(false);
+  const [cardIdx, setCardIdx] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
+
+  // Лёгкий debounce поиска для мгновенного отклика на 1 000–2 000 словах
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setQuery(queryInput.trim().toLowerCase());
+      setPage(0);
+      setCardIdx(0);
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [queryInput]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    loadVocabLevel(level)
+      .then((data) => {
+        if (!active) return;
+        setItems(data);
+        setPage(0);
+        setCardIdx(0);
+        setCardFlipped(false);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLoadError('Не удалось загрузить словарь уровня. Проверьте соединение или обновите страницу.');
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [level]);
+
+  const learnedSet = useMemo(() => new Set(learnedIds), [learnedIds]);
+  const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap), [srsMap]);
+
+  const filtered = useMemo(() => {
+    return items.filter((item) => {
+      if (posFilter !== 'ALL' && item.partOfSpeech !== posFilter) return false;
+      const rec = srsMap[item.id];
+      const isLearned = learnedSet.has(item.id) || rec?.status === 'mastered';
+
+      if (statusFilter === 'new' && (rec || learnedSet.has(item.id))) return false;
+      if (statusFilter === 'due' && !isWordDue(rec)) return false;
+      if (statusFilter === 'learning' && rec?.status !== 'learning' && rec?.status !== 'review') return false;
+      if (statusFilter === 'mastered' && !isLearned) return false;
+      if (statusFilter === 'leech' && (rec?.lapses ?? 0) < 2) return false;
+
+      if (!query) return true;
+      return (
+        item.word.toLowerCase().includes(query) ||
+        item.translation.toLowerCase().includes(query) ||
+        item.example.toLowerCase().includes(query)
+      );
+    });
+  }, [items, posFilter, statusFilter, query, srsMap, learnedSet]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  // Горячие клавиши в тренажёре SRS-карточек (Space — переворот, 1–4 — оценка, A — озвучка)
+  useEffect(() => {
+    if (!flashcardMode || filtered.length === 0) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const item = filtered[cardIdx % filtered.length];
+      if (!item) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        setCardFlipped((f) => !f);
+      } else if (e.key.toLowerCase() === 'a' || e.key.toLowerCase() === 'ф') {
+        onSpeak(item.word);
+      } else if (cardFlipped && ['1', '2', '3', '4'].includes(e.key)) {
+        const map: ReviewQuality[] = ['again', 'hard', 'good', 'easy'];
+        onGradeWord(item, map[Number(e.key) - 1]);
+        setCardFlipped(false);
+        setCardIdx((i) => i + 1);
+      } else if (e.key === 'ArrowRight') {
+        setCardFlipped(false);
+        setCardIdx((i) => i + 1);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [flashcardMode, filtered, cardIdx, cardFlipped, onSpeak, onGradeWord]);
+
+  const levelMeta = manifest.levels[level];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Сводка SRS + быстрый запуск сессий из 8 501 слова */}
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '14px 18px' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="badge badge-accent mono">Всего слов: {manifest.total.toLocaleString('ru-RU')}</span>
+          <span className="badge badge-warning tabular"><Flame size={12} /> К повтору (SRS): {srsSummary.due}</span>
+          <span className="badge badge-success tabular">Освоено: {srsSummary.mastered}</span>
+          {srsSummary.leeches > 0 && (
+            <span className="badge tabular" style={{ color: 'var(--danger)' }}>Трудных: {srsSummary.leeches}</span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={loading || items.length === 0}
+            onClick={() => onStartDynamicSession('new_words', level, items)}
+          >
+            <Sparkles size={13} /> Учить новые ({level})
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={loading || items.length === 0}
+            onClick={() => onStartDynamicSession('srs_review', level, items)}
+          >
+            <Zap size={13} /> Повтор SRS ({level})
+          </button>
+        </div>
+      </div>
+
+      {/* Выбор ступени CEFR с реальным количеством слов */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {CEFR_ORDER.map((lvl) => (
+          <button
+            key={lvl}
+            type="button"
+            className={`btn btn-sm mono ${level === lvl ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setLevel(lvl)}
+          >
+            {lvl} <span style={{ opacity: 0.78, fontSize: 11 }}>{manifest.levels[lvl]?.count ?? 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Панель поиска и фильтров */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 360px' }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 280 }}>
+            <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 11 }} />
+            <input
+              className="input"
+              style={{ paddingLeft: 32 }}
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              placeholder={`Поиск среди ${levelMeta?.count ?? 0} слов ${level}…`}
+            />
+          </div>
+
+          <select
+            className="input"
+            style={{ width: 155 }}
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as StatusFilter);
+              setPage(0);
+              setCardIdx(0);
+            }}
+          >
+            <option value="all">Все статусы</option>
+            <option value="new">Новые</option>
+            <option value="due">К повтору (SRS)</option>
+            <option value="learning">В изучении</option>
+            <option value="mastered">Освоенные</option>
+            <option value="leech">Сложные (ошибки)</option>
+          </select>
+
+          <select
+            className="input"
+            style={{ width: 130 }}
+            value={posFilter}
+            onChange={(e) => {
+              setPosFilter(e.target.value);
+              setPage(0);
+              setCardIdx(0);
+            }}
+          >
+            <option value="ALL">Все части речи</option>
+            <option value="n.">Сущ. (n.)</option>
+            <option value="v.">Глаг. (v.)</option>
+            <option value="adj.">Прил. (adj.)</option>
+            <option value="adv.">Нареч. (adv.)</option>
+            <option value="prep.">Предл. (prep.)</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          className={`btn btn-sm ${flashcardMode ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => {
+            setFlashcardMode((m) => !m);
+            setCardFlipped(false);
+            setCardIdx(0);
+          }}
+        >
+          {flashcardMode ? 'К списку слов' : 'Карточки SM-2'}
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 48, color: 'var(--text-secondary)' }}>
+          <Loader2 size={18} className="spin" /> Загрузка словаря {level}…
+        </div>
+      ) : loadError ? (
+        <div className="card" style={{ color: 'var(--danger)' }}>{loadError}</div>
+      ) : filtered.length === 0 ? (
+        <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
+          По текущим фильтрам слов не найдено. Сбросьте поиск или выберите другой статус.
+        </div>
+      ) : flashcardMode ? (() => {
+        const safeIdx = cardIdx % filtered.length;
+        const item = filtered[safeIdx];
+        const rec = srsMap[item.id];
+        return (
+          <div style={{ maxWidth: 560, margin: '8px auto', width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <button
+              type="button"
+              className="card"
+              onClick={() => setCardFlipped((f) => !f)}
+              style={{
+                minHeight: 250,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                textAlign: 'center',
+                cursor: 'pointer',
+                padding: 32,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <span className="badge mono">{item.cefr} • {item.partOfSpeech}</span>
+                {item.verbForms && <span className="badge badge-info mono">V2/V3: {item.verbForms}</span>}
+                {rec && <span className="badge">{rec.status === 'mastered' ? 'Освоено' : `Интервал: ${rec.interval} дн.`}</span>}
+              </div>
+
+              <div style={{ fontSize: 32, fontWeight: 800 }}>
+                {cardFlipped ? item.translation : item.word}
+              </div>
+
+              {!cardFlipped && item.transcription && (
+                <div className="mono" style={{ fontSize: 14.5, color: 'var(--text-muted)' }}>
+                  {item.transcription}
+                </div>
+              )}
+
+              {cardFlipped && item.example && (
+                <div style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 440, marginTop: 6, lineHeight: 1.55 }}>
+                  <div>«{item.example}»</div>
+                  {item.exampleRu && <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>{item.exampleRu}</div>}
+                </div>
+              )}
+
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
+                Пробел — перевернуть • A — озвучить • 1–4 — оценка ({safeIdx + 1}/{filtered.length})
+              </div>
+            </button>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSpeak(item.word)}>
+                <Volume2 size={14} /> Слово
+              </button>
+              {item.example && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSpeak(item.example, 0.9)}>
+                  <Volume2 size={14} /> Пример
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setCardFlipped(false); setCardIdx((i) => i + 1); }}>
+                Пропустить <ChevronRight size={14} />
+              </button>
+            </div>
+
+            {cardFlipped && (
+              <div className="grid-4" style={{ gap: 8 }}>
+                {(
+                  [
+                    ['again', '1. Снова', 'var(--danger)'],
+                    ['hard', '2. Сложно', 'var(--warning)'],
+                    ['good', '3. Хорошо', 'var(--accent)'],
+                    ['easy', '4. Легко', 'var(--success)'],
+                  ] as Array<[ReviewQuality, string, string]>
+                ).map(([q, label, color]) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ flexDirection: 'column', padding: '10px 6px', borderColor: color, gap: 2 }}
+                    onClick={() => {
+                      onGradeWord(item, q);
+                      setCardFlipped(false);
+                      setCardIdx((i) => i + 1);
+                    }}
+                  >
+                    <strong style={{ color, fontSize: 12.5 }}>{label}</strong>
+                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                      {formatNextIntervalLabel(rec, q)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })() : (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 8 }}>
+            <span>
+              Уровень <strong>{level}</strong>: показано {pageItems.length} из {filtered.length} (с примерами: {levelMeta?.withExamples ?? 0})
+            </span>
+            <span>Страница {safePage + 1} / {totalPages}</span>
+          </div>
+
+          <div className="grid-3" style={{ gap: 10 }}>
+            {pageItems.map((item) => {
+              const rec = srsMap[item.id];
+              const isLearned = learnedSet.has(item.id) || rec?.status === 'mastered';
+              const due = isWordDue(rec);
+              return (
+                <div
+                  key={item.id}
+                  className="card"
+                  style={{
+                    padding: '12px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                    borderColor: due ? 'var(--warning-border)' : isLearned ? 'var(--success-border)' : undefined,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 15 }}>{item.word}</strong>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>{item.transcription}</span>
+                      </div>
+                      <div style={{ fontSize: 13.5, color: 'var(--accent)', fontWeight: 600 }}>
+                        {item.translation}{' '}
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 11 }}>({item.partOfSpeech})</span>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 5 }} onClick={() => onSpeak(item.word)} aria-label="Озвучить">
+                        <Volume2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isLearned ? 'btn-primary' : 'btn-ghost'}`}
+                        style={{ padding: 5 }}
+                        onClick={() => onToggleLearned(item.id)}
+                        aria-label={isLearned ? 'Снять отметку' : 'Отметить выученным'}
+                      >
+                        <Check size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  {item.verbForms && (
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--info)' }}>
+                      Формы: {item.verbForms}
+                    </div>
+                  )}
+                  {item.example && (
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                      {item.example}
+                    </div>
+                  )}
+                  {rec && (
+                    <div style={{ fontSize: 10.5, color: due ? 'var(--warning)' : 'var(--text-muted)' }}>
+                      {due ? 'Повторить сегодня' : `След. повтор: ${rec.dueDate}`}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {totalPages > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={safePage === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                <ChevronLeft size={14} /> Назад
+              </button>
+              <span className="badge mono">{safePage + 1} / {totalPages}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={safePage + 1 >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              >
+                Вперёд <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

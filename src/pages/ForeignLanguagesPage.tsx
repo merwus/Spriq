@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -9,9 +9,12 @@ import {
   Compass,
   Flame,
   Globe,
+  Headphones,
   Heart,
   HelpCircle,
   Lock,
+  Mic,
+  MicOff,
   RotateCcw,
   Search,
   Sparkles,
@@ -19,29 +22,58 @@ import {
   Volume2,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
+import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
+import { EnglishVocabLab } from '../components/EnglishVocabLab';
 import {
-  ALL_ENGLISH_VOCAB,
   CEFR_ORDER,
   ENGLISH_UNITS,
   PLACEMENT_TEST_QUESTIONS,
   TOTAL_ENGLISH_LESSONS,
   evaluatePlacementLevel,
+  evaluateTypedEnglish,
+  isSpeechRecognitionAvailable,
   loadEnglishProgress,
   normalizeEnglishAnswer,
+  recognizeEnglishOnce,
+  recordEnglishStudyStreak,
   saveEnglishProgress,
+  scoreSpeechSimilarity,
   speakEnglish,
+  stopEnglishSpeech,
   type CefrLevel,
   type EnglishExercise,
   type EnglishGrammarRule,
   type EnglishLesson,
   type EnglishProgressState,
+  type EnglishSkillKind,
   type EnglishUnit,
+  type EnglishVocabItem,
   type MatchPairsExercise,
 } from '../data/englishCourseData';
+import {
+  buildDynamicVocabSession,
+  type DynamicSessionKind,
+} from '../services/englishSessionGenerator';
+import {
+  getEnglishSrsSummary,
+  gradeWordSrs,
+  loadEnglishSrsMap,
+  saveEnglishSrsMap,
+  type WordSrsMap,
+} from '../services/englishSrs';
+import {
+  loadVocabLevel,
+  loadVocabManifest,
+  type VocabManifest,
+} from '../services/englishVocabLoader';
 import { saveLastLearningSpot } from '../services/resumeTracker';
+import type { ReviewQuality } from '../types';
 
-type InnerTab = 'path' | 'grammar' | 'vocab' | 'placement';
+type InnerTab = 'path' | 'vocab' | 'dialogues' | 'grammar' | 'placement';
+
+const SELECTED_LANG_KEY = 'spriq_lang_selected_v1';
 
 interface ForeignLanguagesPageProps {
   onLessonSolved: (lessonId: string, xp: number) => void;
@@ -69,29 +101,41 @@ export function ForeignLanguagesPage({
   onLessonSolved,
   onToast,
 }: ForeignLanguagesPageProps) {
-  const [selectedLang, setSelectedLang] = useState<'en' | null>(null);
+  const [selectedLang, setSelectedLang] = useState<'en' | null>(() => {
+    try {
+      return window.localStorage.getItem(SELECTED_LANG_KEY) === 'en' ? 'en' : null;
+    } catch {
+      return null;
+    }
+  });
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
   const [progress, setProgress] = useState<EnglishProgressState>(() =>
     loadEnglishProgress(),
   );
+  const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap());
+  const [manifest, setManifest] = useState<VocabManifest>({
+    total: 8501,
+    levels: {
+      A0: { count: 1020, withExamples: 945, file: '/data/vocab/en_a0.json' },
+      A1: { count: 1100, withExamples: 889, file: '/data/vocab/en_a1.json' },
+      A2: { count: 1250, withExamples: 1100, file: '/data/vocab/en_a2.json' },
+      B1: { count: 1450, withExamples: 842, file: '/data/vocab/en_b1.json' },
+      B2: { count: 1431, withExamples: 376, file: '/data/vocab/en_b2.json' },
+      C1: { count: 1150, withExamples: 521, file: '/data/vocab/en_c1.json' },
+      C2: { count: 1100, withExamples: 53, file: '/data/vocab/en_c2.json' },
+    },
+  });
 
-  // Грамматический справочник (фильтр + модалка прямо из пути обучения)
   const [guideModalUnit, setGuideModalUnit] = useState<EnglishUnit | null>(null);
   const [grammarFilter, setGrammarFilter] = useState<CefrLevel | 'ALL'>('ALL');
   const [grammarQuery, setGrammarQuery] = useState('');
+  const [launchingDynamic, setLaunchingDynamic] = useState(false);
 
-  // Словарь и карточки
-  const [vocabFilter, setVocabFilter] = useState<CefrLevel | 'ALL'>('ALL');
-  const [vocabQuery, setVocabQuery] = useState('');
-  const [vocabOnlyUnlearned, setVocabOnlyUnlearned] = useState(false);
-  const [flashcardMode, setFlashcardMode] = useState(false);
-  const [cardIndex, setCardIndex] = useState(0);
-  const [cardFlipped, setCardFlipped] = useState(false);
-
-  // Активный урок
+  // Активный урок / динамическая сессия
   const [activeSession, setActiveSession] = useState<{
     unit: EnglishUnit;
     lesson: EnglishLesson;
+    isDynamic: boolean;
     queue: Array<{ ex: EnglishExercise; isRetry: boolean }>;
     initialTotal: number;
     firstTryCorrect: number;
@@ -110,8 +154,13 @@ export function ForeignLanguagesPage({
   const [wrongPairKey, setWrongPairKey] = useState<string | null>(null);
   const [audioFallbackShown, setAudioFallbackShown] = useState(false);
   const [audioWarned, setAudioWarned] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [spokenText, setSpokenText] = useState('');
+  const stopRecRef = useRef<(() => void) | null>(null);
+
   const [feedback, setFeedback] = useState<{
     ok: boolean;
+    almost?: boolean;
     correctText: string;
     explanation: string;
   } | null>(null);
@@ -121,23 +170,72 @@ export function ForeignLanguagesPage({
   const [plAnswers, setPlAnswers] = useState<Record<string, number>>({});
   const [plResult, setPlResult] = useState<{ cefr: CefrLevel; unitIndex: number; score: number } | null>(null);
 
-  function updateProgress(updater: (prev: EnglishProgressState) => EnglishProgressState) {
-    setProgress((prev) => {
-      const next = updater(prev);
-      saveEnglishProgress(next);
-      return next;
-    });
-  }
+  useEffect(() => {
+    void loadVocabManifest().then(setManifest);
+    return () => {
+      stopEnglishSpeech();
+      stopRecRef.current?.();
+    };
+  }, []);
 
-  function playText(text: string, rate = 1) {
-    const ok = speakEnglish(text, rate, progress.accent);
-    if (!ok) {
-      setAudioWarned(true);
-      onToast?.('Браузер не поддерживает озвучку — включён текстовый режим');
+  useEffect(() => {
+    try {
+      if (selectedLang) window.localStorage.setItem(SELECTED_LANG_KEY, selectedLang);
+      else window.localStorage.removeItem(SELECTED_LANG_KEY);
+    } catch {
+      // ignore
     }
-  }
+  }, [selectedLang]);
 
-  function resetExerciseUi() {
+  const updateProgress = useCallback(
+    (updater: (prev: EnglishProgressState) => EnglishProgressState) => {
+      setProgress((prev) => {
+        const next = updater(prev);
+        saveEnglishProgress(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const gradeWord = useCallback(
+    (item: EnglishVocabItem, quality: ReviewQuality) => {
+      setSrsMap((prev) => {
+        const next = { ...prev, [item.id]: gradeWordSrs(prev[item.id], quality) };
+        saveEnglishSrsMap(next);
+        return next;
+      });
+      if (quality === 'good' || quality === 'easy') {
+        updateProgress((prev) => ({
+          ...prev,
+          xp: prev.xp + 2,
+          dailyXp: prev.dailyXp + 2,
+          skillXp: { ...prev.skillXp, vocab: prev.skillXp.vocab + 2 },
+          learnedWordIds:
+            prev.learnedWordIds.includes(item.id)
+              ? prev.learnedWordIds
+              : [...prev.learnedWordIds, item.id],
+          ...recordEnglishStudyStreak(prev),
+        }));
+      }
+    },
+    [updateProgress],
+  );
+
+  const playText = useCallback(
+    (text: string, rate = 1) => {
+      const ok = speakEnglish(text, rate, progress.accent);
+      if (!ok) {
+        setAudioWarned(true);
+        onToast?.('Браузер не поддерживает озвучку — включён текстовый режим');
+      }
+    },
+    [progress.accent, onToast],
+  );
+
+  const resetExerciseUi = useCallback(() => {
+    stopRecRef.current?.();
+    stopEnglishSpeech();
     setSelectedChoice(null);
     setTypedAnswer('');
     setShowHint(false);
@@ -146,10 +244,12 @@ export function ForeignLanguagesPage({
     setSelectedEnPair(null);
     setWrongPairKey(null);
     setAudioFallbackShown(false);
+    setIsRecording(false);
+    setSpokenText('');
     setFeedback(null);
-  }
+  }, []);
 
-  function startLesson(unit: EnglishUnit, lesson: EnglishLesson) {
+  function startLesson(unit: EnglishUnit, lesson: EnglishLesson, isDynamic = false) {
     saveLastLearningSpot({
       route: 'learning',
       learningSection: 'languages',
@@ -160,6 +260,7 @@ export function ForeignLanguagesPage({
     setActiveSession({
       unit,
       lesson,
+      isDynamic,
       queue: lesson.exercises.map((ex) => ({ ex, isRetry: false })),
       initialTotal: lesson.exercises.length,
       firstTryCorrect: 0,
@@ -167,6 +268,25 @@ export function ForeignLanguagesPage({
       finished: false,
       earnedXp: 0,
     });
+  }
+
+  async function launchDynamicSession(
+    kind: DynamicSessionKind,
+    cefr: CefrLevel,
+    preloaded?: EnglishVocabItem[],
+  ) {
+    setLaunchingDynamic(true);
+    try {
+      const pool = preloaded && preloaded.length > 0 ? preloaded : await loadVocabLevel(cefr);
+      const unit = ENGLISH_UNITS.find((u) => u.cefr === cefr) ?? ENGLISH_UNITS[0];
+      const learnedSet = new Set(progress.learnedWordIds);
+      const lesson = buildDynamicVocabSession(kind, cefr, pool, srsMap, learnedSet);
+      startLesson(unit, lesson, true);
+    } catch {
+      onToast?.('Не удалось загрузить словарь для сессии');
+    } finally {
+      setLaunchingDynamic(false);
+    }
   }
 
   function toggleLearnedWord(wordId: string) {
@@ -178,61 +298,191 @@ export function ForeignLanguagesPage({
     });
   }
 
-  function finishLessonSession(session: NonNullable<typeof activeSession>) {
-    const accuracy =
-      session.initialTotal > 0
-        ? Math.round((session.firstTryCorrect / session.initialTotal) * 100)
-        : 100;
-    const isFirstComplete = progress.completedLessons[session.lesson.id] === undefined;
-    const xpGain = isFirstComplete ? session.lesson.xp : Math.max(5, Math.round(session.lesson.xp * 0.4));
-
-    const unitIdx = ENGLISH_UNITS.findIndex((u) => u.id === session.unit.id);
-    const allInUnitDone = session.unit.lessons.every(
-      (l) => l.id === session.lesson.id || progress.completedLessons[l.id] !== undefined,
-    );
-
-    updateProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + xpGain,
-      dailyXp: prev.dailyXp + xpGain,
-      completedLessons: {
-        ...prev.completedLessons,
-        [session.lesson.id]: Math.max(prev.completedLessons[session.lesson.id] ?? 0, accuracy),
-      },
-      unlockedUnitIndex:
-        allInUnitDone && unitIdx >= 0
-          ? Math.min(ENGLISH_UNITS.length - 1, Math.max(prev.unlockedUnitIndex, unitIdx + 1))
-          : prev.unlockedUnitIndex,
-    }));
-
-    onLessonSolved(session.lesson.id, xpGain);
-    setActiveSession({ ...session, finished: true, earnedXp: xpGain });
-  }
-
-  function currentExercise(): { ex: EnglishExercise; isRetry: boolean } | null {
-    if (!activeSession || activeSession.finished || activeSession.queue.length === 0) return null;
-    return activeSession.queue[0];
-  }
-
   const completedCount = Object.keys(progress.completedLessons).length;
   const overallPct = Math.round((completedCount / TOTAL_ENGLISH_LESSONS) * 100);
   const currentLevelIdx = Math.min(ENGLISH_UNITS.length - 1, Math.max(0, progress.unlockedUnitIndex));
-  const currentLevelLabel = ENGLISH_UNITS[currentLevelIdx]?.cefr ?? 'A0';
+  const currentLevelUnit = ENGLISH_UNITS[currentLevelIdx] ?? ENGLISH_UNITS[0];
+  const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap), [srsMap]);
 
-  // Подготовка фильтрованного словаря
-  const filteredVocab = useMemo(() => {
-    const q = vocabQuery.trim().toLowerCase();
-    return ALL_ENGLISH_VOCAB.filter((item) => {
-      if (vocabFilter !== 'ALL' && item.cefr !== vocabFilter) return false;
-      if (vocabOnlyUnlearned && progress.learnedWordIds.includes(item.id)) return false;
-      if (!q) return true;
-      return (
-        item.word.toLowerCase().includes(q) ||
-        item.translation.toLowerCase().includes(q) ||
-        item.example.toLowerCase().includes(q)
+  const currentItem =
+    activeSession && !activeSession.finished && activeSession.queue.length > 0
+      ? activeSession.queue[0]
+      : null;
+
+  // Мемоизированные перемешивания (не пересчитываются на каждое нажатие клавиши!)
+  const chipBank = useMemo(() => {
+    const ex = currentItem?.ex;
+    if (!ex || (ex.type !== 'translate_pick' && ex.type !== 'word_order')) return [];
+    return deterministicShuffle([...ex.answerTokens, ...(ex.distractors ?? [])], ex.id);
+  }, [currentItem?.ex]);
+
+  const rightColumn = useMemo(() => {
+    const ex = currentItem?.ex;
+    if (!ex || ex.type !== 'match_pairs') return [];
+    return deterministicShuffle(ex.pairs.map((p) => p.ru), `${ex.id}_ru`);
+  }, [currentItem?.ex]);
+
+  const finishLessonSession = useCallback(
+    (session: NonNullable<typeof activeSession>) => {
+      const accuracy =
+        session.initialTotal > 0
+          ? Math.round((session.firstTryCorrect / session.initialTotal) * 100)
+          : 100;
+      const isFirstComplete = !session.isDynamic && progress.completedLessons[session.lesson.id] === undefined;
+      const xpGain = session.isDynamic
+        ? Math.max(15, Math.round(session.lesson.xp * (0.5 + (accuracy / 200))))
+        : isFirstComplete
+          ? session.lesson.xp
+          : Math.max(8, Math.round(session.lesson.xp * 0.5));
+
+      const unitIdx = ENGLISH_UNITS.findIndex((u) => u.id === session.unit.id);
+      const allInUnitDone =
+        !session.isDynamic &&
+        session.unit.lessons.every(
+          (l) => l.id === session.lesson.id || progress.completedLessons[l.id] !== undefined,
+        );
+
+      updateProgress((prev) => ({
+        ...prev,
+        xp: prev.xp + xpGain,
+        dailyXp: prev.dailyXp + xpGain,
+        ...recordEnglishStudyStreak(prev),
+        completedLessons: session.isDynamic
+          ? prev.completedLessons
+          : {
+              ...prev.completedLessons,
+              [session.lesson.id]: Math.max(prev.completedLessons[session.lesson.id] ?? 0, accuracy),
+            },
+        unlockedUnitIndex:
+          allInUnitDone && unitIdx >= 0
+            ? Math.min(ENGLISH_UNITS.length - 1, Math.max(prev.unlockedUnitIndex, unitIdx + 1))
+            : prev.unlockedUnitIndex,
+      }));
+
+      onLessonSolved(session.lesson.id, xpGain);
+      setActiveSession({ ...session, finished: true, earnedXp: xpGain });
+    },
+    [progress.completedLessons, updateProgress, onLessonSolved],
+  );
+
+  const submitResult = useCallback(
+    (ok: boolean, correctText: string, almost = false) => {
+      if (!currentItem || feedback) return;
+      const ex = currentItem.ex;
+      const skill: EnglishSkillKind =
+        ex.skill ??
+        (ex.type === 'listen' ? 'listening' : ex.type === 'speak' ? 'speaking' : ex.type === 'word_order' ? 'grammar' : 'vocab');
+
+      // Синхронизируем слово с интервальным повторением SM-2
+      if (ex.vocabId && !currentItem.isRetry) {
+        setSrsMap((prev) => {
+          const next = {
+            ...prev,
+            [ex.vocabId!]: gradeWordSrs(prev[ex.vocabId!], ok ? (almost ? 'hard' : 'good') : 'again'),
+          };
+          saveEnglishSrsMap(next);
+          return next;
+        });
+      }
+
+      if (ok) {
+        updateProgress((prev) => ({
+          ...prev,
+          skillXp: { ...prev.skillXp, [skill]: prev.skillXp[skill] + 4 },
+        }));
+      } else if (!progress.softHearts) {
+        updateProgress((prev) => ({
+          ...prev,
+          hearts: Math.max(0, prev.hearts - 1),
+        }));
+      }
+
+      setFeedback({ ok, almost, correctText, explanation: ex.explanation });
+    },
+    [currentItem, feedback, progress.softHearts, updateProgress],
+  );
+
+  const checkCurrentExercise = useCallback(() => {
+    if (!currentItem || feedback) return;
+    const ex = currentItem.ex;
+
+    if (ex.type === 'multiple_choice' || ex.type === 'listen') {
+      if (selectedChoice === null) return;
+      submitResult(selectedChoice === ex.correctIndex, ex.options[ex.correctIndex]);
+      return;
+    }
+
+    if (ex.type === 'fill_blank') {
+      if (!typedAnswer.trim()) return;
+      const evalRes = evaluateTypedEnglish(typedAnswer, ex.answer, ex.accept);
+      submitResult(evalRes.ok, ex.answer, evalRes.almost);
+      return;
+    }
+
+    if (ex.type === 'translate_pick' || ex.type === 'word_order') {
+      if (pickedIndices.length === 0) return;
+      const assembled = pickedIndices.map((idx) => chipBank[idx]).join(' ');
+      const userNorm = normalizeEnglishAnswer(assembled);
+      const expected = ex.answerTokens.join(' ');
+      const accepted = [expected, ...('accept' in ex && ex.accept ? ex.accept : [])].map(
+        normalizeEnglishAnswer,
       );
-    });
-  }, [vocabFilter, vocabQuery, vocabOnlyUnlearned, progress.learnedWordIds]);
+      submitResult(accepted.includes(userNorm), expected);
+      return;
+    }
+
+    if (ex.type === 'match_pairs' && matchedPairs.length === ex.pairs.length) {
+      submitResult(true, 'Все пары сопоставлены верно');
+    }
+  }, [currentItem, feedback, selectedChoice, typedAnswer, pickedIndices, chipBank, matchedPairs, submitResult]);
+
+  const goNextExercise = useCallback(() => {
+    if (!activeSession || !feedback || !currentItem) return;
+    const [, ...rest] = activeSession.queue;
+    const { ex, isRetry } = currentItem;
+    const nextQueue = feedback.ok ? rest : [...rest, { ex, isRetry: true }];
+    const nextSession = {
+      ...activeSession,
+      queue: nextQueue,
+      firstTryAnswered: isRetry ? activeSession.firstTryAnswered : activeSession.firstTryAnswered + 1,
+      firstTryCorrect:
+        !isRetry && feedback.ok ? activeSession.firstTryCorrect + 1 : activeSession.firstTryCorrect,
+    };
+    resetExerciseUi();
+    if (nextQueue.length === 0) {
+      finishLessonSession(nextSession);
+    } else {
+      setActiveSession(nextSession);
+    }
+  }, [activeSession, feedback, currentItem, resetExerciseUi, finishLessonSession]);
+
+  // Горячие клавиши в плеере урока: 1–4 — выбор, Enter — проверка/далее, Space — аудио
+  useEffect(() => {
+    if (!activeSession || activeSession.finished || !currentItem) return;
+    const ex = currentItem.ex;
+    function onKey(e: KeyboardEvent) {
+      const inInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (feedback) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          goNextExercise();
+        }
+        return;
+      }
+      if ((ex.type === 'multiple_choice' || ex.type === 'listen') && !inInput && ['1', '2', '3', '4'].includes(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (idx < ex.options.length) setSelectedChoice(idx);
+      } else if (e.key === 'Enter' && !inInput) {
+        e.preventDefault();
+        checkCurrentExercise();
+      } else if (e.key === ' ' && !inInput && (ex.type === 'listen' || ex.type === 'speak')) {
+        e.preventDefault();
+        playText(ex.type === 'listen' ? ex.audioText : ex.phrase);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeSession, currentItem, feedback, goNextExercise, checkCurrentExercise, playText]);
 
   const filteredGrammarUnits = useMemo(() => {
     const q = grammarQuery.trim().toLowerCase();
@@ -258,8 +508,8 @@ export function ForeignLanguagesPage({
           <div>
             <h1 className="page-title">Языки</h1>
             <p className="page-subtitle">
-              Интерактивное изучение иностранных языков короткими уроками, с живой озвучкой,
-              справочником грамматики и словарём по уровням CEFR.
+              Комплексное обучение с нуля до свободного владения: частотный словарь на 8 501 слово,
+              интервальное повторение SM-2, 4-навыковые спринты, диалоги и справочник грамматики.
             </p>
           </div>
         </div>
@@ -274,7 +524,7 @@ export function ForeignLanguagesPage({
                 route: 'learning',
                 learningSection: 'languages',
                 label: 'Английский язык',
-                subtitle: `Уровень ${currentLevelLabel} • ${completedCount}/${TOTAL_ENGLISH_LESSONS} уроков`,
+                subtitle: `Уровень ${currentLevelUnit.cefr} • ${completedCount}/${TOTAL_ENGLISH_LESSONS} уроков`,
               });
             }}
             style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 14 }}
@@ -297,21 +547,21 @@ export function ForeignLanguagesPage({
               >
                 EN
               </div>
-              <span className="badge badge-accent mono">A0 → C2</span>
+              <span className="badge badge-accent mono">A0 → C2 • {manifest.total.toLocaleString('ru-RU')} слов</span>
             </div>
 
             <div>
               <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Английский язык</div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                Полный маршрут с нуля до свободного владения: {ENGLISH_UNITS.length} ступеней CEFR,{' '}
-                {TOTAL_ENGLISH_LESSONS} интерактивных уроков, {ALL_ENGLISH_VOCAB.length} ключевых
-                слов и конструкций, тест уровня и разбор грамматики.
+                По 1 020–1 450 слов на каждой ступени CEFR, адаптивные сессии SM-2, аудирование,
+                теневое повторение диалогов с микрофоном, {TOTAL_ENGLISH_LESSONS} структурных уроков
+                и тест уровня.
               </div>
             </div>
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
-                <span>Пройдено: {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков</span>
+                <span>Курс: {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков</span>
                 <span className="mono">{overallPct}% • {progress.xp} XP</span>
               </div>
               <div className="progress-track">
@@ -320,7 +570,7 @@ export function ForeignLanguagesPage({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-              <span>Открыть курс (уровень {currentLevelLabel})</span>
+              <span>Открыть курс (уровень {currentLevelUnit.cefr})</span>
               <ChevronRight size={16} />
             </div>
           </button>
@@ -342,8 +592,8 @@ export function ForeignLanguagesPage({
             </div>
             <div style={{ fontSize: 17, fontWeight: 700 }}>Другие языки — скоро</div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Платформа спроектирована для добавления новых языковых курсов (немецкий, испанский,
-              китайский, французский) в едином формате.
+              Архитектура ленивых CEFR-словарей, SM-2 движка и диалогов готова к добавлению
+              испанского, немецкого, французского и китайского курсов.
             </div>
           </div>
         </div>
@@ -351,7 +601,7 @@ export function ForeignLanguagesPage({
     );
   }
 
-  // ========== 2. Полноэкранный плеер урока ==========
+  // ========== 2. Полноэкранный плеер урока / адаптивной сессии ==========
   if (activeSession) {
     if (activeSession.finished) {
       const acc =
@@ -378,11 +628,11 @@ export function ForeignLanguagesPage({
             </div>
             <div>
               <span className="badge badge-accent mono" style={{ marginBottom: 8 }}>
-                {activeSession.unit.cefr} • Урок завершён
+                {activeSession.unit.cefr} • Сессия завершена
               </span>
               <h2 style={{ margin: '6px 0 4px', fontSize: 24 }}>{activeSession.lesson.title}</h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-                Все упражнения пройдены, включая повтор ошибок.
+                Все упражнения пройдены и обновлены в расписании интервального повторения SM-2.
               </p>
             </div>
 
@@ -408,86 +658,17 @@ export function ForeignLanguagesPage({
                 resetExerciseUi();
               }}
             >
-              К пути обучения
+              Вернуться к курсу
             </button>
           </div>
         </div>
       );
     }
 
-    const current = currentExercise();
-    if (!current) return null;
-    const { ex, isRetry } = current;
+    if (!currentItem) return null;
+    const { ex, isRetry } = currentItem;
     const doneSteps = activeSession.initialTotal - activeSession.queue.filter((q) => !q.isRetry).length;
-    const progressPct = Math.max(4, Math.min(100, Math.round((doneSteps / activeSession.initialTotal) * 100)));
-
-    function submitResult(ok: boolean, correctText: string) {
-      if (feedback) return;
-      if (!ok) {
-        updateProgress((prev) => ({
-          ...prev,
-          hearts: Math.max(0, prev.hearts - 1),
-        }));
-      }
-      setFeedback({ ok, correctText, explanation: ex.explanation });
-    }
-
-    function checkCurrentExercise() {
-      if (ex.type === 'multiple_choice' || ex.type === 'listen') {
-        if (selectedChoice === null) return;
-        submitResult(selectedChoice === ex.correctIndex, ex.options[ex.correctIndex]);
-        return;
-      }
-
-      if (ex.type === 'fill_blank') {
-        const userNorm = normalizeEnglishAnswer(typedAnswer);
-        if (!userNorm) return;
-        const accepted = [ex.answer, ...(ex.accept ?? [])].map(normalizeEnglishAnswer);
-        submitResult(accepted.includes(userNorm), ex.answer);
-        return;
-      }
-
-      if (ex.type === 'translate_pick' || ex.type === 'word_order') {
-        if (pickedIndices.length === 0) return;
-        const bank = deterministicShuffle(
-          [...ex.answerTokens, ...(ex.distractors ?? [])],
-          ex.id,
-        );
-        const assembled = pickedIndices.map((idx) => bank[idx]).join(' ');
-        const userNorm = normalizeEnglishAnswer(assembled);
-        const expected = ex.answerTokens.join(' ');
-        const accepted = [expected, ...('accept' in ex && ex.accept ? ex.accept : [])].map(
-          normalizeEnglishAnswer,
-        );
-        submitResult(accepted.includes(userNorm), expected);
-        return;
-      }
-
-      if (ex.type === 'match_pairs') {
-        if (matchedPairs.length === ex.pairs.length) {
-          submitResult(true, 'Все пары сопоставлены верно');
-        }
-      }
-    }
-
-    function goNextExercise() {
-      if (!activeSession || !feedback) return;
-      const [, ...rest] = activeSession.queue;
-      const nextQueue = feedback.ok ? rest : [...rest, { ex, isRetry: true }];
-      const nextSession = {
-        ...activeSession,
-        queue: nextQueue,
-        firstTryAnswered: isRetry ? activeSession.firstTryAnswered : activeSession.firstTryAnswered + 1,
-        firstTryCorrect:
-          !isRetry && feedback.ok ? activeSession.firstTryCorrect + 1 : activeSession.firstTryCorrect,
-      };
-      resetExerciseUi();
-      if (nextQueue.length === 0) {
-        finishLessonSession(nextSession);
-      } else {
-        setActiveSession(nextSession);
-      }
-    }
+    const progressPct = Math.max(5, Math.min(100, Math.round((doneSteps / activeSession.initialTotal) * 100)));
 
     const canCheck = (() => {
       if (feedback) return false;
@@ -497,16 +678,6 @@ export function ForeignLanguagesPage({
       if (ex.type === 'match_pairs') return matchedPairs.length === ex.pairs.length;
       return false;
     })();
-
-    const chipBank =
-      ex.type === 'translate_pick' || ex.type === 'word_order'
-        ? deterministicShuffle([...ex.answerTokens, ...(ex.distractors ?? [])], ex.id)
-        : [];
-
-    const rightColumn =
-      ex.type === 'match_pairs'
-        ? deterministicShuffle(ex.pairs.map((p) => p.ru), `${ex.id}_ru`)
-        : [];
 
     function handlePairClick(side: 'en' | 'ru', value: string) {
       if (ex.type !== 'match_pairs' || feedback) return;
@@ -526,11 +697,7 @@ export function ForeignLanguagesPage({
           setSelectedEnPair(null);
           setWrongPairKey(null);
           if (updated.length === matchEx.pairs.length) {
-            setFeedback({
-              ok: true,
-              correctText: 'Отличное совпадение всех пар!',
-              explanation: matchEx.explanation,
-            });
+            submitResult(true, 'Все пары сопоставлены верно!');
           }
         } else {
           setWrongPairKey(value);
@@ -540,9 +707,41 @@ export function ForeignLanguagesPage({
       }
     }
 
+    function handleSpeakExercise() {
+      if (ex.type !== 'speak' || feedback) return;
+      if (isRecording) {
+        stopRecRef.current?.();
+        setIsRecording(false);
+        return;
+      }
+      if (!isSpeechRecognitionAvailable()) {
+        submitResult(true, ex.phrase);
+        onToast?.('Микрофон не поддерживается браузером — засчитано самопроверкой');
+        return;
+      }
+      stopEnglishSpeech();
+      setIsRecording(true);
+      stopRecRef.current = recognizeEnglishOnce(
+        progress.accent,
+        (transcript) => {
+          setIsRecording(false);
+          setSpokenText(transcript);
+          const ratio = scoreSpeechSimilarity(transcript, ex.phrase);
+          if (ratio >= 0.6) {
+            submitResult(true, ex.phrase, ratio < 0.9);
+          } else {
+            submitResult(false, ex.phrase);
+          }
+        },
+        (err) => {
+          setIsRecording(false);
+          onToast?.(err);
+        },
+      );
+    }
+
     return (
-      <div style={{ maxWidth: 700, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {/* Верхняя полоса урока */}
+      <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button
             type="button"
@@ -561,30 +760,35 @@ export function ForeignLanguagesPage({
               style={{ width: `${progressPct}%`, background: activeSession.unit.color }}
             />
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm tabular"
-            onClick={() => {
-              if (progress.hearts < 5) {
-                updateProgress((prev) => ({ ...prev, hearts: 5 }));
-                onToast?.('Сердечки восстановлены бесплатно!');
-              }
-            }}
-            title="Нажмите, чтобы бесплатно восстановить попытки"
-            style={{ color: progress.hearts > 0 ? 'var(--danger)' : 'var(--text-muted)', gap: 4 }}
-          >
-            <Heart size={16} fill={progress.hearts > 0 ? 'currentColor' : 'none'} />
-            {progress.hearts}
-          </button>
+          {progress.softHearts ? (
+            <span className="badge badge-accent mono" style={{ fontSize: 11 }}>Без штрафов</span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm tabular"
+              onClick={() => {
+                if (progress.hearts < 5) {
+                  updateProgress((prev) => ({ ...prev, hearts: 5 }));
+                  onToast?.('Сердечки восстановлены бесплатно!');
+                }
+              }}
+              style={{ color: progress.hearts > 0 ? 'var(--danger)' : 'var(--text-muted)', gap: 4 }}
+            >
+              <Heart size={16} fill={progress.hearts > 0 ? 'currentColor' : 'none'} />
+              {progress.hearts}
+            </button>
+          )}
         </div>
 
-        {/* Карточка упражнения */}
         <div className="card" style={{ padding: '26px 24px', minHeight: 310, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge mono" style={{ background: activeSession.unit.softBg, borderColor: activeSession.unit.border, color: activeSession.unit.color }}>
               {activeSession.unit.cefr} • {activeSession.lesson.title}
             </span>
-            {isRetry && <span className="badge badge-warning">Работа над ошибкой</span>}
+            <div style={{ display: 'flex', gap: 6 }}>
+              {isRetry && <span className="badge badge-warning">Работа над ошибкой</span>}
+              <span className="badge mono" style={{ fontSize: 10.5 }}>Enter — далее</span>
+            </div>
           </div>
 
           <h2 style={{ margin: 0, fontSize: 20, lineHeight: 1.35 }}>{ex.prompt}</h2>
@@ -609,7 +813,7 @@ export function ForeignLanguagesPage({
                   const isWrongChosen = feedback && chosen && !feedback.ok;
                   return (
                     <button
-                      key={opt}
+                      key={`${ex.id}_${idx}`}
                       type="button"
                       disabled={Boolean(feedback)}
                       onClick={() => setSelectedChoice(idx)}
@@ -652,31 +856,17 @@ export function ForeignLanguagesPage({
           {ex.type === 'listen' && (
             <>
               <div className="card-subtle" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '18px 20px' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => playText(ex.audioText, 1)}
-                >
-                  <Volume2 size={18} /> Слушать
+                <button type="button" className="btn btn-primary" onClick={() => playText(ex.audioText, 1)}>
+                  <Volume2 size={18} /> Слушать (Space)
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => playText(ex.audioText, 0.7)}
-                >
+                <button type="button" className="btn btn-secondary" onClick={() => playText(ex.audioText, 0.7)}>
                   Медленно 0.7×
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setAudioFallbackShown((s) => !s)}
-                >
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAudioFallbackShown((s) => !s)}>
                   <HelpCircle size={14} /> {audioFallbackShown || audioWarned ? 'Скрыть текст' : 'Не могу слушать'}
                 </button>
                 {(audioFallbackShown || audioWarned) && (
-                  <div style={{ width: '100%', fontSize: 15, fontWeight: 600, marginTop: 4 }}>
-                    {ex.audioText}
-                  </div>
+                  <div style={{ width: '100%', fontSize: 15, fontWeight: 600, marginTop: 4 }}>{ex.audioText}</div>
                 )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -686,7 +876,7 @@ export function ForeignLanguagesPage({
                   const isWrongChosen = feedback && chosen && !feedback.ok;
                   return (
                     <button
-                      key={opt}
+                      key={`${ex.id}_${idx}`}
                       type="button"
                       disabled={Boolean(feedback)}
                       onClick={() => setSelectedChoice(idx)}
@@ -709,10 +899,14 @@ export function ForeignLanguagesPage({
                               ? activeSession.unit.softBg
                               : 'var(--surface)',
                         cursor: feedback ? 'default' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
                         fontSize: 14.5,
                       }}
                     >
-                      {opt}
+                      <span className="badge mono" style={{ fontSize: 11 }}>{idx + 1}</span>
+                      <span>{opt}</span>
                     </button>
                   );
                 })}
@@ -720,16 +914,58 @@ export function ForeignLanguagesPage({
             </>
           )}
 
-          {/* FILL BLANK */}
+          {/* SPEAK / SHADOWING */}
+          {ex.type === 'speak' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="card-subtle" style={{ padding: '20px 22px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 22, fontWeight: 800 }}>{ex.phrase}</div>
+                {ex.transcription && <div className="mono" style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>{ex.transcription}</div>}
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{ex.translationRu}</div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => playText(ex.phrase, 1)}>
+                  <Volume2 size={16} /> Образец
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => playText(ex.phrase, 0.72)}>
+                  Медленно
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(feedback)}
+                  onClick={handleSpeakExercise}
+                >
+                  {isRecording ? <MicOff size={16} /> : <Mic size={16} />}
+                  {isRecording ? 'Остановить запись…' : 'Произнести вслух'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={Boolean(feedback)}
+                  onClick={() => submitResult(true, ex.phrase)}
+                >
+                  Я повторил(а) — зачесть
+                </button>
+              </div>
+              {spokenText && (
+                <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Распознано: <strong>«{spokenText}»</strong>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* FILL BLANK / TYPE WORD */}
           {ex.type === 'fill_blank' && (() => {
             const parts = ex.sentence.split('___');
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                  Перевод: <strong>{ex.translationRu}</strong>
+                <div style={{ fontSize: 14, color: 'var(--text-secondary)' }}>
+                  <strong>{ex.translationRu}</strong>
                 </div>
                 <div className="card-subtle" style={{ fontSize: 18, lineHeight: 2, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <span>{parts[0]}</span>
+                  {parts[0] && <span>{parts[0]}</span>}
                   <input
                     className="input mono"
                     autoFocus
@@ -743,9 +979,9 @@ export function ForeignLanguagesPage({
                       }
                     }}
                     placeholder="ответ…"
-                    style={{ width: 170, display: 'inline-block', padding: '6px 10px', fontSize: 16, fontWeight: 700 }}
+                    style={{ width: 200, display: 'inline-block', padding: '6px 10px', fontSize: 16, fontWeight: 700 }}
                   />
-                  <span>{parts[1] ?? ''}</span>
+                  {parts[1] && <span>{parts[1]}</span>}
                 </div>
                 {ex.hint && (
                   <div>
@@ -770,7 +1006,6 @@ export function ForeignLanguagesPage({
                 )}
               </div>
 
-              {/* Поле сборки */}
               <div
                 style={{
                   minHeight: 62,
@@ -809,7 +1044,6 @@ export function ForeignLanguagesPage({
                 )}
               </div>
 
-              {/* Банк слов */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {chipBank.map((token, idx) => {
                   const used = pickedIndices.includes(idx);
@@ -820,10 +1054,7 @@ export function ForeignLanguagesPage({
                       disabled={used || Boolean(feedback)}
                       className="btn btn-secondary btn-sm"
                       onClick={() => setPickedIndices((prev) => [...prev, idx])}
-                      style={{
-                        opacity: used ? 0.3 : 1,
-                        fontWeight: 500,
-                      }}
+                      style={{ opacity: used ? 0.3 : 1, fontWeight: 500 }}
                     >
                       {token}
                     </button>
@@ -913,13 +1144,21 @@ export function ForeignLanguagesPage({
           )}
         </div>
 
-        {/* Нижняя панель проверки / обратной связи */}
+        {/* Обратная связь */}
         {feedback ? (
           <div
             className="card"
             style={{
-              background: feedback.ok ? 'var(--success-soft)' : 'var(--danger-soft)',
-              borderColor: feedback.ok ? 'var(--success-border)' : 'var(--danger-border)',
+              background: feedback.ok
+                ? feedback.almost
+                  ? 'var(--warning-soft)'
+                  : 'var(--success-soft)'
+                : 'var(--danger-soft)',
+              borderColor: feedback.ok
+                ? feedback.almost
+                  ? 'var(--warning-border)'
+                  : 'var(--success-border)'
+                : 'var(--danger-border)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -928,13 +1167,25 @@ export function ForeignLanguagesPage({
             }}
           >
             <div style={{ flex: 1, minWidth: 220 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 15.5, color: feedback.ok ? 'var(--success)' : 'var(--danger)', marginBottom: 4 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  fontWeight: 700,
+                  fontSize: 15.5,
+                  color: feedback.ok ? (feedback.almost ? 'var(--warning)' : 'var(--success)') : 'var(--danger)',
+                  marginBottom: 4,
+                }}
+              >
                 {feedback.ok ? <CheckCircle2 size={19} /> : <XCircle size={19} />}
-                {feedback.ok ? 'Верно!' : `Правильный ответ: ${feedback.correctText}`}
+                {feedback.ok
+                  ? feedback.almost
+                    ? `Зачтено с опечаткой! Точное написание: ${feedback.correctText}`
+                    : 'Верно!'
+                  : `Правильный ответ: ${feedback.correctText}`}
               </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.5 }}>
-                {feedback.explanation}
-              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.5 }}>{feedback.explanation}</div>
             </div>
             <button type="button" className="btn btn-primary" onClick={goNextExercise}>
               Далее <ChevronRight size={16} />
@@ -945,18 +1196,33 @@ export function ForeignLanguagesPage({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => submitResult(false, ex.type === 'fill_blank' ? ex.answer : ex.type === 'multiple_choice' || ex.type === 'listen' ? ex.options[ex.correctIndex] : 'answerTokens' in ex ? ex.answerTokens.join(' ') : 'Повторите пары')}
+              onClick={() =>
+                submitResult(
+                  false,
+                  ex.type === 'fill_blank'
+                    ? ex.answer
+                    : ex.type === 'multiple_choice' || ex.type === 'listen'
+                      ? ex.options[ex.correctIndex]
+                      : ex.type === 'speak'
+                        ? ex.phrase
+                        : 'answerTokens' in ex
+                          ? ex.answerTokens.join(' ')
+                          : 'Повторите пары',
+                )
+              }
             >
               Показать ответ
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!canCheck}
-              onClick={checkCurrentExercise}
-            >
-              Проверить
-            </button>
+            {ex.type !== 'speak' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!canCheck}
+                onClick={checkCurrentExercise}
+              >
+                Проверить
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -965,34 +1231,44 @@ export function ForeignLanguagesPage({
 
   // ========== 3. Основной интерфейс курса «Английский язык» ==========
   const dailyPct = Math.min(100, Math.round((progress.dailyXp / progress.dailyGoal) * 100));
+  const skillEntries: Array<{ label: string; value: number; color: string }> = [
+    { label: 'Лексика', value: progress.skillXp.vocab, color: '#0f766e' },
+    { label: 'Грамматика', value: progress.skillXp.grammar, color: '#7c3aed' },
+    { label: 'Аудирование', value: progress.skillXp.listening, color: '#0284c7' },
+    { label: 'Говорение', value: progress.skillXp.speaking, color: '#ea580c' },
+  ];
+  const maxSkillVal = Math.max(20, ...skillEntries.map((s) => s.value));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Шапка курса */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Шапка */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setSelectedLang(null)}
-          >
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedLang(null)}>
             <ArrowLeft size={14} /> Все языки
           </button>
           <div>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Английский язык</h1>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Полная программа A0 → C2 • {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков
+              A0 → C2 • {manifest.total.toLocaleString('ru-RU')} слов • {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="badge badge-accent mono" title="Текущий уровень">
-            <Sparkles size={12} /> {currentLevelLabel}
-          </span>
-          <span className="badge badge-warning tabular" title="Опыт за сегодня">
-            <Flame size={12} /> {progress.dailyXp}/{progress.dailyGoal} XP
-          </span>
+          <span className="badge badge-accent mono"><Sparkles size={12} /> {currentLevelUnit.cefr}</span>
+          <span className="badge badge-warning tabular"><Flame size={12} /> {progress.streakDays} дн.</span>
+          <span className="badge tabular">{progress.dailyXp}/{progress.dailyGoal} XP</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm mono"
+            onClick={() =>
+              updateProgress((prev) => ({ ...prev, softHearts: !prev.softHearts }))
+            }
+            title="Режим без потери сердечек"
+          >
+            <Heart size={13} /> {progress.softHearts ? 'Без штрафов' : 'Сердечки'}
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm mono"
@@ -1002,39 +1278,84 @@ export function ForeignLanguagesPage({
                 accent: prev.accent === 'en-US' ? 'en-GB' : 'en-US',
               }))
             }
-            title="Переключить акцент озвучки"
           >
             <Volume2 size={13} /> {progress.accent === 'en-US' ? 'US' : 'UK'}
           </button>
         </div>
       </div>
 
-      {/* Дневная цель */}
-      <div className="card-subtle" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap' }}>Цель дня</span>
-        <div className="progress-track" style={{ flex: 1 }}>
-          <div className="progress-fill" style={{ width: `${dailyPct}%` }} />
+      {/* Дневная цель + навыки + 3 умных запуска */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 18px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap' }}>Цель дня</span>
+          <div className="progress-track" style={{ flex: 1 }}>
+            <div className="progress-fill" style={{ width: `${dailyPct}%` }} />
+          </div>
+          <span className="badge mono">{dailyPct}%</span>
         </div>
-        <span className="badge mono">{dailyPct}%</span>
+
+        <div className="grid-4" style={{ gap: 10 }}>
+          {skillEntries.map((s) => (
+            <div key={s.label}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3 }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{s.label}</span>
+                <span className="mono" style={{ color: 'var(--text-muted)' }}>{s.value}</span>
+              </div>
+              <div className="progress-track" style={{ height: 5 }}>
+                <div style={{ height: '100%', borderRadius: 999, width: `${Math.max(4, (s.value / maxSkillVal) * 100)}%`, background: s.color }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={launchingDynamic}
+            onClick={() => void launchDynamicSession('srs_review', currentLevelUnit.cefr)}
+          >
+            <Zap size={14} /> Умное повторение SRS ({srsSummary.due} к повтору)
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={launchingDynamic}
+            onClick={() => void launchDynamicSession('new_words', currentLevelUnit.cefr)}
+          >
+            <Sparkles size={14} /> Новые слова ({currentLevelUnit.cefr})
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={launchingDynamic}
+            onClick={() => void launchDynamicSession('level_sprint', currentLevelUnit.cefr)}
+          >
+            <Headphones size={14} /> 4-навыковый спринт ({currentLevelUnit.cefr})
+          </button>
+        </div>
       </div>
 
-      {/* Вкладки курса */}
+      {/* Вкладки */}
       <div className="segmented" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
         <button type="button" className={`segmented-btn ${innerTab === 'path' ? 'active' : ''}`} onClick={() => setInnerTab('path')}>
           Путь обучения
         </button>
+        <button type="button" className={`segmented-btn ${innerTab === 'vocab' ? 'active' : ''}`} onClick={() => setInnerTab('vocab')}>
+          Словарь ({manifest.total.toLocaleString('ru-RU')})
+        </button>
+        <button type="button" className={`segmented-btn ${innerTab === 'dialogues' ? 'active' : ''}`} onClick={() => setInnerTab('dialogues')}>
+          Диалоги и речь
+        </button>
         <button type="button" className={`segmented-btn ${innerTab === 'grammar' ? 'active' : ''}`} onClick={() => setInnerTab('grammar')}>
           Справочник
-        </button>
-        <button type="button" className={`segmented-btn ${innerTab === 'vocab' ? 'active' : ''}`} onClick={() => setInnerTab('vocab')}>
-          Словарь ({ALL_ENGLISH_VOCAB.length})
         </button>
         <button type="button" className={`segmented-btn ${innerTab === 'placement' ? 'active' : ''}`} onClick={() => setInnerTab('placement')}>
           Тест уровня
         </button>
       </div>
 
-      {/* ВКЛАДКА: ПУТЬ ОБУЧЕНИЯ */}
+      {/* ПУТЬ ОБУЧЕНИЯ */}
       {innerTab === 'path' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
           {ENGLISH_UNITS.map((unit, uIdx) => {
@@ -1042,10 +1363,10 @@ export function ForeignLanguagesPage({
             const unitDoneCount = unit.lessons.filter(
               (l) => progress.completedLessons[l.id] !== undefined,
             ).length;
+            const wordCount = manifest.levels[unit.cefr]?.count ?? 1000;
 
             return (
               <section key={unit.id} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {/* Баннер ступени CEFR */}
                 <div
                   className="card"
                   style={{
@@ -1060,27 +1381,31 @@ export function ForeignLanguagesPage({
                   }}
                 >
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <span
-                        className="badge mono"
-                        style={{ background: unit.color, color: '#fff', borderColor: 'transparent' }}
-                      >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                      <span className="badge mono" style={{ background: unit.color, color: '#fff', borderColor: 'transparent' }}>
                         {unit.cefr}
                       </span>
                       <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                        {unitDoneCount}/{unit.lessons.length} уроков
+                        {unitDoneCount}/{unit.lessons.length} уроков • {wordCount.toLocaleString('ru-RU')} слов
                       </span>
-                      {!unitUnlocked && (
-                        <span className="badge"><Lock size={11} /> Закрыто</span>
-                      )}
+                      {!unitUnlocked && <span className="badge"><Lock size={11} /> Закрыто</span>}
                     </div>
                     <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{unit.title}</h2>
-                    <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-                      {unit.subtitle}
-                    </p>
+                    <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>{unit.subtitle}</p>
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {unitUnlocked && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ background: unit.color, borderColor: unit.color }}
+                        disabled={launchingDynamic}
+                        onClick={() => void launchDynamicSession('level_sprint', unit.cefr)}
+                      >
+                        <Zap size={13} /> Тренировать лексику
+                      </button>
+                    )}
                     {!unitUnlocked && (
                       <button
                         type="button"
@@ -1096,17 +1421,12 @@ export function ForeignLanguagesPage({
                         Открыть досрочно
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setGuideModalUnit(unit)}
-                    >
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGuideModalUnit(unit)}>
                       <BookOpen size={14} /> Грамматика
                     </button>
                   </div>
                 </div>
 
-                {/* Извилистый путь уроков */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', padding: '4px 0' }}>
                   {unit.lessons.map((lesson, lIdx) => {
                     const bestAcc = progress.completedLessons[lesson.id];
@@ -1136,8 +1456,6 @@ export function ForeignLanguagesPage({
                           cursor: canPlay ? 'pointer' : 'not-allowed',
                           opacity: canPlay ? 1 : 0.55,
                           borderColor: isDone ? 'var(--success-border)' : canPlay ? unit.border : 'var(--border)',
-                          boxShadow: canPlay && !isDone ? 'var(--shadow-sm)' : undefined,
-                          transition: 'transform 0.15s ease, border-color 0.15s ease',
                         }}
                       >
                         <div
@@ -1160,9 +1478,7 @@ export function ForeignLanguagesPage({
                             <span>{lesson.title}</span>
                             {isDone && <span className="badge badge-success mono" style={{ fontSize: 10 }}>{bestAcc}%</span>}
                           </div>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                            {lesson.desc}
-                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{lesson.desc}</div>
                         </div>
                         <span className="badge mono" style={{ flexShrink: 0 }}>+{lesson.xp} XP</span>
                       </button>
@@ -1175,7 +1491,39 @@ export function ForeignLanguagesPage({
         </div>
       )}
 
-      {/* ВКЛАДКА: СПРАВОЧНИК ГРАММАТИКИ */}
+      {/* СЛОВАРЬ (8 501 слово, пагинация 60 FPS + SM-2 карточки) */}
+      {innerTab === 'vocab' && (
+        <EnglishVocabLab
+          manifest={manifest}
+          initialLevel={currentLevelUnit.cefr}
+          srsMap={srsMap}
+          learnedIds={progress.learnedWordIds}
+          accent={progress.accent}
+          onSpeak={playText}
+          onGradeWord={gradeWord}
+          onToggleLearned={toggleLearnedWord}
+          onStartDynamicSession={(kind, cefr, items) => void launchDynamicSession(kind, cefr, items)}
+        />
+      )}
+
+      {/* ДИАЛОГИ И ТЕНЕВОЕ ПОВТОРЕНИЕ */}
+      {innerTab === 'dialogues' && (
+        <EnglishDialoguesLab
+          accent={progress.accent}
+          onSpeakingReward={(xp) =>
+            updateProgress((prev) => ({
+              ...prev,
+              xp: prev.xp + xp,
+              dailyXp: prev.dailyXp + xp,
+              skillXp: { ...prev.skillXp, speaking: prev.skillXp.speaking + xp },
+              ...recordEnglishStudyStreak(prev),
+            }))
+          }
+          onToast={onToast}
+        />
+      )}
+
+      {/* СПРАВОЧНИК ГРАММАТИКИ */}
       {innerTab === 'grammar' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1206,11 +1554,18 @@ export function ForeignLanguagesPage({
 
           {filteredGrammarUnits.map(({ unit, rules }) => (
             <div key={unit.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="badge mono" style={{ background: unit.color, color: '#fff', borderColor: 'transparent' }}>
-                  {unit.cefr}
-                </span>
-                <strong style={{ fontSize: 16 }}>{unit.title}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="badge mono" style={{ background: unit.color, color: '#fff', borderColor: 'transparent' }}>{unit.cefr}</span>
+                  <strong style={{ fontSize: 16 }}>{unit.title}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => startLesson(unit, unit.lessons[0])}
+                >
+                  Отработать в уроке →
+                </button>
               </div>
               {rules.map((rule) => (
                 <GrammarRuleCard key={rule.title} rule={rule} color={unit.color} onSpeak={playText} />
@@ -1220,145 +1575,7 @@ export function ForeignLanguagesPage({
         </div>
       )}
 
-      {/* ВКЛАДКА: СЛОВАРЬ И КАРТОЧКИ */}
-      {innerTab === 'vocab' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <div style={{ position: 'relative', width: 220 }}>
-                <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 11 }} />
-                <input
-                  className="input"
-                  style={{ paddingLeft: 32 }}
-                  value={vocabQuery}
-                  onChange={(e) => {
-                    setVocabQuery(e.target.value);
-                    setCardIndex(0);
-                  }}
-                  placeholder="Найти слово или перевод…"
-                />
-              </div>
-              <button type="button" className={`btn btn-sm ${vocabFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => { setVocabFilter('ALL'); setCardIndex(0); }}>
-                Все
-              </button>
-              {CEFR_ORDER.map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  className={`btn btn-sm mono ${vocabFilter === lvl ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => { setVocabFilter(lvl); setCardIndex(0); }}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${vocabOnlyUnlearned ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => { setVocabOnlyUnlearned((v) => !v); setCardIndex(0); }}
-              >
-                Только неизученные
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${flashcardMode ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => { setFlashcardMode((m) => !m); setCardFlipped(false); setCardIndex(0); }}
-              >
-                {flashcardMode ? 'Список' : 'Тренажёр карточек'}
-              </button>
-            </div>
-          </div>
-
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            Выучено: {progress.learnedWordIds.length}/{ALL_ENGLISH_VOCAB.length} • Показано: {filteredVocab.length}
-          </div>
-
-          {flashcardMode && filteredVocab.length > 0 ? (() => {
-            const safeIdx = cardIndex % filteredVocab.length;
-            const item = filteredVocab[safeIdx];
-            const learned = progress.learnedWordIds.includes(item.id);
-            return (
-              <div style={{ maxWidth: 520, margin: '8px auto', width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <button
-                  type="button"
-                  className="card"
-                  onClick={() => setCardFlipped((f) => !f)}
-                  style={{ minHeight: 230, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', cursor: 'pointer', padding: 30 }}
-                >
-                  <span className="badge mono">{item.cefr} • {item.partOfSpeech}</span>
-                  <div style={{ fontSize: 30, fontWeight: 800 }}>
-                    {cardFlipped ? item.translation : item.word}
-                  </div>
-                  {!cardFlipped && <div className="mono" style={{ fontSize: 14, color: 'var(--text-muted)' }}>{item.transcription}</div>}
-                  {cardFlipped && (
-                    <div style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 400, marginTop: 6 }}>
-                      <div>«{item.example}»</div>
-                      <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>{item.exampleRu}</div>
-                    </div>
-                  )}
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
-                    Нажмите, чтобы перевернуть ({safeIdx + 1}/{filteredVocab.length})
-                  </div>
-                </button>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => playText(item.word)}>
-                    <Volume2 size={14} /> Озвучить
-                  </button>
-                  <button type="button" className={`btn btn-sm ${learned ? 'btn-secondary' : 'btn-primary'}`} onClick={() => toggleLearnedWord(item.id)}>
-                    <Check size={14} /> {learned ? 'Выучено' : 'Отметить выученным'}
-                  </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCardFlipped(false); setCardIndex((i) => i + 1); }}>
-                    Следующая <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-            );
-          })() : (
-            <div className="grid-2" style={{ gap: 10 }}>
-              {filteredVocab.map((item) => {
-                const learned = progress.learnedWordIds.includes(item.id);
-                return (
-                  <div key={item.id} className="card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 16 }}>{item.word}</strong>
-                          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.transcription}</span>
-                          <span className="badge mono" style={{ fontSize: 10 }}>{item.cefr}</span>
-                        </div>
-                        <div style={{ fontSize: 14, color: 'var(--accent)', fontWeight: 600 }}>
-                          {item.translation} <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>({item.partOfSpeech})</span>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => playText(item.word)} aria-label="Озвучить">
-                          <Volume2 size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${learned ? 'btn-primary' : 'btn-ghost'}`}
-                          onClick={() => toggleLearnedWord(item.id)}
-                          aria-label={learned ? 'Снять отметку' : 'Отметить выученным'}
-                        >
-                          <Check size={14} />
-                        </button>
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      {item.example}
-                      <div style={{ color: 'var(--text-muted)' }}>{item.exampleRu}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ВКЛАДКА: ТЕСТ УРОВНЯ */}
+      {/* ТЕСТ УРОВНЯ */}
       {innerTab === 'placement' && (
         <div style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
           {plResult ? (
@@ -1370,11 +1587,11 @@ export function ForeignLanguagesPage({
               </h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14, maxWidth: 460 }}>
                 Мы открыли все ступени до <strong>{plResult.cefr}</strong> включительно. Вы можете
-                начать с рекомендованного уровня или повторить более ранние темы в любой момент.
+                сразу перейти к урокам или к 4-навыковой тренировке лексики своего уровня.
               </p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" onClick={() => setInnerTab('path')}>
-                  Перейти к пути обучения
+                  К пути обучения
                 </button>
                 <button
                   type="button"
@@ -1446,7 +1663,7 @@ export function ForeignLanguagesPage({
         </div>
       )}
 
-      {/* МОДАЛКА ГРАММАТИКИ СТУПЕНИ */}
+      {/* МОДАЛКА ГРАММАТИКИ */}
       {guideModalUnit && (
         <div
           role="dialog"
