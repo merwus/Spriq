@@ -86,6 +86,7 @@ export interface CustomCourse {
   author: string;
   description: string;
   category: string;
+  keywords?: string[];
   level: 'Базовый' | 'Средний' | 'Продвинутый';
   accent: string;
   isUserCreated?: boolean;
@@ -106,6 +107,7 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
     description:
       'Универсальный курс без программирования: подушка безопасности, сложный процент, защита от импульсивных трат — карточки, сопоставление, пропуски и практический чек-лист.',
     category: 'Бизнес и финансы',
+    keywords: ['личные финансы', 'бюджет', '50/30/20', 'подушка безопасности', 'инфляция', 'сложный процент', 'ликвидность', 'сбережения', 'деньги'],
     level: 'Базовый',
     accent: '#0d9488',
     learnersCount: 1510,
@@ -170,6 +172,7 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
     description:
       'Интерактивный разбор ключевых этапов столетия: расстановка событий по хронологии, сопоставление понятий, краткий ответ и проверка фактов.',
     category: 'История и гуманитарные',
+    keywords: ['история', 'xx век', 'хронология', '1914', '1922', '1939', '1961', 'ссср', 'гагарин', 'индустриализация', 'дипломатия', 'реформа'],
     level: 'Средний',
     accent: '#7c3aed',
     learnersCount: 940,
@@ -223,6 +226,7 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
     description:
       'Пошаговый практикум: переменные, замыкания, массивы и живое выполнение кода в изолированном браузерном терминале.',
     category: 'Программирование',
+    keywords: ['javascript', 'js', 'веб', 'функции', 'массивы', 'event loop', 'терминал', 'promise', 'код', 'фронтенд'],
     level: 'Базовый',
     accent: '#0891b2',
     learnersCount: 1248,
@@ -273,6 +277,7 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
     description:
       'Живая база attempts(id, user_id, module, score): пишите запросы, смотрите таблицу в терминале и разбирайтесь с агрегатами.',
     category: 'Математика и наука',
+    keywords: ['sql', 'sqlite', 'аналитика', 'запросы', 'group by', 'данные', 'агрегаты', 'базы данных'],
     level: 'Средний',
     accent: '#ea580c',
     learnersCount: 892,

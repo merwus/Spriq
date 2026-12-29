@@ -10,6 +10,7 @@ import {
   User,
 } from 'lucide-react';
 import { ALL_CS_LESSONS } from '../data/cs/csHubCatalog';
+import { EDUCATIONAL_KEYWORDS } from '../data/programKeywords';
 import { PROGRAMMING_LANGUAGES } from '../data/programmingCurriculum';
 import type { LearningSectionId } from '../services/resumeTracker';
 import type { RouteId } from '../types';
@@ -27,6 +28,7 @@ interface CommandItem {
   group: string;
   title: string;
   subtitle: string;
+  keywords: string[];
   icon: React.ReactNode;
   target: CommandPaletteTarget;
 }
@@ -44,23 +46,25 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
 
   const items = useMemo<CommandItem[]>(() => {
     const base: CommandItem[] = [
-      { id: 'nav_overview', group: 'Разделы', title: 'Обзор', subtitle: 'Главная, сетка активности и продолжение', icon: <LayoutDashboard size={15} />, target: { route: 'overview' } },
-      { id: 'nav_learning', group: 'Разделы', title: 'Обучение', subtitle: 'ЕГЭ, ОГЭ, программирование и языки', icon: <BookOpen size={15} />, target: { route: 'learning' } },
-      { id: 'nav_ege', group: 'Разделы', title: 'ЕГЭ', subtitle: '12 предметов, по 100 вариантов', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'ege' } },
-      { id: 'nav_oge', group: 'Разделы', title: 'ОГЭ', subtitle: '10 предметов 9 класса', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'oge' } },
-      { id: 'nav_english', group: 'Разделы', title: 'Английский язык (A0 → C2)', subtitle: 'Языки • 7 уровней CEFR, озвучка и словарь', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'languages' } },
-      { id: 'nav_defense', group: 'Разделы', title: 'Спринт-защита', subtitle: 'Разбор отчёта и тест комиссии', icon: <ShieldCheck size={15} />, target: { route: 'defense' } },
-      { id: 'nav_spriki', group: 'Разделы', title: 'Сприки и мини-игры', subtitle: 'Математика, логика, судоку, шахматы', icon: <Calculator size={15} />, target: { route: 'spriki' } },
-      { id: 'nav_courses', group: 'Разделы', title: 'Пользовательские программы', subtitle: 'Конструктор курсов, тесты, карточки и код', icon: <FolderKanban size={15} />, target: { route: 'custom_courses' } },
-      { id: 'nav_profile', group: 'Разделы', title: 'Профиль и бэкап', subtitle: 'Аккаунт, SM-2, экспорт и сброс', icon: <User size={15} />, target: { route: 'profile' } },
+      { id: 'nav_overview', group: 'Разделы', title: 'Обзор', subtitle: 'Главная, сетка активности и продолжение', keywords: EDUCATIONAL_KEYWORDS.overview, icon: <LayoutDashboard size={15} />, target: { route: 'overview' } },
+      { id: 'nav_learning', group: 'Разделы', title: 'Обучение', subtitle: 'ЕГЭ, ОГЭ, программирование и языки', keywords: EDUCATIONAL_KEYWORDS.learning, icon: <BookOpen size={15} />, target: { route: 'learning' } },
+      { id: 'nav_ege', group: 'Разделы', title: 'ЕГЭ', subtitle: '12 предметов, по 100 вариантов', keywords: EDUCATIONAL_KEYWORDS.ege, icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'ege' } },
+      { id: 'nav_oge', group: 'Разделы', title: 'ОГЭ', subtitle: '10 предметов 9 класса', keywords: EDUCATIONAL_KEYWORDS.oge, icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'oge' } },
+      { id: 'nav_english', group: 'Разделы', title: 'Английский язык (A0 → C2)', subtitle: 'Языки • 8 501 слово, SM-2, диалоги и озвучка', keywords: EDUCATIONAL_KEYWORDS.languages, icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'languages' } },
+      { id: 'nav_defense', group: 'Разделы', title: 'Спринт-защита', subtitle: 'Разбор отчёта и тест комиссии', keywords: EDUCATIONAL_KEYWORDS.defense, icon: <ShieldCheck size={15} />, target: { route: 'defense' } },
+      { id: 'nav_spriki', group: 'Разделы', title: 'Сприки и мини-игры', subtitle: 'Математика, логика, судоку, шахматы, морской бой', keywords: EDUCATIONAL_KEYWORDS.spriki, icon: <Calculator size={15} />, target: { route: 'spriki' } },
+      { id: 'nav_courses', group: 'Разделы', title: 'Пользовательские программы', subtitle: 'Карта облаков, конструктор курсов, карточки и код', keywords: EDUCATIONAL_KEYWORDS.custom_courses, icon: <FolderKanban size={15} />, target: { route: 'custom_courses' } },
+      { id: 'nav_profile', group: 'Разделы', title: 'Профиль и бэкап', subtitle: 'Аккаунт, SM-2, экспорт и сброс', keywords: EDUCATIONAL_KEYWORDS.profile, icon: <User size={15} />, target: { route: 'profile' } },
     ];
 
     for (const lang of PROGRAMMING_LANGUAGES) {
+      const langKws = EDUCATIONAL_KEYWORDS.programmingLangs[lang.id] ?? [];
       base.push({
         id: `lang_${lang.id}`,
         group: 'Языки',
         title: lang.name,
         subtitle: `${lang.topics.length} тем • ${lang.tagline}`,
+        keywords: langKws,
         icon: <Code2 size={15} />,
         target: { route: 'learning', learningSection: 'code', langId: lang.id },
       });
@@ -70,6 +74,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
           group: lang.name,
           title: t.title,
           subtitle: `${lang.name} • ${t.level}${t.masteryGroup ? ` • ${t.masteryGroup}` : ''}`,
+          keywords: [...langKws.slice(0, 4), t.level.toLowerCase(), ...(t.masteryGroup ? [t.masteryGroup.toLowerCase()] : [])],
           icon: <Code2 size={14} />,
           target: { route: 'learning', learningSection: 'code', langId: lang.id, topicId: t.id },
         });
@@ -77,11 +82,21 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
     }
 
     for (const l of ALL_CS_LESSONS) {
+      const prefix = l.id.startsWith('cs_prin_')
+        ? 'principles'
+        : l.id.startsWith('cs_pat_')
+          ? 'patterns'
+          : l.id.startsWith('cs_sd_')
+            ? 'system_design'
+            : l.id.startsWith('cs_eng_')
+              ? 'engineering'
+              : 'algorithms';
       base.push({
         id: `cs_${l.id}`,
         group: 'Инженерия и CS',
         title: l.title,
         subtitle: `${l.group} • ${l.level}`,
+        keywords: EDUCATIONAL_KEYWORDS.csGroups[prefix] ?? [],
         icon: <BookOpen size={14} />,
         target: { route: 'learning', learningSection: 'code', csLessonId: l.id },
       });
@@ -98,7 +113,8 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
         (i) =>
           i.title.toLowerCase().includes(q) ||
           i.subtitle.toLowerCase().includes(q) ||
-          i.group.toLowerCase().includes(q),
+          i.group.toLowerCase().includes(q) ||
+          i.keywords.some((kw) => kw.toLowerCase().includes(q)),
       )
       .slice(0, 18);
   }, [items, query]);
@@ -176,7 +192,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
                 pick(filtered[activeIdx]);
               }
             }}
-            placeholder="Поиск темы, языка, раздела ЕГЭ/ОГЭ, главы CS…"
+            placeholder="Поиск по названию, теме или ключевым словам (питон, sm-2, граф, фипи…)"
             style={{
               flex: 1,
               border: 'none',

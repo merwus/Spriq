@@ -54,6 +54,7 @@ from auth_db import (
 from courses_db import (
     add_comment,
     delete_course,
+    get_demand_map,
     init_courses_db,
     list_comments,
     list_courses,
@@ -201,6 +202,7 @@ class CustomCourseUpsertRequest(BaseModel):
     level: str = Field(default="Базовый", max_length=32)
     accent: str = Field(default="#0891b2", max_length=16)
     modules: list[dict]
+    keywords: list[str] = Field(default_factory=list)
     learnersCount: int = 1
 
 
@@ -304,6 +306,11 @@ def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
 @app.get("/api/courses")
 def courses_list(q: str | None = None) -> dict:
     return {"courses": list_courses(search=q)}
+
+
+@app.get("/api/courses/demand-map")
+def courses_demand_map(days: int = 90) -> dict:
+    return get_demand_map(days=days)
 
 
 @app.post("/api/courses")

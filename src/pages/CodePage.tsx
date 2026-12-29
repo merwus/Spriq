@@ -58,6 +58,7 @@ import {
   PET_PROJECTS_CATALOG,
   saveSelectedPetProjectId,
 } from '../data/petProjectsCatalog';
+import { EDUCATIONAL_KEYWORDS } from '../data/programKeywords';
 import {
   PROGRAMMING_LANGUAGES,
   TOTAL_PROG_TOPICS,
@@ -303,13 +304,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       : language.topics;
     if (!search.trim()) return base;
     const q = search.trim().toLowerCase();
+    const langKws = EDUCATIONAL_KEYWORDS.programmingLangs[language.id] ?? [];
     return base.filter((t) => {
       const addon = addonByTopicId[t.id];
       return (
         t.title.toLowerCase().includes(q) ||
         t.level.toLowerCase().includes(q) ||
         Boolean(t.masteryGroup && t.masteryGroup.toLowerCase().includes(q)) ||
-        Boolean(addon && addon.name.toLowerCase().includes(q))
+        Boolean(addon && addon.name.toLowerCase().includes(q)) ||
+        langKws.some((kw) => kw.toLowerCase().includes(q))
       );
     });
   }, [language, search, addonByTopicId, hideOptional, activePetProject]);

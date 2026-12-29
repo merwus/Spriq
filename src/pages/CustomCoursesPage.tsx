@@ -29,6 +29,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CodeEditor } from '../components/CodeEditor';
+import { CourseCloudMap, type ServerDemandPayload } from '../components/CourseCloudMap';
 import {
   countCourseSteps,
   COURSE_CATEGORIES,
@@ -46,6 +47,11 @@ import {
   type CustomStepType,
   type PairItem,
 } from '../data/customCoursesCatalog';
+import {
+  CATEGORY_SUGGESTED_KEYWORDS,
+  collectAllPopularKeywords,
+  type CloudSubDomain,
+} from '../data/programKeywords';
 import { runSandboxCode, type SandboxLang, type SandboxRunResult } from '../services/codeSandbox';
 import { saveLastLearningSpot } from '../services/resumeTracker';
 
@@ -185,6 +191,12 @@ export function CustomCoursesPage({
   const [tab, setTab] = useState<CoursesTab>('catalog');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('Все');
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
+  const [selectedKeyword, setSelectedKeyword] = useState<string | null>(null);
+  const [levelFilter, setLevelFilter] = useState<string>('ALL');
+  const [stepTypeFilter, setStepTypeFilter] = useState<CustomStepType | 'ALL'>('ALL');
+  const [showCloudMap, setShowCloudMap] = useState(true);
+  const [serverDemand, setServerDemand] = useState<ServerDemandPayload | null>(null);
 
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [activeStepId, setActiveStepId] = useState<string | null>(null);
@@ -226,6 +238,7 @@ export function CustomCoursesPage({
   const [bTitle, setBTitle] = useState('');
   const [bDesc, setBDesc] = useState('');
   const [bCategory, setBCategory] = useState(COURSE_CATEGORIES[0]);
+  const [bKeywords, setBKeywords] = useState('');
   const [bLevel, setBLevel] = useState<'Базовый' | 'Средний' | 'Продвинутый'>('Базовый');
   const [bAccent, setBAccent] = useState(ACCENTS[0]);
   const [bModules, setBModules] = useState<CustomCourseModule[]>([
@@ -246,6 +259,12 @@ export function CustomCoursesPage({
         const local = getAllCustomCourses();
         const serverIds = new Set(data.courses.map((c) => c.id));
         setCourses([...data.courses, ...local.filter((c) => !serverIds.has(c.id))]);
+      })
+      .catch(() => {});
+    void fetch('/api/courses/demand-map?days=90')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: ServerDemandPayload | null) => {
+        if (active && data) setServerDemand(data);
       })
       .catch(() => {});
     return () => {
@@ -522,12 +541,25 @@ export function CustomCoursesPage({
       onToast('Добавьте хотя бы один шаг в модуль.');
       return;
     }
+    const parsedKeywords = Array.from(
+      new Set(
+        bKeywords
+          .split(/[,;#]+/)
+          .map((k) => k.trim().toLowerCase())
+          .filter((k) => k.length >= 2),
+      ),
+    ).slice(0, 16);
+
     const course: CustomCourse = {
       id: editingCourseId ?? `user_cc_${Date.now()}`,
       title: bTitle.trim(),
       author: username || 'Автор',
       description: bDesc.trim() || 'Авторская образовательная программа на Spriq.',
       category: bCategory,
+      keywords:
+        parsedKeywords.length > 0
+          ? parsedKeywords
+          : (CATEGORY_SUGGESTED_KEYWORDS[bCategory] ?? []).slice(0, 5),
       level: bLevel,
       accent: bAccent,
       isUserCreated: true,
@@ -553,6 +585,7 @@ export function CustomCoursesPage({
     setEditingCourseId(null);
     setBTitle('');
     setBDesc('');
+    setBKeywords('');
     setTab('my');
   }
 
@@ -561,6 +594,7 @@ export function CustomCoursesPage({
     setBTitle(course.title);
     setBDesc(course.description);
     setBCategory(course.category);
+    setBKeywords((course.keywords ?? []).join(', '));
     setBLevel(course.level);
     setBAccent(course.accent);
     setBModules(JSON.parse(JSON.stringify(course.modules)) as CustomCourseModule[]);
@@ -605,12 +639,50 @@ export function CustomCoursesPage({
     [courses],
   );
 
+  const popularKeywords = useMemo(() => collectAllPopularKeywords(), []);
+
+  function resetAllFilters() {
+    setSearch('');
+    setCatFilter('Все');
+    setSelectedSubId(null);
+    setSelectedKeyword(null);
+    setLevelFilter('ALL');
+    setStepTypeFilter('ALL');
+  }
+
+  function handleSelectSubDomain(category: string, sub: CloudSubDomain | null) {
+    if (!sub) {
+      setSelectedSubId(null);
+      setSelectedKeyword(null);
+      return;
+    }
+    setCatFilter(category);
+    setSelectedSubId(sub.id);
+    setSelectedKeyword(sub.keywords[0] ?? null);
+  }
+
   const filteredCatalog = useMemo(() => {
     let base =
       tab === 'my'
         ? courses.filter((c) => c.isUserCreated || enrolledIds.includes(c.id))
         : courses;
     if (catFilter !== 'Все') base = base.filter((c) => c.category === catFilter);
+    if (levelFilter !== 'ALL') base = base.filter((c) => c.level === levelFilter);
+    if (stepTypeFilter !== 'ALL') {
+      base = base.filter((c) =>
+        c.modules.some((m) => m.steps.some((st) => st.type === stepTypeFilter)),
+      );
+    }
+    if (selectedKeyword) {
+      const kwLow = selectedKeyword.toLowerCase();
+      base = base.filter(
+        (c) =>
+          (c.keywords ?? []).some((k) => k.toLowerCase().includes(kwLow)) ||
+          c.title.toLowerCase().includes(kwLow) ||
+          c.description.toLowerCase().includes(kwLow) ||
+          c.category.toLowerCase().includes(kwLow),
+      );
+    }
     if (!search.trim()) return base;
     const q = search.trim().toLowerCase();
     return base.filter(
@@ -618,9 +690,10 @@ export function CustomCoursesPage({
         c.title.toLowerCase().includes(q) ||
         c.author.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q),
+        c.category.toLowerCase().includes(q) ||
+        (c.keywords ?? []).some((k) => k.toLowerCase().includes(q)),
     );
-  }, [courses, enrolledIds, search, tab, catFilter]);
+  }, [courses, enrolledIds, search, tab, catFilter, levelFilter, stepTypeFilter, selectedKeyword]);
 
   // Плеер открытой программы
   if (activeCourse && activeStep) {
@@ -1328,18 +1401,110 @@ export function CustomCoursesPage({
 
       {(tab === 'catalog' || tab === 'my') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: 1, maxWidth: 340 }}>
+          {/* Панель поиска + дополнительные фильтры + переключатель карты */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 360 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
-              <input className="input" style={{ paddingLeft: 34 }} placeholder="Поиск программы, темы или автора…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input
+                className="input"
+                style={{ paddingLeft: 34 }}
+                placeholder="Поиск по названию, ключевым словам или автору…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {availableCats.map((cat) => (
-                <button key={cat} type="button" className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`} onClick={() => setCatFilter(cat)}>
-                  {cat}
-                </button>
+            <select
+              className="input"
+              style={{ width: 155 }}
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+            >
+              <option value="ALL">Все уровни</option>
+              <option value="Базовый">Базовый</option>
+              <option value="Средний">Средний</option>
+              <option value="Продвинутый">Продвинутый</option>
+            </select>
+            <select
+              className="input"
+              style={{ width: 190 }}
+              value={stepTypeFilter}
+              onChange={(e) => setStepTypeFilter(e.target.value as CustomStepType | 'ALL')}
+            >
+              <option value="ALL">Все форматы шагов</option>
+              {(Object.keys(STEP_TYPE_META) as CustomStepType[]).map((t) => (
+                <option key={t} value={t}>{STEP_TYPE_META[t].label}</option>
               ))}
-            </div>
+            </select>
+            {tab === 'catalog' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${showCloudMap ? 'btn-ink' : 'btn-secondary'}`}
+                onClick={() => setShowCloudMap((v) => !v)}
+              >
+                {showCloudMap ? 'Скрыть карту' : 'Карта облаков'}
+              </button>
+            )}
+          </div>
+
+          {/* Интерактивная карта эллипсов-облаков востребованности за 3 месяца */}
+          {tab === 'catalog' && showCloudMap && (
+            <CourseCloudMap
+              courses={courses}
+              matchingCourses={filteredCatalog}
+              serverDemand={serverDemand}
+              searchQuery={search}
+              selectedCategory={catFilter}
+              selectedSubId={selectedSubId}
+              selectedKeyword={selectedKeyword}
+              selectedLevel={levelFilter}
+              selectedStepType={stepTypeFilter}
+              onSelectCategory={(nextCat) => {
+                setCatFilter(nextCat);
+                setSelectedSubId(null);
+                setSelectedKeyword(null);
+              }}
+              onSelectSubDomain={handleSelectSubDomain}
+              onSelectKeyword={setSelectedKeyword}
+              onResetFilters={resetAllFilters}
+            />
+          )}
+
+          {/* Категории */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {availableCats.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`}
+                onClick={() => {
+                  setCatFilter(cat);
+                  setSelectedSubId(null);
+                }}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {/* Популярные ключевые слова */}
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', marginRight: 4 }}>
+              Теги:
+            </span>
+            {popularKeywords.map((kw) => {
+              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+              return (
+                <button
+                  key={kw}
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--border)' }}
+                  onClick={() => setSelectedKeyword(active ? null : kw)}
+                >
+                  #{kw}
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid-3" style={{ gap: 14 }}>
@@ -1361,6 +1526,31 @@ export function CustomCoursesPage({
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{course.description}</div>
                   </div>
+                  {(course.keywords ?? []).length > 0 && (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {(course.keywords ?? []).slice(0, 5).map((kw) => {
+                        const kwActive = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+                        return (
+                          <button
+                            key={kw}
+                            type="button"
+                            onClick={() => setSelectedKeyword(kwActive ? null : kw)}
+                            style={{
+                              fontSize: 10.5,
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              border: `1px solid ${kwActive ? 'var(--accent)' : 'var(--border)'}`,
+                              background: kwActive ? 'var(--accent-soft)' : 'var(--surface-subtle)',
+                              color: kwActive ? 'var(--accent)' : 'var(--text-secondary)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            #{kw}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="progress-track" style={{ marginTop: 'auto' }}>
                     <div className="progress-fill" style={{ width: `${totalSteps > 0 ? Math.round((done / totalSteps) * 100) : 0}%`, background: course.accent }} />
                   </div>
@@ -1435,6 +1625,42 @@ export function CustomCoursesPage({
             Описание программы
             <textarea className="textarea" style={{ marginTop: 4, minHeight: 70 }} value={bDesc} onChange={(e) => setBDesc(e.target.value)} placeholder="Для кого эта программа и к какому результату она ведёт?" />
           </label>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Ключевые слова для поиска (через запятую)
+              <input
+                className="input"
+                style={{ marginTop: 4 }}
+                value={bKeywords}
+                onChange={(e) => setBKeywords(e.target.value)}
+                placeholder="Например: python, fastapi, бэкенд, тесты"
+              />
+            </label>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Подсказки:</span>
+              {(CATEGORY_SUGGESTED_KEYWORDS[bCategory] ?? []).map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--border)' }}
+                  onClick={() =>
+                    setBKeywords((prev) => {
+                      const list = prev
+                        .split(/[,;#]+/)
+                        .map((x) => x.trim().toLowerCase())
+                        .filter(Boolean);
+                      if (list.includes(kw)) return prev;
+                      return [...list, kw].join(', ');
+                    })
+                  }
+                >
+                  + {kw}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="grid-2" style={{ gap: 12, alignItems: 'end' }}>
             <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>

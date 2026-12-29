@@ -49,6 +49,7 @@ def init_courses_db() -> None:
                 level TEXT NOT NULL,
                 accent TEXT NOT NULL DEFAULT '#0891b2',
                 modules_json TEXT NOT NULL,
+                keywords_json TEXT NOT NULL DEFAULT '[]',
                 learners_count INTEGER NOT NULL DEFAULT 1,
                 updated_at TEXT NOT NULL
             );
@@ -76,6 +77,15 @@ def init_courses_db() -> None:
             );
             """
         )
+        # Мягкая миграция: добавляем колонку keywords_json, если база создана ранее
+        cols = {
+            str(r["name"])
+            for r in conn.execute("PRAGMA table_info(custom_courses)").fetchall()
+        }
+        if "keywords_json" not in cols:
+            conn.execute(
+                "ALTER TABLE custom_courses ADD COLUMN keywords_json TEXT NOT NULL DEFAULT '[]'"
+            )
 
 
 def _row_to_course(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
@@ -88,6 +98,13 @@ def _row_to_course(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]
         "SELECT COUNT(*) AS cnt_c FROM course_comments WHERE course_id = ?",
         (cid,),
     ).fetchone()
+    raw_kw = row["keywords_json"] if "keywords_json" in row.keys() else "[]"
+    try:
+        keywords = json.loads(str(raw_kw or "[]"))
+        if not isinstance(keywords, list):
+            keywords = []
+    except Exception:
+        keywords = []
     return {
         "id": cid,
         "title": str(row["title"]),
@@ -98,6 +115,7 @@ def _row_to_course(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]
         "level": str(row["level"]),
         "accent": str(row["accent"]),
         "modules": json.loads(str(row["modules_json"])),
+        "keywords": [str(k) for k in keywords if str(k).strip()][:20],
         "learnersCount": int(row["learners_count"]),
         "updatedAt": str(row["updated_at"])[:10],
         "ratingAvg": round(float(r_stats["avg_r"]), 1) if r_stats and r_stats["avg_r"] is not None else None,
@@ -114,11 +132,11 @@ def list_courses(search: str | None = None) -> list[dict[str, Any]]:
             rows = conn.execute(
                 """
                 SELECT * FROM custom_courses
-                WHERE title LIKE ? OR description LIKE ? OR author LIKE ? OR category LIKE ?
+                WHERE title LIKE ? OR description LIKE ? OR author LIKE ? OR category LIKE ? OR keywords_json LIKE ?
                 ORDER BY updated_at DESC
                 LIMIT 100
                 """,
-                (like, like, like, like),
+                (like, like, like, like, like),
             ).fetchall()
         else:
             rows = conn.execute(
@@ -127,9 +145,49 @@ def list_courses(search: str | None = None) -> list[dict[str, Any]]:
         return [_row_to_course(conn, r) for r in rows]
 
 
+def get_demand_map(days: int = 90) -> dict[str, Any]:
+    from datetime import timedelta
+
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, min(days, 365)))).isoformat()
+    with get_courses_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT category, keywords_json, learners_count, updated_at
+            FROM custom_courses
+            WHERE updated_at >= ?
+            """,
+            (cutoff,),
+        ).fetchall()
+    by_category: dict[str, int] = {}
+    course_counts: dict[str, int] = {}
+    by_keyword: dict[str, int] = {}
+    for r in rows:
+        cat = str(r["category"])
+        learners = max(1, int(r["learners_count"]))
+        by_category[cat] = by_category.get(cat, 0) + learners
+        course_counts[cat] = course_counts.get(cat, 0) + 1
+        try:
+            kws = json.loads(str(r["keywords_json"] or "[]"))
+        except Exception:
+            kws = []
+        for kw in kws:
+            k = str(kw).strip().lower()
+            if k:
+                by_keyword[k] = by_keyword.get(k, 0) + learners
+    return {
+        "days": days,
+        "cutoff": cutoff[:10],
+        "demandByCategory": by_category,
+        "coursesByCategory": course_counts,
+        "demandByKeyword": by_keyword,
+    }
+
+
 def upsert_course(course: dict[str, Any], author_user_id: int | None = None) -> dict[str, Any]:
     now = _iso_now()
     modules_json = json.dumps(course["modules"], ensure_ascii=False)
+    kws_clean = [str(k).strip()[:32] for k in (course.get("keywords") or []) if str(k).strip()][:20]
+    keywords_json = json.dumps(kws_clean, ensure_ascii=False)
     with get_courses_conn() as conn:
         existing = conn.execute(
             "SELECT author_user_id FROM custom_courses WHERE id = ?",
@@ -141,8 +199,8 @@ def upsert_course(course: dict[str, Any], author_user_id: int | None = None) -> 
         conn.execute(
             """
             INSERT INTO custom_courses
-                (id, title, author, author_user_id, description, category, level, accent, modules_json, learners_count, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, title, author, author_user_id, description, category, level, accent, modules_json, keywords_json, learners_count, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 description = excluded.description,
@@ -150,6 +208,7 @@ def upsert_course(course: dict[str, Any], author_user_id: int | None = None) -> 
                 level = excluded.level,
                 accent = excluded.accent,
                 modules_json = excluded.modules_json,
+                keywords_json = excluded.keywords_json,
                 updated_at = excluded.updated_at
             """,
             (
@@ -162,6 +221,7 @@ def upsert_course(course: dict[str, Any], author_user_id: int | None = None) -> 
                 course["level"][:32],
                 course["accent"][:16],
                 modules_json,
+                keywords_json,
                 int(course.get("learnersCount", 1)),
                 now,
             ),
