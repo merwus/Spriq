@@ -1,118 +1,382 @@
-import { useState } from "react";
-
-type Tab = 'sprints' | 'defense' | 'profile';
+import { useEffect, useState } from 'react';
+import {
+  BookOpen,
+  Calculator,
+  Code2,
+  Gamepad2,
+  GraduationCap,
+  LayoutDashboard,
+  Moon,
+  ShieldCheck,
+  Sun,
+  User,
+} from 'lucide-react';
+import { BrandMark } from './components/BrandMark';
+import { CodePage } from './pages/CodePage';
+import { DefensePage } from './pages/DefensePage';
+import { EgePage } from './pages/EgePage';
+import { GamesPage } from './pages/GamesPage';
+import { MathPage } from './pages/MathPage';
+import { OverviewPage } from './pages/OverviewPage';
+import { PhilosophyPage } from './pages/PhilosophyPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { fetchBackendHealth } from './services/api';
+import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
+import type {
+  AppDataState,
+  BackendHealth,
+  DefenseQuestion,
+  DefenseResult,
+  PhilosophyEntry,
+  RouteId,
+} from './types';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('sprints')
+  const [route, setRoute] = useState<RouteId>('overview');
+  const [data, setData] = useState<AppDataState>(() => loadState());
+  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Сохранение состояния в localStorage
+  useEffect(() => {
+    saveState(data);
+  }, [data]);
+
+  // Синхронизация темы
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', data.theme);
+  }, [data.theme]);
+
+  // Проверка доступности Python-бэкенда с Hugging Face transformers
+  useEffect(() => {
+    let active = true;
+    void fetchBackendHealth().then((health) => {
+      if (active) setBackendHealth(health);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function showToast(message: string) {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === message ? null : prev));
+    }, 2800);
+  }
+
+  function handleCompleteDefense(_res: DefenseResult) {
+    setData((prev) =>
+      bumpActivity({
+        ...prev,
+        weeklyDefenseUsed: prev.isPro ? prev.weeklyDefenseUsed : prev.weeklyDefenseUsed + 1,
+        defenseCompleted: prev.defenseCompleted + 1,
+      }),
+    );
+  }
+
+  function handleToggleHard(q: DefenseQuestion) {
+    setData((prev) => {
+      const exists = prev.hardQuestions.some((item) => item.id === q.id);
+      return {
+        ...prev,
+        hardQuestions: exists
+          ? prev.hardQuestions.filter((item) => item.id !== q.id)
+          : [q, ...prev.hardQuestions],
+      };
+    });
+  }
+
+  function handleMathAnswer(correct: boolean, currentStreak: number) {
+    setData((prev) =>
+      bumpActivity({
+        ...prev,
+        mathSolved: prev.mathSolved + 1,
+        mathCorrect: prev.mathCorrect + (correct ? 1 : 0),
+        mathBestStreak: Math.max(prev.mathBestStreak, currentStreak),
+      }),
+    );
+  }
+
+  function handleEgeAnswer(correct: boolean) {
+    setData((prev) =>
+      bumpActivity({
+        ...prev,
+        egeSolved: prev.egeSolved + 1,
+        egeCorrect: prev.egeCorrect + (correct ? 1 : 0),
+      }),
+    );
+  }
+
+  function handleCodeSolve(taskId: string) {
+    setData((prev) => {
+      if (prev.codeSolvedIds.includes(taskId)) return prev;
+      return bumpActivity({
+        ...prev,
+        codeSolvedIds: [...prev.codeSolvedIds, taskId],
+      });
+    });
+    showToast('Задача по коду засчитана');
+  }
+
+  function handleSavePhilosophy(entry: PhilosophyEntry) {
+    setData((prev) =>
+      bumpActivity({
+        ...prev,
+        philosophyEntries: [entry, ...prev.philosophyEntries],
+      }),
+    );
+  }
+
+  function handleGameEnd(won: boolean) {
+    setData((prev) =>
+      bumpActivity({
+        ...prev,
+        gamesPlayed: prev.gamesPlayed + 1,
+        gamesWon: prev.gamesWon + (won ? 1 : 0),
+      }),
+    );
+  }
+
+  function handleResetProgress() {
+    setData((prev) => ({
+      ...getDefaultState(),
+      theme: prev.theme,
+      isPro: prev.isPro,
+    }));
+    showToast('Статистика сброшена');
+  }
+
+  const navMain: Array<{ id: RouteId; label: string; icon: React.ReactNode; badge?: string }> = [
+    { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={18} strokeWidth={1.8} /> },
+    {
+      id: 'defense',
+      label: 'Спринт-защита',
+      icon: <ShieldCheck size={18} strokeWidth={1.8} />,
+      badge: data.hardQuestions.length > 0 ? String(data.hardQuestions.length) : undefined,
+    },
+  ];
+
+  const navPractice: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
+    { id: 'math', label: 'Быстрая математика', icon: <Calculator size={18} strokeWidth={1.8} /> },
+    { id: 'ege', label: 'Экспресс-ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
+    { id: 'code', label: 'Микропрактика кода', icon: <Code2 size={18} strokeWidth={1.8} /> },
+    { id: 'philosophy', label: 'Философия дня', icon: <BookOpen size={18} strokeWidth={1.8} /> },
+    { id: 'games', label: 'Мини-игры', icon: <Gamepad2 size={18} strokeWidth={1.8} /> },
+  ];
+
+  const mobileTabs: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
+    { id: 'defense', label: 'Защита', icon: <ShieldCheck size={19} strokeWidth={1.8} /> },
+    { id: 'math', label: 'Счёт', icon: <Calculator size={19} strokeWidth={1.8} /> },
+    { id: 'games', label: 'Игры', icon: <Gamepad2 size={19} strokeWidth={1.8} /> },
+    { id: 'profile', label: 'Профиль', icon: <User size={19} strokeWidth={1.8} /> },
+  ];
 
   return (
-    <div className="phone-shell">
-      <header
-        style = {{
-          padding: '16px',
-          backgroundColor: '#ffffff',
-          borderBottom: '1px solid #e2e8f0',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <strong style={{
-          fontSize: '20px',
-          color: '#4f46e5',
-        }}>Spriq</strong>
-        <span style={{
-          fontSize: '12px',
-          color: '#64748b',
-        }}>FREE</span>
-
-      </header>
-      
-      <main style={{
-        flex: 1, 
-        padding: '16px',
-      }}>
-        {activeTab === 'sprints' && (
+    <div className="app-shell">
+      {/* Desktop Sidebar */}
+      <aside className="sidebar">
+        <div className="brand-row">
+          <BrandMark size={34} />
           <div>
-            <h2>Интеллектуальные спринты</h2>
-            <p style = {{ color: '#64748b', marginTop:'6px'}}>
-              Выбери тренировку или подготовку к защите
-            </p>
+            <div className="brand-title">Spriq</div>
+            <div className="brand-sub">Интеллектуальные спринты</div>
           </div>
+        </div>
 
-        )}
-        {activeTab === 'defense' && (
-          <div>
-            <h2>Защита работ с ИИ-помощником</h2>
-            <p style = {{ color: '#64748b', marginTop:'6px'}}>
-              Здесь будет загрузка работы и вопросы от Qwen
-            </p>
-          </div>
+        <nav aria-label="Основная навигация">
+          {navMain.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${route === item.id ? 'active' : ''}`}
+              onClick={() => setRoute(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+              {item.badge && <span className="nav-item-badge">{item.badge}</span>}
+            </button>
+          ))}
 
-        )}
-        {activeTab === 'profile' && (
-          <div>
-            <h2>Профиль</h2>
-            <p style = {{ color: '#64748b', marginTop:'6px'}}>
-              Статистика и переключатель Spriq Pro
-            </p>
-          </div>
-
-        )}
-        </main>
-        <nav
-          style = {{
-            display: 'flex',
-            backgroundColor: '#ffffff',
-            borderTop: '1px solid #e2e8f0',
-          }}
-        >
-          <button
-            onClick={() => setActiveTab('sprints')}
-            style={{
-              flex: '1',
-              padding: '14px 8px',
-              border: 'none',
-              backgroundColor: 'none',
-              cursor: 'pointer',
-              fontWeight: activeTab === 'sprints' ? 700 : 400,
-              color: activeTab === 'sprints' ? '#4f46e5' : '#64748b',
-            }}
-          >
-            Спринты
-          </button>
-          <button
-            onClick={() => setActiveTab('defense')}
-            style={{
-              flex: '1',
-              padding: '14px 8px',
-              border: 'none',
-              backgroundColor: 'none',
-              cursor: 'pointer',
-              fontWeight: activeTab === 'defense' ? 700 : 400,
-              color: activeTab === 'defense' ? '#4f46e5' : '#64748b',
-            }}
-          >
-            Защита
-          </button>
-          <button
-            onClick={() => setActiveTab('profile')}
-            style={{
-              flex: '1',
-              padding: '14px 8px',
-              border: 'none',
-              backgroundColor: 'none',
-              cursor: 'pointer',
-              fontWeight: activeTab === 'profile' ? 700 : 400,
-              color: activeTab === 'profile' ? '#4f46e5' : '#64748b',
-            }}
-          >
-            Профиль
-          </button>
+          <div className="nav-section-label">Тренировки</div>
+          {navPractice.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${route === item.id ? 'active' : ''}`}
+              onClick={() => setRoute(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
         </nav>
+
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className={`nav-item ${route === 'profile' ? 'active' : ''}`}
+            onClick={() => setRoute('profile')}
+          >
+            <User size={18} strokeWidth={1.8} />
+            <span>Профиль</span>
+            <span className="nav-item-badge">{data.isPro ? 'PRO' : 'FREE'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-item"
+            onClick={() =>
+              setData((prev) => ({
+                ...prev,
+                theme: prev.theme === 'dark' ? 'light' : 'dark',
+              }))
+            }
+          >
+            {data.theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
+            <span>{data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Header */}
+      <header className="mobile-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <BrandMark size={28} />
+          <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className={`badge ${data.isPro ? 'badge-accent' : ''}`}>
+            {data.isPro ? 'PRO' : 'FREE'}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ padding: 6 }}
+            aria-label="Сменить тему"
+            onClick={() =>
+              setData((prev) => ({
+                ...prev,
+                theme: prev.theme === 'dark' ? 'light' : 'dark',
+              }))
+            }
+          >
+            {data.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="main-area">
+        <main className="main-content" key={route}>
+          {route === 'overview' && (
+            <OverviewPage
+              data={data}
+              backendHealth={backendHealth}
+              onNavigate={setRoute}
+            />
+          )}
+
+          {route === 'defense' && (
+            <DefensePage
+              data={data}
+              onCompleteDefense={handleCompleteDefense}
+              onToggleHard={handleToggleHard}
+              onToast={showToast}
+              onOpenPro={() => setRoute('profile')}
+            />
+          )}
+
+          {route === 'math' && (
+            <MathPage
+              isPro={data.isPro}
+              totalSolved={data.mathSolved}
+              totalCorrect={data.mathCorrect}
+              bestStreak={data.mathBestStreak}
+              onAnswer={handleMathAnswer}
+              onToast={showToast}
+            />
+          )}
+
+          {route === 'ege' && (
+            <EgePage
+              totalSolved={data.egeSolved}
+              totalCorrect={data.egeCorrect}
+              onAnswer={handleEgeAnswer}
+            />
+          )}
+
+          {route === 'code' && (
+            <CodePage
+              solvedIds={data.codeSolvedIds}
+              onSolve={handleCodeSolve}
+            />
+          )}
+
+          {route === 'philosophy' && (
+            <PhilosophyPage
+              entries={data.philosophyEntries}
+              onSaveEntry={handleSavePhilosophy}
+              onToast={showToast}
+            />
+          )}
+
+          {route === 'games' && (
+            <GamesPage
+              gamesWon={data.gamesWon}
+              gamesPlayed={data.gamesPlayed}
+              onGameEnd={handleGameEnd}
+            />
+          )}
+
+          {route === 'profile' && (
+            <ProfilePage
+              data={data}
+              backendHealth={backendHealth}
+              onTogglePro={() =>
+                setData((prev) => ({ ...prev, isPro: !prev.isPro }))
+              }
+              onToggleTheme={() =>
+                setData((prev) => ({
+                  ...prev,
+                  theme: prev.theme === 'dark' ? 'light' : 'dark',
+                }))
+              }
+              onRemoveHardQuestion={(id) =>
+                setData((prev) => ({
+                  ...prev,
+                  hardQuestions: prev.hardQuestions.filter((q) => q.id !== id),
+                }))
+              }
+              onResetProgress={handleResetProgress}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="mobile-nav" aria-label="Мобильная навигация">
+        {mobileTabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`mobile-nav-btn ${route === t.id ? 'active' : ''}`}
+            onClick={() => setRoute(t.id)}
+          >
+            {t.icon}
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
-
 
 export default App;
