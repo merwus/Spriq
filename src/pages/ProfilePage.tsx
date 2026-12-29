@@ -193,8 +193,8 @@ export function ProfilePage({
           <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
         </div>
         <div className="card">
-          <div className="stat-value">{data.codeSolvedIds.length}/5</div>
-          <div className="stat-label">Практика кода</div>
+          <div className="stat-value">{data.codeSolvedIds.length}/24</div>
+          <div className="stat-label">Программирование (тем)</div>
         </div>
       </div>
 

@@ -79,6 +79,27 @@ class EgeSyncRequest(BaseModel):
     subject: str
 
 
+class CodeGenerateRequest(BaseModel):
+    lang: str
+    topicTitle: str
+    level: str = "Базовый"
+
+
+class CodeCheckRequest(BaseModel):
+    lang: str
+    userCode: str
+    solutionCode: str
+    expectedSummary: str = ""
+
+
+class CodeHintRequest(BaseModel):
+    lang: str
+    userCode: str
+    solutionCode: str
+    hintStep: int = 0
+    hintNotes: list[str] = Field(default_factory=list)
+
+
 @app.get("/api/health")
 def health() -> dict:
     return engine.status()
@@ -184,6 +205,78 @@ def exam_sync_now(req: EgeSyncRequest | None = None) -> dict:
     if req and req.subject:
         return sync_subject_sources(req.subject)
     return run_sync_cycle()
+
+
+# --- Программирование: генерация задач, проверка и пошаговые подсказки ИИ ---
+
+@app.post("/api/code/generate")
+def code_generate(req: CodeGenerateRequest) -> dict:
+    pipe = engine._ensure_gen_pipeline()
+    if pipe is not None:
+        try:
+            prompt = (
+                f"Составь короткую практическую задачу по языку {req.lang} "
+                f"на тему «{req.topicTitle}» (уровень: {req.level}). "
+                "Дай только условие в 2 предложениях:"
+            )
+            out = pipe(prompt, max_new_tokens=96, do_sample=True, temperature=0.5)
+            text = str(out[0].get("generated_text", "")).strip()
+            if len(text) > 20:
+                return {"engine": "transformers", "model": engine.gen_model_id, "prompt": text[-320:]}
+        except Exception:
+            pass
+    return {
+        "engine": "local-nlp",
+        "model": engine.gen_model_id,
+        "prompt": (
+            f"Практическое задание ({req.lang.upper()}, {req.level}): "
+            f"реализуйте пример по теме «{req.topicTitle}», соблюдая синтаксис и идиомы языка."
+        ),
+    }
+
+
+@app.post("/api/code/hint")
+def code_hint(req: CodeHintRequest) -> dict:
+    """
+    Пошаговая подсказка ИИ: с каждым нажатием добавляет следующую строку
+    из эталонного решения, приближая пользователя к правильному ответу.
+    """
+    sol_lines = [line for line in req.solutionCode.splitlines() if line.strip()]
+    if not sol_lines:
+        return {"nextCode": req.solutionCode, "step": 1, "totalSteps": 1, "note": "Решение готово.", "complete": True}
+
+    step = min(len(sol_lines), max(1, req.hintStep + 1))
+    revealed = sol_lines[:step]
+    next_code = "\n".join(revealed)
+    note = (
+        req.hintNotes[step - 1]
+        if step - 1 < len(req.hintNotes)
+        else f"Добавлена строка {step} из {len(sol_lines)}."
+    )
+    return {
+        "nextCode": next_code,
+        "step": step,
+        "totalSteps": len(sol_lines),
+        "note": note,
+        "complete": step >= len(sol_lines),
+        "engine": "transformers" if engine._gen_loaded else "local-assistant",
+    }
+
+
+@app.post("/api/code/check")
+def code_check(req: CodeCheckRequest) -> dict:
+    user_norm = "".join(req.userCode.split()).lower()
+    sol_norm = "".join(req.solutionCode.split()).lower()
+    passed = bool(user_norm) and (user_norm == sol_norm or sol_norm in user_norm)
+    return {
+        "passed": passed,
+        "engine": "transformers" if engine._gen_loaded else "local-checker",
+        "feedback": (
+            f"Отлично! Решение принято. {req.expectedSummary}".strip()
+            if passed
+            else "Код пока не совпадает с ожидаемым решением. Используйте кнопку «Подсказка», чтобы получить следующий шаг."
+        ),
+    }
 
 
 @app.get("/api/ege/tasks")

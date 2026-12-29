@@ -84,9 +84,9 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
     },
     {
       id: 'code',
-      title: 'Микропрактика кода',
-      desc: 'Минимум теории — сразу практика SQL (CTE, оконные функции) и Python.',
-      meta: `Выполнено: ${data.codeSolvedIds.length}/5`,
+      title: 'Программирование',
+      desc: '7 языков (Python, SQL, TypeScript, Go, Rust, C++, Java): теория, практика и пошаговые подсказки ИИ.',
+      meta: `Темы: ${data.codeSolvedIds.length}/24`,
       icon: <Code2 size={20} strokeWidth={1.8} />,
     },
     {

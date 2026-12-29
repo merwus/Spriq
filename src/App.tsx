@@ -163,7 +163,7 @@ export function App() {
     { id: 'math', label: 'Быстрая математика', icon: <Calculator size={18} strokeWidth={1.8} /> },
     { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
-    { id: 'code', label: 'Микропрактика кода', icon: <Code2 size={18} strokeWidth={1.8} /> },
+    { id: 'code', label: 'Программирование', icon: <Code2 size={18} strokeWidth={1.8} /> },
     { id: 'philosophy', label: 'Философия дня', icon: <BookOpen size={18} strokeWidth={1.8} /> },
     { id: 'games', label: 'Мини-игры', icon: <Gamepad2 size={18} strokeWidth={1.8} /> },
   ];
