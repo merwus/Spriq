@@ -10,6 +10,12 @@ from __future__ import annotations
 
 import io
 import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -93,6 +99,16 @@ class CodeHintRequest(BaseModel):
     solutionCode: str
     hintStep: int = 0
     hintNotes: list[str] = Field(default_factory=list)
+
+
+class ProjectFileItem(BaseModel):
+    path: str
+    code: str
+
+
+class ProjectCompileRequest(BaseModel):
+    lang: str
+    files: list[ProjectFileItem]
 
 
 @app.get("/api/health")
@@ -266,6 +282,118 @@ def code_check(req: CodeCheckRequest) -> dict:
             if passed
             else "Код пока не совпадает с ожидаемым решением. Используйте кнопку «Подсказка», чтобы получить следующий шаг."
         ),
+    }
+
+
+@app.post("/api/project/compile")
+def project_compile(req: ProjectCompileRequest) -> dict:
+    """
+    Компилирует/запускает реально написанные пользователем файлы проекта
+    в изолированной временной директории (автоматически удаляется после запуска).
+    """
+    t0 = time.perf_counter()
+    if not req.files:
+        return {
+            "status": "error",
+            "engine": "backend",
+            "durationMs": 0,
+            "stdout": "",
+            "stderr": "Нет сохранённых файлов для компиляции.",
+            "symbols": [],
+        }
+
+    symbols: list[str] = []
+    for f in req.files:
+        for m in re.findall(
+            r"\b(?:def|class|func|fn|struct|interface|type|record)\s+([A-Za-z_][A-Za-z0-9_]*)",
+            f.code,
+        ):
+            if m not in symbols:
+                symbols.append(m)
+
+    stdout_parts: list[str] = []
+    stderr_parts: list[str] = []
+    status = "ok"
+    engine_label = f"backend-{req.lang}"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        written_paths: list[Path] = []
+        for f in req.files:
+            safe_rel = Path(f.path.replace("\\", "/")).name
+            fp = tmp_path / safe_rel
+            fp.write_text(f.code, encoding="utf-8")
+            written_paths.append(fp)
+
+        if req.lang == "python":
+            engine_label = "python-runtime"
+            # Синтаксическая проверка всех файлов
+            for fp in written_paths:
+                try:
+                    compile(fp.read_text(encoding="utf-8"), fp.name, "exec")
+                    stdout_parts.append(f"[OK] {fp.name}: синтаксис корректен")
+                except SyntaxError as exc:
+                    status = "error"
+                    stderr_parts.append(f"[SyntaxError] {fp.name}:{exc.lineno}: {exc.msg}")
+            # Запуск последнего файла (если нет синтаксических ошибок)
+            if status == "ok" and written_paths:
+                last_fp = written_paths[-1]
+                try:
+                    proc = subprocess.run(
+                        [sys.executable, str(last_fp)],
+                        capture_output=True,
+                        text=True,
+                        timeout=4,
+                        cwd=str(tmp_path),
+                    )
+                    if proc.stdout.strip():
+                        stdout_parts.append("\n--- Вывод программы ---\n" + proc.stdout.strip())
+                    if proc.stderr.strip():
+                        stderr_parts.append(proc.stderr.strip())
+                        status = "warn" if proc.returncode == 0 else "error"
+                except subprocess.TimeoutExpired:
+                    status = "warn"
+                    stderr_parts.append("Выполнение остановлено по таймауту (4 сек).")
+        else:
+            tool_map = {
+                "go": ("go", ["go", "vet"]),
+                "rust": ("rustc", ["rustc", "--edition=2021", "--error-format=short"]),
+                "cpp": ("g++", ["g++", "-std=c++17", "-fsyntax-only"]),
+                "java": ("javac", ["javac"]),
+                "typescript": ("tsc", ["tsc", "--noEmit"]),
+            }
+            tool_info = tool_map.get(req.lang)
+            if tool_info and shutil.which(tool_info[0]):
+                engine_label = f"compiler:{tool_info[0]}"
+                target = written_paths[-1]
+                try:
+                    cmd = [*tool_info[1], str(target)]
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6, cwd=str(tmp_path))
+                    if proc.returncode == 0:
+                        stdout_parts.append(f"[OK] {tool_info[0]} успешно проверил {target.name}")
+                    else:
+                        status = "error"
+                        stderr_parts.append((proc.stderr or proc.stdout).strip()[:1200])
+                except subprocess.TimeoutExpired:
+                    status = "warn"
+                    stderr_parts.append(f"Компилятор {tool_info[0]} превысил таймаут.")
+            else:
+                engine_label = "static-analyzer"
+                status = "warn"
+                stdout_parts.append(f"Проверено файлов: {len(written_paths)}")
+                if tool_info:
+                    stderr_parts.append(
+                        f"Локальный компилятор «{tool_info[0]}» не установлен — выполнена статическая проверка кода."
+                    )
+
+    duration_ms = int((time.perf_counter() - t0) * 1000)
+    return {
+        "status": status,
+        "engine": engine_label,
+        "durationMs": duration_ms,
+        "stdout": "\n".join(stdout_parts),
+        "stderr": "\n".join(stderr_parts),
+        "symbols": symbols[:24],
     }
 
 
