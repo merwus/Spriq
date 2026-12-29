@@ -8,6 +8,7 @@ import {
   Code2,
   Database,
   ExternalLink,
+  GitBranch,
   Layers,
   Lightbulb,
   Loader2,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react';
+import { ProjectSchemaView } from '../components/ProjectSchemaView';
 import {
   PROGRAMMING_LANGUAGES,
   TOTAL_PROG_TOPICS,
@@ -22,6 +24,12 @@ import {
 } from '../data/programmingCurriculum';
 import { getExpandedTheory } from '../data/theoryExpander';
 import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
+import {
+  getPreviousWorkingFile,
+  getProjectFile,
+  getTopicFilename,
+  saveProjectFile,
+} from '../services/projectFilesStore';
 import { runSqlTask, type SqlRunResult } from '../services/sqlRunner';
 
 interface CodePageProps {
@@ -30,13 +38,17 @@ interface CodePageProps {
 }
 
 type TopicTab = 'theory' | 'practice';
+type LangSubTab = 'learn' | 'progress';
 
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
   const [langId, setLangId] = useState<ProgLangId | null>(null);
+  const [langSubTab, setLangSubTab] = useState<LangSubTab>('learn');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [viewingPetProject, setViewingPetProject] = useState(false);
   const [topicTab, setTopicTab] = useState<TopicTab>('theory');
+  const [carriedFromFile, setCarriedFromFile] = useState<string | null>(null);
+  const [savedFilename, setSavedFilename] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   const language = useMemo(
@@ -73,6 +85,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
   function openLanguage(nextLangId: ProgLangId) {
     setLangId(nextLangId);
+    setLangSubTab('learn');
     setSelectedTopicId(null);
     setViewingPetProject(false);
     setSearch('');
@@ -81,14 +94,39 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setSqlResult(null);
   }
 
-  function openTopic(topicId: string) {
+  function openTopic(topicId: string, initialTab: TopicTab = 'theory') {
     if (!language) return;
-    const tObj = language.topics.find((t) => t.id === topicId);
-    if (!tObj) return;
+    const idx = language.topics.findIndex((t) => t.id === topicId);
+    if (idx === -1) return;
+    const tObj = language.topics[idx];
     setViewingPetProject(false);
+    setLangSubTab('learn');
     setSelectedTopicId(tObj.id);
-    setTopicTab('theory');
-    setCode(tObj.starterCode);
+    setTopicTab(initialTab);
+
+    // Если файл для этой темы уже был сохранён — открываем его.
+    // Иначе подгружаем рабочий код пользователя из предыдущего этапа (кроме SQL).
+    const existing = getProjectFile(language.id, tObj.id);
+    const prevFile =
+      !existing && language.id !== 'sql' ? getPreviousWorkingFile(language, idx) : null;
+
+    if (existing) {
+      setCode(existing.code);
+      setCarriedFromFile(null);
+      setSavedFilename(existing.filename);
+    } else if (prevFile) {
+      const comment = language.id === 'python' ? '#' : '//';
+      setCode(
+        `${prevFile.code}\n\n${comment} --- Этап ${idx + 1}: ${tObj.title} ---\n${tObj.starterCode}`,
+      );
+      setCarriedFromFile(prevFile.filename);
+      setSavedFilename(null);
+    } else {
+      setCode(tObj.starterCode);
+      setCarriedFromFile(null);
+      setSavedFilename(null);
+    }
+
     setStatus('idle');
     setFeedback('');
     setSqlResult(null);
@@ -127,7 +165,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             ? 'Запрос выполнился, но строки не совпадают с эталонным результатом. Нажмите «Подсказка» для следующего шага.'
             : `Ошибка SQL: ${sqlRes.error}`,
       );
-      if (passed) onSolve(topic.id);
+      if (passed) {
+        const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
+        setSavedFilename(saved.filename);
+        onSolve(topic.id);
+      }
       return;
     }
 
@@ -135,7 +177,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setRunning(false);
     setStatus(res.passed ? 'pass' : 'fail');
     setFeedback(res.feedback);
-    if (res.passed) onSolve(topic.id);
+    if (res.passed) {
+      const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
+      setSavedFilename(saved.filename);
+      onSolve(topic.id);
+    }
   }
 
   const solvedInLang = language
@@ -218,17 +264,35 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
-      {/* Шаг 2: Внутри языка — список тем (с выделенным пунктом Пет-проекта ПЕРЕД темой 1) */}
+      {/* Подвкладки выбранного языка: Продолжить обучение / Отслеживать прогресс */}
       {language && !topic && !viewingPetProject && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setLangId(null)}
-            >
-              <ArrowLeft size={14} /> Все языки
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setLangId(null)}
+              >
+                <ArrowLeft size={14} /> Все языки
+              </button>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`}
+                  onClick={() => setLangSubTab('learn')}
+                >
+                  <BookOpen size={14} /> Продолжить обучение
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`}
+                  onClick={() => setLangSubTab('progress')}
+                >
+                  <GitBranch size={14} /> Отслеживать прогресс
+                </button>
+              </div>
+            </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {language.sources.map((src) => (
                 <a
@@ -245,6 +309,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           </div>
 
+          {langSubTab === 'progress' ? (
+            <ProjectSchemaView
+              language={language}
+              solvedIds={solvedIds}
+              onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+            />
+          ) : (
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
               <div>
@@ -376,6 +447,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               })}
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -625,16 +697,35 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <span className="badge">{language.capstoneTitle}</span>
               </div>
 
-              <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.6, marginBottom: 14 }}>
-                <strong>Задача этапа:</strong> {topic.taskPrompt}
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6 }}>
-                  {expandedTheory.capstoneConnection}
+              {carriedFromFile && (
+                <div
+                  className="card-subtle"
+                  style={{
+                    marginBottom: 12,
+                    borderColor: 'var(--accent-border)',
+                    background: 'var(--accent-soft)',
+                    fontSize: 13,
+                  }}
+                >
+                  <GitBranch size={14} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }} />
+                  <strong>Продолжение вашего кода:</strong> в редактор подгружен рабочий файл{' '}
+                  <span className="mono">{carriedFromFile}</span>. Дополните его новой логикой этапа{' '}
+                  {topicIndex + 1}.
                 </div>
+              )}
+
+              <div className="card-subtle" style={{ fontSize: 14.5, lineHeight: 1.6, marginBottom: 14 }}>
+                <strong>Техническое задание этапа {topicIndex + 1}:</strong> {topic.taskPrompt}
+                <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                  <li>Сохраняйте рабочий код из предыдущих этапов (не ломая его структуру).</li>
+                  <li>Реализуйте новую конструкцию темы «{topic.title}».</li>
+                  <li>После нажатия «Проверить» файл сохранится в схему проекта (<span className="mono">{getTopicFilename(language, topic, topicIndex)}</span>).</li>
+                </ul>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  step_{topicIndex + 1}.{language.fileExt}
+                  {getTopicFilename(language, topic, topicIndex)}
                 </span>
                 <button
                   type="button"
@@ -757,17 +848,36 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <CheckCircle2 size={18} color="var(--success)" />
-                    <span>{feedback}</span>
+                    <span>
+                      {feedback}
+                      {savedFilename && (
+                        <span className="mono" style={{ marginLeft: 6, fontSize: 12 }}>
+                          (сохранено в {savedFilename})
+                        </span>
+                      )}
+                    </span>
                   </div>
-                  {topicIndex + 1 < language.topics.length && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="btn btn-ink btn-sm"
-                      onClick={() => openTopic(language.topics[topicIndex + 1].id)}
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setSelectedTopicId(null);
+                        setLangSubTab('progress');
+                      }}
                     >
-                      К этапу {topicIndex + 2} <ArrowRight size={14} />
+                      <GitBranch size={13} /> Схема проекта
                     </button>
-                  )}
+                    {topicIndex + 1 < language.topics.length && (
+                      <button
+                        type="button"
+                        className="btn btn-ink btn-sm"
+                        onClick={() => openTopic(language.topics[topicIndex + 1].id)}
+                      >
+                        К этапу {topicIndex + 2} <ArrowRight size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
