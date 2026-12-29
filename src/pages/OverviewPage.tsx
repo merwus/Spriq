@@ -71,8 +71,8 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
     {
       id: 'ege',
       title: 'Экспресс-ЕГЭ',
-      desc: 'Короткие задания по русскому языку и профильной математике (1 часть).',
-      meta: data.egeSolved > 0 ? `Пройдено: ${data.egeSolved}` : '11 заданий',
+      desc: 'Все предметы, проверенные источники (ФИПИ, Кабанов, РЕШУ ЕГЭ) и проверка по критериям.',
+      meta: data.egeSolved > 0 ? `Пройдено: ${data.egeSolved}` : '12 направлений',
       icon: <GraduationCap size={20} strokeWidth={1.8} />,
     },
     {

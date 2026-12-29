@@ -27,5 +27,6 @@ dist-ssr
 backend/__pycache__/
 backend/.env
 backend/*.jsonl
+backend/*.db
 backend/.venv/
 

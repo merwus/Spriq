@@ -18,7 +18,12 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
+from ege_db import get_task_by_id, init_db, query_tasks
+from ege_parser import sync_subject_sources
 from nlp_engine import engine
+
+init_db()
 
 app = FastAPI(
     title="Spriq API",
@@ -54,6 +59,21 @@ class FeedbackRequest(BaseModel):
     module: str
     itemId: str
     message: str = Field(default="Ошибка в задании", max_length=500)
+
+
+class EgeCheckShortRequest(BaseModel):
+    taskId: str
+    answer: str
+
+
+class EgeCheckExtendedRequest(BaseModel):
+    taskId: str
+    solution: str
+    numericAnswer: str | None = None
+
+
+class EgeSyncRequest(BaseModel):
+    subject: str
 
 
 @app.get("/api/health")
@@ -138,3 +158,72 @@ def save_feedback(req: FeedbackRequest) -> dict:
     with FEEDBACK_FILE.open("a", encoding="utf-8") as fp:
         fp.write(json.dumps(record, ensure_ascii=False) + "\n")
     return {"ok": True}
+
+
+# --- ЕГЭ: все предметы, БД ответов, парсер и проверка по критериям ФИПИ ---
+
+def _norm_answer(value: str) -> str:
+    return value.strip().lower().replace("ё", "е").replace(",", ".").replace(" ", "")
+
+
+@app.get("/api/ege/subjects")
+def ege_subjects() -> dict:
+    return {"subjects": EGE_SUBJECTS, "rubrics": CRITERIA_RUBRICS}
+
+
+@app.get("/api/ege/tasks")
+def ege_tasks(subject: str | None = None, number: int | None = None, part: int | None = None) -> dict:
+    tasks = query_tasks(subject=subject, task_number=number, part=part)
+    # Не отдаём правильные ответы на клиент до проверки — только метаданные
+    public_tasks = [{k: v for k, v in t.items() if k not in ("correctAnswer", "numericAnswer")} for t in tasks]
+    return {"tasks": public_tasks, "total": len(public_tasks)}
+
+
+@app.post("/api/ege/check-short")
+def ege_check_short(req: EgeCheckShortRequest) -> dict:
+    task = get_task_by_id(req.taskId)
+    if not task:
+        raise HTTPException(status_code=404, detail="Задание не найдено в базе данных")
+    expected = str(task.get("correctAnswer") or "")
+    correct = bool(expected) and _norm_answer(req.answer) == _norm_answer(expected)
+    return {
+        "correct": correct,
+        "expectedAnswer": expected,
+        "points": task["maxPoints"] if correct else 0,
+        "maxPoints": task["maxPoints"],
+        "explanation": task["solutionText"],
+        "sourceName": task["sourceName"],
+        "sourceUrl": task["sourceUrl"],
+    }
+
+
+@app.post("/api/ege/check-extended")
+def ege_check_extended(req: EgeCheckExtendedRequest) -> dict:
+    task = get_task_by_id(req.taskId)
+    if not task:
+        raise HTTPException(status_code=404, detail="Задание не найдено в базе данных")
+    criteria_key = task.get("criteriaKey") or "general_extended"
+    rubric = CRITERIA_RUBRICS.get(criteria_key, CRITERIA_RUBRICS["general_extended"])
+    result = engine.evaluate_ege_extended(
+        subject=task["subject"],
+        task_prompt=task["prompt"],
+        criteria_key=criteria_key,
+        rubric=rubric,
+        user_solution=req.solution,
+        user_numeric=req.numericAnswer,
+        expected_numeric=task.get("numericAnswer"),
+    )
+    return {
+        **result,
+        "expectedNumeric": task.get("numericAnswer"),
+        "referenceSolution": task["solutionText"],
+        "sourceName": task["sourceName"],
+        "sourceUrl": task["sourceUrl"],
+    }
+
+
+@app.post("/api/ege/sync")
+def ege_sync(req: EgeSyncRequest) -> dict:
+    if not get_subject_meta(req.subject):
+        raise HTTPException(status_code=404, detail="Неизвестный предмет ЕГЭ")
+    return sync_subject_sources(req.subject)
