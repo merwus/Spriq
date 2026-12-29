@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Crosshair, Crown } from 'lucide-react';
 import { BattleshipGame } from '../components/BattleshipGame';
 import { ChessGame } from '../components/ChessGame';
@@ -9,8 +9,29 @@ interface GamesPageProps {
   onGameEnd: (won: boolean) => void;
 }
 
+const ACTIVE_GAME_KEY = 'spriq_games_active_v1';
+
+function loadActiveGame(): 'chess' | 'battleship' | null {
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_GAME_KEY);
+    if (raw === 'chess' || raw === 'battleship') return raw;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) {
-  const [game, setGame] = useState<'chess' | 'battleship' | null>(null);
+  const [game, setGame] = useState<'chess' | 'battleship' | null>(() => loadActiveGame());
+
+  useEffect(() => {
+    try {
+      if (game === null) window.localStorage.removeItem(ACTIVE_GAME_KEY);
+      else window.localStorage.setItem(ACTIVE_GAME_KEY, game);
+    } catch {
+      // ignore
+    }
+  }, [game]);
 
   return (
     <div>
@@ -19,7 +40,7 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
           <h1 className="page-title">Интеллектуальные мини-игры</h1>
           <p className="page-subtitle">
             Выберите игру: полноценные шахматы по правилам FIDE или морской бой с ручной
-            расстановкой флота и тактическим ботом.
+            расстановкой флота и тактическим ботом. Прогресс сохраняется автоматически при смене вкладок.
           </p>
         </div>
         <span className="badge tabular">
@@ -55,7 +76,7 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
             <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Морской бой</div>
             <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
               Ручная расстановка кораблей с поворотом и предпросмотром, кнопка случайной генерации,
-              анимации залпов и умный бот.
+              поэтапная анимация залпов и умный бот.
             </div>
           </button>
         </div>

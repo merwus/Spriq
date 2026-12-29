@@ -30,6 +30,20 @@ interface MathPageProps {
 
 type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz' | 'games';
 
+const SPRIKI_SECTION_KEY = 'spriq_spriki_section_v1';
+
+function loadSprikiSection(): SprikiSection | null {
+  try {
+    const raw = window.localStorage.getItem(SPRIKI_SECTION_KEY);
+    if (raw === 'math' || raw === 'logic' || raw === 'finance' || raw === 'blitz' || raw === 'games') {
+      return raw;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 interface TextProblem {
   id: string;
   category: string;
@@ -406,7 +420,16 @@ export function MathPage({
   onAnswer,
   onToast,
 }: MathPageProps) {
-  const [section, setSection] = useState<SprikiSection | null>(null);
+  const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection());
+
+  useEffect(() => {
+    try {
+      if (section === null) window.localStorage.removeItem(SPRIKI_SECTION_KEY);
+      else window.localStorage.setItem(SPRIKI_SECTION_KEY, section);
+    } catch {
+      // ignore
+    }
+  }, [section]);
   const [difficulty, setDifficulty] = useState<MathDifficulty | null>(null);
   const [problem, setProblem] = useState<MathProblem>(() =>
     generateMathProblem('elementary', !isPro),

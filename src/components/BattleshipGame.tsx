@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Play, RotateCw, Shuffle, Trash2 } from 'lucide-react';
 
 const SIZE = 10;
@@ -10,6 +10,8 @@ const SHIP_NAMES: Record<number, string> = {
   2: 'Эсминец',
   1: 'Катер',
 };
+
+const BATTLESHIP_STORAGE_KEY = 'spriq_battleship_state_v1';
 
 interface PlacedShip {
   id: string;
@@ -27,8 +29,40 @@ interface BoardState {
   marks: CellMark[][];
 }
 
+interface SavedBattleshipState {
+  phase: 'setup' | 'battle' | 'gameover';
+  turn: 'player' | 'bot';
+  playerShips: PlacedShip[];
+  playerMarks: CellMark[][];
+  enemyState: BoardState;
+  selectedLen: number;
+  horiz: boolean;
+  message: string;
+}
+
 function emptyMarks(): CellMark[][] {
   return Array.from({ length: SIZE }, () => Array<CellMark>(SIZE).fill('none'));
+}
+
+function loadSavedBattleship(): SavedBattleshipState | null {
+  try {
+    const raw = window.localStorage.getItem(BATTLESHIP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedBattleshipState>;
+    if (!parsed.phase || !Array.isArray(parsed.playerShips) || !parsed.enemyState) return null;
+    return {
+      phase: parsed.phase,
+      turn: parsed.turn === 'bot' ? 'bot' : 'player',
+      playerShips: parsed.playerShips,
+      playerMarks: Array.isArray(parsed.playerMarks) ? parsed.playerMarks : emptyMarks(),
+      enemyState: parsed.enemyState,
+      selectedLen: parsed.selectedLen ?? 4,
+      horiz: parsed.horiz !== false,
+      message: parsed.message ?? 'Ваш ход: выберите клетку на поле соперника.',
+    };
+  } catch {
+    return null;
+  }
 }
 
 function shipCells(r: number, c: number, len: number, horiz: boolean): Array<[number, number]> {
@@ -110,7 +144,10 @@ function applyShot(state: BoardState, r: number, c: number): {
   shipLen?: number;
 } {
   const marks = state.marks.map((row) => [...row]);
-  const ships = state.ships.map((s) => ({ ...s, cells: s.cells.map((pair) => [...pair] as [number, number]) }));
+  const ships = state.ships.map((s) => ({
+    ...s,
+    cells: s.cells.map((pair) => [...pair] as [number, number]),
+  }));
   const hitShip = findShipAt(ships, r, c);
 
   if (!hitShip) {
@@ -142,7 +179,7 @@ function pickBotTarget(state: BoardState): [number, number] | null {
   const isFree = (r: number, c: number) =>
     r >= 0 && r < SIZE && c >= 0 && c < SIZE && state.marks[r][c] === 'none';
 
-  // Если есть 2 попадания на одной линии — добиваем вдоль оси
+  // Если есть 2 попадания на одной линии — добиваем строго вдоль оси
   if (activeHits.length >= 2) {
     const sameRow = activeHits.every(([r]) => r === activeHits[0][0]);
     const sameCol = activeHits.every(([, c]) => c === activeHits[0][1]);
@@ -163,7 +200,7 @@ function pickBotTarget(state: BoardState): [number, number] | null {
     }
   }
 
-  // Если есть одно попадание — бьём по соседям
+  // Если есть одно попадание — проверяем соседей по очереди
   if (activeHits.length > 0) {
     const neighbors: Array<[number, number]> = [];
     for (const [hr, hc] of activeHits) {
@@ -181,7 +218,7 @@ function pickBotTarget(state: BoardState): [number, number] | null {
     }
   }
 
-  // Иначе случайная свободная клетка (с приоритетом шахматного паттерна для эффективности)
+  // Иначе случайная свободная клетка (с приоритетом шахматного паттерна)
   const checkerboard: Array<[number, number]> = [];
   const allFree: Array<[number, number]> = [];
   for (let r = 0; r < SIZE; r++) {
@@ -211,22 +248,123 @@ function getShipSegmentShape(ship: PlacedShip, r: number, c: number): React.CSSP
 }
 
 export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
-  const [phase, setPhase] = useState<'setup' | 'battle' | 'gameover'>('setup');
-  const [playerShips, setPlayerShips] = useState<PlacedShip[]>([]);
-  const [playerMarks, setPlayerMarks] = useState<CellMark[][]>(() => emptyMarks());
-  const [enemyState, setEnemyState] = useState<BoardState>(() => ({
-    ships: generateRandomFleet(),
-    marks: emptyMarks(),
-  }));
-  const [selectedLen, setSelectedLen] = useState<number>(4);
-  const [horiz, setHoriz] = useState(true);
+  const initialSaved = useMemo(() => loadSavedBattleship(), []);
+
+  const [phase, setPhase] = useState<'setup' | 'battle' | 'gameover'>(
+    () => initialSaved?.phase ?? 'setup',
+  );
+  const [turn, setTurn] = useState<'player' | 'bot'>(() => initialSaved?.turn ?? 'player');
+  const [playerShips, setPlayerShips] = useState<PlacedShip[]>(
+    () => initialSaved?.playerShips ?? [],
+  );
+  const [playerMarks, setPlayerMarks] = useState<CellMark[][]>(
+    () => initialSaved?.playerMarks ?? emptyMarks(),
+  );
+  const [enemyState, setEnemyState] = useState<BoardState>(
+    () =>
+      initialSaved?.enemyState ?? {
+        ships: generateRandomFleet(),
+        marks: emptyMarks(),
+      },
+  );
+  const [selectedLen, setSelectedLen] = useState<number>(() => initialSaved?.selectedLen ?? 4);
+  const [horiz, setHoriz] = useState<boolean>(() => initialSaved?.horiz ?? true);
   const [hoverCell, setHoverCell] = useState<[number, number] | null>(null);
+  const [enemyHoverCell, setEnemyHoverCell] = useState<[number, number] | null>(null);
   const [radarPulseKey, setRadarPulseKey] = useState(0);
+  const [playerRadarKey, setPlayerRadarKey] = useState(0);
   const [popKey, setPopKey] = useState(0);
   const [lastShotKey, setLastShotKey] = useState<string>('');
+  const [botShotSeq, setBotShotSeq] = useState(0);
   const [message, setMessage] = useState(
-    'Расставьте флот вручную на своём поле или нажмите «Случайная расстановка». Клавиша R — поворот.',
+    () =>
+      initialSaved?.message ??
+      'Расставьте флот вручную на своём поле или нажмите «Случайная расстановка». Клавиша R — поворот.',
   );
+
+  const botTimerRef = useRef<number | null>(null);
+  const playerBoardRef = useRef<BoardState>({ ships: playerShips, marks: playerMarks });
+  playerBoardRef.current = { ships: playerShips, marks: playerMarks };
+
+  // Автосохранение полного состояния боя / расстановки при любом изменении
+  useEffect(() => {
+    try {
+      const payload: SavedBattleshipState = {
+        phase,
+        turn,
+        playerShips,
+        playerMarks,
+        enemyState,
+        selectedLen,
+        horiz,
+        message,
+      };
+      window.localStorage.setItem(BATTLESHIP_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }, [phase, turn, playerShips, playerMarks, enemyState, selectedLen, horiz, message]);
+
+  // Поэтапная анимация ходов бота: каждый выстрел происходит с заметной паузой
+  useEffect(() => {
+    if (phase !== 'battle' || turn !== 'bot') return;
+
+    const delayMs = botShotSeq === 0 ? 580 : 720;
+    botTimerRef.current = window.setTimeout(() => {
+      const curPlayer = playerBoardRef.current;
+      const target = pickBotTarget(curPlayer);
+      if (!target) {
+        setTurn('player');
+        setBotShotSeq(0);
+        return;
+      }
+
+      const [tr, tc] = target;
+      const res = applyShot(curPlayer, tr, tc);
+      setPlayerShips(res.next.ships);
+      setPlayerMarks(res.next.marks);
+      setPlayerRadarKey((k) => k + 1);
+      setLastShotKey(`p_${tr}_${tc}_${Date.now()}`);
+
+      const coordLabel = `${LETTERS[tc]}${tr + 1}`;
+
+      if (res.outcome === 'miss') {
+        setMessage(`Соперник выстрелил в ${coordLabel} — мимо! Ваш ход.`);
+        botTimerRef.current = window.setTimeout(() => {
+          setTurn('player');
+          setBotShotSeq(0);
+        }, 320);
+        return;
+      }
+
+      if (res.next.ships.every((s) => s.sunk)) {
+        setPhase('gameover');
+        setTurn('player');
+        setBotShotSeq(0);
+        setMessage(`Попадание в ${coordLabel} — ваш последний корабль потоплен.`);
+        onGameEnd(false);
+        return;
+      }
+
+      if (res.outcome === 'sunk') {
+        setMessage(
+          `Соперник попал в ${coordLabel} и потопил ваш ${res.shipLen}-палубный корабль! Продолжает ход…`,
+        );
+      } else {
+        setMessage(`Попадание соперника в ${coordLabel}! Определяет направление…`);
+      }
+
+      // Продолжаем поэтапный ход бота следующим тиком эффекта
+      setBotShotSeq((s) => s + 1);
+    }, delayMs);
+
+    return () => {
+      if (botTimerRef.current !== null) {
+        window.clearTimeout(botTimerRef.current);
+        botTimerRef.current = null;
+      }
+    };
+  }, [phase, turn, botShotSeq, onGameEnd]);
 
   // Горячая клавиша R для поворота корабля во время расстановки
   useEffect(() => {
@@ -281,24 +419,37 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
     setPlayerMarks(emptyMarks());
     setEnemyState({ ships: generateRandomFleet(), marks: emptyMarks() });
     setPhase('battle');
+    setTurn('player');
+    setBotShotSeq(0);
     setRadarPulseKey((k) => k + 1);
-    setMessage('Бой начался! Стреляйте по акватории соперника.');
+    setMessage('Бой начался! Наведите курсор и стреляйте по акватории соперника.');
   }
 
   function handleFullReset() {
+    if (botTimerRef.current !== null) {
+      window.clearTimeout(botTimerRef.current);
+      botTimerRef.current = null;
+    }
     setPhase('setup');
+    setTurn('player');
+    setBotShotSeq(0);
     setPlayerShips([]);
     setPlayerMarks(emptyMarks());
     setEnemyState({ ships: generateRandomFleet(), marks: emptyMarks() });
     setSelectedLen(4);
     setHoriz(true);
     setHoverCell(null);
+    setEnemyHoverCell(null);
     setMessage('Расставьте флот вручную или нажмите «Случайная расстановка».');
+    try {
+      window.localStorage.removeItem(BATTLESHIP_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   }
 
   function handlePlayerCellClick(r: number, c: number) {
     if (phase !== 'setup') return;
-    // Если кликнули по уже стоящему кораблю — снимаем его для перестановки
     const existing = findShipAt(playerShips, r, c);
     if (existing) {
       const next = playerShips.filter((s) => s.id !== existing.id);
@@ -330,17 +481,22 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
     if (next.length === FLEET_TEMPLATE.length) {
       setMessage('Весь флот на позициях! Нажмите «В бой!» для начала сражения.');
     } else {
-      setMessage(`${SHIP_NAMES[selectedLen]} установлен. Осталось кораблей: ${FLEET_TEMPLATE.length - next.length}.`);
+      setMessage(
+        `${SHIP_NAMES[selectedLen]} установлен. Осталось кораблей: ${FLEET_TEMPLATE.length - next.length}.`,
+      );
     }
   }
 
   function handleShootEnemy(r: number, c: number) {
-    if (phase !== 'battle') return;
+    if (phase !== 'battle' || turn !== 'player') return;
     if (enemyState.marks[r][c] !== 'none') return;
 
     const { next: nextEnemy, outcome, shipLen } = applyShot(enemyState, r, c);
     setEnemyState(nextEnemy);
+    setEnemyHoverCell(null);
     setLastShotKey(`e_${r}_${c}_${Date.now()}`);
+
+    const coordLabel = `${LETTERS[c]}${r + 1}`;
 
     if (outcome === 'hit' || outcome === 'sunk') {
       if (nextEnemy.ships.every((s) => s.sunk)) {
@@ -351,46 +507,16 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
       }
       setMessage(
         outcome === 'sunk'
-          ? `Корабль соперника (${shipLen}-палубный) потоплен! Стреляйте снова.`
-          : 'Есть попадание! Ваш дополнительный выстрел.',
+          ? `Выстрел в ${coordLabel}: корабль (${shipLen}-палубный) потоплен! Стреляйте снова.`
+          : `Выстрел в ${coordLabel}: попадание! Ваш дополнительный выстрел.`,
       );
       return;
     }
 
-    // Ход бота (продолжает стрелять пока попадает)
-    let curPlayer: BoardState = { ships: playerShips, marks: playerMarks };
-    let botHits = 0;
-    let botSunk = false;
-    setRadarPulseKey((k) => k + 1);
-
-    for (let step = 0; step < 12; step++) {
-      const target = pickBotTarget(curPlayer);
-      if (!target) break;
-      const res = applyShot(curPlayer, target[0], target[1]);
-      curPlayer = res.next;
-      setLastShotKey(`p_${target[0]}_${target[1]}_${Date.now()}`);
-      if (res.outcome === 'miss') break;
-      botHits += 1;
-      if (res.outcome === 'sunk') botSunk = true;
-      if (curPlayer.ships.every((s) => s.sunk)) {
-        setPlayerShips(curPlayer.ships);
-        setPlayerMarks(curPlayer.marks);
-        setPhase('gameover');
-        setMessage('Флот потерян. Попробуйте новую расстановку!');
-        onGameEnd(false);
-        return;
-      }
-    }
-
-    setPlayerShips(curPlayer.ships);
-    setPlayerMarks(curPlayer.marks);
-    setMessage(
-      botSunk
-        ? 'Мимо. Бот потопил один из ваших кораблей — ваш ход!'
-        : botHits > 0
-          ? `Мимо. Бот задел ваш флот (${botHits}×) — ваш ход!`
-          : 'Мимо. Бот тоже промахнулся — стреляйте!',
-    );
+    // Промах — передаём поэтапный ход боту
+    setMessage(`Выстрел в ${coordLabel} — мимо. Соперник прицеливается…`);
+    setBotShotSeq(0);
+    setTurn('bot');
   }
 
   // Предпросмотр корабля при наведении во время расстановки
@@ -447,7 +573,6 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
 
     return (
       <div style={{ position: 'relative' }}>
-        {/* Верхние координаты А–К */}
         <div
           style={{
             display: 'grid',
@@ -468,7 +593,6 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         </div>
 
         <div style={{ display: 'flex', gap: 4, alignItems: 'stretch' }}>
-          {/* Левые координаты 1–10 */}
           <div
             style={{
               display: 'grid',
@@ -487,10 +611,12 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
             ))}
           </div>
 
-          {/* Сама сетка 10×10 */}
           <div
             className="bs-board-ocean"
-            onMouseLeave={() => !isEnemy && setHoverCell(null)}
+            onMouseLeave={() => {
+              if (!isEnemy) setHoverCell(null);
+              else setEnemyHoverCell(null);
+            }}
             onContextMenu={(e) => {
               if (!isEnemy && phase === 'setup') {
                 e.preventDefault();
@@ -512,7 +638,10 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
             }}
           >
             {isEnemy && phase === 'battle' && (
-              <div key={`radar_${radarPulseKey}`} className="bs-radar-beam" />
+              <div key={`radar_e_${radarPulseKey}`} className="bs-radar-beam" />
+            )}
+            {!isEnemy && phase === 'battle' && turn === 'bot' && (
+              <div key={`radar_p_${playerRadarKey}`} className="bs-radar-beam" />
             )}
 
             {Array.from({ length: SIZE }, (_, r) =>
@@ -522,6 +651,9 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                 const ship = findShipAt(ships, r, c);
                 const showShip = Boolean(ship && (!isEnemy || ship.sunk || revealEnemy));
                 const isPreview = !isEnemy && phase === 'setup' && previewSet.cells.has(key);
+                const canAim = isEnemy && phase === 'battle' && turn === 'player' && mark === 'none';
+                const isAimingHere =
+                  canAim && enemyHoverCell?.[0] === r && enemyHoverCell?.[1] === c;
                 const isHit = mark === 'hit';
                 const isMiss = mark === 'miss';
                 const isAuto = mark === 'auto_clear';
@@ -532,19 +664,24 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                   cellBg = previewSet.valid
                     ? 'rgba(45, 212, 191, 0.48)'
                     : 'rgba(248, 113, 113, 0.56)';
+                } else if (isAimingHere) {
+                  cellBg = 'rgba(148, 163, 184, 0.28)';
                 }
 
                 return (
                   <button
                     key={key}
                     type="button"
-                    onMouseEnter={() => !isEnemy && phase === 'setup' && setHoverCell([r, c])}
+                    onMouseEnter={() => {
+                      if (!isEnemy && phase === 'setup') setHoverCell([r, c]);
+                      else if (canAim) setEnemyHoverCell([r, c]);
+                    }}
                     onClick={() =>
                       isEnemy ? handleShootEnemy(r, c) : handlePlayerCellClick(r, c)
                     }
                     disabled={
                       isEnemy
-                        ? phase !== 'battle' || mark !== 'none'
+                        ? phase !== 'battle' || turn !== 'player' || mark !== 'none'
                         : phase !== 'setup'
                     }
                     aria-label={`${isEnemy ? 'Соперник' : 'Вы'} ${LETTERS[c]}${r + 1}`}
@@ -559,21 +696,26 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                       padding: 0,
                       border: isPreview
                         ? `1px solid ${previewSet.valid ? '#5eead4' : '#fca5a5'}`
-                        : '1px solid rgba(255,255,255,0.11)',
+                        : isAimingHere
+                          ? '1px solid rgba(203, 213, 225, 0.75)'
+                          : '1px solid rgba(255,255,255,0.11)',
                       borderRadius: 4,
                       background: cellBg,
-                      cursor:
-                        isEnemy && phase === 'battle' && mark === 'none'
-                          ? 'crosshair'
-                          : !isEnemy && phase === 'setup'
-                            ? 'pointer'
-                            : 'default',
+                      cursor: canAim
+                        ? 'pointer'
+                        : !isEnemy && phase === 'setup'
+                          ? 'pointer'
+                          : 'default',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
+                      transition: 'background-color 140ms ease, border-color 140ms ease',
                     }}
                   >
+                    {/* Анимированный серый крестик прицела при наведении на поле соперника */}
+                    {isAimingHere && <span className="bs-aim-cross" />}
+
                     {/* Корпус корабля */}
                     {showShip && ship && (
                       <span
@@ -596,6 +738,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
+                          transition: 'background 300ms ease, border-color 300ms ease',
                           ...getShipSegmentShape(ship, r, c),
                         }}
                       >
@@ -686,8 +829,15 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 500 }}>
-          <Crosshair size={16} color="var(--accent)" />
+          <Crosshair size={16} color={turn === 'bot' ? 'var(--warning)' : 'var(--accent)'} />
           <span>{message}</span>
+          {phase === 'battle' && turn === 'bot' && (
+            <span style={{ display: 'inline-flex', gap: 3, color: 'var(--warning)' }}>
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -705,7 +855,6 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
 
       {phase === 'setup' ? (
         <div className="game-split-layout">
-          {/* Поле ручной расстановки */}
           <div className="card" style={{ padding: 16 }}>
             <div className="section-title" style={{ fontSize: 13.5, marginBottom: 10 }}>
               Ваше поле — расставьте корабли ({playerShips.length}/10)
@@ -713,7 +862,6 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
             {renderOceanBoard(false)}
           </div>
 
-          {/* Док кораблей и управление */}
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 15 }}>Док флота</strong>

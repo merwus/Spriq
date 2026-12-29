@@ -1,7 +1,26 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { ArrowUpDown, RotateCcw, Undo2 } from 'lucide-react';
 import { ChessPieceSvg } from './ChessPieces';
+
+const CHESS_STORAGE_KEY = 'spriq_chess_state_v1';
+
+interface SavedChessState {
+  pgn: string;
+  flipped: boolean;
+  reported: boolean;
+  lastMove: { from: string; to: string; captured: boolean; seq: number } | null;
+}
+
+function loadSavedChess(): SavedChessState | null {
+  try {
+    const raw = window.localStorage.getItem(CHESS_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedChessState;
+  } catch {
+    return null;
+  }
+}
 
 const PIECE_VALUE: Record<string, number> = {
   p: 1,
@@ -69,23 +88,88 @@ function findKingSquare(game: Chess, color: 'w' | 'b'): Square | null {
 }
 
 export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
-  const [game, setGame] = useState(() => new Chess());
+  const initialSaved = useMemo(() => loadSavedChess(), []);
+  const [game, setGame] = useState(() => {
+    const g = new Chess();
+    if (initialSaved?.pgn) {
+      try {
+        g.loadPgn(initialSaved.pgn);
+      } catch {
+        // Fallback to clean board
+      }
+    }
+    return g;
+  });
   const [selected, setSelected] = useState<Square | null>(null);
-  const [flipped, setFlipped] = useState(false);
+  const [flipped, setFlipped] = useState(() => Boolean(initialSaved?.flipped));
   const [botThinking, setBotThinking] = useState(false);
   const [lastMove, setLastMove] = useState<{
     from: string;
     to: string;
     captured: boolean;
     seq: number;
-  } | null>(null);
+  } | null>(() => initialSaved?.lastMove ?? null);
   const [pendingPromotion, setPendingPromotion] = useState<{
     from: Square;
     to: Square;
   } | null>(null);
-  const [reported, setReported] = useState(false);
+  const [reported, setReported] = useState(() => Boolean(initialSaved?.reported));
   const boardRef = useRef<HTMLDivElement | null>(null);
-  const seqRef = useRef(0);
+  const seqRef = useRef(initialSaved?.lastMove?.seq ?? 0);
+  const botTimerRef = useRef<number | null>(null);
+
+  // Сохраняем текущую партию при каждом ходе/перевороте, чтобы смена вкладки не сбрасывала процесс
+  useEffect(() => {
+    try {
+      const payload: SavedChessState = {
+        pgn: game.pgn(),
+        flipped,
+        reported,
+        lastMove,
+      };
+      window.localStorage.setItem(CHESS_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }, [game, flipped, reported, lastMove]);
+
+  // Если вкладку переключили прямо во время хода бота — аккуратно завершаем ход при возвращении
+  useEffect(() => {
+    if (game.isGameOver() || game.turn() !== 'b') return;
+    setBotThinking(true);
+    botTimerRef.current = window.setTimeout(() => {
+      const afterBot = new Chess();
+      try {
+        if (game.pgn()) afterBot.loadPgn(game.pgn());
+        else afterBot.load(game.fen());
+      } catch {
+        afterBot.load(game.fen());
+      }
+      const san = pickBotChessMove(afterBot);
+      if (san) {
+        const botMv = afterBot.move(san);
+        seqRef.current += 1;
+        setLastMove({
+          from: botMv.from,
+          to: botMv.to,
+          captured: Boolean(botMv.captured),
+          seq: seqRef.current,
+        });
+        setGame(afterBot);
+        if (!reported && afterBot.isGameOver()) {
+          setReported(true);
+          onGameEnd(afterBot.isCheckmate() && afterBot.turn() === 'b');
+        }
+      }
+      setBotThinking(false);
+    }, 360);
+    return () => {
+      if (botTimerRef.current !== null) {
+        window.clearTimeout(botTimerRef.current);
+        botTimerRef.current = null;
+      }
+    };
+  }, [game, reported, onGameEnd]);
 
   const files = flipped
     ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']
@@ -153,7 +237,13 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   }
 
   function commitPlayerMove(from: Square, to: Square, promotion: PieceSymbol = 'q') {
-    const next = new Chess(game.fen());
+    const next = new Chess();
+    try {
+      if (game.pgn()) next.loadPgn(game.pgn());
+      else next.load(game.fen());
+    } catch {
+      next.load(game.fen());
+    }
     const mv = next.move({ from, to, promotion });
     if (!mv) return;
     seqRef.current += 1;
@@ -162,27 +252,6 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
     setLastMove({ from: mv.from, to: mv.to, captured: Boolean(mv.captured), seq: seqRef.current });
     setGame(next);
     finishIfNeeded(next);
-
-    if (!next.isGameOver()) {
-      setBotThinking(true);
-      window.setTimeout(() => {
-        const afterBot = new Chess(next.fen());
-        const san = pickBotChessMove(afterBot);
-        if (san) {
-          const botMv = afterBot.move(san);
-          seqRef.current += 1;
-          setLastMove({
-            from: botMv.from,
-            to: botMv.to,
-            captured: Boolean(botMv.captured),
-            seq: seqRef.current,
-          });
-          setGame(afterBot);
-          finishIfNeeded(afterBot);
-        }
-        setBotThinking(false);
-      }, 360);
-    }
   }
 
   function handleSquareClick(sq: Square) {
@@ -211,17 +280,32 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   }
 
   function resetGame() {
+    if (botTimerRef.current !== null) {
+      window.clearTimeout(botTimerRef.current);
+      botTimerRef.current = null;
+    }
     setGame(new Chess());
     setSelected(null);
     setLastMove(null);
     setPendingPromotion(null);
     setBotThinking(false);
     setReported(false);
+    try {
+      window.localStorage.removeItem(CHESS_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   }
 
   function undoMove() {
     if (botThinking) return;
-    const next = new Chess(game.fen());
+    const next = new Chess();
+    try {
+      if (game.pgn()) next.loadPgn(game.pgn());
+      else next.load(game.fen());
+    } catch {
+      next.load(game.fen());
+    }
     next.undo();
     next.undo();
     setSelected(null);
