@@ -10,6 +10,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { LogicSection } from '../components/LogicSection';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
 
@@ -333,33 +334,6 @@ function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean):
   };
 }
 
-const LOGIC_BANK: TextProblem[] = [
-  {
-    id: 'lg_1',
-    category: 'Числовые последовательности',
-    question: 'Продолжите последовательность: 2, 6, 12, 20, 30, …',
-    options: ['38', '40', '42', '44'],
-    correctIndex: 2,
-    explanation: 'Разности растут на +2: +4, +6, +8, +10, значит дальше +12 ⇒ 42.',
-  },
-  {
-    id: 'lg_2',
-    category: 'Логика',
-    question: 'В комнате 3 лампочки, а снаружи 3 выключателя. За какое минимальное число заходов в комнату можно точно определить, какой выключатель к какой лампочке относится?',
-    options: ['1', '2', '3', '4'],
-    correctIndex: 0,
-    explanation: 'Включить первый на 2 минуты и выключить, включить второй и войти: горящая — №2, тёплая выключенная — №1, холодная — №3.',
-  },
-  {
-    id: 'lg_3',
-    category: 'Комбинаторика',
-    question: 'Сколькими способами можно расставить 4 разные книги на одной полке?',
-    options: ['12', '16', '24', '32'],
-    correctIndex: 2,
-    explanation: 'Число перестановок: 4! = 4 × 3 × 2 × 1 = 24.',
-  },
-];
-
 const FINANCE_BANK: TextProblem[] = [
   {
     id: 'fn_1',
@@ -469,8 +443,7 @@ export function MathPage({
     return () => window.removeEventListener('keydown', onKey);
   }, [nextMath, pickMath, problem.options, section, selected]);
 
-  const textBank =
-    section === 'logic' ? LOGIC_BANK : section === 'finance' ? FINANCE_BANK : BLITZ_BANK;
+  const textBank = section === 'finance' ? FINANCE_BANK : BLITZ_BANK;
   const currentText = textBank[textIdx % textBank.length];
 
   const accuracy = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
@@ -685,8 +658,19 @@ export function MathPage({
         </>
       )}
 
-      {/* Подразделы: Логика / Финансы / Блиц */}
-      {section !== 'math' && currentText && (
+      {/* Подраздел: Логика (10 видов заданий + Судоку + спички, 3 уровня) */}
+      {section === 'logic' && (
+        <LogicSection
+          onResult={(ok) => {
+            const nextStreak = ok ? streak + 1 : 0;
+            setStreak(nextStreak);
+            onAnswer(ok, nextStreak);
+          }}
+        />
+      )}
+
+      {/* Подразделы: Финансы / Блиц */}
+      {section !== 'math' && section !== 'logic' && currentText && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <span className={`badge ${currentText.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
