@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ProgLanguage, ProgTopic } from '../data/programmingCurriculum';
 import {
+  generateAdaptedCode,
   getLanguageFiles,
   getTopicFilename,
   type SavedCodeFile,
@@ -30,26 +31,6 @@ const GAP_X = 56;
 const GAP_Y = 48;
 const COLS = 3;
 const PAD = 24;
-
-function generateAdaptedCode(
-  language: ProgLanguage,
-  topic: ProgTopic,
-  idx: number,
-  prevUserFile: SavedCodeFile | null,
-): string {
-  const comment = language.id === 'python' ? '#' : language.id === 'sql' ? '--' : '//';
-  const prevNote = prevUserFile
-    ? `${comment} Интеграция с вашим файлом: ${prevUserFile.filename} (${prevUserFile.lineCount} строк)`
-    : `${comment} Автогенерация для этапа ${idx + 1}: ${topic.title}`;
-
-  return [
-    `${comment} [сгенерировано] Этап ${idx + 1} был пропущен`,
-    prevNote,
-    `${comment} Код адаптирован для совместимости с остальной частью проекта.`,
-    '',
-    topic.solutionCode,
-  ].join('\n');
-}
 
 interface SchemaNode {
   topic: ProgTopic;

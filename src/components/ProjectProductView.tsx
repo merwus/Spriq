@@ -10,7 +10,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { ProgLanguage } from '../data/programmingCurriculum';
-import { getLanguageFiles } from '../services/projectFilesStore';
+import {
+  assembleProjectFiles,
+  getLanguageFiles,
+} from '../services/projectFilesStore';
 import { runSqlTask } from '../services/sqlRunner';
 
 interface ProjectProductViewProps {
@@ -33,6 +36,8 @@ interface CachedBuild {
   engine: string;
   durationMs: number;
   compiledFiles: string[];
+  userFileCount: number;
+  generatedFileCount: number;
   stdout: string;
   stderr: string;
   symbols: string[];
@@ -108,24 +113,23 @@ export function ProjectProductView({
   solvedIds,
   onOpenLearning,
 }: ProjectProductViewProps) {
-  const filesMap = useMemo(
-    () => getLanguageFiles(language.id),
-    [language.id, solvedIds],
+  const assembled = useMemo(
+    () => assembleProjectFiles(language, solvedIds),
+    [language, solvedIds],
   );
-  const userFiles = useMemo(
-    () =>
-      Object.values(filesMap)
-        .sort((a, b) => a.filename.localeCompare(b.filename))
-        .map((f) => ({ path: f.filename, code: f.code })),
-    [filesMap],
-  );
+  const projectFiles = assembled.files;
+  const userFileCount = projectFiles.filter((f) => f.origin === 'user').length;
+  const generatedFileCount = projectFiles.filter((f) => f.origin === 'generated').length;
+
+  // Сохраняем ссылку на filesMap чтобы ESLint/TS видели актуальность
+  useMemo(() => getLanguageFiles(language.id), [language.id, solvedIds]);
 
   // По умолчанию показываем ПОСЛЕДНИЙ запомненный результат сборки (без автокомпиляции!)
   const [build, setBuild] = useState<CachedBuild | null>(() => readBuildCache(language.id));
   const [compiling, setCompiling] = useState(false);
 
   async function handleCompile() {
-    if (userFiles.length === 0) return;
+    if (projectFiles.length === 0) return;
     setCompiling(true);
     const t0 = performance.now();
 
@@ -137,16 +141,17 @@ export function ProjectProductView({
       const errLines: string[] = [];
       let status: 'ok' | 'warn' | 'error' = 'ok';
 
-      for (const f of userFiles) {
+      for (const f of projectFiles) {
         const res = await runSqlTask(f.code, f.code);
+        const tag = f.origin === 'generated' ? 'сгенерировано' : 'создано пользователем';
         if (res.ok) {
-          outLines.push(`[OK] ${f.path}: строк возвращено — ${res.rows.length}`);
+          outLines.push(`[OK] ${f.path} (${tag}): строк — ${res.rows.length}`);
           if (res.columns.length > 0) {
-            tables.push({ filename: f.path, columns: res.columns, rows: res.rows });
+            tables.push({ filename: `${f.path} • ${tag}`, columns: res.columns, rows: res.rows });
           }
         } else {
           status = 'error';
-          errLines.push(`[SQL Error] ${f.path}: ${res.error}`);
+          errLines.push(`[SQL Error] ${f.path} (${tag}): ${res.error}`);
         }
       }
 
@@ -160,7 +165,9 @@ export function ProjectProductView({
         status,
         engine: 'sql.js (SQLite WASM)',
         durationMs: Math.round(performance.now() - t0),
-        compiledFiles: userFiles.map((f) => f.path),
+        compiledFiles: projectFiles.map((f) => f.path),
+        userFileCount,
+        generatedFileCount,
         stdout: outLines.join('\n'),
         stderr: errLines.join('\n'),
         symbols: [],
@@ -168,11 +175,12 @@ export function ProjectProductView({
       };
     } else {
       let handled = false;
+      const payloadFiles = projectFiles.map((f) => ({ path: f.path, code: f.code }));
       try {
         const res = await fetch('/api/project/compile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lang: language.id, files: userFiles }),
+          body: JSON.stringify({ lang: language.id, files: payloadFiles }),
         });
         if (res.ok) {
           const data = (await res.json()) as {
@@ -193,7 +201,9 @@ export function ProjectProductView({
             status: data.status,
             engine: data.engine,
             durationMs: data.durationMs,
-            compiledFiles: userFiles.map((f) => f.path),
+            compiledFiles: projectFiles.map((f) => f.path),
+            userFileCount,
+            generatedFileCount,
             stdout: data.stdout,
             stderr: data.stderr,
             symbols: data.symbols,
@@ -205,7 +215,7 @@ export function ProjectProductView({
       }
 
       if (!handled) {
-        const local = localStaticCheck(userFiles);
+        const local = localStaticCheck(payloadFiles);
         nextBuild = {
           langId: language.id,
           timestamp: new Date().toLocaleTimeString('ru-RU', {
@@ -216,7 +226,9 @@ export function ProjectProductView({
           status: local.status,
           engine: 'local-static-checker (запустите backend для полного запуска)',
           durationMs: Math.round(performance.now() - t0),
-          compiledFiles: userFiles.map((f) => f.path),
+          compiledFiles: projectFiles.map((f) => f.path),
+          userFileCount,
+          generatedFileCount,
           stdout: local.stdout,
           stderr: local.stderr,
           symbols: local.symbols,
@@ -236,16 +248,16 @@ export function ProjectProductView({
         <div>
           <strong style={{ fontSize: 16, display: 'block' }}>{language.petProject.title}</strong>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            {userFiles.length === 0
-              ? 'Пока нет сохранённых файлов. Напишите первый этап в разделе «Обучение».'
+            {projectFiles.length === 0
+              ? 'Пока нет пройденных этапов. Выполните первый этап в разделе «Обучение».'
               : build
-                ? `Последняя сборка: ${build.timestamp} (${build.durationMs} мс) • файлов в сборке: ${userFiles.length}`
-                : `Готово к компиляции файлов: ${userFiles.length}. Нажмите кнопку, чтобы собрать проект.`}
+                ? `Последняя сборка: ${build.timestamp} (${build.durationMs} мс) • всего файлов: ${build.compiledFiles.length} (ваших: ${build.userFileCount ?? userFileCount}, сгенерировано: ${build.generatedFileCount ?? generatedFileCount})`
+                : `Готово к компиляции всех файлов проекта: ${projectFiles.length} (ваших: ${userFileCount}, сгенерировано: ${generatedFileCount}).`}
           </span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {userFiles.length === 0 ? (
+          {projectFiles.length === 0 ? (
             <button type="button" className="btn btn-primary" onClick={onOpenLearning}>
               Открыть Обучение <ArrowRight size={15} />
             </button>
