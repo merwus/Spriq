@@ -1141,3 +1141,16 @@ a:focus-visible {
   font-weight: 800;
   animation: blinkCursor 0.85s steps(1) infinite;
 }
+
+.defense-entry-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(290px, 0.86fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .defense-entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

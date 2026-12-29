@@ -190,12 +190,11 @@ export function DefensePage({
 
   return (
     <div>
-      <div className="page-header no-print">
+      <div className="page-header no-print" style={{ marginBottom: 14 }}>
         <div>
-          <h1 className="page-title">Спринт-защита</h1>
-          <p className="page-subtitle">
-            Загрузите отчёт, курсовую или код. ИИ разберёт каждый раздел и подготовит два режима:
-            ясное «Объяснение» выполненной работы и тест-тренажёр «Защита» с вопросами по разделам.
+          <h1 className="page-title" style={{ fontSize: 23 }}>Спринт-защита</h1>
+          <p className="page-subtitle" style={{ fontSize: 13 }}>
+            Загрузите отчёт, курсовую или код — получите понятное «Объяснение» и тест-тренажёр «Защита».
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -217,9 +216,9 @@ export function DefensePage({
         </div>
       </div>
 
-      {/* Ввод работы: слева — пример bubble_sort.py + визуализация + демо Q&A, справа — крупная загрузка и формат */}
+      {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (всё на одном экране при 100%) */}
       {!analyzing && !result && (
-        <div className="grid-2" style={{ alignItems: 'start', gap: 18 }}>
+        <div className="defense-entry-grid">
           <DefenseBubbleDemo
             docName={docName}
             text={text}
