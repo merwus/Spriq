@@ -1,9 +1,28 @@
+import { CPP_MASTERY_TOPICS } from './mastery/cppMastery';
+import { GO_MASTERY_TOPICS } from './mastery/goMastery';
+import { JAVA_MASTERY_TOPICS } from './mastery/javaMastery';
+import { PYTHON_MASTERY_TOPICS } from './mastery/pythonMastery';
+import { RUST_MASTERY_TOPICS } from './mastery/rustMastery';
+import { SQL_MASTERY_TOPICS } from './mastery/sqlMastery';
+import { TYPESCRIPT_MASTERY_TOPICS } from './mastery/typescriptMastery';
+
 export type ProgLangId = 'python' | 'sql' | 'typescript' | 'go' | 'rust' | 'cpp' | 'java';
+
+export interface TopicDeepDive {
+  internals: string;
+  semantics: string[];
+  performance: string;
+  idiomaticBad: string;
+  idiomaticGood: string;
+  pitfalls: string[];
+  interviewQA: Array<{ q: string; a: string }>;
+  references?: CourseSource[];
+}
 
 export interface ProgTopic {
   id: string;
   title: string;
-  level: 'Базовый' | 'Средний' | 'Продвинутый';
+  level: 'Базовый' | 'Средний' | 'Продвинутый' | 'Экспертный';
   theory: string;
   example: string;
   taskPrompt: string;
@@ -15,6 +34,8 @@ export interface ProgTopic {
   milestone?: string;
   addonId?: string;
   filePath?: string;
+  masteryGroup?: string;
+  deepDive?: TopicDeepDive;
 }
 
 export interface CourseSource {
@@ -77,7 +98,7 @@ function makeTopic(
   };
 }
 
-export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
+const RAW_PROGRAMMING_LANGUAGES: ProgLanguage[] = [
   {
     id: 'python',
     name: 'Python',
@@ -608,6 +629,23 @@ export const PROGRAMMING_LANGUAGES: ProgLanguage[] = [
     ],
   },
 ];
+
+const MASTERY_EXTRAS: Record<ProgLangId, ProgTopic[]> = {
+  python: PYTHON_MASTERY_TOPICS,
+  sql: SQL_MASTERY_TOPICS,
+  typescript: TYPESCRIPT_MASTERY_TOPICS,
+  go: GO_MASTERY_TOPICS,
+  rust: RUST_MASTERY_TOPICS,
+  cpp: CPP_MASTERY_TOPICS,
+  java: JAVA_MASTERY_TOPICS,
+};
+
+export const PROGRAMMING_LANGUAGES: ProgLanguage[] = RAW_PROGRAMMING_LANGUAGES.map(
+  (lang) => ({
+    ...lang,
+    topics: [...lang.topics, ...(MASTERY_EXTRAS[lang.id] ?? [])],
+  }),
+);
 
 export const TOTAL_PROG_TOPICS = PROGRAMMING_LANGUAGES.reduce(
   (sum, lang) => sum + lang.topics.length,

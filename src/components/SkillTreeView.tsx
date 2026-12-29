@@ -237,17 +237,21 @@ export function SkillTreeView({
             const { addon } = node;
             const isSelected = selectedSet.has(addon.id);
             const isRecommended = recommendedSet.has(addon.id);
+            const isOptional = recommendedAddonIds.length > 0 && !isRecommended;
             const doneCount = addon.topics.filter((t) => solvedIds.includes(t.id)).length;
 
             return (
               <button
                 key={node.id}
                 type="button"
+                className={isOptional && !isSelected ? 'optional-dim' : undefined}
                 onClick={() => onToggleAddon(addon.id)}
                 title={
                   isSelected
                     ? `Убрать дополнение «${addon.name}» из программы`
-                    : `Добавить дополнение «${addon.name}» (+${addon.topics.length} тем)`
+                    : `Добавить дополнение «${addon.name}» (+${addon.topics.length} тем)${
+                        isOptional ? ' — необязательно для текущего проекта' : ''
+                      }`
                 }
                 style={{
                   position: 'absolute',
@@ -270,6 +274,7 @@ export function SkillTreeView({
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                   transition: 'all 0.16s ease',
+                  opacity: isOptional && isSelected ? 0.82 : undefined,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -342,7 +347,7 @@ export function SkillTreeView({
                       : `+${addon.topics.length} темы`}
                   </span>
 
-                  {isRecommended && (
+                  {isRecommended ? (
                     <span
                       style={{
                         display: 'inline-flex',
@@ -359,7 +364,21 @@ export function SkillTreeView({
                     >
                       <Sparkles size={9} /> для проекта
                     </span>
-                  )}
+                  ) : isOptional ? (
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 600,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        background: 'var(--surface-subtle)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      необязательно
+                    </span>
+                  ) : null}
                 </div>
               </button>
             );

@@ -1,4 +1,4 @@
-import type { PetProjectSpec, ProgLangId, ProgLanguage } from './programmingCurriculum';
+import type { PetProjectSpec, ProgLangId, ProgLanguage, ProgTopic } from './programmingCurriculum';
 
 export interface PetProjectOption extends PetProjectSpec {
   id: string;
@@ -629,4 +629,80 @@ export function getActivePetProject(
   if (!id) return null;
   const list = PET_PROJECTS_CATALOG[lang.id] ?? [];
   return list.find((p) => p.id === id) ?? null;
+}
+
+/**
+ * Темы, которые НЕ обязательны для сборки конкретного целевого пет-проекта,
+ * но нужны для полного владения языком. В списке тем они отображаются
+ * частично прозрачными, чтобы можно было легко сфокусироваться на ядре проекта.
+ */
+export const OPTIONAL_TOPICS_BY_PROJECT: Record<string, string[]> = {
+  // Python
+  py_dag_orchestrator: ['py_descriptors', 'py_metaclasses', 'py_security_std'],
+  py_fastapi_market: ['py_descriptors', 'py_metaclasses', 'py_memory_slots', 'py_gil_concurrency', 'py_gen'],
+  py_quant_analytics: ['py_descriptors', 'py_metaclasses', 'py_async', 'py_asyncio_deep', 'py_context_mgr', 'py_security_std'],
+  py_celery_hub: ['py_descriptors', 'py_metaclasses', 'py_memory_slots', 'py_packaging_profiling'],
+  py_qa_platform: ['py_descriptors', 'py_metaclasses', 'py_memory_slots', 'py_gil_concurrency', 'py_asyncio_deep'],
+
+  // SQL
+  sql_edtech_dwh: ['sql_isolation', 'sql_transactions', 'sql_views_triggers'],
+  sql_ecom_clickhouse: ['sql_recursive_cte', 'sql_normalization', 'sql_views_triggers'],
+  sql_fintech_fraud: ['sql_recursive_cte', 'sql_views_triggers'],
+  sql_airflow_dbt: ['sql_isolation', 'sql_self_join', 'sql_views_triggers'],
+  sql_saas_mrr: ['sql_recursive_cte', 'sql_isolation', 'sql_explain', 'sql_indexes', 'sql_transactions'],
+
+  // TypeScript
+  ts_kanban_workspace: ['ts_overloads', 'ts_conditional_infer', 'ts_mapped_types', 'ts_ambient_dts', 'ts_classes'],
+  ts_saas_lms: ['ts_overloads', 'ts_conditional_infer', 'ts_ambient_dts'],
+  ts_micro_crm: ['ts_template_literals', 'ts_conditional_infer', 'ts_ambient_dts'],
+  ts_design_studio: ['ts_classes', 'ts_overloads', 'ts_event_loop', 'ts_ambient_dts'],
+  ts_api_gateway: ['ts_template_literals', 'ts_mapped_types', 'ts_ambient_dts'],
+
+  // Go
+  go_health_mesh: ['go_generics', 'go_mem_gc', 'go_type_switch'],
+  go_grpc_orders: ['go_mem_gc', 'go_generics', 'go_worker_pool'],
+  go_api_gateway: ['go_generics', 'go_type_switch', 'go_iota_const'],
+  go_log_aggregator: ['go_generics', 'go_type_switch', 'go_closures_variadic'],
+  go_notify_hub: ['go_generics', 'go_mem_gc', 'go_worker_pool', 'go_embedding'],
+
+  // Rust
+  rust_search_engine: ['rs_unsafe_ffi', 'rs_macros', 'rs_dyn_trait'],
+  rust_axum_proxy: ['rs_unsafe_ffi', 'rs_macros', 'rs_hashmap_entry'],
+  rust_cli_analyzer: ['rs_async_pin', 'rs_threads_send_sync', 'rs_interior_mut', 'rs_unsafe_ffi'],
+  rust_event_store: ['rs_unsafe_ffi', 'rs_macros', 'rs_dyn_trait'],
+  rust_telemetry: ['rs_unsafe_ffi', 'rs_macros', 'rs_dyn_trait'],
+
+  // C++
+  cpp_hft_leaderboard: ['cpp_variant_visit', 'cpp_concepts_ranges', 'cpp_shared_weak', 'cpp_forwarding'],
+  cpp_opengl_engine: ['cpp_variadic_fold', 'cpp_concepts_ranges', 'cpp_forwarding', 'cpp_concurrency'],
+  cpp_asio_server: ['cpp_cache_perf', 'cpp_variadic_fold', 'cpp_concepts_ranges'],
+  cpp_cmake_bench: ['cpp_shared_weak', 'cpp_variant_visit', 'cpp_concurrency'],
+  cpp_physics_gtest: ['cpp_variadic_fold', 'cpp_forwarding', 'cpp_exceptions_noexcept'],
+
+  // Java
+  java_spring_lms: ['java_jmm_gc', 'java_reflection_annotations', 'java_executors_vt', 'java_threads_sync'],
+  java_kafka_billing: ['java_nio_files', 'java_reflection_annotations', 'java_generics_pecs'],
+  java_hibernate_booking: ['java_jmm_gc', 'java_nio_files', 'java_cf', 'java_executors_vt'],
+  java_fraud_stream: ['java_nio_files', 'java_reflection_annotations', 'java_sealed_pattern'],
+  java_junit_platform: ['java_jmm_gc', 'java_executors_vt', 'java_threads_sync', 'java_reflection_annotations', 'java_nio_files'],
+};
+
+export function isTopicOptionalForProject(
+  topic: ProgTopic,
+  activeProject: PetProjectOption | null,
+): boolean {
+  if (!activeProject) return false;
+  if (topic.addonId) {
+    return !activeProject.recommendedAddonIds.includes(topic.addonId);
+  }
+  const optionalList = OPTIONAL_TOPICS_BY_PROJECT[activeProject.id] ?? [];
+  return optionalList.includes(topic.id);
+}
+
+export function isAddonOptionalForProject(
+  addonId: string,
+  activeProject: PetProjectOption | null,
+): boolean {
+  if (!activeProject) return false;
+  return !activeProject.recommendedAddonIds.includes(addonId);
 }

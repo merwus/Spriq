@@ -603,6 +603,16 @@ a:focus-visible {
   animation: spin 0.9s linear infinite;
 }
 
+.optional-dim {
+  opacity: 0.54;
+  transition: opacity 0.18s ease, border-color 0.18s ease;
+}
+
+.optional-dim:hover,
+.optional-dim:focus-visible {
+  opacity: 0.98;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

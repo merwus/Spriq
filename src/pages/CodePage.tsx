@@ -4,24 +4,40 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Boxes,
   CheckCircle2,
   Code2,
+  Compass,
+  Cpu,
   Database,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Gauge,
   GitBranch,
+  HelpCircle,
   Layers,
   Lightbulb,
   Loader2,
+  Network,
   Play,
   Rocket,
   RotateCcw,
   Sparkles,
   Target,
+  Wrench,
   XCircle,
 } from 'lucide-react';
+import { CsHubSection } from '../components/CsHubSection';
 import { ProjectProductView } from '../components/ProjectProductView';
 import { ProjectSchemaView } from '../components/ProjectSchemaView';
 import { ProjectTreeView } from '../components/ProjectTreeView';
+import {
+  ALL_CS_LESSONS,
+  CS_HUB_SECTIONS,
+  getLessonsForSection,
+} from '../data/cs/csHubCatalog';
+import type { ProgrammingHubTab } from '../data/cs/csTypes';
 import {
   getAddonById,
   getAddonsForLanguage,
@@ -32,6 +48,7 @@ import {
 import {
   getActivePetProject,
   getAllSavedPetProjectIds,
+  isTopicOptionalForProject,
   PET_PROJECTS_CATALOG,
   saveSelectedPetProjectId,
 } from '../data/petProjectsCatalog';
@@ -61,6 +78,8 @@ type LangSubTab = 'learn' | 'progress' | 'product';
 const CODE_NAV_KEY = 'spriq_code_nav_v1';
 
 interface SavedCodeNav {
+  hubTab: ProgrammingHubTab | null;
+  selectedCsLessonId: string | null;
   langId: ProgLangId | null;
   langSubTab: LangSubTab | null;
   selectedTopicId: string | null;
@@ -73,8 +92,11 @@ function loadCodeNav(): SavedCodeNav {
     const raw = window.localStorage.getItem(CODE_NAV_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SavedCodeNav>;
+      const legacyLang = parsed.langId ?? null;
       return {
-        langId: parsed.langId ?? null,
+        hubTab: parsed.hubTab ?? (legacyLang ? 'languages' : null),
+        selectedCsLessonId: parsed.selectedCsLessonId ?? null,
+        langId: legacyLang,
         langSubTab: parsed.langSubTab ?? null,
         selectedTopicId: parsed.selectedTopicId ?? null,
         viewingPetProject: Boolean(parsed.viewingPetProject),
@@ -85,6 +107,8 @@ function loadCodeNav(): SavedCodeNav {
     // Ignore storage errors
   }
   return {
+    hubTab: null,
+    selectedCsLessonId: null,
     langId: null,
     langSubTab: null,
     selectedTopicId: null,
@@ -93,9 +117,21 @@ function loadCodeNav(): SavedCodeNav {
   };
 }
 
+function HubIcon({ id, color }: { id: Exclude<ProgrammingHubTab, 'languages'>; color: string }) {
+  if (id === 'algorithms') return <Cpu size={22} color={color} />;
+  if (id === 'principles') return <Compass size={22} color={color} />;
+  if (id === 'patterns') return <Boxes size={22} color={color} />;
+  if (id === 'system_design') return <Network size={22} color={color} />;
+  return <Wrench size={22} color={color} />;
+}
+
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const initialNav = useMemo(() => loadCodeNav(), []);
   // Восстанавливаем последнее открытое окошко внутри Программирования
+  const [hubTab, setHubTab] = useState<ProgrammingHubTab | null>(initialNav.hubTab);
+  const [selectedCsLessonId, setSelectedCsLessonId] = useState<string | null>(
+    initialNav.selectedCsLessonId,
+  );
   const [langId, setLangId] = useState<ProgLangId | null>(initialNav.langId);
   const [langSubTab, setLangSubTab] = useState<LangSubTab | null>(initialNav.langSubTab);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(initialNav.selectedTopicId);
@@ -104,6 +140,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [carriedFromFile, setCarriedFromFile] = useState<string | null>(null);
   const [savedFilename, setSavedFilename] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [hideOptional, setHideOptional] = useState(false);
 
   // Сохраняемый выбор целевого пет-проекта и дополнений из дерева развития
   const [selectedPetMap, setSelectedPetMap] = useState<Record<string, string>>(() =>
@@ -118,6 +155,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   useEffect(() => {
     try {
       const payload: SavedCodeNav = {
+        hubTab,
+        selectedCsLessonId,
         langId,
         langSubTab,
         selectedTopicId,
@@ -128,7 +167,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     } catch {
       // Ignore storage errors
     }
-  }, [langId, langSubTab, selectedTopicId, viewingPetProject, topicTab]);
+  }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab]);
 
   const baseLanguage = useMemo(
     () => (langId ? PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? null : null),
@@ -184,17 +223,21 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
   const filteredTopics = useMemo(() => {
     if (!language) return [];
-    if (!search.trim()) return language.topics;
+    const base = hideOptional
+      ? language.topics.filter((t) => !isTopicOptionalForProject(t, activePetProject))
+      : language.topics;
+    if (!search.trim()) return base;
     const q = search.trim().toLowerCase();
-    return language.topics.filter((t) => {
+    return base.filter((t) => {
       const addon = addonByTopicId[t.id];
       return (
         t.title.toLowerCase().includes(q) ||
         t.level.toLowerCase().includes(q) ||
+        Boolean(t.masteryGroup && t.masteryGroup.toLowerCase().includes(q)) ||
         Boolean(addon && addon.name.toLowerCase().includes(q))
       );
     });
-  }, [language, search, addonByTopicId]);
+  }, [language, search, addonByTopicId, hideOptional, activePetProject]);
 
   const coreFilteredTopics = useMemo(
     () => filteredTopics.filter((t) => !t.addonId),
@@ -205,8 +248,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     [filteredTopics],
   );
 
-  // Общее количество тем по всем языкам (база + выбранные дополнения)
-  const totalVisibleTopics = useMemo(() => {
+  const optionalTopicsCount = useMemo(() => {
+    if (!language || !activePetProject) return 0;
+    return language.topics.filter((t) => isTopicOptionalForProject(t, activePetProject)).length;
+  }, [language, activePetProject]);
+
+  // Общее количество тем по всем языкам (база + выбранные дополнения) + главы CS
+  const totalVisibleLangTopics = useMemo(() => {
     return PROGRAMMING_LANGUAGES.reduce((sum, lang) => {
       const ids = selectedAddonsMap[lang.id] ?? [];
       const extraCount = getAddonsForLanguage(lang.id)
@@ -216,12 +264,33 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     }, 0);
   }, [selectedAddonsMap]);
 
+  // Точный подсчёт пройденных тем по всем языкам (база + выбранные дополнения) и по CS-разделам
+  const langSolvedCount = useMemo(() => {
+    const validIds = new Set<string>();
+    for (const lang of PROGRAMMING_LANGUAGES) {
+      for (const t of lang.topics) validIds.add(t.id);
+      const ids = selectedAddonsMap[lang.id] ?? [];
+      for (const a of getAddonsForLanguage(lang.id)) {
+        if (ids.includes(a.id)) {
+          for (const t of a.topics) validIds.add(t.id);
+        }
+      }
+    }
+    return solvedIds.filter((id) => validIds.has(id)).length;
+  }, [solvedIds, selectedAddonsMap]);
+
+  const csSolvedCount = ALL_CS_LESSONS.filter((l) => solvedIds.includes(l.id)).length;
+  const totalAllCount = totalVisibleLangTopics + ALL_CS_LESSONS.length;
+  const totalAllSolved = langSolvedCount + csSolvedCount;
+
   function openLanguage(nextLangId: ProgLangId) {
+    setHubTab('languages');
     setLangId(nextLangId);
     setLangSubTab(null);
     setSelectedTopicId(null);
     setViewingPetProject(false);
     setSearch('');
+    setHideOptional(false);
     setStatus('idle');
     setFeedback('');
     setSqlResult(null);
@@ -256,8 +325,6 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setSelectedTopicId(tObj.id);
     setTopicTab(initialTab);
 
-    // Если файл для этой темы уже был сохранён — открываем его.
-    // Иначе подгружаем рабочий код пользователя из предыдущего этапа (кроме SQL).
     const existing = getProjectFile(language.id, tObj.id);
     const prevFile =
       !existing && language.id !== 'sql' && !tObj.addonId
@@ -356,8 +423,10 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         )
       : null;
 
-  // Если у пользователя нет сохранённого пет-проекта при восстановлении после F5
   const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || !savedPetIdForLang));
+  const isTopicOptional = Boolean(
+    topic && isTopicOptionalForProject(topic, activePetProject),
+  );
 
   return (
     <div>
@@ -365,25 +434,150 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         <div>
           <h1 className="page-title">Программирование</h1>
           <p className="page-subtitle">
-            7 современных языков на базе открытых курсов ({TOTAL_PROG_TOPICS} базовых тем + ветки
-            дополнений из дерева развития). Каждый курс ведёт к выбранному целевому пет-проекту.
+            Полная инженерная программа: 7 языков ({TOTAL_PROG_TOPICS} базовых тем + ветки
+            дополнений), алгоритмы, принципы ООП/SOLID, паттерны, системный дизайн и практика.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {language?.id === 'sql' && (
+          {hubTab === 'languages' && language?.id === 'sql' && (
             <span className="badge badge-info">
               <Database size={12} /> SQLite WASM
             </span>
           )}
           <span className="badge badge-accent tabular">
-            Пройдено: {solvedIds.length} / {totalVisibleTopics}
+            Освоено: {totalAllSolved} / {totalAllCount}
           </span>
         </div>
       </div>
 
-      {/* Шаг 1: Выбор языка (показываем цвет выбранных веток дополнений!) */}
-      {!baseLanguage && (
+      {/* Главное меню вкладки «Программирование» (6 разделов) */}
+      {hubTab === null && (
         <div>
+          <h2 className="section-title">Выберите раздел</h2>
+          <div className="grid-3" style={{ gap: 14 }}>
+            <button
+              type="button"
+              className="card card-interactive"
+              onClick={() => {
+                setHubTab('languages');
+                setLangId(null);
+                setLangSubTab(null);
+                setSelectedTopicId(null);
+                setViewingPetProject(false);
+              }}
+              style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="icon-box icon-box-accent">
+                  <Code2 size={22} />
+                </div>
+                <span className="badge badge-accent mono">{TOTAL_PROG_TOPICS} тем + доп.</span>
+              </div>
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
+                  Языки программирования
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  Python, SQL, TypeScript, Go, Rust, C++ и Java: от фундамента до internals, 35
+                  целевых пет-проектов, дерево дополнений и сборка продукта.
+                </div>
+              </div>
+              <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
+                Пройдено: {langSolvedCount} / {totalVisibleLangTopics}
+              </div>
+            </button>
+
+            {CS_HUB_SECTIONS.map((sec) => {
+              const secLessons = getLessonsForSection(sec.id);
+              const done = secLessons.filter((l) => solvedIds.includes(l.id)).length;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  className="card card-interactive"
+                  onClick={() => {
+                    setHubTab(sec.id);
+                    setSelectedCsLessonId(null);
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    borderColor: sec.border,
+                    borderTop: `3px solid ${sec.color}`,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div
+                      className="icon-box"
+                      style={{
+                        background: sec.softBg,
+                        border: `1px solid ${sec.border}`,
+                      }}
+                    >
+                      <HubIcon id={sec.id} color={sec.color} />
+                    </div>
+                    <span
+                      className="badge mono"
+                      style={{
+                        background: sec.softBg,
+                        borderColor: sec.border,
+                        color: sec.color,
+                      }}
+                    >
+                      {sec.badge}
+                    </span>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
+                      {sec.title}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      {sec.description}
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
+                    Освоено: {done} / {secLessons.length} глав
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Не-языковые разделы (Алгоритмы, Принципы, Паттерны, Системный дизайн, Инженерная практика) */}
+      {hubTab !== null && hubTab !== 'languages' && (
+        <CsHubSection
+          section={hubTab}
+          selectedLessonId={selectedCsLessonId}
+          solvedIds={solvedIds}
+          onSelectLesson={setSelectedCsLessonId}
+          onBackToHub={() => {
+            setHubTab(null);
+            setSelectedCsLessonId(null);
+          }}
+          onSolve={onSolve}
+        />
+      )}
+
+      {/* Шаг 1 в «Языках программирования»: выбор языка */}
+      {hubTab === 'languages' && !baseLanguage && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setHubTab(null)}
+            >
+              <ArrowLeft size={14} /> К разделам программирования
+            </button>
+            <span className="badge badge-accent tabular">
+              7 языков • {TOTAL_PROG_TOPICS} базовых тем
+            </span>
+          </div>
+
           <h2 className="section-title">Выберите язык программирования</h2>
           <div className="grid-3">
             {PROGRAMMING_LANGUAGES.map((lang) => {
@@ -397,7 +591,6 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 extraTopicIds.filter((id) => solvedIds.includes(id)).length;
               const savedPet = getActivePetProject(lang, selectedPetMap[lang.id] ?? null);
 
-              // Сохраняем цвет выбранных веток в карточке курса (полоса сверху + цветные метки)
               const topStripe =
                 activeForLang.length === 1
                   ? activeForLang[0].color
@@ -519,8 +712,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
-      {/* Выбор целевого пет-проекта (при первом входе или по кнопке «Изменить целевой продукт») */}
-      {baseLanguage && needsPetSelection && (
+      {/* Выбор целевого пет-проекта */}
+      {hubTab === 'languages' && baseLanguage && needsPetSelection && (
         <div>
           <div
             style={{
@@ -563,14 +756,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 marginBottom: 4,
               }}
             >
-              Программирование / {baseLanguage.name}
+              Языки программирования / {baseLanguage.name}
             </div>
             <h2 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 6px' }}>
               Выберите целевой пет-проект для курса {baseLanguage.name}
             </h2>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 720 }}>
-              Выбор сохраняется автоматически. Его можно изменить в любой момент кнопкой
-              «Изменить целевой продукт» в меню языка.
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 740 }}>
+              Выбор сохраняется автоматически. Темы и ветки дополнений, которые не обязательны для
+              выбранного проекта, будут отмечены полупрозрачностью — но останутся доступными для
+              полного мастерства в языке.
             </p>
           </div>
 
@@ -637,7 +831,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   {proj.recommendedAddonIds.length > 0 && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        Рекомендуемые дополнения:
+                        Обязательные ветки:
                       </span>
                       {proj.recommendedAddonIds.map((aid) => {
                         const addon = getAddonById(aid);
@@ -686,356 +880,343 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       )}
 
       {/* Меню выбранного языка: <Язык> → <Целевой проект> → 4 кнопки */}
-      {language && !needsPetSelection && !langSubTab && !topic && !viewingPetProject && (
-        <div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              flexWrap: 'wrap',
-              marginBottom: 16,
-            }}
-          >
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setLangId(null)}
-            >
-              <ArrowLeft size={14} /> Все языки
-            </button>
-            <span className="badge badge-accent tabular">
-              {solvedInLang} / {language.topics.length} тем
-            </span>
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <div
-              className="mono"
-              style={{
-                fontSize: 11,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                color: 'var(--text-muted)',
-                marginBottom: 4,
-              }}
-            >
-              Вкладка «Программирование» → {language.name}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-              <h2 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', margin: 0 }}>
-                {language.name}
-              </h2>
-              {selectedAddons.map((addon) => (
-                <span
-                  key={addon.id}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    padding: '2px 9px',
-                    borderRadius: 999,
-                    background: addon.softBg,
-                    border: `1px solid ${addon.border}`,
-                    color: addon.color,
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: '50%',
-                      background: addon.color,
-                    }}
-                  />
-                  {addon.name}
-                </span>
-              ))}
-            </div>
+      {hubTab === 'languages' &&
+        language &&
+        !needsPetSelection &&
+        !langSubTab &&
+        !topic &&
+        !viewingPetProject && (
+          <div>
             <div
               style={{
-                display: 'inline-flex',
+                display: 'flex',
+                justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: 7,
-                padding: '6px 12px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--warning-soft)',
-                border: '1px solid var(--warning-border)',
-                fontSize: 14,
-                fontWeight: 600,
-                color: 'var(--text)',
+                gap: 10,
+                flexWrap: 'wrap',
+                marginBottom: 16,
               }}
             >
-              <Target size={15} color="var(--warning)" />
-              {language.petProject.title}
-            </div>
-          </div>
-
-          <div className="grid-2" style={{ gap: 14 }}>
-            <button
-              type="button"
-              className="card card-interactive"
-              onClick={() => setLangSubTab('learn')}
-            >
-              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
-                <BookOpen size={22} />
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Обучение
-              </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Пет-проект, {language.topics.length} тем
-                {selectedAddons.length > 0 ? ` (включая ${selectedAddons.length} доп. веток)` : ''},
-                подробная теория и практика с пошаговыми подсказками.
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className="card card-interactive"
-              onClick={() => setLangSubTab('progress')}
-            >
-              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
-                <GitBranch size={22} />
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Прогресс
-              </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Дерево развития технологий слева направо, проводник файлов и просмотр кода каждого
-                этапа.
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className="card card-interactive"
-              onClick={() => setLangSubTab('product')}
-            >
-              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
-                <Rocket size={22} />
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Продукт
-              </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Сборка и визуализация того, какой рабочий продукт уже получается по вашему последнему
-                коду.
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className="card card-interactive"
-              onClick={() => setChoosingPetProject(true)}
-            >
-              <div
-                className="icon-box"
-                style={{
-                  marginBottom: 12,
-                  background: 'var(--warning-soft)',
-                  border: '1px solid var(--warning-border)',
-                  color: 'var(--warning)',
-                }}
-              >
-                <Target size={22} />
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Изменить целевой продукт
-              </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Выбрать другую цель пет-проекта из 5 доступных вариантов для {language.name}.
-              </div>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Подвкладки выбранного языка: Обучение / Прогресс / Продукт */}
-      {language && !needsPetSelection && langSubTab && !topic && !viewingPetProject && (
-        <div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              flexWrap: 'wrap',
-              marginBottom: 14,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setLangSubTab(null)}
+                onClick={() => setLangId(null)}
               >
-                <ArrowLeft size={14} /> К выбору ({language.name})
+                <ArrowLeft size={14} /> Все языки
               </button>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`}
-                  onClick={() => setLangSubTab('learn')}
-                >
-                  <BookOpen size={14} /> Обучение
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`}
-                  onClick={() => setLangSubTab('progress')}
-                >
-                  <GitBranch size={14} /> Прогресс
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`}
-                  onClick={() => setLangSubTab('product')}
-                >
-                  <Rocket size={14} /> Продукт
-                </button>
-              </div>
+              <span className="badge badge-accent tabular">
+                {solvedInLang} / {language.topics.length} тем
+              </span>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {language.sources.map((src) => (
-                <a
-                  key={src.url}
-                  href={src.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="badge badge-info"
-                  style={{ textDecoration: 'none' }}
-                >
-                  {src.name} <ExternalLink size={10} />
-                </a>
-              ))}
-            </div>
-          </div>
 
-          {langSubTab === 'product' ? (
-            <ProjectProductView
-              language={language}
-              solvedIds={solvedIds}
-              onOpenLearning={() => setLangSubTab('learn')}
-              onOpenTopicPractice={(id) => openTopic(id, 'practice')}
-            />
-          ) : langSubTab === 'progress' ? (
-            <ProjectSchemaView
-              language={language}
-              solvedIds={solvedIds}
-              addons={langAddons}
-              selectedAddonIds={selectedAddonIds}
-              recommendedAddonIds={activePetProject?.recommendedAddonIds ?? []}
-              addonByTopicId={addonByTopicId}
-              onToggleAddon={handleToggleAddon}
-              onOpenTopicPractice={(id) => openTopic(id, 'practice')}
-            />
-          ) : (
-            <div className="card">
+            <div style={{ marginBottom: 20 }}>
               <div
+                className="mono"
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  marginBottom: 14,
+                  fontSize: 11,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  color: 'var(--text-muted)',
+                  marginBottom: 4,
                 }}
               >
-                <div>
-                  <h2 className="section-title" style={{ margin: 0 }}>
-                    {language.name} — список тем ({filteredTopics.length})
-                  </h2>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Прогресс: {solvedInLang} / {language.topics.length} тем • Источников:{' '}
-                    {language.sources.length}
-                  </div>
-                </div>
-                <input
-                  className="input"
-                  style={{ maxWidth: 260 }}
-                  placeholder="Поиск темы, уровня или ветки…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                Вкладка «Программирование» → Языки → {language.name}
               </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {/* Выделенный цветом пункт ПЕРЕД первой темой: описание пет-проекта */}
-                {!search.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => setViewingPetProject(true)}
-                    className="card-interactive"
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+                <h2 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', margin: 0 }}>
+                  {language.name}
+                </h2>
+                {selectedAddons.map((addon) => (
+                  <span
+                    key={addon.id}
                     style={{
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: '14px 16px',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1.5px solid var(--warning-border)',
-                      background: 'var(--warning-soft)',
+                      gap: 5,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: addon.softBg,
+                      border: `1px solid ${addon.border}`,
+                      color: addon.color,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                      <span
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 8,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: 'var(--warning)',
-                          color: '#ffffff',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Layers size={15} />
-                      </span>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
-                          {language.petProject.title}
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          Описание целевого пет-проекта • каждую тему применяем для сборки этой задачи
-                        </div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                      <span className="badge badge-warning">Пет-проект</span>
-                      <ArrowRight size={16} color="var(--warning)" />
-                    </div>
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: addon.color,
+                      }}
+                    />
+                    {addon.name}
+                  </span>
+                ))}
+              </div>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--warning-soft)',
+                  border: '1px solid var(--warning-border)',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                }}
+              >
+                <Target size={15} color="var(--warning)" />
+                {language.petProject.title}
+              </div>
+            </div>
+
+            <div className="grid-2" style={{ gap: 14 }}>
+              <button
+                type="button"
+                className="card card-interactive"
+                onClick={() => setLangSubTab('learn')}
+              >
+                <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                  <BookOpen size={22} />
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                  Обучение
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  Полный курс ({language.topics.length} тем
+                  {optionalTopicsCount > 0 ? `, ${optionalTopicsCount} опц. для проекта` : ''}):
+                  теория уровня книг, internals, вопросы и практика.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="card card-interactive"
+                onClick={() => setLangSubTab('progress')}
+              >
+                <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                  <GitBranch size={22} />
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                  Прогресс
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  Дерево развития технологий слева направо, проводник файлов и просмотр кода каждого
+                  этапа.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="card card-interactive"
+                onClick={() => setLangSubTab('product')}
+              >
+                <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                  <Rocket size={22} />
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                  Продукт
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  Сборка и визуализация того, какой рабочий продукт уже получается по вашему последнему
+                  коду.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="card card-interactive"
+                onClick={() => setChoosingPetProject(true)}
+              >
+                <div
+                  className="icon-box"
+                  style={{
+                    marginBottom: 12,
+                    background: 'var(--warning-soft)',
+                    border: '1px solid var(--warning-border)',
+                    color: 'var(--warning)',
+                  }}
+                >
+                  <Target size={22} />
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                  Изменить целевой продукт
+                </div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  Выбрать другую цель пет-проекта из 5 доступных вариантов для {language.name}.
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Подвкладки выбранного языка: Обучение / Прогресс / Продукт */}
+      {hubTab === 'languages' &&
+        language &&
+        !needsPetSelection &&
+        langSubTab &&
+        !topic &&
+        !viewingPetProject && (
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setLangSubTab(null)}
+                >
+                  <ArrowLeft size={14} /> К выбору ({language.name})
+                </button>
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`}
+                    onClick={() => setLangSubTab('learn')}
+                  >
+                    <BookOpen size={14} /> Обучение
                   </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`}
+                    onClick={() => setLangSubTab('progress')}
+                  >
+                    <GitBranch size={14} /> Прогресс
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`}
+                    onClick={() => setLangSubTab('product')}
+                  >
+                    <Rocket size={14} /> Продукт
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {language.sources.map((src) => (
+                  <a
+                    key={src.url}
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="badge badge-info"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    {src.name} <ExternalLink size={10} />
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {langSubTab === 'product' ? (
+              <ProjectProductView
+                language={language}
+                solvedIds={solvedIds}
+                onOpenLearning={() => setLangSubTab('learn')}
+                onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+              />
+            ) : langSubTab === 'progress' ? (
+              <ProjectSchemaView
+                language={language}
+                solvedIds={solvedIds}
+                addons={langAddons}
+                selectedAddonIds={selectedAddonIds}
+                recommendedAddonIds={activePetProject?.recommendedAddonIds ?? []}
+                addonByTopicId={addonByTopicId}
+                onToggleAddon={handleToggleAddon}
+                onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+              />
+            ) : (
+              <div className="card">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginBottom: 12,
+                  }}
+                >
+                  <div>
+                    <h2 className="section-title" style={{ margin: 0 }}>
+                      {language.name} — полный курс ({filteredTopics.length})
+                    </h2>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      Прогресс: {solvedInLang} / {language.topics.length} тем • Обязательных для
+                      проекта: {language.topics.length - optionalTopicsCount} • Опциональных:{' '}
+                      {optionalTopicsCount}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {optionalTopicsCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setHideOptional((h) => !h)}
+                      >
+                        {hideOptional ? <Eye size={13} /> : <EyeOff size={13} />}
+                        {hideOptional ? 'Показать все темы' : 'Скрыть необязательные'}
+                      </button>
+                    )}
+                    <input
+                      className="input"
+                      style={{ maxWidth: 250 }}
+                      placeholder="Поиск темы, уровня или раздела…"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {optionalTopicsCount > 0 && !hideOptional && (
+                  <div
+                    className="card-subtle"
+                    style={{
+                      marginBottom: 12,
+                      fontSize: 12.5,
+                      color: 'var(--text-secondary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <Target size={14} color="var(--warning)" style={{ flexShrink: 0 }} />
+                    Полупрозрачные темы необязательны для «{language.petProject.title}», но входят в
+                    полную программу мастерства {language.name}.
+                  </div>
                 )}
 
-                {coreFilteredTopics.map((t) => {
-                  const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
-                  const isSolved = solvedIds.includes(t.id);
-                  return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {!search.trim() && (
                     <button
-                      key={t.id}
                       type="button"
-                      onClick={() => openTopic(t.id)}
+                      onClick={() => setViewingPetProject(true)}
                       className="card-interactive"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 12,
-                        padding: '13px 16px',
+                        padding: '14px 16px',
                         borderRadius: 'var(--radius-md)',
-                        border: `1px solid ${isSolved ? 'var(--success-border)' : 'var(--border)'}`,
-                        background: isSolved ? 'var(--success-soft)' : 'var(--surface)',
+                        border: '1.5px solid var(--warning-border)',
+                        background: 'var(--warning-soft)',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                         <span
-                          className="mono"
                           style={{
                             width: 28,
                             height: 28,
@@ -1043,187 +1224,251 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            background: 'var(--surface-subtle)',
-                            fontSize: 12,
-                            fontWeight: 700,
+                            background: 'var(--warning)',
+                            color: '#ffffff',
                             flexShrink: 0,
                           }}
                         >
-                          {globalIdx}
+                          <Layers size={15} />
                         </span>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
-                            {t.title}
+                          <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
+                            {language.petProject.title}
                           </div>
                           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                            Этап {globalIdx} проекта • Теория + практика • {t.level}
+                            Описание целевого пет-проекта • структура файлов и критерии результата
                           </div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                        {isSolved ? (
-                          <span className="badge badge-success">
-                            <CheckCircle2 size={12} /> Пройдено
-                          </span>
-                        ) : (
-                          <span className="badge">{t.level}</span>
-                        )}
-                        <ArrowRight size={16} color="var(--text-muted)" />
+                        <span className="badge badge-warning">Пет-проект</span>
+                        <ArrowRight size={16} color="var(--warning)" />
                       </div>
                     </button>
-                  );
-                })}
+                  )}
 
-                {/* Дополнения, добавленные из дерева развития — цветные, идут ПОСЛЕ основных тем */}
-                {addonFilteredTopics.length > 0 && (
-                  <>
+                  {coreFilteredTopics.map((t) => {
+                    const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
+                    const isSolved = solvedIds.includes(t.id);
+                    const optional = isTopicOptionalForProject(t, activePetProject);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => openTopic(t.id)}
+                        className={`card-interactive ${optional && !isSolved ? 'optional-dim' : ''}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          padding: '13px 16px',
+                          borderRadius: 'var(--radius-md)',
+                          border: `1px ${optional && !isSolved ? 'dashed' : 'solid'} ${
+                            isSolved ? 'var(--success-border)' : 'var(--border)'
+                          }`,
+                          background: isSolved ? 'var(--success-soft)' : 'var(--surface)',
+                          textAlign: 'left',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                          <span
+                            className="mono"
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 8,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              background: 'var(--surface-subtle)',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {globalIdx}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)' }}>
+                              {t.title}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                              {t.masteryGroup ? `${t.masteryGroup} • ` : ''}Этап {globalIdx} • {t.level}
+                              {optional ? ' • необязательно для проекта' : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                          {optional && !isSolved && (
+                            <span className="badge">опционально</span>
+                          )}
+                          {isSolved ? (
+                            <span className="badge badge-success">
+                              <CheckCircle2 size={12} /> Пройдено
+                            </span>
+                          ) : (
+                            <span className="badge">{t.level}</span>
+                          )}
+                          <ArrowRight size={16} color="var(--text-muted)" />
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {/* Дополнения, добавленные из дерева развития */}
+                  {addonFilteredTopics.length > 0 && (
+                    <>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          marginTop: 12,
+                          marginBottom: 2,
+                          paddingTop: 12,
+                          borderTop: '1px dashed var(--border-strong)',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          <Sparkles size={13} color="var(--accent)" /> Дополнения из дерева развития
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setLangSubTab('progress')}
+                        >
+                          <GitBranch size={13} /> Настроить ветки
+                        </button>
+                      </div>
+
+                      {addonFilteredTopics.map((t) => {
+                        const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
+                        const isSolved = solvedIds.includes(t.id);
+                        const addon = addonByTopicId[t.id];
+                        const optional = isTopicOptionalForProject(t, activePetProject);
+                        if (!addon) return null;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => openTopic(t.id)}
+                            className={`card-interactive ${optional && !isSolved ? 'optional-dim' : ''}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              padding: '13px 16px',
+                              borderRadius: 'var(--radius-md)',
+                              border: `1.5px ${optional ? 'dashed' : 'solid'} ${addon.border}`,
+                              borderLeft: `4px solid ${addon.color}`,
+                              background: addon.softBg,
+                              textAlign: 'left',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                              <span
+                                className="mono"
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 8,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  background: addon.color,
+                                  color: '#ffffff',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {globalIdx}
+                              </span>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
+                                  {t.title}
+                                </div>
+                                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                                  Дополнение «{addon.name}» • Этап {globalIdx} • {t.level}
+                                  {optional ? ' • необязательно для проекта' : ''}
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: 'var(--surface)',
+                                  border: `1px solid ${addon.border}`,
+                                  color: addon.color,
+                                }}
+                              >
+                                {addon.name}
+                              </span>
+                              {isSolved && (
+                                <span className="badge badge-success">
+                                  <CheckCircle2 size={12} /> Пройдено
+                                </span>
+                              )}
+                              <ArrowRight size={16} color={addon.color} />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
+
+                  {!search.trim() && addonFilteredTopics.length === 0 && (
                     <div
+                      className="card-subtle"
                       style={{
+                        marginTop: 8,
                         display: 'flex',
-                        alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 8,
-                        marginTop: 12,
-                        marginBottom: 2,
-                        paddingTop: 12,
-                        borderTop: '1px dashed var(--border-strong)',
+                        alignItems: 'center',
+                        gap: 10,
                         flexWrap: 'wrap',
                       }}
                     >
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <Sparkles size={13} color="var(--accent)" /> Дополнения из дерева развития
+                      <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                        Нужен фреймворк или библиотека под ваш пет-проект? Откройте дерево развития
+                        во вкладке «Прогресс».
                       </span>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-secondary btn-sm"
                         onClick={() => setLangSubTab('progress')}
                       >
-                        <GitBranch size={13} /> Настроить ветки
+                        <GitBranch size={13} /> Открыть дерево развития
                       </button>
                     </div>
-
-                    {addonFilteredTopics.map((t) => {
-                      const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
-                      const isSolved = solvedIds.includes(t.id);
-                      const addon = addonByTopicId[t.id];
-                      if (!addon) return null;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => openTopic(t.id)}
-                          className="card-interactive"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 12,
-                            padding: '13px 16px',
-                            borderRadius: 'var(--radius-md)',
-                            border: `1.5px solid ${addon.border}`,
-                            borderLeft: `4px solid ${addon.color}`,
-                            background: addon.softBg,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                            <span
-                              className="mono"
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 8,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                background: addon.color,
-                                color: '#ffffff',
-                                fontSize: 12,
-                                fontWeight: 700,
-                                flexShrink: 0,
-                              }}
-                            >
-                              {globalIdx}
-                            </span>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
-                                {t.title}
-                              </div>
-                              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                                Дополнение «{addon.name}» • Этап {globalIdx} • {t.level}
-                              </div>
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                padding: '2px 8px',
-                                borderRadius: 999,
-                                background: 'var(--surface)',
-                                border: `1px solid ${addon.border}`,
-                                color: addon.color,
-                              }}
-                            >
-                              {addon.name}
-                            </span>
-                            {isSolved && (
-                              <span className="badge badge-success">
-                                <CheckCircle2 size={12} /> Пройдено
-                              </span>
-                            )}
-                            <ArrowRight size={16} color={addon.color} />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-
-                {!search.trim() && addonFilteredTopics.length === 0 && (
-                  <div
-                    className="card-subtle"
-                    style={{
-                      marginTop: 8,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                      Нужен фреймворк или библиотека под ваш пет-проект? Откройте дерево развития во
-                      вкладке «Прогресс».
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setLangSubTab('progress')}
-                    >
-                      <GitBranch size={13} /> Открыть дерево развития
-                    </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
       {/* Экран описания пет-проекта */}
-      {language && !needsPetSelection && viewingPetProject && !topic && (
+      {hubTab === 'languages' && language && !needsPetSelection && viewingPetProject && !topic && (
         <div className="card" style={{ maxWidth: 860, borderColor: 'var(--warning-border)' }}>
           <div
             style={{
@@ -1323,35 +1568,6 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             />
           </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-                color: 'var(--text-muted)',
-                marginBottom: 8,
-              }}
-            >
-              Источники, на которых построен курс ({language.sources.length})
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {language.sources.map((src) => (
-                <a
-                  key={src.url}
-                  href={src.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="badge badge-info"
-                  style={{ textDecoration: 'none' }}
-                >
-                  {src.name} ({src.kind}) <ExternalLink size={10} />
-                </a>
-              ))}
-            </div>
-          </div>
-
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
@@ -1374,8 +1590,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         </div>
       )}
 
-      {/* Шаг 3: Внутри темы — переключатель Теория / Практика */}
-      {language && !needsPetSelection && topic && expandedTheory && (
+      {/* Внутри темы — глубокая книжная Теория / Практика */}
+      {hubTab === 'languages' && language && !needsPetSelection && topic && expandedTheory && (
         <div>
           <div
             style={{
@@ -1417,7 +1633,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             <div
               className="card"
               style={{
-                maxWidth: 860,
+                maxWidth: 880,
                 borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
                 borderTop: activeTopicAddon
                   ? `4px solid ${activeTopicAddon.color}`
@@ -1456,14 +1672,17 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     <Sparkles size={11} /> Дополнение: {activeTopicAddon.name}
                   </span>
                 )}
-                <span className="badge">{language.name}</span>
+                {topic.masteryGroup && <span className="badge badge-info">{topic.masteryGroup}</span>}
                 <span className="badge">{topic.level}</span>
+                {isTopicOptional && (
+                  <span className="badge">опционально для проекта</span>
+                )}
                 {solvedIds.includes(topic.id) && (
                   <span className="badge badge-success">Пройдено</span>
                 )}
               </div>
 
-              <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 10px' }}>{topic.title}</h2>
+              <h2 style={{ fontSize: 23, fontWeight: 700, margin: '0 0 8px' }}>{topic.title}</h2>
               <p
                 style={{
                   fontSize: 13.5,
@@ -1475,10 +1694,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 {expandedTheory.intro}
               </p>
 
+              {/* 1. Суть и ментальная модель */}
               <div
                 className="card-subtle"
                 style={{
-                  marginBottom: 16,
+                  marginBottom: 14,
                   borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
                   background: activeTopicAddon ? activeTopicAddon.softBg : undefined,
                 }}
@@ -1490,14 +1710,42 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
                     color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
-                    marginBottom: 4,
+                    marginBottom: 6,
                   }}
                 >
-                  1. Подробное объяснение концепции
+                  1. Суть и ментальная модель
                 </div>
-                <p style={{ fontSize: 15, lineHeight: 1.7, margin: 0 }}>{expandedTheory.concept}</p>
+                <p style={{ fontSize: 15, lineHeight: 1.72, margin: '0 0 8px' }}>
+                  {expandedTheory.concept}
+                </p>
+                <p style={{ fontSize: 13.5, lineHeight: 1.62, color: 'var(--text-secondary)', margin: 0 }}>
+                  {expandedTheory.howItWorks}
+                </p>
               </div>
 
+              {/* 2. Под капотом (Internals) */}
+              <div className="card-subtle" style={{ marginBottom: 14 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    color: activeTopicAddon ? activeTopicAddon.color : 'var(--text-muted)',
+                    marginBottom: 6,
+                  }}
+                >
+                  <Cpu size={13} /> 2. Под капотом (Runtime / компилятор / движок)
+                </div>
+                <p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: 0 }}>
+                  {expandedTheory.internals}
+                </p>
+              </div>
+
+              {/* 3. Формальные правила и семантика */}
               <div style={{ marginBottom: 16 }}>
                 <div
                   style={{
@@ -1506,45 +1754,39 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
                     color: 'var(--text-muted)',
-                    marginBottom: 4,
+                    marginBottom: 6,
                   }}
                 >
-                  2. Как это работает в реальной разработке
+                  3. Формальные правила, семантика и граничные случаи
                 </div>
-                <p
-                  style={{
-                    fontSize: 14.5,
-                    lineHeight: 1.7,
-                    color: 'var(--text-secondary)',
-                    margin: 0,
-                  }}
-                >
-                  {expandedTheory.howItWorks}
-                </p>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.68 }}>
+                  {expandedTheory.semantics.map((rule, i) => (
+                    <li key={i}>{rule}</li>
+                  ))}
+                </ul>
               </div>
 
+              {/* 4. Антипаттерн vs идиоматичный продакшен-код */}
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                4. Антипаттерн vs продакшен-реализация
+              </div>
               <div className="grid-2" style={{ gap: 10, marginBottom: 16 }}>
-                <div className="card-subtle">
-                  <div
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      color: 'var(--text-muted)',
-                      marginBottom: 4,
-                    }}
-                  >
-                    Подход новичка
+                <div
+                  className="card-subtle"
+                  style={{ borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--danger)', marginBottom: 6 }}>
+                    Антипаттерн / ошибка
                   </div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
-                    {expandedTheory.noviceVsPro.novice}
-                  </div>
+                  <pre className="mono" style={{ margin: 0, fontSize: 12, lineHeight: 1.55, overflowX: 'auto' }}>
+                    {expandedTheory.idiomaticBad}
+                  </pre>
                 </div>
                 <div
                   className="card-subtle"
                   style={{
-                    borderColor: activeTopicAddon ? activeTopicAddon.border : 'var(--accent-border)',
-                    background: activeTopicAddon ? activeTopicAddon.softBg : 'var(--accent-soft)',
+                    borderColor: activeTopicAddon ? activeTopicAddon.border : 'var(--success-border)',
+                    background: activeTopicAddon ? activeTopicAddon.softBg : 'var(--success-soft)',
                   }}
                 >
                   <div
@@ -1552,18 +1794,19 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       fontSize: 11,
                       fontWeight: 700,
                       textTransform: 'uppercase',
-                      color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
-                      marginBottom: 4,
+                      color: activeTopicAddon ? activeTopicAddon.color : 'var(--success)',
+                      marginBottom: 6,
                     }}
                   >
-                    Как пишут в продакшене
+                    Идиоматично (как в книгах и проде)
                   </div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                    {expandedTheory.noviceVsPro.pro}
-                  </div>
+                  <pre className="mono" style={{ margin: 0, fontSize: 12, lineHeight: 1.55, overflowX: 'auto' }}>
+                    {expandedTheory.idiomaticGood}
+                  </pre>
                 </div>
               </div>
 
+              {/* 5. Разбор примера кода */}
               <div
                 style={{
                   fontSize: 11,
@@ -1574,7 +1817,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   marginBottom: 6,
                 }}
               >
-                3. Разбор примера кода
+                5. Эталонный пример кода
               </div>
               <pre
                 className="mono"
@@ -1582,7 +1825,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   fontSize: 13.5,
                   lineHeight: 1.65,
                   overflowX: 'auto',
-                  margin: '0 0 18px',
+                  margin: '0 0 16px',
                   padding: '16px 18px',
                   borderRadius: 'var(--radius-md)',
                   background: '#111315',
@@ -1593,10 +1836,32 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 {topic.example}
               </pre>
 
+              {/* 6. Производительность и память */}
+              <div className="card-subtle" style={{ marginBottom: 14 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    color: 'var(--accent)',
+                    marginBottom: 4,
+                  }}
+                >
+                  <Gauge size={13} /> 6. Производительность, сложность и память
+                </div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: 0, color: 'var(--text-secondary)' }}>
+                  {expandedTheory.performance}
+                </p>
+              </div>
+
+              {/* 7. Частые ошибки */}
               <div
                 className="card-subtle"
                 style={{
-                  marginBottom: 16,
+                  marginBottom: 14,
                   borderColor: 'var(--warning-border)',
                   background: 'var(--warning-soft)',
                 }}
@@ -1611,7 +1876,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     marginBottom: 6,
                   }}
                 >
-                  <AlertCircle size={14} /> 4. Частые ошибки и на что обратить внимание
+                  <AlertCircle size={14} /> 7. Частые ошибки и отладка
                 </div>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6 }}>
                   {expandedTheory.pitfalls.map((p, i) => (
@@ -1620,9 +1885,49 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </ul>
               </div>
 
-              <div className="card-subtle" style={{ marginBottom: 16 }}>
+              {/* 8. Вопросы самопроверки уровня собеседования */}
+              {expandedTheory.interviewQA.length > 0 && (
+                <div className="card-subtle" style={{ marginBottom: 14 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <HelpCircle size={14} /> 8. Вопросы для полного владения (уровень собеседования)
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {expandedTheory.interviewQA.map((item, i) => (
+                      <details
+                        key={i}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        <summary style={{ cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}>
+                          {item.q}
+                        </summary>
+                        <div style={{ marginTop: 6, fontSize: 13, lineHeight: 1.58, color: 'var(--text-secondary)' }}>
+                          {item.a}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Чек-лист */}
+              <div className="card-subtle" style={{ marginBottom: 14 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                  5. Чек-лист перед практикой
+                  Чек-лист перед практикой
                 </div>
                 <ul
                   style={{
@@ -1669,7 +1974,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     marginBottom: 6,
                   }}
                 >
-                  Источники темы ({expandedTheory.sources.length})
+                  Книги и официальные источники ({expandedTheory.sources.length})
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {expandedTheory.sources.map((src) => (
@@ -1687,15 +1992,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  alignItems: 'center',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -1830,7 +2127,6 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </ul>
               </div>
 
-              {/* Окошко редактора с шапочкой */}
               <div
                 style={{
                   borderRadius: 'var(--radius-md)',
