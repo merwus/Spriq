@@ -21,9 +21,12 @@ from pydantic import BaseModel, Field
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
 from ege_parser import sync_subject_sources
+from oge_criteria import OGE_SUBJECTS
+from scheduler import get_sync_status, run_sync_cycle, start_background_scheduler
 from nlp_engine import engine
 
 init_db()
+start_background_scheduler()
 
 app = FastAPI(
     title="Spriq API",
@@ -168,7 +171,19 @@ def _norm_answer(value: str) -> str:
 
 @app.get("/api/ege/subjects")
 def ege_subjects() -> dict:
-    return {"subjects": EGE_SUBJECTS, "rubrics": CRITERIA_RUBRICS}
+    return {"subjects": EGE_SUBJECTS, "ogeSubjects": OGE_SUBJECTS, "rubrics": CRITERIA_RUBRICS}
+
+
+@app.get("/api/exam/sync-status")
+def exam_sync_status() -> dict:
+    return get_sync_status()
+
+
+@app.post("/api/exam/sync")
+def exam_sync_now(req: EgeSyncRequest | None = None) -> dict:
+    if req and req.subject:
+        return sync_subject_sources(req.subject)
+    return run_sync_cycle()
 
 
 @app.get("/api/ege/tasks")

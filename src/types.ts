@@ -3,6 +3,7 @@ export type RouteId =
   | 'defense'
   | 'math'
   | 'ege'
+  | 'oge'
   | 'code'
   | 'philosophy'
   | 'games'

@@ -1,0 +1,73 @@
+"""
+Фоновый планировщик периодической синхронизации вариантов ЕГЭ и ОГЭ.
+Интервал по умолчанию: раз в 12 часов (43 200 секунд).
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from ege_parser import sync_subject_sources
+
+SYNC_INTERVAL_SECONDS = 12 * 3600  # 12 часов
+
+_lock = threading.Lock()
+_started = False
+_state: dict[str, Any] = {
+    "intervalHours": 12,
+    "lastSyncAt": None,
+    "nextSyncAt": None,
+    "totalAddedLastRun": 0,
+    "reports": [],
+}
+
+
+def get_sync_status() -> dict[str, Any]:
+    with _lock:
+        return dict(_state)
+
+
+def run_sync_cycle(subjects: list[str] | None = None) -> dict[str, Any]:
+    targets = subjects or ["informatics", "russian", "math_prof", "physics", "social"]
+    all_reports: list[dict[str, Any]] = []
+    added = 0
+    for subj in targets:
+        res = sync_subject_sources(subj)
+        added += int(res.get("totalAdded", 0))
+        all_reports.extend(res.get("reports", []))
+
+    now = datetime.now(timezone.utc)
+    nxt = now + timedelta(seconds=SYNC_INTERVAL_SECONDS)
+
+    with _lock:
+        _state["lastSyncAt"] = now.isoformat()
+        _state["nextSyncAt"] = nxt.isoformat()
+        _state["totalAddedLastRun"] = added
+        _state["reports"] = all_reports[:12]
+
+    return get_sync_status()
+
+
+def _loop() -> None:
+    while True:
+        time.sleep(SYNC_INTERVAL_SECONDS)
+        try:
+            run_sync_cycle()
+        except Exception:
+            pass
+
+
+def start_background_scheduler() -> None:
+    global _started
+    with _lock:
+        if _started:
+            return
+        _started = True
+        now = datetime.now(timezone.utc)
+        _state["nextSyncAt"] = (now + timedelta(seconds=SYNC_INTERVAL_SECONDS)).isoformat()
+
+    t = threading.Thread(target=_loop, daemon=True, name="spriq-exam-sync-12h")
+    t.start()

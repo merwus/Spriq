@@ -1,0 +1,158 @@
+"""
+Официальные спецификации предметов ОГЭ (9 класс) и критерии ФИПИ.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+OGE_SUBJECTS: list[dict[str, Any]] = [
+    {
+        "id": "russian",
+        "name": "Русский язык (ОГЭ)",
+        "shortName": "Русский",
+        "part1Count": 11,
+        "part2Start": 12,
+        "totalTasks": 13,
+        "maxPrimary": 37,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_rus_oge", "name": "РЕШУ ОГЭ", "url": "https://rus-oge.sdamgia.ru/"},
+            {"id": "neofamily", "name": "NeoFamily", "url": "https://neofamily.ru/"},
+        ],
+        "notes2026": "Изложение (№1), тестовая часть (№2–12) и сочинение-рассуждение (№13.1/13.2/13.3, от 70 слов).",
+    },
+    {
+        "id": "math",
+        "name": "Математика (ОГЭ)",
+        "shortName": "Математика",
+        "part1Count": 19,
+        "part2Start": 20,
+        "totalTasks": 25,
+        "maxPrimary": 31,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_math_oge", "name": "РЕШУ ОГЭ", "url": "https://math-oge.sdamgia.ru/"},
+            {"id": "shkolkovo", "name": "Школково", "url": "https://shkolkovo.online/"},
+        ],
+        "notes2026": "№1–19: краткий ответ (по 1 б.). №20–25: развёрнутое решение (по 2 б.). Для аттестата нужно ≥8 баллов, включая ≥2 по геометрии.",
+    },
+    {
+        "id": "informatics",
+        "name": "Информатика (ОГЭ)",
+        "shortName": "Информатика",
+        "part1Count": 12,
+        "part2Start": 13,
+        "totalTasks": 16,
+        "maxPrimary": 21,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_inf_oge", "name": "РЕШУ ОГЭ", "url": "https://inf-oge.sdamgia.ru/"},
+            {"id": "kpolyakov", "name": "Сайт К.Ю. Полякова", "url": "https://kpolyakov.spb.ru/school/oge.htm"},
+            {"id": "yandex_edu", "name": "Яндекс Учебник", "url": "https://education.yandex.ru/ege"},
+        ],
+        "notes2026": "№1–12: краткий ответ. №13–16: практические задания на компьютере (текст, таблица, алгоритм).",
+    },
+    {
+        "id": "physics",
+        "name": "Физика (ОГЭ)",
+        "shortName": "Физика",
+        "part1Count": 17,
+        "part2Start": 18,
+        "totalTasks": 22,
+        "maxPrimary": 39,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_phys_oge", "name": "РЕШУ ОГЭ", "url": "https://phys-oge.sdamgia.ru/"},
+            {"id": "shkolkovo", "name": "Школково", "url": "https://shkolkovo.online/"},
+        ],
+        "notes2026": "№18–22 включают лабораторную работу и расчётные задачи с полным оформлением.",
+    },
+    {
+        "id": "chemistry",
+        "name": "Химия (ОГЭ)",
+        "shortName": "Химия",
+        "part1Count": 19,
+        "part2Start": 20,
+        "totalTasks": 23,
+        "maxPrimary": 38,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_chem_oge", "name": "РЕШУ ОГЭ", "url": "https://chem-oge.sdamgia.ru/"},
+            {"id": "neofamily", "name": "NeoFamily", "url": "https://neofamily.ru/"},
+        ],
+        "notes2026": "Часть 2: уравнения реакций, электронный баланс и расчётная задача.",
+    },
+    {
+        "id": "biology",
+        "name": "Биология (ОГЭ)",
+        "shortName": "Биология",
+        "part1Count": 21,
+        "part2Start": 22,
+        "totalTasks": 26,
+        "maxPrimary": 47,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_bio_oge", "name": "РЕШУ ОГЭ", "url": "https://bio-oge.sdamgia.ru/"},
+            {"id": "neofamily", "name": "NeoFamily", "url": "https://neofamily.ru/"},
+        ],
+        "notes2026": "Часть 2 (№22–26): работа с биологическими текстами, таблицами и расчёт рациона.",
+    },
+    {
+        "id": "history",
+        "name": "История (ОГЭ)",
+        "shortName": "История",
+        "part1Count": 17,
+        "part2Start": 18,
+        "totalTasks": 24,
+        "maxPrimary": 37,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_hist_oge", "name": "РЕШУ ОГЭ", "url": "https://hist-oge.sdamgia.ru/"},
+        ],
+        "notes2026": "Часть 2 (№18–24): анализ исторического источника, причинно-следственные связи и сравнение.",
+    },
+    {
+        "id": "social",
+        "name": "Обществознание (ОГЭ)",
+        "shortName": "Общество",
+        "part1Count": 19,
+        "part2Start": 20,
+        "totalTasks": 24,
+        "maxPrimary": 37,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_soc_oge", "name": "РЕШУ ОГЭ", "url": "https://soc-oge.sdamgia.ru/"},
+            {"id": "neofamily", "name": "NeoFamily", "url": "https://neofamily.ru/"},
+        ],
+        "notes2026": "Задания с развёрнутым ответом по тексту и примеры социальных ситуаций.",
+    },
+    {
+        "id": "geography",
+        "name": "География (ОГЭ)",
+        "shortName": "География",
+        "part1Count": 27,
+        "part2Start": 28,
+        "totalTasks": 30,
+        "maxPrimary": 31,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_geo_oge", "name": "РЕШУ ОГЭ", "url": "https://geo-oge.sdamgia.ru/"},
+        ],
+        "notes2026": "Работа с топографической картой, профилем местности и текстовыми выводами.",
+    },
+    {
+        "id": "english",
+        "name": "Английский язык (ОГЭ)",
+        "shortName": "Английский",
+        "part1Count": 34,
+        "part2Start": 35,
+        "totalTasks": 35,
+        "maxPrimary": 68,
+        "sources": [
+            {"id": "fipi_oge", "name": "ФИПИ (ОГЭ)", "url": "https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge"},
+            {"id": "sdamgia_en_oge", "name": "РЕШУ ОГЭ", "url": "https://en-oge.sdamgia.ru/"},
+        ],
+        "notes2026": "Письменная часть: электронное письмо другу (№35, объём 100–120 слов).",
+    },
+]

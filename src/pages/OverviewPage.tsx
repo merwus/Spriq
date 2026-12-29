@@ -70,9 +70,16 @@ export function OverviewPage({ data, backendHealth, onNavigate }: OverviewPagePr
     },
     {
       id: 'ege',
-      title: 'Экспресс-ЕГЭ',
-      desc: 'Все предметы, проверенные источники (ФИПИ, Кабанов, РЕШУ ЕГЭ) и проверка по критериям.',
-      meta: data.egeSolved > 0 ? `Пройдено: ${data.egeSolved}` : '12 направлений',
+      title: 'ЕГЭ',
+      desc: '12 направлений, по 100 полных вариантов (ФИПИ, Кабанов, Школково, NeoFamily, Яндекс Учебник).',
+      meta: data.egeSolved > 0 ? `Решено: ${data.egeSolved}` : '1 200 вариантов',
+      icon: <GraduationCap size={20} strokeWidth={1.8} />,
+    },
+    {
+      id: 'oge',
+      title: 'ОГЭ',
+      desc: '10 предметов 9 класса, по 100 полных вариантов и проверка по критериям ФИПИ.',
+      meta: '1 000 вариантов',
       icon: <GraduationCap size={20} strokeWidth={1.8} />,
     },
     {

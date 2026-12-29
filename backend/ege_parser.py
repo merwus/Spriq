@@ -189,6 +189,34 @@ def sync_subject_sources(subject_id: str) -> dict[str, Any]:
 
     reports.append(
         {
+            "source": "Школково",
+            "url": "https://shkolkovo.online/",
+            "status": "reference",
+            "added": 0,
+            "message": "Открытый каталог задач и вариантов (сильные разделы: математика, физика, информатика).",
+        }
+    )
+    reports.append(
+        {
+            "source": "NeoFamily",
+            "url": "https://neofamily.ru/",
+            "status": "reference",
+            "added": 0,
+            "message": "Банк заданий с пояснениями по биологии, химии, русскому языку и обществознанию.",
+        }
+    )
+    if subject_id in ("informatics", "math_prof", "math_base"):
+        reports.append(
+            {
+                "source": "Яндекс Учебник",
+                "url": "https://education.yandex.ru/ege",
+                "status": "reference",
+                "added": 0,
+                "message": "Актуальные варианты по информатике и математике в открытом доступе.",
+            }
+        )
+    reports.append(
+        {
             "source": "ФИПИ",
             "url": "https://fipi.ru/ege/demoversii-specifikacii-kodifikatory",
             "status": "reference",

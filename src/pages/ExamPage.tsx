@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Clock,
   ExternalLink,
   FileCheck2,
   Filter,
@@ -12,32 +14,36 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import type { EgeFullTask } from '../data/egeCatalog';
 import {
-  EGE_RUBRICS,
-  EGE_SUBJECTS_CATALOG,
-  type EgeFullTask,
-  type EgeSubjectId,
-} from '../data/egeCatalog';
+  buildFullVariantTasks,
+  EXAM_RUBRICS,
+  getSubjectsForExam,
+  getVariantSummaries,
+  type ExamKind,
+  type VariantDifficulty,
+  type VariantSummary,
+} from '../data/examCatalog';
 import {
   checkExtendedAnswer,
   checkShortAnswer,
-  fetchEgeTasks,
   syncEgeSources,
   type ExtendedCheckResponse,
   type ShortCheckResponse,
   type SyncReport,
 } from '../services/egeApi';
 
-interface EgePageProps {
+interface ExamPageProps {
+  exam: ExamKind;
   totalSolved: number;
   totalCorrect: number;
   onAnswer: (correct: boolean) => void;
 }
 
-type EgeMode = 'variant' | 'number' | 'criteria';
+type ExamMode = 'variants' | 'number' | 'criteria';
+type VariantSort = 'number' | 'newest' | 'source' | 'difficulty';
 type PartFilter = 'all' | '1' | '2';
 type StatusFilter = 'all' | 'unsolved' | 'wrong' | 'solved';
-type SortMode = 'number' | 'newest' | 'points' | 'source';
 
 interface TaskAttempt {
   shortInput?: string;
@@ -47,67 +53,136 @@ interface TaskAttempt {
   extResult?: ExtendedCheckResponse;
 }
 
-export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
-  const [subjectId, setSubjectId] = useState<EgeSubjectId>('russian');
-  const [mode, setMode] = useState<EgeMode>('variant');
-  const [tasks, setTasks] = useState<EgeFullTask[]>([]);
-  const [loadingTasks, setLoadingTasks] = useState(false);
-  const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPageProps) {
+  const examLabel = exam === 'ege' ? 'ЕГЭ' : 'ОГЭ';
+  const subjects = useMemo(() => getSubjectsForExam(exam), [exam]);
 
-  // Фильтры и сортировка варианта / заданий
+  const [subjectId, setSubjectId] = useState<string>(subjects[0].id);
+  const [mode, setMode] = useState<ExamMode>('variants');
+
+  // Фильтры списка из 100 вариантов
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [yearFilter, setYearFilter] = useState<string>('all');
+  const [diffFilter, setDiffFilter] = useState<'all' | VariantDifficulty>('all');
+  const [variantSort, setVariantSort] = useState<VariantSort>('number');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAllVariants, setShowAllVariants] = useState(false);
+
+  // Выбранный вариант (полный список заданий №1…№N)
+  const [activeVariant, setActiveVariant] = useState<VariantSummary | null>(null);
   const [partFilter, setPartFilter] = useState<PartFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortMode, setSortMode] = useState<SortMode>('number');
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
-  // Сохранение ответов по каждому заданию (можно решать в любом порядке!)
+  // Нарешивание конкретного номера
+  const [selectedNumber, setSelectedNumber] = useState<number>(1);
+  const [drillVariantIdx, setDrillVariantIdx] = useState<number>(0);
+
+  // Сохранённые ответы по задачам
   const [attempts, setAttempts] = useState<Record<string, TaskAttempt>>({});
   const [checking, setChecking] = useState(false);
 
-  // Синхронизация свежих вариантов
+  // Автосинхронизация раз в 12 часов
   const [syncing, setSyncing] = useState(false);
   const [syncReports, setSyncReports] = useState<SyncReport[] | null>(null);
+  const [lastSyncText, setLastSyncText] = useState<string>('каждые 12 ч');
 
-  const meta = useMemo(
-    () => EGE_SUBJECTS_CATALOG.find((s) => s.id === subjectId) ?? EGE_SUBJECTS_CATALOG[0],
-    [subjectId],
-  );
+  // Сброс при переключении ЕГЭ ↔ ОГЭ
+  useEffect(() => {
+    setSubjectId(subjects[0].id);
+    setActiveVariant(null);
+    setMode('variants');
+    setSourceFilter('all');
+    setYearFilter('all');
+    setDiffFilter('all');
+    setSearchQuery('');
+    setSelectedNumber(1);
+    setSyncReports(null);
+  }, [exam, subjects]);
 
   useEffect(() => {
     let active = true;
-    setLoadingTasks(true);
-    setActiveTaskId(null);
-    setSelectedNumber(null);
-    setSourceFilter('all');
-    setYearFilter('all');
-    setPartFilter('all');
-    setStatusFilter('all');
-
-    void fetchEgeTasks(subjectId).then((loaded) => {
-      if (!active) return;
-      setTasks(loaded);
-      setActiveTaskId(loaded[0]?.id ?? null);
-      setLoadingTasks(false);
-    });
+    void fetch('/api/exam/sync-status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { lastSyncAt?: string | null; intervalHours?: number } | null) => {
+        if (!active || !data) return;
+        if (data.lastSyncAt) {
+          const dt = new Date(data.lastSyncAt).toLocaleTimeString('ru-RU', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          setLastSyncText(`обновлено в ${dt} • раз в ${data.intervalHours ?? 12} ч`);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [subjectId]);
+  }, []);
 
-  const availableSources = useMemo(
-    () => Array.from(new Set(tasks.map((t) => t.sourceName))).sort(),
-    [tasks],
+  const meta = useMemo(
+    () => subjects.find((s) => s.id === subjectId) ?? subjects[0],
+    [subjects, subjectId],
   );
-  const availableYears = useMemo(
-    () => Array.from(new Set(tasks.map((t) => t.year))).sort((a, b) => b - a),
-    [tasks],
+
+  // 100 вариантов для текущего предмета
+  const allVariants = useMemo(
+    () => getVariantSummaries(exam, meta.id, 100),
+    [exam, meta.id],
   );
-  const availableNumbers = useMemo(
-    () => Array.from(new Set(tasks.map((t) => t.taskNumber))).sort((a, b) => a - b),
-    [tasks],
-  );
+
+  const filteredVariants = useMemo(() => {
+    let list = [...allVariants];
+    if (sourceFilter !== 'all') list = list.filter((v) => v.sourceName === sourceFilter);
+    if (yearFilter !== 'all') list = list.filter((v) => String(v.year) === yearFilter);
+    if (diffFilter !== 'all') list = list.filter((v) => v.difficulty === diffFilter);
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      list = list.filter(
+        (v) =>
+          v.title.toLowerCase().includes(q) ||
+          v.sourceName.toLowerCase().includes(q) ||
+          String(v.number).includes(q),
+      );
+    }
+
+    const diffRank: Record<VariantDifficulty, number> = {
+      Базовый: 1,
+      Средний: 2,
+      Повышенный: 3,
+    };
+
+    list.sort((a, b) => {
+      if (variantSort === 'newest') {
+        return b.year !== a.year ? b.year - a.year : a.number - b.number;
+      }
+      if (variantSort === 'source') {
+        const cmp = a.sourceName.localeCompare(b.sourceName, 'ru');
+        return cmp !== 0 ? cmp : a.number - b.number;
+      }
+      if (variantSort === 'difficulty') {
+        return diffRank[b.difficulty] !== diffRank[a.difficulty]
+          ? diffRank[b.difficulty] - diffRank[a.difficulty]
+          : a.number - b.number;
+      }
+      return a.number - b.number;
+    });
+    return list;
+  }, [allVariants, sourceFilter, yearFilter, diffFilter, searchQuery, variantSort]);
+
+  const visibleVariants = showAllVariants ? filteredVariants : filteredVariants.slice(0, 18);
+
+  // Все задания открытого варианта (№1 … №totalTasks)
+  const variantTasks = useMemo(() => {
+    if (mode === 'number') {
+      const v = allVariants[drillVariantIdx % allVariants.length];
+      return buildFullVariantTasks(exam, meta.id, v).filter(
+        (t) => t.taskNumber === selectedNumber,
+      );
+    }
+    if (!activeVariant) return [];
+    return buildFullVariantTasks(exam, meta.id, activeVariant);
+  }, [activeVariant, allVariants, drillVariantIdx, exam, meta.id, mode, selectedNumber]);
 
   function getTaskStatus(taskId: string): 'unsolved' | 'correct' | 'wrong' {
     const a = attempts[taskId];
@@ -121,52 +196,25 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
     return 'unsolved';
   }
 
-  const filteredTasks = useMemo(() => {
-    let list = [...tasks];
-
-    if (mode === 'number' && selectedNumber !== null) {
-      list = list.filter((t) => t.taskNumber === selectedNumber);
-    }
-    if (sourceFilter !== 'all') {
-      list = list.filter((t) => t.sourceName === sourceFilter);
-    }
-    if (yearFilter !== 'all') {
-      list = list.filter((t) => String(t.year) === yearFilter);
-    }
-    if (partFilter !== 'all') {
-      list = list.filter((t) => String(t.part) === partFilter);
-    }
-    if (statusFilter !== 'all') {
-      list = list.filter((t) => {
-        const st = getTaskStatus(t.id);
-        if (statusFilter === 'unsolved') return st === 'unsolved';
-        if (statusFilter === 'wrong') return st === 'wrong';
-        return st === 'correct';
-      });
-    }
-
-    list.sort((a, b) => {
-      if (sortMode === 'newest') {
-        if (b.year !== a.year) return b.year - a.year;
-        return a.taskNumber - b.taskNumber;
+  const displayedTasks = useMemo(() => {
+    let list = [...variantTasks];
+    if (mode === 'variants') {
+      if (partFilter !== 'all') list = list.filter((t) => String(t.part) === partFilter);
+      if (statusFilter !== 'all') {
+        list = list.filter((t) => {
+          const st = getTaskStatus(t.id);
+          if (statusFilter === 'unsolved') return st === 'unsolved';
+          if (statusFilter === 'wrong') return st === 'wrong';
+          return st === 'correct';
+        });
       }
-      if (sortMode === 'points') {
-        if (b.maxPoints !== a.maxPoints) return b.maxPoints - a.maxPoints;
-        return a.taskNumber - b.taskNumber;
-      }
-      if (sortMode === 'source') {
-        const cmp = a.sourceName.localeCompare(b.sourceName, 'ru');
-        return cmp !== 0 ? cmp : a.taskNumber - b.taskNumber;
-      }
-      return a.taskNumber - b.taskNumber;
-    });
-
+    }
     return list;
-  }, [tasks, mode, selectedNumber, sourceFilter, yearFilter, partFilter, statusFilter, sortMode, attempts]);
+  }, [variantTasks, mode, partFilter, statusFilter, attempts]);
 
-  const current =
-    filteredTasks.find((t) => t.id === activeTaskId) ?? filteredTasks[0] ?? null;
-  const currentIdx = current ? filteredTasks.findIndex((t) => t.id === current.id) : -1;
+  const current: EgeFullTask | null =
+    displayedTasks.find((t) => t.id === activeTaskId) ?? displayedTasks[0] ?? null;
+  const currentIdx = current ? displayedTasks.findIndex((t) => t.id === current.id) : -1;
   const currentAttempt: TaskAttempt = current ? attempts[current.id] ?? {} : {};
 
   const shortInput = currentAttempt.shortInput ?? '';
@@ -176,12 +224,11 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
   const extResult = currentAttempt.extResult ?? null;
   const wordCount = extSolution.trim() ? extSolution.trim().split(/\s+/).length : 0;
 
-  // Сводка по текущему варианту
   const variantStats = useMemo(() => {
     let solved = 0;
     let earned = 0;
     let maxTotal = 0;
-    for (const t of filteredTasks) {
+    for (const t of variantTasks) {
       maxTotal += t.maxPoints;
       const a = attempts[t.id];
       if (a?.shortResult) {
@@ -193,7 +240,7 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
       }
     }
     return { solved, earned, maxTotal };
-  }, [filteredTasks, attempts]);
+  }, [variantTasks, attempts]);
 
   function updateAttempt(taskId: string, patch: Partial<TaskAttempt>) {
     setAttempts((prev) => ({
@@ -223,83 +270,81 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
     onAnswer(res.maxScore > 0 && res.totalScore >= Math.ceil(res.maxScore * 0.6));
   }
 
-  function handleResetVariant() {
+  async function handleSync() {
+    setSyncing(true);
+    const res = await syncEgeSources(meta.id as never);
+    setSyncReports(res.reports);
+    setSyncing(false);
+  }
+
+  function resetCurrentVariant() {
     setAttempts((prev) => {
       const next = { ...prev };
-      for (const t of tasks) delete next[t.id];
+      for (const t of variantTasks) delete next[t.id];
       return next;
     });
   }
 
-  function goNextTask() {
-    if (filteredTasks.length === 0) return;
-    const nextIdx = (currentIdx + 1) % filteredTasks.length;
-    setActiveTaskId(filteredTasks[nextIdx].id);
-  }
-
-  async function handleSync() {
-    setSyncing(true);
-    const res = await syncEgeSources(subjectId);
-    setSyncReports(res.reports);
-    setSyncing(false);
-    if (res.totalAdded > 0) {
-      const refreshed = await fetchEgeTasks(subjectId);
-      setTasks(refreshed);
-    }
-  }
-
   const acc = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
   const rubric =
-    EGE_RUBRICS[current?.criteriaKey ?? meta.rubricKey] ?? EGE_RUBRICS.general_extended;
+    EXAM_RUBRICS[current?.criteriaKey ?? meta.rubricKey] ?? EXAM_RUBRICS.general_extended;
+  const sourceNames = meta.sources.map((s) => s.name);
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Экспресс-ЕГЭ (все предметы)</h1>
+          <h1 className="page-title">{examLabel}</h1>
           <p className="page-subtitle">
-            12 направлений с проверенными источниками (ФИПИ, сайт А. Кабанова, РЕШУ ЕГЭ). Выбирайте
-            любой порядок заданий, фильтруйте по источнику, году, части и статусу.
+            {subjects.length} предметов • по 100 полных вариантов на каждый предмет (все официальные
+            номера заданий). Проверенные источники: ФИПИ, РЕШУ {examLabel}, Школково, NeoFamily,
+            Яндекс Учебник{exam === 'ege' ? ', сайт А. Кабанова' : ''}.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="badge badge-info">
+            <Clock size={12} /> Автообновление: {lastSyncText}
+          </span>
           <span className="badge tabular">
-            Решено: {totalSolved} • Точность: {acc}%
+            Решено: {totalSolved} • {acc}%
           </span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={handleSync}
+            onClick={() => void handleSync()}
             disabled={syncing}
           >
             {syncing ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
-            Обновить варианты
+            Обновить сейчас
           </button>
         </div>
       </div>
 
       {/* Выбор предмета */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-        {EGE_SUBJECTS_CATALOG.map((s) => (
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+        {subjects.map((s) => (
           <button
             key={s.id}
             type="button"
             onClick={() => {
               setSubjectId(s.id);
+              setActiveVariant(null);
+              setActiveTaskId(null);
+              setSelectedNumber(1);
               setSyncReports(null);
             }}
-            className={`btn btn-sm ${s.id === subjectId ? 'btn-ink' : 'btn-secondary'}`}
+            className={`btn btn-sm ${s.id === meta.id ? 'btn-ink' : 'btn-secondary'}`}
           >
             {s.shortName}
           </button>
         ))}
       </div>
 
-      {/* Проверенные источники */}
-      <div className="card-subtle" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-          <strong style={{ fontSize: 14 }}>
-            {meta.name} — {meta.totalTasks} заданий (макс. {meta.maxPrimary} первичных баллов)
+      {/* Источники */}
+      <div className="card-subtle" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+          <strong style={{ fontSize: 13.5 }}>
+            {meta.name} — {meta.totalTasks} заданий в каждом варианте (макс. {meta.maxPrimary} б.)
           </strong>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {meta.sources.map((src) => (
@@ -316,16 +361,14 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
             ))}
           </div>
         </div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-          {meta.notes2026}
-        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{meta.notes2026}</div>
       </div>
 
-      {/* Отчёт парсера */}
+      {/* Отчёт синхронизации */}
       {syncReports && (
-        <div className="card" style={{ marginBottom: 16, padding: '14px 16px' }}>
+        <div className="card" style={{ marginBottom: 14, padding: '12px 16px' }}>
           <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
-            Статус обновления свежих вариантов
+            Результат проверки источников
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {syncReports.map((r) => (
@@ -334,11 +377,6 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                   {r.source}
                 </span>
                 <span style={{ color: 'var(--text-secondary)' }}>{r.message}</span>
-                {r.variantsFound && r.variantsFound.length > 0 && (
-                  <a href={r.variantsFound[0]} target="_blank" rel="noreferrer" className="mono" style={{ color: 'var(--accent)', fontSize: 11.5 }}>
-                    Открыть свежий вариант →
-                  </a>
-                )}
               </div>
             ))}
           </div>
@@ -350,20 +388,15 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
         <div className="segmented">
           <button
             type="button"
-            className={`segmented-btn ${mode === 'variant' ? 'active' : ''}`}
-            onClick={() => setMode('variant')}
+            className={`segmented-btn ${mode === 'variants' ? 'active' : ''}`}
+            onClick={() => setMode('variants')}
           >
-            Весь вариант ({tasks.length})
+            Варианты (100)
           </button>
           <button
             type="button"
             className={`segmented-btn ${mode === 'number' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('number');
-              if (selectedNumber === null && availableNumbers.length > 0) {
-                setSelectedNumber(availableNumbers[0]);
-              }
-            }}
+            onClick={() => setMode('number')}
           >
             По номеру задания
           </button>
@@ -376,118 +409,16 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
           </button>
         </div>
 
-        {mode === 'number' && availableNumbers.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {availableNumbers.map((num) => (
-              <button
-                key={num}
-                type="button"
-                className={`btn btn-sm ${selectedNumber === num ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setSelectedNumber(num)}
-              >
-                №{num}
-              </button>
-            ))}
-          </div>
+        {mode === 'variants' && activeVariant && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setActiveVariant(null)}
+          >
+            <ArrowLeft size={14} /> К списку вариантов
+          </button>
         )}
       </div>
-
-      {/* Панель фильтров и сортировки */}
-      {mode !== 'criteria' && !loadingTasks && (
-        <div className="card" style={{ padding: '14px 16px', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
-              <Filter size={14} /> Фильтры и сортировка варианта
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="badge badge-accent tabular">
-                {variantStats.solved}/{filteredTasks.length} решено • {variantStats.earned}/{variantStats.maxTotal} б.
-              </span>
-              {variantStats.solved > 0 && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetVariant}>
-                  <RotateCcw size={13} /> Сбросить
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid-4" style={{ gap: 10 }}>
-            <select
-              className="select"
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value)}
-              aria-label="Фильтр по источнику"
-            >
-              <option value="all">Источник: все</option>
-              {availableSources.map((src) => (
-                <option key={src} value={src}>
-                  {src}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="select"
-              value={yearFilter}
-              onChange={(e) => setYearFilter(e.target.value)}
-              aria-label="Фильтр по году"
-            >
-              <option value="all">Год: все</option>
-              {availableYears.map((yr) => (
-                <option key={yr} value={String(yr)}>
-                  {yr} год
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="select"
-              value={partFilter}
-              onChange={(e) => setPartFilter(e.target.value as PartFilter)}
-              aria-label="Фильтр по части"
-            >
-              <option value="all">Часть: все</option>
-              <option value="1">Часть 1 (краткий)</option>
-              <option value="2">Часть 2 (развёрнутый)</option>
-            </select>
-
-            <select
-              className="select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              aria-label="Фильтр по статусу"
-            >
-              <option value="all">Статус: все</option>
-              <option value="unsolved">Только нерешённые</option>
-              <option value="wrong">С ошибкой / доработкой</option>
-              <option value="solved">Решённые верно</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Сортировка:</span>
-            <div className="segmented">
-              {(
-                [
-                  ['number', 'По номеру'],
-                  ['newest', 'Сначала новые'],
-                  ['points', 'Сначала сложные (баллы)'],
-                  ['source', 'По источнику'],
-                ] as Array<[SortMode, string]>
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`segmented-btn ${sortMode === id ? 'active' : ''}`}
-                  onClick={() => setSortMode(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Вкладка критериев ФИПИ */}
       {mode === 'criteria' && (
@@ -502,52 +433,234 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                   </strong>
                   <span className="badge badge-accent tabular">макс. {c.max} б.</span>
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                  {c.desc}
-                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{c.desc}</div>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {mode !== 'criteria' && loadingTasks && (
-        <div className="card" style={{ textAlign: 'center', padding: 36 }}>
-          <Loader2 size={24} className="spin" color="var(--accent)" />
-        </div>
-      )}
+      {/* Каталог из 100 вариантов с фильтрами и сортировкой */}
+      {mode === 'variants' && !activeVariant && (
+        <div>
+          <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                <Filter size={14} /> Выбор варианта ({filteredVariants.length} из 100)
+              </span>
+              <div className="segmented">
+                {(
+                  [
+                    ['number', 'По номеру'],
+                    ['newest', 'Сначала новые'],
+                    ['source', 'По источнику'],
+                    ['difficulty', 'По сложности'],
+                  ] as Array<[VariantSort, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`segmented-btn ${variantSort === id ? 'active' : ''}`}
+                    onClick={() => setVariantSort(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-      {/* Полный список заданий варианта (выбор любого порядка!) */}
-      {mode !== 'criteria' && !loadingTasks && filteredTasks.length > 0 && (
-        <div style={{ marginBottom: 16 }}>
-          <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
-            Список заданий варианта — выберите любое, чтобы начать или вернуться
+            <div className="grid-4" style={{ gap: 10 }}>
+              <input
+                className="input"
+                placeholder="Поиск по № или названию…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              <select className="select" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+                <option value="all">Источник: все</option>
+                {sourceNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select className="select" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                <option value="all">Год: все</option>
+                <option value="2026">2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+              </select>
+              <select
+                className="select"
+                value={diffFilter}
+                onChange={(e) => setDiffFilter(e.target.value as 'all' | VariantDifficulty)}
+              >
+                <option value="all">Сложность: все</option>
+                <option value="Базовый">Базовый</option>
+                <option value="Средний">Средний</option>
+                <option value="Повышенный">Повышенный</option>
+              </select>
+            </div>
           </div>
+
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-              gap: 8,
+              gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+              gap: 10,
             }}
           >
-            {filteredTasks.map((t) => {
+            {visibleVariants.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className="card card-interactive"
+                style={{ padding: 14 }}
+                onClick={() => {
+                  setActiveVariant(v);
+                  setActiveTaskId(`${exam}_${meta.id}_v${v.number}_t1`);
+                  setPartFilter('all');
+                  setStatusFilter('all');
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <strong style={{ fontSize: 14 }}>{v.title}</strong>
+                  <span className="badge mono">{v.year}</span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  {v.sourceName}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="badge badge-accent">{v.totalTasks} заданий</span>
+                  <span className="badge">{v.difficulty}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {!showAllVariants && filteredVariants.length > 18 && (
+            <div style={{ textAlign: 'center', marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowAllVariants(true)}
+              >
+                Показать все {filteredVariants.length} вариантов
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Выбор номера задания в режиме «По номеру» */}
+      {mode === 'number' && (
+        <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <strong style={{ fontSize: 13 }}>Выберите номер задания (1–{meta.totalTasks}):</strong>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setDrillVariantIdx((i) => (i + 1) % allVariants.length)}
+            >
+              <RefreshCw size={13} /> Другой вариант (#{((drillVariantIdx + 1) % allVariants.length) + 1})
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {Array.from({ length: meta.totalTasks }, (_, i) => i + 1).map((num) => (
+              <button
+                key={num}
+                type="button"
+                className={`btn btn-sm mono ${selectedNumber === num ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ minWidth: 44, padding: '6px 8px' }}
+                onClick={() => setSelectedNumber(num)}
+              >
+                №{num}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Внутри полного варианта: полный список ВСЕХ заданий */}
+      {mode === 'variants' && activeVariant && (
+        <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div>
+              <strong style={{ fontSize: 15 }}>
+                {activeVariant.title} • {meta.name}
+              </strong>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Источник: {activeVariant.sourceName} ({activeVariant.year}) • {activeVariant.difficulty}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="badge badge-accent tabular">
+                {variantStats.solved}/{variantTasks.length} • {variantStats.earned}/{variantStats.maxTotal} б.
+              </span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={resetCurrentVariant}>
+                <RotateCcw size={13} /> Сбросить
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+            <select
+              className="select"
+              style={{ width: 190 }}
+              value={partFilter}
+              onChange={(e) => setPartFilter(e.target.value as PartFilter)}
+            >
+              <option value="all">Все части ({variantTasks.length})</option>
+              <option value="1">Часть 1 (краткий)</option>
+              <option value="2">Часть 2 (развёрнутый)</option>
+            </select>
+            <select
+              className="select"
+              style={{ width: 200 }}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            >
+              <option value="all">Статус: все</option>
+              <option value="unsolved">Нерешённые</option>
+              <option value="wrong">С ошибкой</option>
+              <option value="solved">Верно</option>
+            </select>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))',
+              gap: 6,
+            }}
+          >
+            {displayedTasks.map((t) => {
               const isSelected = current?.id === t.id;
               const st = getTaskStatus(t.id);
-              const statusColor =
-                st === 'correct'
+              const bg = isSelected
+                ? 'var(--accent)'
+                : st === 'correct'
+                  ? 'var(--success-soft)'
+                  : st === 'wrong'
+                    ? 'var(--danger-soft)'
+                    : 'var(--surface-subtle)';
+              const color = isSelected
+                ? '#ffffff'
+                : st === 'correct'
                   ? 'var(--success)'
                   : st === 'wrong'
                     ? 'var(--danger)'
-                    : 'var(--text-muted)';
+                    : 'var(--text)';
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTaskId(t.id)}
+                  title={`№${t.taskNumber} — ${t.topic} (${t.maxPoints} б.)`}
+                  className="mono"
                   style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
+                    padding: '8px 4px',
+                    borderRadius: 8,
                     border: `1.5px solid ${
                       isSelected
                         ? 'var(--accent)'
@@ -557,31 +670,14 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                             ? 'var(--danger-border)'
                             : 'var(--border)'
                     }`,
-                    background: isSelected ? 'var(--accent-soft)' : 'var(--surface)',
+                    background: bg,
+                    color,
+                    fontSize: 12.5,
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <strong className="mono" style={{ fontSize: 13 }}>
-                      №{t.taskNumber}
-                    </strong>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {t.maxPoints} б.
-                      </span>
-                      {st === 'correct' && <CheckCircle2 size={14} color={statusColor} />}
-                      {st === 'wrong' && <XCircle size={14} color={statusColor} />}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t.topic}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {t.sourceName} • {t.year}
-                  </div>
+                  {t.taskNumber}
                 </button>
               );
             })}
@@ -589,14 +685,8 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
         </div>
       )}
 
-      {mode !== 'criteria' && !loadingTasks && filteredTasks.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-          По выбранным фильтрам заданий нет. Попробуйте сбросить часть фильтров.
-        </div>
-      )}
-
       {/* Карточка выбранного задания */}
-      {mode !== 'criteria' && !loadingTasks && current && (
+      {mode !== 'criteria' && current && (mode === 'number' || activeVariant) && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -616,7 +706,7 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
               </a>
             </div>
             <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {currentIdx + 1} / {filteredTasks.length}
+              {currentIdx + 1} / {displayedTasks.length}
             </span>
           </div>
 
@@ -677,7 +767,7 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                 value={shortInput}
                 onChange={(e) => updateAttempt(current.id, { shortInput: e.target.value })}
                 onKeyDown={(e) => e.key === 'Enter' && !shortResult && void handleCheckShort()}
-                placeholder="Введите краткий ответ…"
+                placeholder="Введите ответ…"
                 disabled={shortResult !== null}
               />
               <button
@@ -710,26 +800,32 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
               <div style={{ fontSize: 13.5, lineHeight: 1.5, marginBottom: 12 }}>
                 {shortResult.explanation}
               </div>
-              <button type="button" className="btn btn-ink btn-sm" onClick={goNextTask}>
-                Следующее задание <ArrowRight size={14} />
-              </button>
+              {displayedTasks.length > 1 && (
+                <button
+                  type="button"
+                  className="btn btn-ink btn-sm"
+                  onClick={() => setActiveTaskId(displayedTasks[(currentIdx + 1) % displayedTasks.length].id)}
+                >
+                  Следующее задание <ArrowRight size={14} />
+                </button>
+              )}
             </div>
           )}
 
           {/* Часть 2 — гибридная проверка */}
           {current.part === 2 && (
             <div>
-              {current.numericAnswer !== undefined && (
+              {current.numericAnswer !== null && current.numericAnswer !== undefined && (
                 <div style={{ marginBottom: 12 }}>
                   <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Итоговый числовой ответ (если предусмотрен заданием)
+                    Итоговый числовой ответ
                   </label>
                   <input
                     className="input mono"
                     style={{ maxWidth: 240 }}
                     value={extNumeric}
                     onChange={(e) => updateAttempt(current.id, { extNumeric: e.target.value })}
-                    placeholder="Например: 30"
+                    placeholder="Введите число…"
                   />
                 </div>
               )}
@@ -768,7 +864,7 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                         Итого: {extResult.totalScore} / {extResult.maxScore} первичных баллов
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        Движок: <span className="mono">{extResult.engine}</span> • {extResult.model}
+                        {extResult.model}
                       </div>
                     </div>
                     {extResult.numericMatch !== null && (
@@ -820,12 +916,6 @@ export function EgePage({ totalSolved, totalCorrect, onAnswer }: EgePageProps) {
                     <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
                       <strong>Эталон / ориентир:</strong> {extResult.referenceSolution}
                     </div>
-                  </div>
-
-                  <div>
-                    <button type="button" className="btn btn-ink btn-sm" onClick={goNextTask}>
-                      Следующее задание <ArrowRight size={14} />
-                    </button>
                   </div>
                 </div>
               )}

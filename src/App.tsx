@@ -14,7 +14,7 @@ import {
 import { BrandMark } from './components/BrandMark';
 import { CodePage } from './pages/CodePage';
 import { DefensePage } from './pages/DefensePage';
-import { EgePage } from './pages/EgePage';
+import { ExamPage } from './pages/ExamPage';
 import { GamesPage } from './pages/GamesPage';
 import { MathPage } from './pages/MathPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -161,7 +161,8 @@ export function App() {
 
   const navPractice: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
     { id: 'math', label: 'Быстрая математика', icon: <Calculator size={18} strokeWidth={1.8} /> },
-    { id: 'ege', label: 'Экспресс-ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
+    { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
+    { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={18} strokeWidth={1.8} /> },
     { id: 'code', label: 'Микропрактика кода', icon: <Code2 size={18} strokeWidth={1.8} /> },
     { id: 'philosophy', label: 'Философия дня', icon: <BookOpen size={18} strokeWidth={1.8} /> },
     { id: 'games', label: 'Мини-игры', icon: <Gamepad2 size={18} strokeWidth={1.8} /> },
@@ -170,8 +171,8 @@ export function App() {
   const mobileTabs: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
     { id: 'defense', label: 'Защита', icon: <ShieldCheck size={19} strokeWidth={1.8} /> },
-    { id: 'math', label: 'Счёт', icon: <Calculator size={19} strokeWidth={1.8} /> },
-    { id: 'games', label: 'Игры', icon: <Gamepad2 size={19} strokeWidth={1.8} /> },
+    { id: 'ege', label: 'ЕГЭ', icon: <GraduationCap size={19} strokeWidth={1.8} /> },
+    { id: 'oge', label: 'ОГЭ', icon: <GraduationCap size={19} strokeWidth={1.8} /> },
     { id: 'profile', label: 'Профиль', icon: <User size={19} strokeWidth={1.8} /> },
   ];
 
@@ -302,7 +303,17 @@ export function App() {
           )}
 
           {route === 'ege' && (
-            <EgePage
+            <ExamPage
+              exam="ege"
+              totalSolved={data.egeSolved}
+              totalCorrect={data.egeCorrect}
+              onAnswer={handleEgeAnswer}
+            />
+          )}
+
+          {route === 'oge' && (
+            <ExamPage
+              exam="oge"
               totalSolved={data.egeSolved}
               totalCorrect={data.egeCorrect}
               onAnswer={handleEgeAnswer}
