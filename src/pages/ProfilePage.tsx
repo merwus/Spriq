@@ -206,6 +206,10 @@ export function ProfilePage({
           <div className="stat-label">Пользовательские курсы (шагов)</div>
         </div>
         <div className="card">
+          <div className="stat-value">{data.foreignLangSolved}</div>
+          <div className="stat-label">Иностранные языки (уроков)</div>
+        </div>
+        <div className="card">
           <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
           <div className="stat-label">Сприки ({data.mathSolved}) • Игры: {data.gamesWon}/{data.gamesPlayed}</div>
         </div>

@@ -1,4 +1,4 @@
-export type LearningSectionId = 'ege' | 'oge' | 'code';
+export type LearningSectionId = 'ege' | 'oge' | 'code' | 'languages';
 
 export interface LastLearningSpot {
   route: 'learning' | 'custom_courses';
@@ -58,7 +58,7 @@ export function saveLearningSection(section: LearningSectionId | null): void {
 export function loadLearningSection(): LearningSectionId | null {
   try {
     const raw = window.localStorage.getItem(LEARNING_SECTION_KEY);
-    if (raw === 'ege' || raw === 'oge' || raw === 'code') return raw;
+    if (raw === 'ege' || raw === 'oge' || raw === 'code' || raw === 'languages') return raw;
   } catch {
     // Ignore storage errors
   }

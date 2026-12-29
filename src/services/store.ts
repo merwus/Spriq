@@ -26,6 +26,7 @@ export function getDefaultState(): AppDataState {
     codeSolvedIds: [],
     csSolvedIds: [],
     customStepSolvedIds: [],
+    foreignLangSolved: 0,
     gamesWon: 0,
     gamesPlayed: 0,
     hardQuestions: [],
@@ -46,6 +47,7 @@ function migrateState(raw: Partial<AppDataState>): AppDataState {
     ogeCorrect: raw.ogeCorrect ?? 0,
     csSolvedIds: Array.isArray(raw.csSolvedIds) ? raw.csSolvedIds : [],
     customStepSolvedIds: Array.isArray(raw.customStepSolvedIds) ? raw.customStepSolvedIds : [],
+    foreignLangSolved: raw.foreignLangSolved ?? 0,
     activityDetailsByDay: raw.activityDetailsByDay ?? {},
   };
 

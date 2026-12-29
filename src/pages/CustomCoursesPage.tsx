@@ -6,10 +6,15 @@ import {
   ArrowUp,
   BookOpen,
   CheckCircle2,
+  CheckSquare,
   Code2,
+  Copy,
   Download,
   HelpCircle,
+  Layers,
   Lightbulb,
+  Link2,
+  ListOrdered,
   Loader2,
   MessageSquare,
   Play,
@@ -18,6 +23,7 @@ import {
   Star,
   Terminal,
   Trash2,
+  Type,
   Upload,
   Users,
   XCircle,
@@ -25,17 +31,20 @@ import {
 import { CodeEditor } from '../components/CodeEditor';
 import {
   countCourseSteps,
+  COURSE_CATEGORIES,
   deleteUserCourse,
   getAllCustomCourses,
   getDoneCustomStepIds,
   getEnrolledCourseIds,
   markCustomStepDone,
+  STEP_TYPE_META,
   toggleEnrollCourse,
   upsertUserCourse,
   type CustomCourse,
   type CustomCourseModule,
   type CustomCourseStep,
   type CustomStepType,
+  type PairItem,
 } from '../data/customCoursesCatalog';
 import { runSandboxCode, type SandboxLang, type SandboxRunResult } from '../services/codeSandbox';
 import { saveLastLearningSpot } from '../services/resumeTracker';
@@ -54,8 +63,115 @@ interface CourseComment {
 }
 
 type CoursesTab = 'catalog' | 'my' | 'builder';
-const ACCENTS = ['#0891b2', '#7c3aed', '#0d9488', '#ea580c', '#16a34a', '#2563eb'];
+const ACCENTS = ['#0d9488', '#0891b2', '#7c3aed', '#ea580c', '#16a34a', '#2563eb', '#e11d48'];
 const LOCAL_COMMENTS_KEY = 'spriq_course_comments_v1';
+
+function StepTypeIcon({ type, size = 12 }: { type: CustomStepType; size?: number }) {
+  if (type === 'code') return <Code2 size={size} />;
+  if (type === 'quiz') return <HelpCircle size={size} />;
+  if (type === 'flashcards') return <Layers size={size} />;
+  if (type === 'matching') return <Link2 size={size} />;
+  if (type === 'ordering') return <ListOrdered size={size} />;
+  if (type === 'fill_blank' || type === 'short_answer') return <Type size={size} />;
+  if (type === 'checklist') return <CheckSquare size={size} />;
+  return <BookOpen size={size} />;
+}
+
+function normText(s: string): string {
+  return s.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+}
+
+function createEmptyStep(type: CustomStepType): CustomCourseStep {
+  const id = `step_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  if (type === 'theory') {
+    return { id, title: 'Новая лекция', type, body: 'Подробное объяснение темы...', keyPoints: ['Ключевой вывод 1'] };
+  }
+  if (type === 'quiz') {
+    return {
+      id,
+      title: 'Тестовый вопрос',
+      type,
+      body: 'Сформулируйте вопрос',
+      options: ['Вариант A', 'Вариант B', 'Вариант C'],
+      correctIndex: 0,
+      multiSelect: false,
+      correctIndices: [0],
+      explanation: 'Пояснение правильного ответа.',
+    };
+  }
+  if (type === 'short_answer') {
+    return {
+      id,
+      title: 'Краткий ответ',
+      type,
+      body: 'Задайте вопрос, на который нужно ввести точное слово или число.',
+      acceptedAnswers: ['ответ'],
+      explanation: 'Почему этот ответ верен.',
+    };
+  }
+  if (type === 'flashcards') {
+    return {
+      id,
+      title: 'Карточки запоминания',
+      type,
+      body: 'Нажимайте на карточку, чтобы перевернуть её и проверить себя.',
+      pairs: [
+        { left: 'Термин 1', right: 'Определение 1' },
+        { left: 'Термин 2', right: 'Определение 2' },
+      ],
+    };
+  }
+  if (type === 'matching') {
+    return {
+      id,
+      title: 'Сопоставление пар',
+      type,
+      body: 'Соедините каждый элемент слева с верным значением справа.',
+      pairs: [
+        { left: 'Понятие A', right: 'Значение A' },
+        { left: 'Понятие B', right: 'Значение B' },
+      ],
+    };
+  }
+  if (type === 'ordering') {
+    return {
+      id,
+      title: 'Порядок / Хронология',
+      type,
+      body: 'Расставьте элементы в правильной последовательности (сверху вниз).',
+      orderedItems: ['Первый шаг', 'Второй шаг', 'Третий шаг'],
+      explanation: 'Пояснение верного порядка.',
+    };
+  }
+  if (type === 'fill_blank') {
+    return {
+      id,
+      title: 'Пропуски в тексте',
+      type,
+      body: 'Заполните пропуски по смыслу.',
+      blankTemplate: 'Столица Франции — {{Париж}}, а Японии — {{Токио}}.',
+    };
+  }
+  if (type === 'checklist') {
+    return {
+      id,
+      title: 'Практический чек-лист',
+      type,
+      body: 'Выполните пункты задания и отметьте каждый готовый шаг.',
+      checklistItems: ['Изучить материал', 'Выполнить упражнение', 'Проверить результат'],
+    };
+  }
+  return {
+    id,
+    title: 'Задача с кодом',
+    type: 'code',
+    body: 'Опишите задание и ожидаемый вывод терминала.',
+    lang: 'javascript',
+    starterCode: 'console.log("OK");',
+    expectedOutput: 'OK',
+    hint: 'Проверьте вывод в stdout.',
+  };
+}
 
 export function CustomCoursesPage({
   username,
@@ -68,55 +184,59 @@ export function CustomCoursesPage({
   const [doneSteps, setDoneSteps] = useState<string[]>(() => getDoneCustomStepIds());
   const [tab, setTab] = useState<CoursesTab>('catalog');
   const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('Все');
 
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [activeStepId, setActiveStepId] = useState<string | null>(null);
 
+  // Интерактивное состояние для разных типов шагов
   const [editorCode, setEditorCode] = useState('');
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<SandboxRunResult | null>(null);
   const [showHint, setShowHint] = useState(false);
+
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
+  const [quizMultiChoices, setQuizMultiChoices] = useState<number[]>([]);
   const [quizChecked, setQuizChecked] = useState(false);
 
-  // Комментарии и рейтинг курса
+  const [shortInput, setShortInput] = useState('');
+  const [shortChecked, setShortChecked] = useState<'idle' | 'ok' | 'err'>('idle');
+
+  const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
+
+  const [matchLeft, setMatchLeft] = useState<number | null>(null);
+  const [matchedPairs, setMatchedPairs] = useState<Record<number, number>>({});
+  const [matchChecked, setMatchChecked] = useState<'idle' | 'ok' | 'err'>('idle');
+
+  const [orderList, setOrderList] = useState<string[]>([]);
+  const [orderChecked, setOrderChecked] = useState<'idle' | 'ok' | 'err'>('idle');
+
+  const [blankInputs, setBlankInputs] = useState<string[]>([]);
+  const [blankChecked, setBlankChecked] = useState<'idle' | 'ok' | 'err'>('idle');
+
+  const [checkedItems, setCheckedItems] = useState<Set<number>>(new Set());
+
+  // Комментарии и рейтинг
   const [comments, setComments] = useState<CourseComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [myRating, setMyRating] = useState(0);
 
-  // Многомодульный конструктор
+  // Универсальный многомодульный конструктор
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [bTitle, setBTitle] = useState('');
   const [bDesc, setBDesc] = useState('');
-  const [bCategory, setBCategory] = useState('Программирование');
+  const [bCategory, setBCategory] = useState(COURSE_CATEGORIES[0]);
   const [bLevel, setBLevel] = useState<'Базовый' | 'Средний' | 'Продвинутый'>('Базовый');
   const [bAccent, setBAccent] = useState(ACCENTS[0]);
   const [bModules, setBModules] = useState<CustomCourseModule[]>([
     {
       id: 'mod_init_1',
       title: 'Модуль 1. Введение',
-      steps: [
-        {
-          id: 'step_init_1',
-          title: 'Теория шага',
-          type: 'theory',
-          body: 'Опишите ключевую идею урока и пример.',
-        },
-        {
-          id: 'step_init_2',
-          title: 'Практика в терминале',
-          type: 'code',
-          body: 'Выведите "OK" с помощью console.log().',
-          lang: 'javascript',
-          starterCode: 'console.log("OK");',
-          expectedOutput: 'OK',
-          hint: 'Передайте "OK" в console.log().',
-        },
-      ],
+      goal: 'Познакомиться с базовыми понятиями программы',
+      steps: [createEmptyStep('theory'), createEmptyStep('flashcards')],
     },
   ]);
 
-  // Загружаем серверные курсы при доступности FastAPI backend
   useEffect(() => {
     let active = true;
     void fetch('/api/courses')
@@ -141,13 +261,46 @@ export function CustomCoursesPage({
   const flatSteps = useMemo(() => {
     if (!activeCourse) return [];
     return activeCourse.modules.flatMap((m) =>
-      m.steps.map((s) => ({ ...s, moduleTitle: m.title })),
+      m.steps.map((s) => ({ ...s, moduleTitle: m.title, moduleGoal: m.goal })),
     );
   }, [activeCourse]);
 
   const activeStep = flatSteps.find((s) => s.id === activeStepId) ?? flatSteps[0] ?? null;
 
-  // Подгрузка комментариев для открытого шага
+  // Перемешанный правый столбец для matching
+  const shuffledRightIndices = useMemo(() => {
+    if (!activeStep || activeStep.type !== 'matching' || !activeStep.pairs) return [];
+    const indices = activeStep.pairs.map((_, i) => i);
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = (i * 7 + activeStep.id.length) % (i + 1);
+      const t = indices[i];
+      indices[i] = indices[j];
+      indices[j] = t;
+    }
+    if (indices.length > 1 && indices.every((v, i) => v === i)) {
+      return [...indices.slice(1), indices[0]];
+    }
+    return indices;
+  }, [activeStep]);
+
+  // Разбор шаблона для fill_blank
+  const blankParts = useMemo(() => {
+    if (!activeStep || activeStep.type !== 'fill_blank') return { chunks: [] as string[], answers: [] as string[] };
+    const tpl = activeStep.blankTemplate ?? activeStep.body;
+    const answers: string[] = [];
+    const chunks: string[] = [];
+    let last = 0;
+    const rx = /\{\{([^}]+)\}\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = rx.exec(tpl)) !== null) {
+      chunks.push(tpl.slice(last, m.index));
+      answers.push(m[1].trim());
+      last = m.index + m[0].length;
+    }
+    chunks.push(tpl.slice(last));
+    return { chunks, answers };
+  }, [activeStep]);
+
   useEffect(() => {
     if (!activeCourse || !activeStep) {
       setComments([]);
@@ -193,7 +346,31 @@ export function CustomCoursesPage({
     setRunResult(null);
     setShowHint(false);
     setQuizChoice(null);
+    setQuizMultiChoices([]);
     setQuizChecked(false);
+    setShortInput('');
+    setShortChecked('idle');
+    setFlippedCards(new Set());
+    setMatchLeft(null);
+    setMatchedPairs({});
+    setMatchChecked('idle');
+    if (step.type === 'ordering' && step.orderedItems) {
+      const items = [...step.orderedItems];
+      // Детерминированное перемешивание, чтобы не совпадало сразу с ответом
+      if (items.length > 1) {
+        const rotated = [...items.slice(1), items[0]];
+        setOrderList(rotated.reverse());
+      } else {
+        setOrderList(items);
+      }
+    } else {
+      setOrderList([]);
+    }
+    setOrderChecked('idle');
+    setBlankInputs([]);
+    setBlankChecked('idle');
+    setCheckedItems(new Set());
+
     saveLastLearningSpot({
       route: 'custom_courses',
       label: course.title,
@@ -251,7 +428,7 @@ export function CustomCoursesPage({
         }
       }
     } catch {
-      // Fallback local persistence
+      // local fallback
     }
 
     try {
@@ -275,52 +452,23 @@ export function CustomCoursesPage({
         credentials: 'include',
         body: JSON.stringify({ rating: stars }),
       });
-      if (resp.ok) onToast(`Оценка ${stars}/5 сохранена в БД`);
-      else onToast(`Оценка ${stars}/5 сохранена локально (войдите для записи в БД)`);
+      if (resp.ok) onToast(`Оценка ${stars}/5 сохранена`);
+      else onToast(`Оценка ${stars}/5 учтена локально`);
     } catch {
       onToast(`Оценка ${stars}/5 учтена локально`);
     }
   }
 
-  function addModule() {
-    setBModules((prev) => [
-      ...prev,
-      {
-        id: `mod_${Date.now()}`,
-        title: `Модуль ${prev.length + 1}`,
-        steps: [],
-      },
-    ]);
-  }
-
-  function addStepToModule(modIdx: number, type: CustomStepType) {
-    const id = `step_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const step: CustomCourseStep =
-      type === 'theory'
-        ? { id, title: 'Новый урок теории', type, body: 'Текст урока...' }
-        : type === 'quiz'
-          ? {
-              id,
-              title: 'Вопрос-тест',
-              type,
-              body: 'Сформулируйте вопрос',
-              options: ['Вариант A', 'Вариант B', 'Вариант C'],
-              correctIndex: 0,
-              explanation: 'Пояснение ответа.',
-            }
-          : {
-              id,
-              title: 'Задача с кодом',
-              type,
-              body: 'Условие и ожидаемый вывод терминала.',
-              lang: 'javascript',
-              starterCode: 'console.log("Hello Spriq");',
-              expectedOutput: 'Hello Spriq',
-              hint: 'Проверьте вывод stdout.',
-            };
-    setBModules((prev) =>
-      prev.map((m, i) => (i === modIdx ? { ...m, steps: [...m.steps, step] } : m)),
-    );
+  function moveModule(idx: number, dir: -1 | 1) {
+    setBModules((prev) => {
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const tmp = copy[idx];
+      copy[idx] = copy[target];
+      copy[target] = tmp;
+      return copy;
+    });
   }
 
   function moveStep(modIdx: number, stepIdx: number, dir: -1 | 1) {
@@ -338,13 +486,39 @@ export function CustomCoursesPage({
     );
   }
 
+  function duplicateStep(modIdx: number, stepIdx: number) {
+    setBModules((prev) =>
+      prev.map((m, i) => {
+        if (i !== modIdx) return m;
+        const src = m.steps[stepIdx];
+        const clone: CustomCourseStep = {
+          ...JSON.parse(JSON.stringify(src)) as CustomCourseStep,
+          id: `step_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title: `${src.title} (копия)`,
+        };
+        const nextSteps = [...m.steps];
+        nextSteps.splice(stepIdx + 1, 0, clone);
+        return { ...m, steps: nextSteps };
+      }),
+    );
+  }
+
+  function patchStep(modIdx: number, stepIdx: number, patch: Partial<CustomCourseStep>) {
+    setBModules((prev) =>
+      prev.map((m, i) =>
+        i === modIdx
+          ? { ...m, steps: m.steps.map((st, si) => (si === stepIdx ? { ...st, ...patch } : st)) }
+          : m,
+      ),
+    );
+  }
+
   async function handleSaveCourse() {
     if (bTitle.trim().length < 3) {
       onToast('Укажите название программы (минимум 3 символа).');
       return;
     }
-    const totalSteps = bModules.reduce((s, m) => s + m.steps.length, 0);
-    if (totalSteps === 0) {
+    if (bModules.reduce((s, m) => s + m.steps.length, 0) === 0) {
       onToast('Добавьте хотя бы один шаг в модуль.');
       return;
     }
@@ -352,7 +526,7 @@ export function CustomCoursesPage({
       id: editingCourseId ?? `user_cc_${Date.now()}`,
       title: bTitle.trim(),
       author: username || 'Автор',
-      description: bDesc.trim() || 'Пользовательская образовательная программа на Spriq.',
+      description: bDesc.trim() || 'Авторская образовательная программа на Spriq.',
       category: bCategory,
       level: bLevel,
       accent: bAccent,
@@ -361,9 +535,7 @@ export function CustomCoursesPage({
       updatedAt: new Date().toISOString().slice(0, 10),
       modules: bModules,
     };
-
     upsertUserCourse(course);
-    // Пытаемся также сохранить программу на сервере в SQLite
     try {
       const resp = await fetch('/api/courses', {
         method: 'POST',
@@ -376,7 +548,6 @@ export function CustomCoursesPage({
     } catch {
       onToast(`Программа «${course.title}» сохранена локально`);
     }
-
     setCourses(getAllCustomCourses());
     if (!enrolledIds.includes(course.id)) setEnrolledIds(toggleEnrollCourse(course.id));
     setEditingCourseId(null);
@@ -392,7 +563,7 @@ export function CustomCoursesPage({
     setBCategory(course.category);
     setBLevel(course.level);
     setBAccent(course.accent);
-    setBModules(course.modules.map((m) => ({ ...m, steps: [...m.steps] })));
+    setBModules(JSON.parse(JSON.stringify(course.modules)) as CustomCourseModule[]);
     setTab('builder');
   }
 
@@ -429,11 +600,17 @@ export function CustomCoursesPage({
     }
   }
 
+  const availableCats = useMemo(
+    () => ['Все', ...Array.from(new Set(courses.map((c) => c.category)))],
+    [courses],
+  );
+
   const filteredCatalog = useMemo(() => {
-    const base =
+    let base =
       tab === 'my'
         ? courses.filter((c) => c.isUserCreated || enrolledIds.includes(c.id))
         : courses;
+    if (catFilter !== 'Все') base = base.filter((c) => c.category === catFilter);
     if (!search.trim()) return base;
     const q = search.trim().toLowerCase();
     return base.filter(
@@ -443,9 +620,9 @@ export function CustomCoursesPage({
         c.description.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q),
     );
-  }, [courses, enrolledIds, search, tab]);
+  }, [courses, enrolledIds, search, tab, catFilter]);
 
-  // Stepik-плеер
+  // Плеер открытой программы
   if (activeCourse && activeStep) {
     const stepIdx = flatSteps.findIndex((s) => s.id === activeStep.id);
     const total = flatSteps.length;
@@ -465,7 +642,7 @@ export function CustomCoursesPage({
             <ArrowLeft size={14} /> К списку программ
           </button>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title="Оценить курс">
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title="Оценить программу">
               {[1, 2, 3, 4, 5].map((st) => (
                 <button
                   key={st}
@@ -473,11 +650,7 @@ export function CustomCoursesPage({
                   onClick={() => void handleRate(st)}
                   style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}
                 >
-                  <Star
-                    size={15}
-                    color={st <= myRating ? '#f59e0b' : 'var(--text-muted)'}
-                    fill={st <= myRating ? '#f59e0b' : 'none'}
-                  />
+                  <Star size={15} color={st <= myRating ? '#f59e0b' : 'var(--text-muted)'} fill={st <= myRating ? '#f59e0b' : 'none'} />
                 </button>
               ))}
             </div>
@@ -490,11 +663,13 @@ export function CustomCoursesPage({
           </div>
         </div>
 
+        {/* Лента шагов */}
         <div className="card" style={{ padding: '14px 16px', borderTop: `3px solid ${activeCourse.accent}` }}>
           <div style={{ marginBottom: 10 }}>
             <strong style={{ fontSize: 17 }}>{activeCourse.title}</strong>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {activeStep.moduleTitle} • автор @{activeCourse.author}
+              {activeStep.moduleGoal ? ` • Цель: ${activeStep.moduleGoal}` : ''}
             </div>
           </div>
 
@@ -506,7 +681,7 @@ export function CustomCoursesPage({
                 <button
                   key={s.id}
                   type="button"
-                  title={`${idx + 1}. ${s.title}`}
+                  title={`${idx + 1}. ${s.title} (${STEP_TYPE_META[s.type].label})`}
                   onClick={() => openStep(activeCourse, s)}
                   style={{
                     minWidth: 38,
@@ -524,7 +699,7 @@ export function CustomCoursesPage({
                     cursor: 'pointer',
                   }}
                 >
-                  {s.type === 'code' ? <Code2 size={12} /> : s.type === 'quiz' ? <HelpCircle size={12} /> : <BookOpen size={12} />}
+                  <StepTypeIcon type={s.type} />
                   {idx + 1}
                 </button>
               );
@@ -532,14 +707,15 @@ export function CustomCoursesPage({
           </div>
         </div>
 
+        {/* Активный шаг (поддержка всех 9 форматов) */}
         <div className="card" style={{ maxWidth: 940 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <span className="badge mono">Шаг {stepIdx + 1} / {total}</span>
-            <span className="badge badge-info">
-              {activeStep.type === 'code' ? `Код • ${(activeStep.lang ?? 'javascript').toUpperCase()}` : activeStep.type === 'quiz' ? 'Тест' : 'Теория'}
+            <span className="badge badge-info" style={{ gap: 5 }}>
+              <StepTypeIcon type={activeStep.type} /> {STEP_TYPE_META[activeStep.type].label}
             </span>
             {doneSteps.includes(activeStep.id) && (
-              <span className="badge badge-success"><CheckCircle2 size={12} /> Пройдено</span>
+              <span className="badge badge-success"><CheckCircle2 size={12} /> Выполнено</span>
             )}
           </div>
 
@@ -548,32 +724,62 @@ export function CustomCoursesPage({
             {activeStep.body}
           </p>
 
+          {/* 1. THEORY */}
           {activeStep.type === 'theory' && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                markDone(activeStep.id);
-                if (stepIdx + 1 < flatSteps.length) openStep(activeCourse, flatSteps[stepIdx + 1]);
-                else onToast('Курс завершён!');
-              }}
-            >
-              {stepIdx + 1 < flatSteps.length ? <>Понятно, следующий шаг <ArrowRight size={14} /></> : <>Завершить программу <CheckCircle2 size={14} /></>}
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {activeStep.keyPoints && activeStep.keyPoints.length > 0 && (
+                <div className="card-subtle" style={{ borderLeft: `3px solid ${activeCourse.accent}` }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: activeCourse.accent, marginBottom: 6 }}>
+                    Главные тезисы
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7 }}>
+                    {activeStep.keyPoints.map((pt, i) => <li key={i}>{pt}</li>)}
+                  </ul>
+                </div>
+              )}
+              {activeStep.resourceUrl && (
+                <a href={activeStep.resourceUrl} target="_blank" rel="noreferrer" className="badge badge-info" style={{ width: 'fit-content', textDecoration: 'none' }}>
+                  Дополнительный материал
+                </a>
+              )}
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    markDone(activeStep.id);
+                    if (stepIdx + 1 < flatSteps.length) openStep(activeCourse, flatSteps[stepIdx + 1]);
+                    else onToast('Программа завершена!');
+                  }}
+                >
+                  {stepIdx + 1 < flatSteps.length ? <>Далее <ArrowRight size={14} /></> : <>Завершить программу <CheckCircle2 size={14} /></>}
+                </button>
+              </div>
+            </div>
           )}
 
+          {/* 2. QUIZ (одиночный / множественный выбор) */}
           {activeStep.type === 'quiz' && activeStep.options && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {activeStep.multiSelect && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Можно выбрать несколько вариантов ответа.</div>
+              )}
               {activeStep.options.map((opt, oi) => {
-                const picked = quizChoice === oi;
-                const isRight = oi === (activeStep.correctIndex ?? 0);
+                const isMulti = Boolean(activeStep.multiSelect);
+                const rightSet = new Set(isMulti ? activeStep.correctIndices ?? [activeStep.correctIndex ?? 0] : [activeStep.correctIndex ?? 0]);
+                const picked = isMulti ? quizMultiChoices.includes(oi) : quizChoice === oi;
+                const isRight = rightSet.has(oi);
                 return (
                   <button
                     key={oi}
                     type="button"
                     onClick={() => {
-                      setQuizChoice(oi);
                       setQuizChecked(false);
+                      if (isMulti) {
+                        setQuizMultiChoices((prev) => prev.includes(oi) ? prev.filter((x) => x !== oi) : [...prev, oi]);
+                      } else {
+                        setQuizChoice(oi);
+                      }
                     }}
                     style={{
                       textAlign: 'left',
@@ -593,10 +799,16 @@ export function CustomCoursesPage({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={quizChoice === null}
                   onClick={() => {
                     setQuizChecked(true);
-                    if (quizChoice === (activeStep.correctIndex ?? 0)) {
+                    const isMulti = Boolean(activeStep.multiSelect);
+                    const ok = isMulti
+                      ? (() => {
+                          const target = [...(activeStep.correctIndices ?? [activeStep.correctIndex ?? 0])].sort().join(',');
+                          return [...quizMultiChoices].sort().join(',') === target;
+                        })()
+                      : quizChoice === (activeStep.correctIndex ?? 0);
+                    if (ok) {
                       markDone(activeStep.id);
                       onToast('Верно!');
                     }
@@ -605,20 +817,381 @@ export function CustomCoursesPage({
                   Проверить
                 </button>
                 {quizChecked && activeStep.explanation && (
-                  <span style={{ fontSize: 13, color: quizChoice === (activeStep.correctIndex ?? 0) ? 'var(--success)' : 'var(--danger)' }}>
-                    {activeStep.explanation}
-                  </span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{activeStep.explanation}</span>
                 )}
               </div>
             </div>
           )}
 
+          {/* 3. SHORT ANSWER */}
+          {activeStep.type === 'short_answer' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460 }}>
+              <input
+                className="input"
+                value={shortInput}
+                onChange={(e) => {
+                  setShortInput(e.target.value);
+                  setShortChecked('idle');
+                }}
+                placeholder="Введите ваш ответ…"
+              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const accepted = (activeStep.acceptedAnswers ?? []).map(normText);
+                    const ok = accepted.includes(normText(shortInput));
+                    setShortChecked(ok ? 'ok' : 'err');
+                    if (ok) {
+                      markDone(activeStep.id);
+                      onToast('Верный ответ!');
+                    }
+                  }}
+                >
+                  Проверить
+                </button>
+                {shortChecked === 'ok' && <span className="badge badge-success">Верно!</span>}
+                {shortChecked === 'err' && <span className="badge badge-warning">Попробуйте ещё раз</span>}
+              </div>
+              {shortChecked !== 'idle' && activeStep.explanation && (
+                <div className="card-subtle" style={{ fontSize: 13 }}>{activeStep.explanation}</div>
+              )}
+            </div>
+          )}
+
+          {/* 4. FLASHCARDS */}
+          {activeStep.type === 'flashcards' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="grid-2" style={{ gap: 12 }}>
+                {(activeStep.pairs ?? []).map((p, idx) => {
+                  const flipped = flippedCards.has(idx);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        setFlippedCards((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(idx)) next.delete(idx);
+                          else next.add(idx);
+                          return next;
+                        })
+                      }
+                      className="card-interactive"
+                      style={{
+                        minHeight: 118,
+                        padding: 18,
+                        borderRadius: 'var(--radius-md)',
+                        border: `1.5px solid ${flipped ? activeCourse.accent : 'var(--border)'}`,
+                        background: flipped ? 'var(--accent-soft)' : 'var(--surface-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        textAlign: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <span className="mono" style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                        {flipped ? 'Определение / перевод' : 'Термин (нажмите)'}
+                      </span>
+                      <strong style={{ fontSize: flipped ? 13.5 : 16, fontWeight: flipped ? 500 : 700, lineHeight: 1.45 }}>
+                        {flipped ? p.right : p.left}
+                      </strong>
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    markDone(activeStep.id);
+                    onToast('Карточки пройдены!');
+                  }}
+                >
+                  Отметить карточки изученными <CheckCircle2 size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 5. MATCHING */}
+          {activeStep.type === 'matching' && activeStep.pairs && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {activeStep.pairs.map((p, li) => {
+                    const matched = matchedPairs[li] !== undefined;
+                    const isSel = matchLeft === li;
+                    return (
+                      <button
+                        key={li}
+                        type="button"
+                        onClick={() => {
+                          setMatchLeft(li);
+                          setMatchChecked('idle');
+                        }}
+                        style={{
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 'var(--radius-sm)',
+                          cursor: 'pointer',
+                          border: `1.5px solid ${isSel ? activeCourse.accent : matched ? 'var(--success-border)' : 'var(--border)'}`,
+                          background: isSel ? 'var(--accent-soft)' : matched ? 'var(--success-soft)' : 'var(--surface)',
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {li + 1}. {p.left} {matched ? `→ №${shuffledRightIndices.indexOf(matchedPairs[li]) + 1}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {shuffledRightIndices.map((origIdx, dispIdx) => (
+                    <button
+                      key={origIdx}
+                      type="button"
+                      onClick={() => {
+                        if (matchLeft === null) return;
+                        setMatchedPairs((prev) => ({ ...prev, [matchLeft]: origIdx }));
+                        setMatchLeft(null);
+                        setMatchChecked('idle');
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        cursor: matchLeft !== null ? 'pointer' : 'default',
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-subtle)',
+                        fontSize: 13,
+                      }}
+                    >
+                      №{dispIdx + 1}: {activeStep.pairs![origIdx].right}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const ok = activeStep.pairs!.every((_, i) => matchedPairs[i] === i);
+                    setMatchChecked(ok ? 'ok' : 'err');
+                    if (ok) {
+                      markDone(activeStep.id);
+                      onToast('Все пары совпали!');
+                    }
+                  }}
+                >
+                  Проверить пары
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setMatchedPairs({}); setMatchChecked('idle'); }}>
+                  Сбросить
+                </button>
+                {matchChecked === 'ok' && <span className="badge badge-success">Идеально!</span>}
+                {matchChecked === 'err' && <span className="badge badge-warning">Есть ошибки в парах</span>}
+              </div>
+            </div>
+          )}
+
+          {/* 6. ORDERING */}
+          {activeStep.type === 'ordering' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {orderList.map((item, idx) => (
+                <div
+                  key={`${item}_${idx}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: `1px solid ${orderChecked === 'ok' ? 'var(--success-border)' : 'var(--border)'}`,
+                    background: orderChecked === 'ok' ? 'var(--success-soft)' : 'var(--surface-subtle)',
+                    fontSize: 14,
+                  }}
+                >
+                  <span><strong className="mono" style={{ marginRight: 8 }}>{idx + 1}.</strong>{item}</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={idx === 0}
+                      onClick={() => {
+                        const copy = [...orderList];
+                        [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                        setOrderList(copy);
+                        setOrderChecked('idle');
+                      }}
+                    >
+                      <ArrowUp size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={idx === orderList.length - 1}
+                      onClick={() => {
+                        const copy = [...orderList];
+                        [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                        setOrderList(copy);
+                        setOrderChecked('idle');
+                      }}
+                    >
+                      <ArrowDown size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const target = activeStep.orderedItems ?? [];
+                    const ok = orderList.length === target.length && orderList.every((v, i) => v === target[i]);
+                    setOrderChecked(ok ? 'ok' : 'err');
+                    if (ok) {
+                      markDone(activeStep.id);
+                      onToast('Верный порядок!');
+                    }
+                  }}
+                >
+                  Проверить порядок
+                </button>
+                {orderChecked === 'ok' && <span className="badge badge-success">Верно!</span>}
+                {orderChecked === 'err' && <span className="badge badge-warning">Порядок не совпадает</span>}
+              </div>
+              {orderChecked !== 'idle' && activeStep.explanation && (
+                <div className="card-subtle" style={{ fontSize: 13 }}>{activeStep.explanation}</div>
+              )}
+            </div>
+          )}
+
+          {/* 7. FILL BLANK */}
+          {activeStep.type === 'fill_blank' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontSize: 16, lineHeight: 2.2, padding: 14, borderRadius: 'var(--radius-md)', background: 'var(--surface-subtle)', border: '1px solid var(--border)' }}>
+                {blankParts.chunks.map((chunk, i) => (
+                  <span key={i}>
+                    {chunk}
+                    {i < blankParts.answers.length && (
+                      <input
+                        className="input mono"
+                        style={{
+                          display: 'inline-block',
+                          width: Math.max(82, blankParts.answers[i].length * 13 + 20),
+                          margin: '0 4px',
+                          padding: '3px 8px',
+                          fontSize: 14,
+                          borderColor:
+                            blankChecked === 'ok'
+                              ? 'var(--success)'
+                              : blankChecked === 'err' && normText(blankInputs[i] ?? '') !== normText(blankParts.answers[i])
+                                ? 'var(--danger)'
+                                : undefined,
+                        }}
+                        value={blankInputs[i] ?? ''}
+                        onChange={(e) => {
+                          const next = [...blankInputs];
+                          next[i] = e.target.value;
+                          setBlankInputs(next);
+                          setBlankChecked('idle');
+                        }}
+                        placeholder="…"
+                      />
+                    )}
+                  </span>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const ok = blankParts.answers.every((ans, i) => normText(blankInputs[i] ?? '') === normText(ans));
+                    setBlankChecked(ok ? 'ok' : 'err');
+                    if (ok) {
+                      markDone(activeStep.id);
+                      onToast('Все пропуски заполнены верно!');
+                    }
+                  }}
+                >
+                  Проверить
+                </button>
+                {blankChecked === 'ok' && <span className="badge badge-success">Отлично!</span>}
+                {blankChecked === 'err' && <span className="badge badge-warning">Проверьте выделенные поля</span>}
+              </div>
+            </div>
+          )}
+
+          {/* 8. CHECKLIST */}
+          {activeStep.type === 'checklist' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(activeStep.checklistItems ?? []).map((item, idx) => {
+                const checked = checkedItems.has(idx);
+                return (
+                  <label
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      border: `1px solid ${checked ? 'var(--success-border)' : 'var(--border)'}`,
+                      background: checked ? 'var(--success-soft)' : 'var(--surface-subtle)',
+                      cursor: 'pointer',
+                      fontSize: 14,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setCheckedItems((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(idx)) next.delete(idx);
+                          else next.add(idx);
+                          return next;
+                        })
+                      }
+                    />
+                    <span style={{ textDecoration: checked ? 'line-through' : 'none', opacity: checked ? 0.8 : 1 }}>
+                      {item}
+                    </span>
+                  </label>
+                );
+              })}
+              <div style={{ marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={checkedItems.size < (activeStep.checklistItems?.length ?? 0)}
+                  onClick={() => {
+                    markDone(activeStep.id);
+                    onToast('Практический чек-лист завершён!');
+                  }}
+                >
+                  Завершить практику ({checkedItems.size}/{activeStep.checklistItems?.length ?? 0})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 9. CODE */}
           {activeStep.type === 'code' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1px solid #2a2f38', background: '#111315' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 14px', background: '#1a1d23', borderBottom: '1px solid #2a2f38', color: '#e5e7eb' }}>
                   <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                    main.{activeStep.lang === 'python' ? 'py' : activeStep.lang === 'sql' ? 'sql' : 'js'} • CodeMirror 6 (Ctrl+Enter)
+                    main.{activeStep.lang === 'python' ? 'py' : activeStep.lang === 'sql' ? 'sql' : 'js'} • Ctrl+Enter
                   </span>
                   {activeStep.expectedOutput && (
                     <span className="mono" style={{ fontSize: 11, color: '#9ca3af' }}>
@@ -674,11 +1247,7 @@ export function CustomCoursesPage({
                 <pre className="mono" style={{ margin: 0, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.55, minHeight: 74, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                   {!runResult
                     ? '$ Нажмите «Запустить и проверить» (или Ctrl+Enter)...'
-                    : [
-                        `$ run main.${activeStep.lang === 'python' ? 'py' : activeStep.lang === 'sql' ? 'sql' : 'js'}`,
-                        runResult.stdout || '',
-                        runResult.stderr ? `[stderr] ${runResult.stderr}` : '',
-                      ].filter(Boolean).join('\n')}
+                    : [`$ run main.${activeStep.lang === 'python' ? 'py' : activeStep.lang === 'sql' ? 'sql' : 'js'}`, runResult.stdout || '', runResult.stderr ? `[stderr] ${runResult.stderr}` : ''].filter(Boolean).join('\n')}
                 </pre>
                 {runResult?.testNote && (
                   <div style={{ padding: '8px 14px', fontSize: 12.5, borderTop: '1px solid #262b33', display: 'flex', alignItems: 'center', gap: 7, background: runResult.passedTest ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)', color: runResult.passedTest ? '#34d399' : '#fca5a5' }}>
@@ -691,7 +1260,7 @@ export function CustomCoursesPage({
           )}
         </div>
 
-        {/* Комментарии под шагом (серверные + локальный фоллбэк) */}
+        {/* Комментарии */}
         <div className="card" style={{ maxWidth: 940 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5, marginBottom: 10 }}>
             <MessageSquare size={16} color="var(--accent)" /> Комментарии к шагу ({comments.length})
@@ -702,7 +1271,7 @@ export function CustomCoursesPage({
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleAddComment()}
-              placeholder="Поделитесь решением или задайте вопрос…"
+              placeholder="Поделитесь мыслью, вопросом или примером…"
             />
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleAddComment()}>
               Отправить
@@ -710,7 +1279,7 @@ export function CustomCoursesPage({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {comments.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Пока комментариев нет — будьте первым!</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Пока комментариев нет.</div>
             ) : (
               comments.map((c) => (
                 <div key={c.id} className="card-subtle" style={{ fontSize: 13 }}>
@@ -734,8 +1303,8 @@ export function CustomCoursesPage({
         <div>
           <h1 className="page-title">Пользовательские программы</h1>
           <p className="page-subtitle">
-            Многомодульные программы в формате Stepik: серверная публикация, рейтинги, комментарии,
-            подсветка кода и терминал вывода.
+            Создавайте обучающие программы на любую тему — языки, науки, финансы, история, дизайн,
+            подготовка к экзаменам или код. Доступно 9 форматов интерактивных шагов.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -751,7 +1320,7 @@ export function CustomCoursesPage({
               Мои курсы
             </button>
             <button type="button" className={`segmented-btn ${tab === 'builder' ? 'active' : ''}`} onClick={() => setTab('builder')}>
-              <Plus size={14} /> {editingCourseId ? 'Редактирование' : 'Создать'}
+              <Plus size={14} /> {editingCourseId ? 'Редактор' : 'Создать'}
             </button>
           </div>
         </div>
@@ -759,15 +1328,18 @@ export function CustomCoursesPage({
 
       {(tab === 'catalog' || tab === 'my') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ position: 'relative', maxWidth: 340 }}>
-            <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
-            <input
-              className="input"
-              style={{ paddingLeft: 34 }}
-              placeholder="Поиск программы, темы или автора…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: 1, maxWidth: 340 }}>
+              <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
+              <input className="input" style={{ paddingLeft: 34 }} placeholder="Поиск программы, темы или автора…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {availableCats.map((cat) => (
+                <button key={cat} type="button" className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`} onClick={() => setCatFilter(cat)}>
+                  {cat}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid-3" style={{ gap: 14 }}>
@@ -799,9 +1371,7 @@ export function CustomCoursesPage({
                     <div style={{ display: 'flex', gap: 6 }}>
                       {course.isUserCreated && (
                         <>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEditCourse(course)}>
-                            Изм.
-                          </button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEditCourse(course)}>Изм.</button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -834,11 +1404,12 @@ export function CustomCoursesPage({
         </div>
       )}
 
+      {/* Универсальный многомодульный конструктор (9 форматов шагов) */}
       {tab === 'builder' && (
-        <div className="card" style={{ maxWidth: 900, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="card" style={{ maxWidth: 940, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <h2 className="section-title" style={{ margin: 0 }}>
-              {editingCourseId ? 'Редактирование программы' : 'Многомодульный конструктор'}
+              {editingCourseId ? 'Редактирование программы' : 'Конструктор обучающей программы'}
             </h2>
             {editingCourseId && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingCourseId(null)}>
@@ -850,50 +1421,50 @@ export function CustomCoursesPage({
           <div className="grid-2" style={{ gap: 12 }}>
             <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
               Название программы
-              <input className="input" style={{ marginTop: 4 }} value={bTitle} onChange={(e) => setBTitle(e.target.value)} placeholder="Например: Практика алгоритмов на JS" />
+              <input className="input" style={{ marginTop: 4 }} value={bTitle} onChange={(e) => setBTitle(e.target.value)} placeholder="Например: Основы анатомии, История кино или Испанский A1" />
             </label>
             <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Категория
-              <input className="input" style={{ marginTop: 4 }} value={bCategory} onChange={(e) => setBCategory(e.target.value)} />
+              Предмет / направление
+              <select className="input" style={{ marginTop: 4 }} value={bCategory} onChange={(e) => setBCategory(e.target.value)}>
+                {COURSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
             </label>
           </div>
 
           <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Описание
-            <textarea className="textarea" style={{ marginTop: 4, minHeight: 70 }} value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
+            Описание программы
+            <textarea className="textarea" style={{ marginTop: 4, minHeight: 70 }} value={bDesc} onChange={(e) => setBDesc(e.target.value)} placeholder="Для кого эта программа и к какому результату она ведёт?" />
           </label>
 
           <div className="grid-2" style={{ gap: 12, alignItems: 'end' }}>
             <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Сложность
+              Уровень
               <select className="input" style={{ marginTop: 4 }} value={bLevel} onChange={(e) => setBLevel(e.target.value as 'Базовый' | 'Средний' | 'Продвинутый')}>
                 <option value="Базовый">Базовый</option>
                 <option value="Средний">Средний</option>
                 <option value="Продвинутый">Продвинутый</option>
               </select>
             </label>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Цвет:</span>
               {ACCENTS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setBAccent(c)}
-                  style={{ width: 24, height: 24, borderRadius: '50%', background: c, border: bAccent === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' }}
-                />
+                <button key={c} type="button" onClick={() => setBAccent(c)} style={{ width: 24, height: 24, borderRadius: '50%', background: c, border: bAccent === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' }} />
               ))}
             </div>
           </div>
 
           {bModules.map((mod, mIdx) => (
-            <div key={mod.id} className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div key={mod.id} className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: `4px solid ${bAccent}` }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   className="input"
                   value={mod.title}
                   onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, title: e.target.value } : m)))}
-                  style={{ fontWeight: 700 }}
+                  style={{ fontWeight: 700, flex: 1, minWidth: 200 }}
+                  placeholder="Название модуля"
                 />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveModule(mIdx, -1)} disabled={mIdx === 0}><ArrowUp size={14} /></button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveModule(mIdx, 1)} disabled={mIdx === bModules.length - 1}><ArrowDown size={14} /></button>
                 {bModules.length > 1 && (
                   <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setBModules((prev) => prev.filter((_, i) => i !== mIdx))}>
                     <Trash2 size={14} />
@@ -901,70 +1472,186 @@ export function CustomCoursesPage({
                 )}
               </div>
 
+              <input
+                className="input"
+                value={mod.goal ?? ''}
+                onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, goal: e.target.value } : m)))}
+                placeholder="Цель модуля (необязательно)"
+                style={{ fontSize: 12.5 }}
+              />
+
               {mod.steps.map((s, sIdx) => (
-                <div key={s.id} style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span className="badge mono">Шаг {sIdx + 1} • {s.type === 'code' ? 'Код' : s.type === 'quiz' ? 'Тест' : 'Теория'}</span>
+                <div key={s.id} style={{ padding: 12, borderRadius: 'var(--radius-sm)', background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="badge mono" style={{ gap: 5 }}>
+                      <StepTypeIcon type={s.type} /> Шаг {sIdx + 1} • {STEP_TYPE_META[s.type].label}
+                    </span>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, -1)} disabled={sIdx === 0}>
-                        <ArrowUp size={13} />
-                      </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, 1)} disabled={sIdx === mod.steps.length - 1}>
-                        <ArrowDown size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: 'var(--danger)' }}
-                        onClick={() => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.filter((_, si) => si !== sIdx) } : m)))}
-                      >
+                      <button type="button" className="btn btn-ghost btn-sm" title="Дублировать" onClick={() => duplicateStep(mIdx, sIdx)}><Copy size={13} /></button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, -1)} disabled={sIdx === 0}><ArrowUp size={13} /></button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, 1)} disabled={sIdx === mod.steps.length - 1}><ArrowDown size={13} /></button>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.filter((_, si) => si !== sIdx) } : m)))}>
                         <Trash2 size={13} />
                       </button>
                     </div>
                   </div>
-                  <input
-                    className="input"
-                    value={s.title}
-                    onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.map((st, si) => (si === sIdx ? { ...st, title: e.target.value } : st)) } : m)))}
-                  />
-                  <textarea
-                    className="textarea"
-                    style={{ minHeight: 56 }}
-                    value={s.body}
-                    onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.map((st, si) => (si === sIdx ? { ...st, body: e.target.value } : st)) } : m)))}
-                  />
+
+                  <input className="input" value={s.title} onChange={(e) => patchStep(mIdx, sIdx, { title: e.target.value })} placeholder="Название шага" />
+                  <textarea className="textarea" style={{ minHeight: 54 }} value={s.body} onChange={(e) => patchStep(mIdx, sIdx, { body: e.target.value })} placeholder="Текст / условие" />
+
+                  {s.type === 'theory' && (
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 54, fontSize: 12.5 }}
+                      value={(s.keyPoints ?? []).join('\n')}
+                      onChange={(e) => patchStep(mIdx, sIdx, { keyPoints: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
+                      placeholder="Ключевые тезисы (по одному на строку)"
+                    />
+                  )}
+
+                  {s.type === 'quiz' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <label style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(s.multiSelect)}
+                          onChange={(e) => patchStep(mIdx, sIdx, { multiSelect: e.target.checked })}
+                        />
+                        Несколько правильных ответов
+                      </label>
+                      {(s.options ?? []).map((opt, oi) => (
+                        <div key={oi} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <input
+                            type={s.multiSelect ? 'checkbox' : 'radio'}
+                            checked={s.multiSelect ? (s.correctIndices ?? []).includes(oi) : (s.correctIndex ?? 0) === oi}
+                            onChange={() => {
+                              if (s.multiSelect) {
+                                const cur = s.correctIndices ?? [];
+                                patchStep(mIdx, sIdx, { correctIndices: cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi] });
+                              } else {
+                                patchStep(mIdx, sIdx, { correctIndex: oi });
+                              }
+                            }}
+                          />
+                          <input
+                            className="input"
+                            value={opt}
+                            onChange={(e) => {
+                              const nextOpts = [...(s.options ?? [])];
+                              nextOpts[oi] = e.target.value;
+                              patchStep(mIdx, sIdx, { options: nextOpts });
+                            }}
+                          />
+                        </div>
+                      ))}
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => patchStep(mIdx, sIdx, { options: [...(s.options ?? []), 'Новый вариант'] })}>
+                        <Plus size={12} /> Вариант ответа
+                      </button>
+                    </div>
+                  )}
+
+                  {s.type === 'short_answer' && (
+                    <input
+                      className="input"
+                      value={(s.acceptedAnswers ?? []).join(', ')}
+                      onChange={(e) => patchStep(mIdx, sIdx, { acceptedAnswers: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })}
+                      placeholder="Верные ответы через запятую (например: 1961, тысяча девятьсот шестьдесят первый)"
+                    />
+                  )}
+
+                  {(s.type === 'flashcards' || s.type === 'matching') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {(s.pairs ?? []).map((p: PairItem, pi) => (
+                        <div key={pi} className="grid-2" style={{ gap: 6 }}>
+                          <input className="input" value={p.left} placeholder="Левая сторона / термин" onChange={(e) => {
+                            const next = [...(s.pairs ?? [])];
+                            next[pi] = { ...p, left: e.target.value };
+                            patchStep(mIdx, sIdx, { pairs: next });
+                          }} />
+                          <input className="input" value={p.right} placeholder="Правая сторона / определение" onChange={(e) => {
+                            const next = [...(s.pairs ?? [])];
+                            next[pi] = { ...p, right: e.target.value };
+                            patchStep(mIdx, sIdx, { pairs: next });
+                          }} />
+                        </div>
+                      ))}
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => patchStep(mIdx, sIdx, { pairs: [...(s.pairs ?? []), { left: '', right: '' }] })}>
+                        <Plus size={12} /> Добавить пару
+                      </button>
+                    </div>
+                  )}
+
+                  {s.type === 'ordering' && (
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 68, fontSize: 12.5 }}
+                      value={(s.orderedItems ?? []).join('\n')}
+                      onChange={(e) => patchStep(mIdx, sIdx, { orderedItems: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
+                      placeholder="Элементы в ПРАВИЛЬНОМ порядке (по одному на строку)"
+                    />
+                  )}
+
+                  {s.type === 'fill_blank' && (
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 64, fontSize: 13 }}
+                      value={s.blankTemplate ?? ''}
+                      onChange={(e) => patchStep(mIdx, sIdx, { blankTemplate: e.target.value })}
+                      placeholder="Используйте двойные скобки: Столица Италии — {{Рим}}."
+                    />
+                  )}
+
+                  {s.type === 'checklist' && (
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 68, fontSize: 12.5 }}
+                      value={(s.checklistItems ?? []).join('\n')}
+                      onChange={(e) => patchStep(mIdx, sIdx, { checklistItems: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
+                      placeholder="Пункты практического задания (по одному на строку)"
+                    />
+                  )}
+
                   {s.type === 'code' && (
                     <div className="grid-2" style={{ gap: 8 }}>
-                      <select
-                        className="input"
-                        value={s.lang ?? 'javascript'}
-                        onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.map((st, si) => (si === sIdx ? { ...st, lang: e.target.value as SandboxLang } : st)) } : m)))}
-                      >
+                      <select className="input" value={s.lang ?? 'javascript'} onChange={(e) => patchStep(mIdx, sIdx, { lang: e.target.value as SandboxLang })}>
                         <option value="javascript">JavaScript (Web Worker)</option>
                         <option value="sql">SQL (SQLite WASM)</option>
                         <option value="python">Python (Backend / Preview)</option>
                       </select>
-                      <input
-                        className="input mono"
-                        placeholder="Ожидаемый вывод stdout"
-                        value={s.expectedOutput ?? ''}
-                        onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.map((st, si) => (si === sIdx ? { ...st, expectedOutput: e.target.value } : st)) } : m)))}
-                      />
+                      <input className="input mono" placeholder="Ожидаемый вывод stdout" value={s.expectedOutput ?? ''} onChange={(e) => patchStep(mIdx, sIdx, { expectedOutput: e.target.value })} />
                     </div>
                   )}
                 </div>
               ))}
 
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => addStepToModule(mIdx, 'theory')}><Plus size={13} /> Теория</button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => addStepToModule(mIdx, 'quiz')}><Plus size={13} /> Тест</button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => addStepToModule(mIdx, 'code')}><Plus size={13} /> Код</button>
+              {/* Палитра из 9 типов шагов */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 4 }}>
+                {(Object.keys(STEP_TYPE_META) as CustomStepType[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    title={STEP_TYPE_META[st].desc}
+                    onClick={() => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: [...m.steps, createEmptyStep(st)] } : m)))}
+                  >
+                    <StepTypeIcon type={st} /> + {STEP_TYPE_META[st].label}
+                  </button>
+                ))}
               </div>
             </div>
           ))}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={addModule}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                setBModules((prev) => [
+                  ...prev,
+                  { id: `mod_${Date.now()}`, title: `Модуль ${prev.length + 1}`, goal: '', steps: [] },
+                ])
+              }
+            >
               <Plus size={14} /> Добавить модуль
             </button>
             <button type="button" className="btn btn-primary" onClick={() => void handleSaveCourse()}>

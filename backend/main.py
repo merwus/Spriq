@@ -291,7 +291,7 @@ def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
     return {"ok": True, "updatedAt": updated_at}
 
 
-# --- Пользовательские программы (Stepik-сервер, комментарии, рейтинги) ---
+# --- Пользовательские программы (серверное хранение, комментарии, рейтинги) ---
 
 @app.get("/api/courses")
 def courses_list(q: str | None = None) -> dict:

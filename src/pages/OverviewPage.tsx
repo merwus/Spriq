@@ -17,6 +17,7 @@ const CAT_LABELS: Record<ActivityCategory, string> = {
   oge: 'ОГЭ',
   lang: 'Языки кода',
   cs: 'CS и принципы',
+  foreign_lang: 'Языки (англ.)',
   custom: 'Пользовательские курсы',
   defense: 'Спринт-защита',
   spriki: 'Сприки',

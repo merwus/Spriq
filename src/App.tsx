@@ -336,6 +336,19 @@ export function App() {
     showToast('Прогресс засчитан');
   }
 
+  function handleForeignLangSolved(_lessonId: string, xp: number) {
+    setData((prev) =>
+      bumpActivity(
+        {
+          ...prev,
+          foreignLangSolved: prev.foreignLangSolved + 1,
+        },
+        'foreign_lang',
+      ),
+    );
+    showToast(`Урок пройден! +${xp} XP`);
+  }
+
   function handleGameEnd(won: boolean) {
     setData((prev) =>
       bumpActivity(
@@ -516,6 +529,8 @@ export function App() {
                 onEgeAnswer={handleEgeAnswer}
                 onOgeAnswer={handleOgeAnswer}
                 onCodeSolve={handleCodeSolve}
+                onForeignLangSolved={handleForeignLangSolved}
+                onToast={showToast}
                 requestedSection={requestedLearningSection}
                 onClearRequestedSection={() => setRequestedLearningSection(null)}
               />

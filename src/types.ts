@@ -120,6 +120,7 @@ export type ActivityCategory =
   | 'oge'
   | 'lang'
   | 'cs'
+  | 'foreign_lang'
   | 'custom'
   | 'defense'
   | 'spriki'
@@ -146,6 +147,7 @@ export interface AppDataState {
   codeSolvedIds: string[];
   csSolvedIds: string[];
   customStepSolvedIds: string[];
+  foreignLangSolved: number;
   gamesWon: number;
   gamesPlayed: number;
   hardQuestions: DefenseQuestion[];

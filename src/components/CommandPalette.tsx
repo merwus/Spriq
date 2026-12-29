@@ -45,12 +45,13 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
   const items = useMemo<CommandItem[]>(() => {
     const base: CommandItem[] = [
       { id: 'nav_overview', group: 'Разделы', title: 'Обзор', subtitle: 'Главная, сетка активности и продолжение', icon: <LayoutDashboard size={15} />, target: { route: 'overview' } },
-      { id: 'nav_learning', group: 'Разделы', title: 'Обучение', subtitle: 'ЕГЭ, ОГЭ и программирование', icon: <BookOpen size={15} />, target: { route: 'learning' } },
+      { id: 'nav_learning', group: 'Разделы', title: 'Обучение', subtitle: 'ЕГЭ, ОГЭ, программирование и языки', icon: <BookOpen size={15} />, target: { route: 'learning' } },
       { id: 'nav_ege', group: 'Разделы', title: 'ЕГЭ', subtitle: '12 предметов, по 100 вариантов', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'ege' } },
       { id: 'nav_oge', group: 'Разделы', title: 'ОГЭ', subtitle: '10 предметов 9 класса', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'oge' } },
+      { id: 'nav_english', group: 'Разделы', title: 'Английский язык (A0 → C2)', subtitle: 'Языки • 7 уровней CEFR, озвучка и словарь', icon: <BookOpen size={15} />, target: { route: 'learning', learningSection: 'languages' } },
       { id: 'nav_defense', group: 'Разделы', title: 'Спринт-защита', subtitle: 'Разбор отчёта и тест комиссии', icon: <ShieldCheck size={15} />, target: { route: 'defense' } },
       { id: 'nav_spriki', group: 'Разделы', title: 'Сприки и мини-игры', subtitle: 'Математика, логика, судоку, шахматы', icon: <Calculator size={15} />, target: { route: 'spriki' } },
-      { id: 'nav_courses', group: 'Разделы', title: 'Пользовательские программы', subtitle: 'Курсы Stepik и терминал кода', icon: <FolderKanban size={15} />, target: { route: 'custom_courses' } },
+      { id: 'nav_courses', group: 'Разделы', title: 'Пользовательские программы', subtitle: 'Конструктор курсов, тесты, карточки и код', icon: <FolderKanban size={15} />, target: { route: 'custom_courses' } },
       { id: 'nav_profile', group: 'Разделы', title: 'Профиль и бэкап', subtitle: 'Аккаунт, SM-2, экспорт и сброс', icon: <User size={15} />, target: { route: 'profile' } },
     ];
 

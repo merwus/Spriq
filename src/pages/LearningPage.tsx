@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Code2, GraduationCap, Loader2 } from 'lucide-react';
+import { ArrowLeft, Code2, GraduationCap, Languages, Loader2 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import {
@@ -10,6 +10,9 @@ import {
 
 const CodePage = lazy(() => import('./CodePage').then((m) => ({ default: m.CodePage })));
 const ExamPage = lazy(() => import('./ExamPage').then((m) => ({ default: m.ExamPage })));
+const ForeignLanguagesPage = lazy(() =>
+  import('./ForeignLanguagesPage').then((m) => ({ default: m.ForeignLanguagesPage })),
+);
 
 interface LearningPageProps {
   egeSolved: number;
@@ -21,6 +24,8 @@ interface LearningPageProps {
   onEgeAnswer: (correct: boolean) => void;
   onOgeAnswer: (correct: boolean) => void;
   onCodeSolve: (taskId: string) => void;
+  onForeignLangSolved: (lessonId: string, xp: number) => void;
+  onToast?: (msg: string) => void;
   requestedSection?: LearningSectionId | null;
   onClearRequestedSection?: () => void;
 }
@@ -43,6 +48,8 @@ export function LearningPage({
   onEgeAnswer,
   onOgeAnswer,
   onCodeSolve,
+  onForeignLangSolved,
+  onToast,
   requestedSection,
   onClearRequestedSection,
 }: LearningPageProps) {
@@ -73,13 +80,13 @@ export function LearningPage({
           <div>
             <h1 className="page-title">Обучение</h1>
             <p className="page-subtitle">
-              Единый учебный центр: подготовка к ЕГЭ и ОГЭ с полными вариантами и курсы
-              программирования от фундамента до системного дизайна.
+              Единый учебный центр: подготовка к ЕГЭ и ОГЭ, программирование от фундамента до
+              системного дизайна и интерактивные курсы иностранных языков.
             </p>
           </div>
         </div>
 
-        <div className="grid-3" style={{ gap: 16 }}>
+        <div className="grid-2" style={{ gap: 16 }}>
           <button
             type="button"
             className="card card-interactive"
@@ -136,6 +143,25 @@ export function LearningPage({
               и системный дизайн.
             </div>
           </button>
+
+          <button
+            type="button"
+            className="card card-interactive"
+            onClick={() => openSection('languages')}
+            style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="icon-box icon-box-accent">
+                <Languages size={22} />
+              </div>
+              <span className="badge badge-accent mono">A0 → C2</span>
+            </div>
+            <div style={{ fontSize: 19, fontWeight: 700 }}>Языки</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Английский язык с нуля до совершенства: короткие интерактивные уроки, озвучка US/UK,
+              словарь, тест уровня и разбор грамматики.
+            </div>
+          </button>
         </div>
       </div>
     );
@@ -152,7 +178,9 @@ export function LearningPage({
                 ? 'ЕГЭ'
                 : section === 'oge'
                   ? 'ОГЭ'
-                  : 'Программирование',
+                  : section === 'languages'
+                    ? 'Языки'
+                    : 'Программирование',
           },
         ]}
       />
@@ -197,6 +225,13 @@ export function LearningPage({
           >
             Программирование
           </button>
+          <button
+            type="button"
+            className={`segmented-btn ${section === 'languages' ? 'active' : ''}`}
+            onClick={() => openSection('languages')}
+          >
+            Языки
+          </button>
         </div>
       </div>
 
@@ -221,6 +256,13 @@ export function LearningPage({
 
         {section === 'code' && (
           <CodePage solvedIds={allSolvedCode} onSolve={onCodeSolve} />
+        )}
+
+        {section === 'languages' && (
+          <ForeignLanguagesPage
+            onLessonSolved={onForeignLangSolved}
+            onToast={onToast}
+          />
         )}
       </Suspense>
     </div>
