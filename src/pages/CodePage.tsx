@@ -13,9 +13,11 @@ import {
   Lightbulb,
   Loader2,
   Play,
+  Rocket,
   RotateCcw,
   XCircle,
 } from 'lucide-react';
+import { ProjectProductView } from '../components/ProjectProductView';
 import { ProjectSchemaView } from '../components/ProjectSchemaView';
 import { ProjectTreeView } from '../components/ProjectTreeView';
 import {
@@ -39,7 +41,7 @@ interface CodePageProps {
 }
 
 type TopicTab = 'theory' | 'practice';
-type LangSubTab = 'learn' | 'progress';
+type LangSubTab = 'learn' | 'progress' | 'product';
 
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   // По умолчанию язык НЕ выбран — сначала пользователь выбирает подвкладку языка
@@ -290,7 +292,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </p>
           </div>
 
-          <div className="grid-2">
+          <div className="grid-3">
             <button
               type="button"
               className="card card-interactive"
@@ -300,11 +302,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <BookOpen size={22} />
               </div>
               <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Продолжить обучение
+                Обучение
               </div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Стартовый пет-проект, список из {language.topics.length} тем, подробная теория и
-                практические задания с пошаговыми подсказками.
+                Пет-проект, список из {language.topics.length} тем, подробная теория и практика с
+                пошаговыми подсказками.
               </div>
             </button>
 
@@ -317,11 +319,27 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <GitBranch size={22} />
               </div>
               <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                Отслеживать прогресс
+                Прогресс
               </div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Схема файлов проекта в стиле DBeaver, связи между этапами и просмотр всего
-                написанного вами кода.
+                Проводник файлов, ER-схема в стиле БД и просмотр кода каждого этапа.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="card card-interactive"
+              onClick={() => setLangSubTab('product')}
+            >
+              <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
+                <Rocket size={22} />
+              </div>
+              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+                Продукт
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Живая визуализация того, какой рабочий продукт уже получается по вашему последнему
+                коду.
               </div>
             </button>
           </div>
@@ -346,14 +364,21 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`}
                   onClick={() => setLangSubTab('learn')}
                 >
-                  <BookOpen size={14} /> Продолжить обучение
+                  <BookOpen size={14} /> Обучение
                 </button>
                 <button
                   type="button"
                   className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`}
                   onClick={() => setLangSubTab('progress')}
                 >
-                  <GitBranch size={14} /> Отслеживать прогресс
+                  <GitBranch size={14} /> Прогресс
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`}
+                  onClick={() => setLangSubTab('product')}
+                >
+                  <Rocket size={14} /> Продукт
                 </button>
               </div>
             </div>
@@ -373,7 +398,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           </div>
 
-          {langSubTab === 'progress' ? (
+          {langSubTab === 'product' ? (
+            <ProjectProductView
+              language={language}
+              solvedIds={solvedIds}
+              onOpenLearning={() => setLangSubTab('learn')}
+              onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+            />
+          ) : langSubTab === 'progress' ? (
             <ProjectSchemaView
               language={language}
               solvedIds={solvedIds}
