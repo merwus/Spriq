@@ -276,8 +276,17 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <ArrowLeft size={14} /> Все языки
             </button>
             <span className="badge badge-accent tabular">
-              {language.name}: {solvedInLang} / {language.topics.length} тем
+              {solvedInLang} / {language.topics.length} тем
             </span>
+          </div>
+
+          <div style={{ marginBottom: 18 }}>
+            <h2 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 4px' }}>
+              Курс: {language.name}
+            </h2>
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0 }}>
+              {language.tagline} • {language.petProject.title}
+            </p>
           </div>
 
           <div className="grid-2">
