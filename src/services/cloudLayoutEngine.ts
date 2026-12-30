@@ -1,17 +1,16 @@
 /**
- * Детерминированный алгоритм плотной упаковки карты облаков (без случайного перемешивания).
+ * Детерминированный алгоритм широкой горизонтальной упаковки карты облаков (без случайности).
  *
- * Шаги алгоритма:
+ * Особенности алгоритма v2:
  * 1. Ранжирование всех направлений по востребованности за 90 дней (убывание, при равенстве — по алфавиту).
- * 2. Пропорциональный масштаб scale = clamp(0.96, 2.22, 2.15 * (demand / maxDemand)^0.36)
- *    и подбор формы из библиотеки 14 пышных облаков по числу разделов и спросу.
- * 3. Посадка по золотой спирали (θ = k * 137.508°) с горизонтальным коэффициентом 1.56:1:
- *    каждое следующее облако притягивается вплотную к уже размещённым до перекрытия ~20–34 px
- *    (ноль пустого пространства между облаками!).
- * 4. Строгий порядок глубины zOrder: самые востребованные направления впереди, компактные — позади.
- * 5. Детекция перекрытия (occlusion pass): любая округлая доля, перекрытая впереди стоящим облаком
- *    более чем наполовину (≥ 50%), помечается occluded = true — она остаётся ПУСТОЙ и НЕКЛИКАБЕЛЬНОЙ.
- *    Заголовок облака и подписи частично видимых долей смещаются в центр их открытой видимой области.
+ * 2. Масштаб scale строго пропорционален спросу; подбор формы из 14 пышных облаков по числу разделов и рангу.
+ * 3. Широкая панорамная раскладка (~2.6 : 1) вдоль горизонтали: облака распластаны по ширине страницы,
+ *    поочерёдно примыкая слева и справа к лидеру спроса без пустых зазоров.
+ * 4. Строгий порядок глубины zOrder: наиболее востребованные направления впереди, компактные — позади.
+ * 5. Точный расчёт перекрытий (17 контрольных точек на долю):
+ *    - Перекрытые доли (≥ 45%, либо центр + ≥ 30%) помечаются occluded = true — пустые и некликабельные.
+ *    - Заголовок облака и подписи частично видимых долей размещаются по эвристике полюса недоступности
+ *      (самая удалённая от перекрывающих контуров точка внутри открытой части) — без «мёртвых зон» и наложений.
  */
 
 import {
@@ -25,19 +24,15 @@ import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 export interface CloudPuffGeometry {
   puffIndex: number;
   id: string;
-  /** Координаты в локальной системе облака (200 × 116). */
   cx: number;
   cy: number;
   rx: number;
   ry: number;
-  /** Доля площади, перекрытая облаками с большим zOrder (0..1). */
   occludedFraction: number;
   /** true, если округлость перекрыта — остаётся пустой и некликабельной. */
   occluded: boolean;
-  /** Центр подписи в локальных координатах (смещён в открытую видимую часть). */
   labelX: number;
   labelY: number;
-  /** Эффективный вес видимой площади (крупным видимым долям — главные разделы). */
   visibleWeight: number;
 }
 
@@ -57,22 +52,17 @@ export interface PlacedCloud {
   rank: number;
   demand: number;
   scale: number;
-  /** Центр локального прямоугольника 200 × 116 в мировых координатах SVG. */
   worldCx: number;
   worldCy: number;
-  /** Порядок отрисовки (больше = ближе к зрителю). */
   zOrder: number;
   pattern: CloudPattern;
   puffs: CloudPuffGeometry[];
-  /** Позиция заголовка направления в локальных координатах (центр открытой части облака). */
   titleX: number;
   titleY: number;
   titleMaxW: number;
-  /** Назначения только для НЕперекрытых видимых долей. */
   assignments: PuffSectionAssignment[];
   visibleCount: number;
   occludedCount: number;
-  /** Сколько соседних облаков касается / перекрывает данное облако. */
   neighborTouchCount: number;
 }
 
@@ -102,13 +92,13 @@ const SHORT_SUB_LABELS: Record<string, string> = {
   sub_en_core: 'English',
   sub_vocab_srs: 'SM-2',
   sub_personal_fin: 'Бюджет',
-  sub_invest: 'Инвест.',
-  sub_math_an: 'Матан',
+  sub_invest: 'Инвестиции',
+  sub_math_an: 'Анализ',
   sub_science: 'Физика',
   sub_ege: 'ЕГЭ',
   sub_oge: 'ОГЭ',
   sub_hist_20: 'XX век',
-  sub_humanities: 'Лит.',
+  sub_humanities: 'Литература',
   sub_habits: 'Привычки',
   sub_uxui: 'UX / UI',
   sub_health: 'Сон',
@@ -116,17 +106,15 @@ const SHORT_SUB_LABELS: Record<string, string> = {
 
 const SHORT_DOMAIN_KW: Record<string, string[]> = {
   Программирование: ['API', 'TS', 'ML', 'ООП', 'Git', 'React', 'HTTP', 'Тесты'],
-  'Иностранные языки': ['CEFR', 'Слова', 'Речь', 'Аудио', 'B1–B2', 'A0–A2'],
+  'Иностранные языки': ['CEFR', 'Лексика', 'Речь', 'Аудио', 'B1–B2', 'A0–A2'],
   'Бизнес и финансы': ['KPI', 'Акции', 'Налоги', 'Риск', 'Рынок', 'Доход'],
-  'Математика и наука': ['Стат.', 'Логика', 'Химия', 'Био', 'Предел'],
+  'Математика и наука': ['Статистика', 'Логика', 'Химия', 'Биология', 'Пределы'],
   'Подготовка к экзаменам': ['ФИПИ', 'Тесты', 'Баллы', 'Эссе', 'Темы'],
-  'История и гуманитарные': ['Даты', 'Культ.', 'СССР', 'Войны', 'Эпохи'],
+  'История и гуманитарные': ['Хронология', 'Культура', 'СССР', 'Дипломатия', 'Эпохи'],
   'Личная эффективность': ['Фокус', 'SM-2', 'Цели', 'Ритм', 'План'],
   'Дизайн и творчество': ['Figma', 'Цвет', 'Сетка', 'Шрифт'],
-  'Медицина и здоровье': ['Сон', 'Питание', 'Био', 'Псих.'],
+  'Медицина и здоровье': ['Сон', 'Питание', 'Биология', 'Психология'],
 };
-
-const GOLDEN_ANGLE = 2.399963229728653; // ~137.508°
 
 function selectPatternForDomain(
   rank: number,
@@ -174,6 +162,7 @@ function ellipseContains(
 ): boolean {
   const rx = erx + expand;
   const ry = ery + expand;
+  if (rx <= 0.5 || ry <= 0.5) return false;
   const dx = (wx - ecx) / rx;
   const dy = (wy - ecy) / ry;
   return dx * dx + dy * dy <= 1.0;
@@ -188,16 +177,48 @@ function cloudContainsWorldPoint(
   const tx = cloud.worldCx - 100 * cloud.scale;
   const ty = cloud.worldCy - 60 * cloud.scale;
   for (const p of cloud.pattern.parts) {
-    const ecx = tx + p.cx * cloud.scale;
-    const ecy = ty + p.cy * cloud.scale;
-    const erx = p.rx * cloud.scale;
-    const ery = p.ry * cloud.scale;
-    if (ellipseContains(wx, wy, ecx, ecy, erx, ery, expandPx)) return true;
+    if (
+      ellipseContains(
+        wx,
+        wy,
+        tx + p.cx * cloud.scale,
+        ty + p.cy * cloud.scale,
+        p.rx * cloud.scale,
+        p.ry * cloud.scale,
+        expandPx,
+      )
+    ) {
+      return true;
+    }
   }
   return false;
 }
 
-/** Расчёт максимального перекрытия (в px) и числа касающихся соседей для пары облаков. */
+/** Приблизительное минимальное расстояние от точки (wx, wy) до границы любого облака из higher (отрицательное = внутри). */
+function clearanceToHigherClouds(wx: number, wy: number, higher: RawPlaced[]): number {
+  let minDist = Infinity;
+  for (const h of higher) {
+    const tx = h.worldCx - 100 * h.scale;
+    const ty = h.worldCy - 60 * h.scale;
+    for (const p of h.pattern.parts) {
+      const ecx = tx + p.cx * h.scale;
+      const ecy = ty + p.cy * h.scale;
+      const rx = p.rx * h.scale;
+      const ry = p.ry * h.scale;
+      const dx = wx - ecx;
+      const dy = wy - ecy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.01) return -Math.min(rx, ry);
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const rEdge = (rx * ry) / Math.hypot(ry * ux, rx * uy);
+      const clearance = dist - rEdge;
+      if (clearance < minDist) minDist = clearance;
+    }
+  }
+  return minDist;
+}
+
 function measureCloudPairOverlap(a: RawPlaced, b: RawPlaced): number {
   const ax0 = a.worldCx - 100 * a.scale;
   const ay0 = a.worldCy - 60 * a.scale;
@@ -231,27 +252,51 @@ function measureCloudPairOverlap(a: RawPlaced, b: RawPlaced): number {
   return maxOverlap;
 }
 
-/**
- * Генерирует 13 детерминированных контрольных точек внутри овала (центр + 2 кольца)
- * для точной оценки перекрытия и поиска центра видимой области.
- */
+/** 17 детерминированных точек внутри овала (центр + 2 кольца) для точной оценки видимой области. */
 function samplePuffPoints(cx: number, cy: number, rx: number, ry: number): Array<[number, number]> {
   const pts: Array<[number, number]> = [[cx, cy]];
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
     pts.push([cx + Math.cos(a) * rx * 0.42, cy + Math.sin(a) * ry * 0.42]);
   }
   for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    pts.push([cx + Math.cos(a) * rx * 0.68, cy + Math.sin(a) * ry * 0.68]);
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    pts.push([cx + Math.cos(a) * rx * 0.70, cy + Math.sin(a) * ry * 0.70]);
   }
   return pts;
 }
 
-function estimateOcclusionStats(
+/** Ищет лучшую открытую точку (полюс недоступности) среди переданных видимых точек. */
+function pickBestVisibleAnchor(
+  visiblePts: Array<{ lx: number; ly: number; wx: number; wy: number }>,
+  higher: RawPlaced[],
+  targetLx: number,
+  targetLy: number,
+): { lx: number; ly: number; clearance: number } | null {
+  if (visiblePts.length === 0) return null;
+  let best: { lx: number; ly: number; clearance: number; score: number } | null = null;
+  for (const pt of visiblePts) {
+    const cl = higher.length > 0 ? clearanceToHigherClouds(pt.wx, pt.wy, higher) : 999;
+    const distFromIdeal = Math.hypot(pt.lx - targetLx, pt.ly - targetLy);
+    // Приоритет запасу от края переднего облака (до 24px), затем близости к естественному центру
+    const score = Math.min(24, cl) * 2.2 - distFromIdeal * 0.45;
+    if (!best || score > best.score) {
+      best = { lx: pt.lx, ly: pt.ly, clearance: cl, score };
+    }
+  }
+  return best ? { lx: best.lx, ly: best.ly, clearance: best.clearance } : null;
+}
+
+function evaluateCandidatePlacement(
   cand: RawPlaced,
   higherClouds: RawPlaced[],
-): { occludedPuffs: number; titleCovered: boolean; maxOverlap: number; touches: number } {
+): {
+  occludedPuffs: number;
+  titleClear: boolean;
+  maxOverlap: number;
+  touches: number;
+  avgOpenClearance: number;
+} {
   const tx = cand.worldCx - 100 * cand.scale;
   const ty = cand.worldCy - 60 * cand.scale;
   let maxOverlap = -Infinity;
@@ -259,61 +304,76 @@ function estimateOcclusionStats(
   for (const h of higherClouds) {
     const ov = measureCloudPairOverlap(cand, h);
     if (ov > maxOverlap) maxOverlap = ov;
-    if (ov >= 8) touches++;
+    if (ov >= 10) touches++;
   }
 
+  // 17 детерминированных точек внутри овала; для заголовка отдаём приоритет внутренним точкам (0..0.42r)
   let occludedPuffs = 0;
-  let visSumX = 0;
-  let visSumY = 0;
-  let visCount = 0;
+  const allVisible: Array<{ lx: number; ly: number; wx: number; wy: number; inner: boolean }> = [];
 
   for (const p of cand.pattern.parts) {
     const pts = samplePuffPoints(p.cx, p.cy, p.rx, p.ry);
     let covered = 0;
-    for (const [lx, ly] of pts) {
+    pts.forEach(([lx, ly], ptIdx) => {
       const wx = tx + lx * cand.scale;
       const wy = ty + ly * cand.scale;
-      const hit = higherClouds.some((h) => cloudContainsWorldPoint(wx, wy, h, 2));
-      if (hit) covered++;
-      else {
-        visSumX += wx;
-        visSumY += wy;
-        visCount++;
-      }
-    }
+      if (higherClouds.some((h) => cloudContainsWorldPoint(wx, wy, h, 2))) covered++;
+      else allVisible.push({ lx, ly, wx, wy, inner: ptIdx <= 8 });
+    });
     const frac = covered / pts.length;
     const centerHit = higherClouds.some((h) =>
       cloudContainsWorldPoint(tx + p.cx * cand.scale, ty + p.cy * cand.scale, h, 2),
     );
-    if (frac >= 0.50 || (centerHit && frac >= 0.35)) occludedPuffs++;
+    if (frac >= 0.45 || (centerHit && frac >= 0.30)) occludedPuffs++;
   }
 
-  // Проверяем не только центр, но и всю горизонтальную полосу заголовка,
-  // чтобы буквы не задевали край впереди стоящего облака!
-  const titleX = visCount > 0 ? visSumX / visCount : cand.worldCx;
-  const titleY = visCount > 0 ? visSumY / visCount : cand.worldCy;
-  const estHalfW = Math.max(24, cand.shortLabel.length * 4.1) * cand.scale;
-  const stripOffsets: Array<[number, number]> = [
-    [-estHalfW, -5 * cand.scale],
-    [-estHalfW * 0.5, 0],
-    [0, 0],
-    [estHalfW * 0.5, 0],
-    [estHalfW, -5 * cand.scale],
-    [-estHalfW, 5 * cand.scale],
-    [estHalfW, 5 * cand.scale],
-  ];
-  const titleStripHit = stripOffsets.some(([dx, dy]) =>
-    higherClouds.some((h) => cloudContainsWorldPoint(titleX + dx, titleY + dy, h, 7)),
+  const innerVisible = allVisible.filter((pt) => pt.inner);
+  const anchor = pickBestVisibleAnchor(
+    innerVisible.length > 0 ? innerVisible : allVisible,
+    higherClouds,
+    cand.pattern.titleX,
+    cand.pattern.titleY,
   );
-  const titleCovered =
-    visCount < Math.max(10, cand.pattern.parts.length * 4) || titleStripHit;
+  let titleClear = false;
+  let avgOpenClearance = 0;
+  if (anchor && allVisible.length >= Math.max(12, cand.pattern.parts.length * 5)) {
+    const wx0 = tx + anchor.lx * cand.scale;
+    const wy0 = ty + anchor.ly * cand.scale;
+    const estHalfW = Math.max(20, cand.shortLabel.length * 3.85) * cand.scale;
+    const strip: Array<[number, number]> = [
+      [-estHalfW, -5 * cand.scale],
+      [-estHalfW * 0.5, 0],
+      [0, 0],
+      [estHalfW * 0.5, 0],
+      [estHalfW, -5 * cand.scale],
+      [-estHalfW, 5 * cand.scale],
+      [estHalfW, 5 * cand.scale],
+    ];
+    titleClear = strip.every(([dx, dy]) =>
+      higherClouds.every((h) => !cloudContainsWorldPoint(wx0 + dx, wy0 + dy, h, 6)),
+    );
+    avgOpenClearance = anchor.clearance;
+  }
 
-  return { occludedPuffs, titleCovered, maxOverlap, touches };
+  return { occludedPuffs, titleClear, maxOverlap, touches, avgOpenClearance };
 }
 
+// Широкие горизонтальные лучи: поочерёдное наращивание левого и правого крыла неба (2.6 : 1)
+const HORIZON_RAYS_BY_RANK: number[][] = [
+  [], // rank 0 — центр
+  [Math.PI - 0.14, Math.PI, Math.PI + 0.18], // rank 1 (Языки) — левое крыло
+  [0.10, 0, -0.18, 0.28], // rank 2 (Финансы) — правое крыло
+  [Math.PI + 0.56, Math.PI + 0.36, -Math.PI + 0.78], // rank 3 (Математика) — левый нижний/верхний пояс
+  [-0.52, -0.32, 0.58], // rank 4 (Экзамены) — правый верхний/нижний пояс
+  [Math.PI - 0.58, Math.PI - 0.82, Math.PI - 0.36], // rank 5 (История) — дальнее левое крыло
+  [-1.32, -1.62, -1.04, -1.90], // rank 6 (Продуктивность) — верхняя гряда
+  [0.54, 0.82, 0.26], // rank 7 (Дизайн) — правый нижний край
+  [1.48, 1.80, 1.18, 2.15], // rank 8 (Здоровье) — нижняя гряда (или край крыла)
+];
+
 /**
- * Основная детерминированная функция построения карты облаков.
- * При одинаковом спросе всегда выдаёт идентичную, плотную, гармоничную композицию без зазоров.
+ * Основная детерминированная функция построения широкой карты облаков.
+ * Гарантирует отсутствие пустых промежутков, читаемость всех заголовков и пустые/некликабельные перекрытые доли.
  */
 export function buildCloudMapLayout(
   demandByCategory: Record<string, number>,
@@ -331,13 +391,12 @@ export function buildCloudMapLayout(
   const totalDemand = entries.reduce((s, e) => s + e.demand, 0);
   const totalCats = entries.length;
 
-  // Шаг 1–3: масштаб, подбор формы и плотная упаковка по золотой спирали (без пробелов!)
   const placed: RawPlaced[] = [];
 
   for (let rank = 0; rank < entries.length; rank++) {
     const { dom, demand } = entries[rank];
     const ratio = demand / maxDemand;
-    const scale = Number(Math.max(0.96, Math.min(2.22, 2.16 * Math.pow(ratio, 0.36))).toFixed(3));
+    const scale = Number(Math.max(0.95, Math.min(2.14, 2.08 * Math.pow(ratio, 0.36))).toFixed(3));
     const pattern = selectPatternForDomain(
       rank,
       ratio,
@@ -345,7 +404,6 @@ export function buildCloudMapLayout(
       patternOverrides?.[dom.category],
     );
     const shortLabel = SHORT_DOMAIN_TITLES[dom.category] ?? dom.shortLabel;
-    // Более востребованные облака стоят выше по слою (впереди), компактные аккуратно подкладываются сзади.
     const zOrder = totalCats - 1 - rank;
 
     if (rank === 0) {
@@ -363,28 +421,19 @@ export function buildCloudMapLayout(
       continue;
     }
 
-    // Фиксированный набор детерминированных лучей вокруг золотого угла — строгая панорама 1.56 : 1
-    const baseAngle = (rank - 1) * GOLDEN_ANGLE - 0.14;
-    const candidateAngles = [
-      baseAngle,
-      baseAngle + 0.34,
-      baseAngle - 0.34,
-      baseAngle + 0.68,
-      baseAngle - 0.68,
-    ];
+    const baseRays =
+      HORIZON_RAYS_BY_RANK[rank] ??
+      [rank * 2.39996, rank * 2.39996 + 0.35, rank * 2.39996 - 0.35];
 
     let bestChoice: { cx: number; cy: number; score: number } | null = null;
 
-    for (const angle of candidateAngles) {
+    for (const angle of baseRays) {
       const ux = Math.cos(angle);
-      const uy = Math.sin(angle) * 0.62; // Горизонтально-вытянутое небо
+      const uy = Math.sin(angle) * 0.44; // Широкая распластанная горизонталь!
 
-      // Шаг по радиусу от центра наружу: находим ПЕРВУЮ точку, где облако плотно перекрывает соседа,
-      // но сохраняет открытым своё название и как минимум половину своих округлых долей!
-      let chosenR: number | null = null;
-      let chosenStats: ReturnType<typeof estimateOcclusionStats> | null = null;
+      let chosen: { cx: number; cy: number; stats: ReturnType<typeof evaluateCandidatePlacement> } | null = null;
 
-      for (let r = 80; r <= 560; r += 6) {
+      for (let r = 90; r <= 780; r += 8) {
         const cx = ux * r;
         const cy = uy * r;
         const cand: RawPlaced = {
@@ -398,56 +447,55 @@ export function buildCloudMapLayout(
           zOrder,
           pattern,
         };
-        const stats = estimateOcclusionStats(cand, placed);
+        const stats = evaluateCandidatePlacement(cand, placed);
 
-        // Гарантия плотного контакта: если мы уже «оторвались» от соседей, прекращаем поиск
+        // Если оторвались от всех облаков — держим последнее соприкасающееся положение
         if (stats.maxOverlap < 14) {
-          // Сделаем один шаг назад, чтобы облако точно соприкасалось без зазора
-          if (chosenR === null) {
-            const backR = Math.max(80, r - 6);
-            chosenR = backR;
-            chosenStats = estimateOcclusionStats(
-              { ...cand, worldCx: ux * backR, worldCy: uy * backR },
-              placed,
-            );
+          if (!chosen) {
+            const backR = Math.max(90, r - 8);
+            const bcx = ux * backR;
+            const bcy = uy * backR;
+            chosen = {
+              cx: bcx,
+              cy: bcy,
+              stats: evaluateCandidatePlacement({ ...cand, worldCx: bcx, worldCy: bcy }, placed),
+            };
           }
           break;
         }
 
-        const maxAllowedOccluded = Math.max(
-          0,
-          Math.floor(pattern.parts.length * 0.35),
-        );
-        const targetOverlapMax = Math.min(72, 46 * scale);
+        const maxAllowedOccluded = Math.max(0, Math.floor(pattern.parts.length * 0.34));
+        const maxAllowedOverlap = Math.min(76, 48 * scale);
 
         if (
-          !stats.titleCovered &&
+          stats.titleClear &&
           stats.occludedPuffs <= maxAllowedOccluded &&
-          stats.maxOverlap <= targetOverlapMax
+          stats.maxOverlap <= maxAllowedOverlap
         ) {
-          chosenR = r;
-          chosenStats = stats;
+          chosen = { cx, cy, stats };
           break;
         }
       }
 
-      if (chosenR !== null && chosenStats !== null) {
-        const cx = ux * chosenR;
-        const cy = uy * chosenR;
-        // Оценка компактности: ближе к центру, горизонтальная гармония, бонус за касание 2+ соседей!
-        const distScore = Math.hypot(cx * 0.84, cy * 1.18);
-        const touchBonus = Math.min(2, chosenStats.touches) * 34;
-        const occPenalty = chosenStats.occludedPuffs * 22;
-        const score = distScore - touchBonus + occPenalty;
+      if (chosen) {
+        // Поощряем широкую панораму (штрафуем вытягивание вверх/вниз) и касание соседей
+        const score =
+          Math.abs(chosen.cy) * 1.65 +
+          Math.abs(chosen.cx) * 0.56 -
+          Math.min(2, chosen.stats.touches) * 32 +
+          chosen.stats.occludedPuffs * 24 +
+          (chosen.stats.titleClear ? 0 : 280);
+
         if (!bestChoice || score < bestChoice.score) {
-          bestChoice = { cx, cy, score };
+          bestChoice = { cx: chosen.cx, cy: chosen.cy, score };
         }
       }
     }
 
+    const fallbackAngle = baseRays[0] ?? 0;
     const finalPos = bestChoice ?? {
-      cx: Math.cos(baseAngle) * 260,
-      cy: Math.sin(baseAngle) * 150,
+      cx: Math.cos(fallbackAngle) * 340,
+      cy: Math.sin(fallbackAngle) * 120,
     };
 
     placed.push({
@@ -463,7 +511,7 @@ export function buildCloudMapLayout(
     });
   }
 
-  // Шаг 4–5: финальный проход перекрытий, смещение заголовков и назначение разделов только видимым долям!
+  // Финальный проход перекрытий + расчёт полюсов недоступности для всех заголовков и подписей
   const finalClouds: PlacedCloud[] = placed.map((c) => {
     const higher = placed.filter((other) => other.zOrder > c.zOrder);
     const tx = c.worldCx - 100 * c.scale;
@@ -472,47 +520,36 @@ export function buildCloudMapLayout(
       (other) => other.category !== c.category && measureCloudPairOverlap(c, other) >= 8,
     );
 
-    let allVisX = 0;
-    let allVisY = 0;
-    let allVisN = 0;
+    const allVisPts: Array<{ lx: number; ly: number; wx: number; wy: number; inner: boolean }> = [];
 
     const puffs: CloudPuffGeometry[] = c.pattern.parts.map((p, puffIndex) => {
       const pts = samplePuffPoints(p.cx, p.cy, p.rx, p.ry);
+      const puffVis: Array<{ lx: number; ly: number; wx: number; wy: number }> = [];
       let covered = 0;
-      let visX = 0;
-      let visY = 0;
-      let visN = 0;
 
-      for (const [lx, ly] of pts) {
+      pts.forEach(([lx, ly], ptIdx) => {
         const wx = tx + lx * c.scale;
         const wy = ty + ly * c.scale;
-        const isCovered = higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 1.5));
-        if (isCovered) covered++;
-        else {
-          visX += lx;
-          visY += ly;
-          visN++;
-          allVisX += lx;
-          allVisY += ly;
-          allVisN++;
+        if (higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 1.5))) {
+          covered++;
+        } else {
+          const item = { lx, ly, wx, wy };
+          puffVis.push(item);
+          allVisPts.push({ ...item, inner: ptIdx <= 8 });
         }
-      }
+      });
 
       const occludedFraction = Number((covered / pts.length).toFixed(3));
       const centerCovered = higher.some((h) =>
         cloudContainsWorldPoint(tx + p.cx * c.scale, ty + p.cy * c.scale, h, 1.5),
       );
-      const occluded = occludedFraction >= 0.50 || (centerCovered && occludedFraction >= 0.35);
+      const occluded = occludedFraction >= 0.45 || (centerCovered && occludedFraction >= 0.30);
 
-      // Если доля частично перекрыта, плавно сдвигаем подпись в центр открытой видимой части
-      const labelX =
-        visN > 0 && occludedFraction > 0.1
-          ? Number((p.labelX * 0.3 + (visX / visN) * 0.7).toFixed(1))
-          : p.labelX;
-      const labelY =
-        visN > 0 && occludedFraction > 0.1
-          ? Number((p.labelY * 0.3 + (visY / visN) * 0.7).toFixed(1))
-          : p.labelY;
+      // Для частично перекрытых долей подпись гарантированно ложится в открытую точку (без мёртвых зон!)
+      const bestPt =
+        !occluded && occludedFraction > 0.06
+          ? pickBestVisibleAnchor(puffVis, higher, p.labelX, p.labelY)
+          : null;
 
       return {
         puffIndex,
@@ -523,58 +560,27 @@ export function buildCloudMapLayout(
         ry: p.ry,
         occludedFraction,
         occluded,
-        labelX,
-        labelY,
+        labelX: bestPt ? Number(bestPt.lx.toFixed(1)) : p.labelX,
+        labelY: bestPt ? Number(bestPt.ly.toFixed(1)) : p.labelY,
         visibleWeight: occluded ? 0 : Number((p.sizeWeight * (1 - occludedFraction)).toFixed(3)),
       };
     });
 
-    // Центрируем заголовок направления по открытой видимой массе облака с запасом от краёв передних облаков
-    let titleX =
-      allVisN > 0 && higher.length > 0
-        ? c.pattern.titleX * 0.2 + (allVisX / allVisN) * 0.8
-        : c.pattern.titleX;
-    let titleY =
-      allVisN > 0 && higher.length > 0
-        ? c.pattern.titleY * 0.2 + (allVisY / allVisN) * 0.8 + 1
-        : c.pattern.titleY;
+    // Заголовок выбирается только из внутренних точек облака (чтобы не касаться верхней дуги!)
+    const innerVisPts = allVisPts.filter((pt) => pt.inner);
+    const titleAnchor =
+      higher.length > 0
+        ? pickBestVisibleAnchor(
+            innerVisPts.length > 0 ? innerVisPts : allVisPts,
+            higher,
+            c.pattern.titleX,
+            c.pattern.titleY,
+          )
+        : null;
+    const titleX = titleAnchor ? Number(titleAnchor.lx.toFixed(1)) : c.pattern.titleX;
+    const titleY = titleAnchor ? Number((titleAnchor.ly + 2).toFixed(1)) : c.pattern.titleY;
 
-    // Небольшой детерминированный сдвиг (до 5 шагов), если край заголовка близок к соседнему переднему облаку
-    if (higher.length > 0) {
-      const localHalfW = Math.max(22, c.shortLabel.length * 3.8);
-      for (let step = 0; step < 6; step++) {
-        let pushX = 0;
-        let pushY = 0;
-        const probes: Array<[number, number]> = [
-          [titleX - localHalfW, titleY],
-          [titleX + localHalfW, titleY],
-          [titleX, titleY - 7],
-          [titleX, titleY + 7],
-        ];
-        for (const [px, py] of probes) {
-          const wx = tx + px * c.scale;
-          const wy = ty + py * c.scale;
-          if (higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 6))) {
-            pushX += titleX - px;
-            pushY += titleY - py;
-          }
-        }
-        if (pushX === 0 && pushY === 0) break;
-        const len = Math.hypot(pushX, pushY) || 1;
-        const nx = titleX + (pushX / len) * 3.5;
-        const ny = titleY + (pushY / len) * 3.5;
-        if (cloudContainsWorldPoint(tx + nx * c.scale, ty + ny * c.scale, c, -4)) {
-          titleX = nx;
-          titleY = ny;
-        } else {
-          break;
-        }
-      }
-    }
-    titleX = Number(titleX.toFixed(1));
-    titleY = Number(titleY.toFixed(1));
-
-    // Назначаем разделы СТРОГО на неперекрытые видимые доли (перекрытые остаются пустыми и некликабельными!)
+    // Распределение разделов строго по неперекрытым видимым долям
     const dom = CLOUD_DOMAINS.find((d) => d.category === c.category);
     const subs = [...(dom?.subdomains ?? [])].sort((a, b) => b.demand3m - a.demand3m);
     const used = new Set<string>(subs.map((s) => (SHORT_SUB_LABELS[s.id] ?? s.label).toLowerCase()));
@@ -612,7 +618,7 @@ export function buildCloudMapLayout(
       }
     }
 
-    const visibleCount = puffs.filter((p) => !p.occluded).length;
+    const visibleCount = visiblePuffsSorted.length;
     const occludedCount = puffs.length - visibleCount;
 
     return {
@@ -628,7 +634,7 @@ export function buildCloudMapLayout(
     };
   });
 
-  // Вычисляем точный облегающий viewBox со скромными аккуратными полями
+  // Компактный горизонтальный viewBox с небольшими аккуратными полями
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -643,8 +649,8 @@ export function buildCloudMapLayout(
       maxY = Math.max(maxY, ty + (p.cy + p.ry + 11) * c.scale);
     }
   }
-  const padX = 28;
-  const padY = 24;
+  const padX = 18;
+  const padY = 16;
 
   return {
     clouds: finalClouds,

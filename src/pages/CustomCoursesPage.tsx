@@ -654,14 +654,13 @@ export function CustomCoursesPage({
 
   function handleSelectSubDomain(category: string, sub: CloudSubDomain | null) {
     if (!sub) {
+      setCatFilter('Все');
       setSelectedSubId(null);
       setSelectedKeyword(null);
       return;
     }
     setCatFilter(category);
     setSelectedSubId(sub.id);
-    // Ставим ключевое слово под-облака только если по нему уже есть программы в категории,
-    // иначе показываем все программы родительской категории без «пустого» затемнения карты.
     const catCourses = courses.filter((c) => c.category === category);
     const hitKw = sub.keywords.find((kw) =>
       catCourses.some(
@@ -672,6 +671,17 @@ export function CustomCoursesPage({
       ),
     );
     setSelectedKeyword(hitKw ?? null);
+  }
+
+  function handleSelectKeyword(keyword: string | null, category?: string) {
+    setSelectedSubId(null);
+    if (!keyword) {
+      setSelectedKeyword(null);
+      if (category && catFilter === category) setCatFilter('Все');
+      return;
+    }
+    if (category) setCatFilter(category);
+    setSelectedKeyword(keyword);
   }
 
   const filteredCatalog = useMemo(() => {
@@ -1389,8 +1399,7 @@ export function CustomCoursesPage({
         <div>
           <h1 className="page-title">Пользовательские программы</h1>
           <p className="page-subtitle">
-            Создавайте обучающие программы на любую тему — языки, науки, финансы, история, дизайн,
-            подготовка к экзаменам или код. Доступно 9 форматов интерактивных шагов.
+            Обучающие программы сообщества и конструктор курсов.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1479,7 +1488,7 @@ export function CustomCoursesPage({
                 setSelectedKeyword(null);
               }}
               onSelectSubDomain={handleSelectSubDomain}
-              onSelectKeyword={setSelectedKeyword}
+              onSelectKeyword={handleSelectKeyword}
               onResetFilters={resetAllFilters}
             />
           )}
@@ -1494,6 +1503,7 @@ export function CustomCoursesPage({
                 onClick={() => {
                   setCatFilter(cat);
                   setSelectedSubId(null);
+                  setSelectedKeyword(null);
                 }}
               >
                 {cat}
@@ -1501,26 +1511,35 @@ export function CustomCoursesPage({
             ))}
           </div>
 
-          {/* Популярные ключевые слова */}
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', marginRight: 4 }}>
-              Теги:
-            </span>
-            {popularKeywords.map((kw) => {
-              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-              return (
+          {/* Компактная строка популярных тегов */}
+          {(selectedKeyword || popularKeywords.length > 0) && (
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+              {popularKeywords.slice(0, 8).map((kw) => {
+                const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+                return (
+                  <button
+                    key={kw}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--border)' }}
+                    onClick={() => handleSelectKeyword(active ? null : kw)}
+                  >
+                    #{kw}
+                  </button>
+                );
+              })}
+              {selectedKeyword && !popularKeywords.slice(0, 8).some((k) => k.toLowerCase() === selectedKeyword.toLowerCase()) && (
                 <button
-                  key={kw}
                   type="button"
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--border)' }}
-                  onClick={() => setSelectedKeyword(active ? null : kw)}
+                  className="btn btn-sm btn-primary"
+                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
+                  onClick={() => handleSelectKeyword(null)}
                 >
-                  #{kw}
+                  #{selectedKeyword} ×
                 </button>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          )}
 
           <div className="grid-3" style={{ gap: 14 }}>
             {filteredCatalog.map((course) => {

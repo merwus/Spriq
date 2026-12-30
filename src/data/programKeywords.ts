@@ -79,7 +79,7 @@ export const CLOUD_DOMAINS: CloudDomainNode[] = [
     stroke: '#0f766e',
     demand3m: 6840,
     keywords: [
-      'код', 'программирование', 'python', 'питон', 'javascript', 'typescript', 'js', 'ts',
+      'код', 'программирование', 'python', 'javascript', 'typescript', 'js', 'ts',
       'sql', 'бд', 'базы данных', 'go', 'golang', 'rust', 'cpp', 'c++', 'java', 'react',
       'backend', 'frontend', 'api', 'rest', 'алгоритмы', 'ооп', 'solid', 'fastapi', 'node',
     ],
@@ -88,7 +88,7 @@ export const CLOUD_DOMAINS: CloudDomainNode[] = [
         id: 'sub_py_ai',
         label: 'Python и ИИ',
         demand3m: 2180,
-        keywords: ['python', 'питон', 'fastapi', 'ии', 'ml', 'нейросети', 'pytest', 'pandas', 'автоматизация'],
+        keywords: ['python', 'fastapi', 'ии', 'ml', 'нейросети', 'pytest', 'pandas', 'автоматизация'],
         cx: 482,
         cy: 266,
         baseR: 54,
@@ -254,15 +254,15 @@ export const CLOUD_DOMAINS: CloudDomainNode[] = [
     stroke: '#0284c7',
     demand3m: 3190,
     keywords: [
-      'математика', 'алгебра', 'геометрия', 'матан', 'пределы', 'логарифмы', 'лопиталь',
+      'математика', 'алгебра', 'геометрия', 'математический анализ', 'пределы', 'логарифмы', 'лопиталь',
       'физика', 'химия', 'биология', 'аналитика', 'статистика', 'логика', 'наука', 'sql',
     ],
     subdomains: [
       {
         id: 'sub_math_an',
-        label: 'Матан и SQL',
+        label: 'Математический анализ и SQL',
         demand3m: 1850,
-        keywords: ['матан', 'математика', 'статистика', 'sql', 'аналитика', 'данные', 'sqlite'],
+        keywords: ['математический анализ', 'математика', 'статистика', 'sql', 'аналитика', 'данные', 'sqlite'],
         cx: 244,
         cy: 446,
         baseR: 43,
@@ -332,7 +332,7 @@ export const CLOUD_DOMAINS: CloudDomainNode[] = [
   },
   {
     category: 'История и гуманитарные',
-    shortLabel: 'История и гум.',
+    shortLabel: 'История',
     cx: 560,
     cy: 500,
     mainRx: 122,
@@ -515,7 +515,7 @@ export const CATEGORY_SUGGESTED_KEYWORDS: Record<string, string[]> = {
 
 /** Списки синонимов и ключевых слов для быстрого поиска (Ctrl+K и фильтры). */
 export const EDUCATIONAL_KEYWORDS = {
-  overview: ['главная', 'обзор', 'сетка', 'активность', 'продолжить', 'серия', 'стрик', 'dashboard'],
+  overview: ['главная', 'обзор', 'сетка', 'активность', 'продолжить', 'серия', 'dashboard'],
   learning: ['обучение', 'учёба', 'курсы', 'подготовка', 'экзамен', 'язык', 'код'],
   ege: ['егэ', '11 класс', 'фипи', 'кабанов', 'школково', 'neofamily', 'яндекс учебник', 'варианты', 'информатика', 'математика', 'русский', 'сочинение', 'критерии'],
   oge: ['огэ', '9 класс', 'варианты', 'экзамен', 'аттестат', 'математика', 'русский', 'информатика'],
@@ -525,13 +525,13 @@ export const EDUCATIONAL_KEYWORDS = {
   custom_courses: ['пользовательские программы', 'курсы', 'конструктор', 'создать курс', 'облака', 'карта', 'карточки', 'тест', 'чек-лист', 'код', 'хронология'],
   profile: ['профиль', 'аккаунт', 'вход', 'регистрация', 'бэкап', 'экспорт', 'импорт', 'сброс', 'sm-2', 'тема', 'тёмная'],
   programmingLangs: {
-    python: ['python', 'питон', 'пайтон', 'fastapi', 'pytest', 'sqlalchemy', 'pandas', 'celery', 'ml', 'ии', 'бэкенд'],
-    sql: ['sql', 'скьюэл', 'sqlite', 'postgres', 'clickhouse', 'dbt', 'airflow', 'bi', 'запросы', 'базы данных', 'аналитика'],
+    python: ['python', 'fastapi', 'pytest', 'sqlalchemy', 'pandas', 'celery', 'ml', 'ии', 'backend'],
+    sql: ['sql', 'sqlite', 'postgres', 'clickhouse', 'dbt', 'airflow', 'bi', 'запросы', 'базы данных', 'аналитика'],
     typescript: ['typescript', 'ts', 'javascript', 'js', 'react', 'nextjs', 'nestjs', 'node', 'zod', 'frontend', 'веб'],
-    go: ['go', 'golang', 'го', 'gin', 'grpc', 'docker', 'postgres', 'горутины', 'микросервисы', 'sre'],
-    rust: ['rust', 'раст', 'tokio', 'axum', 'serde', 'sqlx', 'память', 'системное', 'cli'],
-    cpp: ['cpp', 'c++', 'си++', 'cmake', 'gtest', 'opengl', 'asio', 'stl', 'графика', 'производительность', 'gamedev'],
-    java: ['java', 'джава', 'spring', 'hibernate', 'kafka', 'junit', 'enterprise', 'jvm'],
+    go: ['go', 'golang', 'gin', 'grpc', 'docker', 'postgres', 'горутины', 'микросервисы', 'sre'],
+    rust: ['rust', 'tokio', 'axum', 'serde', 'sqlx', 'память', 'системное', 'cli'],
+    cpp: ['cpp', 'c++', 'cmake', 'gtest', 'opengl', 'asio', 'stl', 'графика', 'производительность', 'gamedev'],
+    java: ['java', 'spring', 'hibernate', 'kafka', 'junit', 'enterprise', 'jvm'],
   } as Record<string, string[]>,
   csGroups: {
     algorithms: ['алгоритмы', 'графы', 'bfs', 'dfs', 'dijkstra', 'дейкстра', 'динамика', 'дп', 'бинарный поиск', 'структуры данных', 'хеш'],

@@ -137,7 +137,7 @@ export function ProfilePage({
                 </span>
               </div>
               <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Юзернейм
+                Имя пользователя
                 <input
                   className="input"
                   style={{ marginTop: 4, maxWidth: 260 }}

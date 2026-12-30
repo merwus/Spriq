@@ -220,7 +220,7 @@ function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean):
     };
   }
 
-  // Уровень 4: Университет (10 разновидностей мат. анализа, линала, дифуров, рядов, ТФКП)
+  // Уровень 4: Университет (10 разновидностей математического анализа, линейной алгебры, дифференциальных уравнений, рядов и ТФКП)
   const uniKind = Math.floor(Math.random() * 10);
   if (uniKind === 0) {
     const k = 2 + Math.floor(Math.random() * 7);

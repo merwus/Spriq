@@ -115,7 +115,7 @@ OGE_SUBJECTS: list[dict[str, Any]] = [
     {
         "id": "social",
         "name": "Обществознание (ОГЭ)",
-        "shortName": "Общество",
+        "shortName": "Обществознание",
         "part1Count": 19,
         "part2Start": 20,
         "totalTasks": 24,

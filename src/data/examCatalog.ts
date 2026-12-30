@@ -153,7 +153,7 @@ export const OGE_SUBJECTS_CATALOG: ExamSubjectMeta[] = [
   {
     id: 'social',
     name: 'Обществознание (ОГЭ)',
-    shortName: 'Общество',
+    shortName: 'Обществознание',
     part1Count: 19,
     part2Start: 20,
     totalTasks: 24,

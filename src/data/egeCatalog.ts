@@ -182,7 +182,7 @@ export const EGE_SUBJECTS_CATALOG: EgeSubjectMeta[] = [
   {
     id: 'social',
     name: 'Обществознание',
-    shortName: 'Общество',
+    shortName: 'Обществознание',
     part1Count: 16,
     part2Start: 17,
     totalTasks: 25,

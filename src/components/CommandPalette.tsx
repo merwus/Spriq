@@ -192,7 +192,7 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
                 pick(filtered[activeIdx]);
               }
             }}
-            placeholder="Поиск по названию, теме или ключевым словам (питон, sm-2, граф, фипи…)"
+            placeholder="Поиск по названию, теме или ключевым словам (Python, SM-2, графы, ФИПИ…)"
             style={{
               flex: 1,
               border: 'none',

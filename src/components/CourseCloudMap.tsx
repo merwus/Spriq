@@ -5,8 +5,6 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
-  Sparkles,
-  TrendingUp,
 } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
 import { CLOUD_PATTERNS, type CloudPartCount } from '../data/cloudPatterns';
@@ -49,7 +47,7 @@ interface CourseCloudMapProps {
   selectedStepType: CustomStepType | 'ALL';
   onSelectCategory: (category: string) => void;
   onSelectSubDomain: (category: string, sub: CloudSubDomain | null) => void;
-  onSelectKeyword: (keyword: string | null) => void;
+  onSelectKeyword: (keyword: string | null, category?: string) => void;
   onResetFilters: () => void;
 }
 
@@ -75,8 +73,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#4f8533',
     strokeLight: '#172318',
     strokeDark: '#d9f99d',
-    shadowLight: 'rgba(20, 45, 22, 0.18)',
-    shadowDark: 'rgba(0, 0, 0, 0.54)',
+    shadowLight: 'rgba(20, 45, 22, 0.16)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#122014',
     textDark: '#f4fce3',
     accent: '#16a34a',
@@ -88,8 +86,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#3560a3',
     strokeLight: '#132645',
     strokeDark: '#93c5fd',
-    shadowLight: 'rgba(19, 38, 69, 0.16)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(19, 38, 69, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#0f213f',
     textDark: '#eff6ff',
     accent: '#2563eb',
@@ -101,8 +99,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#87621c',
     strokeLight: '#33240a',
     strokeDark: '#fcd34d',
-    shadowLight: 'rgba(66, 44, 10, 0.16)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(66, 44, 10, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#2e1f06',
     textDark: '#fffbeb',
     accent: '#d97706',
@@ -114,8 +112,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#256b91',
     strokeLight: '#0d2b3d',
     strokeDark: '#7dd3fc',
-    shadowLight: 'rgba(13, 43, 61, 0.16)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(13, 43, 61, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#0b2535',
     textDark: '#f0f9ff',
     accent: '#0284c7',
@@ -127,8 +125,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#8c4620',
     strokeLight: '#3a1b0a',
     strokeDark: '#fdba74',
-    shadowLight: 'rgba(58, 27, 10, 0.16)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(58, 27, 10, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#361808',
     textDark: '#fff7ed',
     accent: '#ea580c',
@@ -140,8 +138,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#5e3f96',
     strokeLight: '#261742',
     strokeDark: '#c4b5fd',
-    shadowLight: 'rgba(38, 23, 66, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(38, 23, 66, 0.14)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#241540',
     textDark: '#f5f3ff',
     accent: '#7c3aed',
@@ -153,8 +151,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#465878',
     strokeLight: '#1f293b',
     strokeDark: '#cbd5e1',
-    shadowLight: 'rgba(30, 41, 59, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(30, 41, 59, 0.14)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#182130',
     textDark: '#f8fafc',
     accent: '#475569',
@@ -166,8 +164,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#853557',
     strokeLight: '#3b1224',
     strokeDark: '#f9a8d4',
-    shadowLight: 'rgba(59, 18, 36, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(59, 18, 36, 0.14)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#360f20',
     textDark: '#fdf2f8',
     accent: '#e11d48',
@@ -179,8 +177,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#217364',
     strokeLight: '#0c3029',
     strokeDark: '#6ee7b7',
-    shadowLight: 'rgba(12, 48, 41, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.52)',
+    shadowLight: 'rgba(12, 48, 41, 0.14)',
+    shadowDark: 'rgba(0, 0, 0, 0.5)',
     textLight: '#0a2923',
     textDark: '#ecfdf5',
     accent: '#0d9488',
@@ -188,11 +186,6 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
 };
 
 const PART_COUNT_FILTERS: Array<CloudPartCount | 'ALL'> = ['ALL', 2, 3, 4, 5, 6, 7, 8];
-const TRIGGER_LABELS: Record<CloudMapSnapshot['triggerSource'], string> = {
-  initial: 'первичная сборка',
-  weekly_auto: 'автообновление (7 дн.)',
-  admin_manual: 'обновлено администратором',
-};
 
 function useIsDarkTheme(): boolean {
   const [dark, setDark] = useState(
@@ -212,12 +205,11 @@ function useIsDarkTheme(): boolean {
 }
 
 function formatShortDate(iso: string | null | undefined): string {
-  if (!iso) return 'раз в 7 дн.';
+  if (!iso) return '7 дн.';
   try {
-    const dt = new Date(iso);
-    return dt.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });
+    return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });
   } catch {
-    return 'раз в 7 дн.';
+    return '7 дн.';
   }
 }
 
@@ -278,14 +270,14 @@ export function CourseCloudMap({
       });
       const data = (await res.json().catch(() => ({}))) as CloudMapSnapshot & { detail?: string };
       if (!res.ok) {
-        onToast?.(data.detail ?? 'Не удалось перестроить карту облаков.');
+        onToast?.(data.detail ?? 'Не удалось перестроить карту.');
         return;
       }
       setSnapshot(data);
       setPatternOverrides({});
-      onToast?.(`Карта облаков перестроена (v${data.version}). Следующее автообновление — через 7 дней.`);
+      onToast?.(`Карта обновлена (v${data.version}).`);
     } catch {
-      onToast?.('Не удалось связаться с backend для пересборки карты.');
+      onToast?.('Не удалось связаться с сервером.');
     } finally {
       setRebuilding(false);
     }
@@ -306,7 +298,6 @@ export function CourseCloudMap({
       selectedStepType !== 'ALL',
   );
 
-  // Используем стабильный недельный снимок с сервера (при отсутствии сети — локальный расчёт)
   const demandByCat = useMemo(() => {
     const out: Record<string, number> = {};
     for (const dom of CLOUD_DOMAINS) {
@@ -326,16 +317,15 @@ export function CourseCloudMap({
     return out;
   }, [snapshot, courses, serverDemand]);
 
-  // Чёткий детерминированный алгоритм плотной упаковки (ноль пустого пространства + детекция перекрытий)
   const layout = useMemo(
     () => buildCloudMapLayout(demandByCat, hasOverrides ? patternOverrides : undefined),
     [demandByCat, hasOverrides, patternOverrides],
   );
 
-  const totalDemand = layout.totalDemand;
   const cloudNodes = layout.clouds;
+  const { x: vbX, y: vbY, width: vbW, height: vbH } = layout.viewBox;
 
-  // Какие облака и неперекрытые доли сейчас подсвечены
+  // Подсвеченные облака и конкретная активная доля (при наведении или фильтре)
   const { brightCats, activeSelectedPuffByCat } = useMemo(() => {
     const cats = new Set<string>();
     const selPuff = new Map<string, number>();
@@ -411,9 +401,6 @@ export function CourseCloudMap({
   ]);
 
   const anyDimActive = hovered !== null || hasActiveFilter;
-
-  // Строгий zOrder: при покое — крупные востребованные облака впереди, перекрывая задние края соседей.
-  // При наведении на конкретное облако оно временно всплывает поверх, только если не перекрывает саму долю.
   const orderedNodes = useMemo(
     () => [...cloudNodes].sort((a, b) => a.zOrder - b.zOrder),
     [cloudNodes],
@@ -435,42 +422,32 @@ export function CourseCloudMap({
     if (!node || !dom) return null;
 
     const style = DOMAIN_STYLES[node.category] ?? DOMAIN_STYLES.Программирование;
-    const courseCount = courses.filter((c) => c.category === dom.category).length;
     const focusedPuffIdx = activeSelectedPuffByCat.get(focusCat);
 
     if (focusedPuffIdx !== undefined) {
       const asgn = node.assignments.find((a) => a.puffIndex === focusedPuffIdx);
       if (asgn) {
         return {
+          category: node.category,
           title: `${node.shortLabel} › ${asgn.fullLabel}`,
-          meta: `Ранг #${node.rank + 1} · ${node.pattern.name} (видимых: ${node.visibleCount}${node.occludedCount > 0 ? `, перекрыто: ${node.occludedCount}` : ''})`,
           demand: asgn.demand,
-          share: totalDemand > 0 ? Math.round((asgn.demand / totalDemand) * 100) : 0,
           color: style.accent,
-          keywords: asgn.subObj?.keywords ?? dom.keywords.slice(0, 7),
-          courseCount,
+          keywords: (asgn.subObj?.keywords ?? dom.keywords).slice(0, 5),
         };
       }
     }
 
     return {
+      category: node.category,
       title: dom.category,
-      meta: `Ранг #${node.rank + 1} · ${node.pattern.name} (видимых: ${node.visibleCount}${node.occludedCount > 0 ? `, перекрыто: ${node.occludedCount}` : ''})`,
       demand: node.demand,
-      share: totalDemand > 0 ? Math.round((node.demand / totalDemand) * 100) : 0,
       color: style.accent,
-      keywords: dom.keywords.slice(0, 7),
-      courseCount,
+      keywords: dom.keywords.slice(0, 5),
     };
-  }, [hovered, selectedCategory, cloudNodes, activeSelectedPuffByCat, courses, totalDemand]);
+  }, [hovered, selectedCategory, cloudNodes, activeSelectedPuffByCat]);
 
   const activeTargetStyle = DOMAIN_STYLES[activeTargetDomain] ?? DOMAIN_STYLES.Программирование;
   const activeTargetNode = cloudNodes.find((c) => c.category === activeTargetDomain);
-  const { x: vbX, y: vbY, width: vbW, height: vbH } = layout.viewBox;
-
-  const scheduleTooltip = snapshot
-    ? `Версия v${snapshot.version} · ${TRIGGER_LABELS[snapshot.triggerSource]}${snapshot.triggeredBy ? ` (${snapshot.triggeredBy})` : ''} · собрано: ${formatShortDate(snapshot.builtAt)}`
-    : 'Автоматическое обновление выполняется раз в 7 дней на сервере Spriq';
 
   return (
     <div
@@ -479,46 +456,43 @@ export function CourseCloudMap({
         padding: 0,
         overflow: 'hidden',
         border: '1px solid var(--border)',
-        boxShadow: 'var(--shadow-sm)',
       }}
     >
-      {/* Шапка карты */}
+      {/* Минималистичная шапка в одну строку */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 12,
+          gap: 10,
           flexWrap: 'wrap',
-          padding: '12px 18px',
+          padding: '10px 16px',
           borderBottom: '1px solid var(--border)',
           background: 'var(--surface)',
         }}
       >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <TrendingUp size={16} color="var(--accent)" />
-            <strong style={{ fontSize: 15 }}>Облако востребованных направлений</strong>
-            <span className="badge badge-accent mono" style={{ fontSize: 10.5 }}>
-              {totalDemand.toLocaleString('ru-RU')} уч. / 3 мес.
-            </span>
-            <span
-              className="badge"
-              title={scheduleTooltip}
-              style={{ fontSize: 10.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <CalendarClock size={11} />
-              {snapshot
-                ? `v${snapshot.version} · раз в неделю · след. ${formatShortDate(snapshot.nextRebuildAt)}`
-                : 'Автообновление: раз в неделю'}
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Плотная упаковка по рангу спроса без зазоров. Перекрытые округлые доли автоматически пустые и некликабельные.
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: 14 }}>Карта направлений</strong>
+          <span
+            title={
+              snapshot
+                ? `Версия v${snapshot.version} · обновлено ${formatShortDate(snapshot.builtAt)}`
+                : 'Автообновление раз в неделю'
+            }
+            style={{
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            <CalendarClock size={12} />
+            {snapshot ? `до ${formatShortDate(snapshot.nextRebuildAt)}` : 'раз в неделю'}
+          </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
             className={`btn btn-sm ${showGallery ? 'btn-primary' : 'btn-secondary'}`}
@@ -533,16 +507,12 @@ export function CourseCloudMap({
               className="btn btn-primary btn-sm"
               onClick={() => void handleAdminRebuild()}
               disabled={rebuilding}
-              title="Принудительно пересчитать карту облаков по актуальному спросу (доступно только администратору)"
+              title="Перестроить карту по текущему спросу"
             >
               {rebuilding ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
-              Перестроить карту
+              Перестроить
             </button>
           )}
-
-          <span className="badge mono" style={{ fontSize: 11 }}>
-            Программ: {matchingCourses.length}
-          </span>
 
           {(hasActiveFilter || hasOverrides) && (
             <button
@@ -553,85 +523,70 @@ export function CourseCloudMap({
                 if (hasOverrides) setPatternOverrides({});
               }}
             >
-              <RotateCcw size={13} /> Сбросить
+              <RotateCcw size={13} /> Сброс
             </button>
           )}
         </div>
       </div>
 
-      {/* Галерея 14 пышных форм облаков (2–8 долей) */}
+      {/* Галерея 14 форм облаков (2–8 долей) */}
       {showGallery && (
         <div
           style={{
-            padding: '14px 18px',
+            padding: '12px 16px',
             borderBottom: '1px solid var(--border)',
-            background: isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(241, 245, 249, 0.72)',
+            background: isDark ? 'rgba(15, 23, 42, 0.5)' : 'rgba(241, 245, 249, 0.65)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 12,
+            gap: 10,
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Долей:</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               {PART_COUNT_FILTERS.map((cnt) => (
                 <button
                   key={String(cnt)}
                   type="button"
                   className={`btn btn-sm ${galleryFilter === cnt ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ fontSize: 11, padding: '2px 9px', borderRadius: 999 }}
+                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
                   onClick={() => setGalleryFilter(cnt)}
                 >
-                  {cnt === 'ALL' ? `Все (${CLOUD_PATTERNS.length})` : `${cnt}`}
+                  {cnt === 'ALL' ? 'Все' : `${cnt}`}
                 </button>
               ))}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                Применить к:
-              </span>
-              <select
-                value={activeTargetDomain}
-                onChange={(e) => {
-                  const cat = e.target.value;
-                  setTargetDomain(cat);
-                  if (selectedCategory !== 'Все') onSelectCategory(cat);
-                }}
-                style={{
-                  fontSize: 12,
-                  padding: '4px 8px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface)',
-                  color: 'var(--text)',
-                }}
-              >
-                {cloudNodes.map((c) => (
-                  <option key={c.category} value={c.category}>
-                    #{c.rank + 1} {c.category}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={activeTargetDomain}
+              onChange={(e) => {
+                const cat = e.target.value;
+                setTargetDomain(cat);
+                if (selectedCategory !== 'Все') onSelectCategory(cat);
+              }}
+              style={{
+                fontSize: 12,
+                padding: '3px 8px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+              }}
+            >
+              {cloudNodes.map((c) => (
+                <option key={c.category} value={c.category}>
+                  {c.category}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(152px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
               gap: 8,
-              maxHeight: 290,
+              maxHeight: 240,
               overflowY: 'auto',
-              paddingRight: 2,
             }}
           >
             {filteredGalleryPatterns.map((pat) => {
@@ -656,22 +611,17 @@ export function CourseCloudMap({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
-                    padding: '6px 8px 8px',
+                    padding: '6px 8px',
                     borderRadius: 10,
                     cursor: 'pointer',
                     textAlign: 'left',
                     border: isApplied
                       ? `2px solid ${activeTargetStyle.accent}`
                       : '1px solid var(--border)',
-                    background: isApplied
-                      ? isDark
-                        ? 'rgba(30, 41, 59, 0.95)'
-                        : '#ffffff'
-                      : 'var(--surface)',
-                    boxShadow: isApplied ? 'var(--shadow-sm)' : 'none',
+                    background: 'var(--surface)',
                   }}
                 >
-                  <svg viewBox="0 0 200 116" width="100%" style={{ display: 'block', height: 60 }}>
+                  <svg viewBox="0 0 200 116" width="100%" style={{ display: 'block', height: 52 }}>
                     <defs>
                       <clipPath id={clipId}>
                         {pat.parts.map((p) => (
@@ -696,27 +646,28 @@ export function CourseCloudMap({
                     </g>
                     {isThumbHovered && (
                       <g clipPath={`url(#${clipId})`}>
-                        {pat.parts.map((p, idx) => (
-                          <ellipse
-                            key={p.id}
-                            cx={p.cx}
-                            cy={p.cy}
-                            rx={p.rx}
-                            ry={p.ry}
-                            fill={idx === Math.floor(pat.parts.length / 2) ? hi : 'none'}
-                            stroke={stroke}
-                            strokeWidth={1.6}
-                            opacity={idx === Math.floor(pat.parts.length / 2) ? 0.95 : 0.35}
-                          />
-                        ))}
+                        {pat.parts.map((p, idx) =>
+                          idx === Math.floor(pat.parts.length / 2) ? (
+                            <ellipse
+                              key={p.id}
+                              cx={p.cx}
+                              cy={p.cy}
+                              rx={p.rx}
+                              ry={p.ry}
+                              fill={hi}
+                              stroke={stroke}
+                              strokeWidth={1.8}
+                            />
+                          ) : null,
+                        )}
                       </g>
                     )}
                   </svg>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                     <span
                       style={{
-                        fontSize: 11,
-                        fontWeight: 700,
+                        fontSize: 10.5,
+                        fontWeight: 600,
                         color: 'var(--text)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -725,16 +676,8 @@ export function CourseCloudMap({
                     >
                       {pat.name}
                     </span>
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: isApplied ? activeTargetStyle.accent : 'var(--text-muted)',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {pat.partCount} д.
+                    <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)', flexShrink: 0 }}>
+                      {pat.partCount}
                     </span>
                   </div>
                 </button>
@@ -744,25 +687,26 @@ export function CourseCloudMap({
         </div>
       )}
 
-      {/* Плотный непрерывный массив соприкасающихся облаков (строгий zOrder: лидер спроса впереди!) */}
+      {/* Широкая горизонтальная панорама облаков */}
       <div
         style={{
           background: isDark
-            ? 'radial-gradient(ellipse 84% 78% at 50% 50%, rgba(20,184,166,0.08) 0%, #0b1017 88%)'
-            : 'radial-gradient(ellipse 86% 78% at 50% 44%, #ffffff 0%, #eef3f8 100%)',
+            ? 'radial-gradient(ellipse 90% 80% at 50% 50%, rgba(20,184,166,0.06) 0%, #0b1017 90%)'
+            : 'linear-gradient(180deg, #fafcfe 0%, #f1f5f9 100%)',
         }}
       >
         <svg
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
           width="100%"
           role="img"
-          aria-label="Плотная карта соприкасающихся облаков востребованных направлений"
-          style={{ display: 'block', maxHeight: 540, userSelect: 'none' }}
+          aria-label="Карта востребованных направлений"
+          onMouseLeave={() => setHovered(null)}
+          style={{ display: 'block', userSelect: 'none' }}
         >
           <defs>
             {cloudNodes.map((node) => (
               <clipPath
-                key={node.category}
+                key={`clip_${node.category}`}
                 id={`puffPackClip_${safeId(node.category)}_${node.pattern.id}`}
               >
                 {node.puffs.map((p) => (
@@ -770,13 +714,64 @@ export function CourseCloudMap({
                 ))}
               </clipPath>
             ))}
+
+            {/* Маски видимой области: вырезают все впереди стоящие облака,
+                чтобы перекрытые части никогда не просвечивали и не смазывали подсветку */}
+            {cloudNodes.map((node) => {
+              const higher = cloudNodes.filter((o) => o.zOrder > node.zOrder);
+              if (higher.length === 0) return null;
+              const invScale = 1 / node.scale;
+              const ntx = node.worldCx - 100 * node.scale;
+              const nty = node.worldCy - 60 * node.scale;
+              return (
+                <mask
+                  key={`mask_${node.category}`}
+                  id={`visMask_${safeId(node.category)}_${node.pattern.id}`}
+                  maskUnits="userSpaceOnUse"
+                  x="-20"
+                  y="-20"
+                  width="240"
+                  height="156"
+                >
+                  <rect x="-20" y="-20" width="240" height="156" fill="#ffffff" />
+                  {higher.map((h) => {
+                    const htx = h.worldCx - 100 * h.scale;
+                    const hty = h.worldCy - 60 * h.scale;
+                    const hContour = 3.4 / Math.pow(h.scale, 0.52);
+                    return (
+                      <g
+                        key={h.category}
+                        transform={`translate(${((htx - ntx) * invScale).toFixed(2)} ${((hty - nty) * invScale).toFixed(2)}) scale(${(h.scale * invScale).toFixed(4)})`}
+                      >
+                        {h.puffs.map((hp) => (
+                          <ellipse
+                            key={hp.id}
+                            cx={hp.cx}
+                            cy={hp.cy}
+                            rx={hp.rx + hContour}
+                            ry={hp.ry + hContour}
+                            fill="#000000"
+                          />
+                        ))}
+                      </g>
+                    );
+                  })}
+                </mask>
+              );
+            })}
           </defs>
 
+          {/* Базовый слой всех облаков в строгом порядке глубины (лидер спроса впереди) */}
           {orderedNodes.map((node) => {
             const style = DOMAIN_STYLES[node.category] ?? DOMAIN_STYLES.Программирование;
             const isCatBright = !anyDimActive || brightCats.has(node.category);
             const focusedPuffIndex = activeSelectedPuffByCat.get(node.category);
             const isCloudRevealed = focusedPuffIndex !== undefined;
+            const hasHigher = cloudNodes.some((o) => o.zOrder > node.zOrder);
+            const maskUrl =
+              hasHigher && isCloudRevealed
+                ? `url(#visMask_${safeId(node.category)}_${node.pattern.id})`
+                : undefined;
 
             const fill = isDark ? style.fillDark : style.fillLight;
             const highlight = isDark ? style.highlightDark : style.highlightLight;
@@ -787,11 +782,11 @@ export function CourseCloudMap({
             const clipId = `puffPackClip_${safeId(node.category)}_${node.pattern.id}`;
             const tx = node.worldCx - 100 * node.scale;
             const ty = node.worldCy - 60 * node.scale;
-            const contourExpand = Number((3.4 / Math.pow(node.scale, 0.52)).toFixed(2));
+            const contourExpand = Number((3.2 / Math.pow(node.scale, 0.52)).toFixed(2));
             const titleFont = Number(
               Math.min(
-                14.5,
-                Math.max(8.2, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.44),
+                14,
+                Math.max(8, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.42),
               ).toFixed(2),
             );
 
@@ -808,23 +803,20 @@ export function CourseCloudMap({
               <g
                 key={node.category}
                 style={{
-                  opacity: isCatBright ? 1 : 0.18,
-                  filter: isCatBright ? 'none' : 'grayscale(0.72)',
-                  transition: 'opacity 200ms ease, filter 200ms ease',
-                }}
-                onMouseLeave={() => {
-                  setHovered((cur) => (cur?.category === node.category ? null : cur));
+                  opacity: isCatBright ? 1 : 0.16,
+                  filter: isCatBright ? 'none' : 'grayscale(0.75)',
+                  transition: 'opacity 180ms ease, filter 180ms ease',
                 }}
               >
                 <g transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${node.scale})`}>
-                  {/* 1. Объёмная смещённая тень (ложится естественно на задние облака!) */}
-                  <g transform="translate(3.5 6.5)" style={{ pointerEvents: 'none' }}>
+                  {/* Тень */}
+                  <g transform="translate(3 6)" style={{ pointerEvents: 'none' }}>
                     {node.puffs.map((p) => (
                       <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={shadow} />
                     ))}
                   </g>
 
-                  {/* 2. Единый гладкий внешний контур объединения всех долей */}
+                  {/* Гладкий внешний контур объединения */}
                   <g style={{ pointerEvents: 'none' }}>
                     {node.puffs.map((p) => (
                       <ellipse
@@ -838,16 +830,20 @@ export function CourseCloudMap({
                     ))}
                   </g>
 
-                  {/* 3. Чистая бесшовная заливка облака */}
+                  {/* Чистая заливка облака */}
                   <g style={{ pointerEvents: 'none' }}>
                     {node.puffs.map((p) => (
                       <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={fill} />
                     ))}
                   </g>
 
-                  {/* 4. При наведении на НЕперекрытую округлую долю: она светится в овальной рамке, остальное затеняется */}
+                  {/* Подсветка округлого раздела при наведении / выборе (БЕЗ пунктирной обводки!) */}
                   {isCloudRevealed && focusedPuff && focusedAsgn && (
-                    <g clipPath={`url(#${clipId})`} style={{ pointerEvents: 'none' }}>
+                    <g
+                      clipPath={`url(#${clipId})`}
+                      mask={maskUrl}
+                      style={{ pointerEvents: 'none' }}
+                    >
                       <rect
                         x="0"
                         y="0"
@@ -856,45 +852,32 @@ export function CourseCloudMap({
                         fill={isDark ? 'rgba(2, 6, 23, 0.56)' : 'rgba(15, 23, 42, 0.24)'}
                       />
 
-                      {/* Ориентиры только для ВИДИМЫХ неперекрытых соседних долей (перекрытые остаются пустыми!) */}
+                      {/* Мягкие подписи соседних видимых долей без пунктира */}
                       {node.assignments.map((asgn) => {
                         if (asgn.puffIndex === focusedPuffIndex) return null;
                         const p = node.puffs.find((x) => x.puffIndex === asgn.puffIndex);
                         if (!p || p.occluded) return null;
                         const sibFont = Number(
-                          Math.min(7.0, Math.max(4.4, ((p.rx * 1.32) / Math.max(3, asgn.label.length)) * 1.3)).toFixed(2),
+                          Math.min(6.8, Math.max(4.4, ((p.rx * 1.32) / Math.max(3, asgn.label.length)) * 1.3)).toFixed(2),
                         );
                         return (
-                          <g key={p.id}>
-                            <ellipse
-                              cx={p.cx}
-                              cy={p.cy}
-                              rx={p.rx}
-                              ry={p.ry}
-                              fill="none"
-                              stroke={stroke}
-                              strokeWidth={1.05}
-                              strokeDasharray="3 2.5"
-                              vectorEffect="non-scaling-stroke"
-                              opacity={0.32}
-                            />
-                            <text
-                              x={p.labelX}
-                              y={p.labelY + sibFont * 0.34}
-                              textAnchor="middle"
-                              fill={textColor}
-                              fontSize={sibFont}
-                              fontWeight={650}
-                              fontFamily="Inter, system-ui, sans-serif"
-                              opacity={0.58}
-                            >
-                              {asgn.label}
-                            </text>
-                          </g>
+                          <text
+                            key={p.id}
+                            x={p.labelX}
+                            y={p.labelY + sibFont * 0.34}
+                            textAnchor="middle"
+                            fill={textColor}
+                            fontSize={sibFont}
+                            fontWeight={600}
+                            fontFamily="Inter, system-ui, sans-serif"
+                            opacity={0.55}
+                          >
+                            {asgn.label}
+                          </text>
                         );
                       })}
 
-                      {/* Подсвеченная округлая доля с плавным внутренним контуром */}
+                      {/* Яркая подсвеченная округлая доля с единым чётким контуром */}
                       <ellipse
                         cx={focusedPuff.cx}
                         cy={focusedPuff.cy}
@@ -912,8 +895,8 @@ export function CourseCloudMap({
                         fill={textColor}
                         fontSize={Number(
                           Math.min(
-                            10.4,
-                            Math.max(5.6, ((focusedPuff.rx * 1.52) / Math.max(3, focusedAsgn.label.length)) * 1.38),
+                            10.2,
+                            Math.max(5.5, ((focusedPuff.rx * 1.48) / Math.max(3, focusedAsgn.label.length)) * 1.36),
                           ).toFixed(2),
                         )}
                         fontWeight={800}
@@ -925,7 +908,7 @@ export function CourseCloudMap({
                     </g>
                   )}
 
-                  {/* По умолчанию видно ТОЛЬКО название направления (центрировано по открытой области!) */}
+                  {/* По умолчанию — только название направления */}
                   {!isCloudRevealed && (
                     <text
                       x={node.titleX}
@@ -942,8 +925,7 @@ export function CourseCloudMap({
                     </text>
                   )}
 
-                  {/* Кликабельные зоны СТРОГО только для неперекрытых округлых долей!
-                      Перекрытые доли не имеют ни текста, ни обработчика — они пустые и некликабельные. */}
+                  {/* Кликабельные зоны только для неперекрытых видимых долей */}
                   {node.assignments.map((asgn) => {
                     const p = node.puffs.find((x) => x.puffIndex === asgn.puffIndex);
                     if (!p || p.occluded) return null;
@@ -968,16 +950,14 @@ export function CourseCloudMap({
                             );
                           } else if (asgn.kind === 'kw' && asgn.keyword) {
                             const already =
-                              selectedKeyword?.toLowerCase() === asgn.keyword.toLowerCase();
-                            if (!already && selectedCategory !== node.category) {
-                              onSelectCategory(node.category);
-                            }
-                            onSelectKeyword(already ? null : asgn.keyword);
+                              selectedKeyword?.toLowerCase() === asgn.keyword.toLowerCase() &&
+                              selectedCategory === node.category;
+                            onSelectKeyword(already ? null : asgn.keyword, node.category);
                           }
                         }}
                       >
                         <title>
-                          {`${node.shortLabel} › ${asgn.fullLabel} — ${asgn.demand.toLocaleString('ru-RU')} уч.`}
+                          {`${node.shortLabel} › ${asgn.fullLabel}`}
                         </title>
                       </ellipse>
                     );
@@ -989,79 +969,53 @@ export function CourseCloudMap({
         </svg>
       </div>
 
-      {/* Нижняя панель деталей */}
-      <div
-        style={{
-          minHeight: 50,
-          padding: '10px 18px',
-          borderTop: '1px solid var(--border)',
-          background: 'var(--surface)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
-        {inspector ? (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: inspector.color,
-                  flexShrink: 0,
-                }}
-              />
-              <strong style={{ fontSize: 13.5 }}>{inspector.title}</strong>
-              <span className="badge mono" style={{ fontSize: 10.5 }}>
-                {inspector.demand.toLocaleString('ru-RU')} уч. ({inspector.share}%)
-              </span>
-              <span className="badge" style={{ fontSize: 10.5 }}>
-                {inspector.meta}
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                курсов: {inspector.courseCount}
-              </span>
-            </div>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Sparkles size={12} color="var(--accent)" />
-              {inspector.keywords.slice(0, 7).map((kw) => {
-                const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-                return (
-                  <button
-                    key={kw}
-                    type="button"
-                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
-                    onClick={() => onSelectKeyword(active ? null : kw)}
-                  >
-                    #{kw}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <div
-            style={{
-              fontSize: 12.5,
-              color: 'var(--text-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <Sparkles size={13} color="var(--accent)" />
-            Компоновка строится автоматически по золотой спирали от самого востребованного направления (в центре и впереди).
-            {isAdmin
-              ? ' Как администратор, вы можете перестроить карту кнопкой «Перестроить карту».'
-              : ' Обновление выполняется автоматически раз в 7 дней.'}
+      {/* Компактная нижняя строка — появляется только при наведении или выборе */}
+      {inspector && (
+        <div
+          style={{
+            padding: '8px 16px',
+            borderTop: '1px solid var(--border)',
+            background: 'var(--surface)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: '50%',
+                background: inspector.color,
+                flexShrink: 0,
+              }}
+            />
+            <strong style={{ fontSize: 13 }}>{inspector.title}</strong>
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {inspector.demand.toLocaleString('ru-RU')} уч.
+            </span>
           </div>
-        )}
-      </div>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            {inspector.keywords.map((kw) => {
+              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+              return (
+                <button
+                  key={kw}
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
+                  onClick={() => onSelectKeyword(active ? null : kw, inspector.category)}
+                >
+                  #{kw}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
