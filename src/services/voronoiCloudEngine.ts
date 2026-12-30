@@ -81,9 +81,10 @@ export type MapOrientation = 'landscape' | 'portrait';
 
 export const MAP_WIDTH = 1160;
 export const MAP_HEIGHT = 384;
-export const PORTRAIT_MAP_WIDTH = 480;
-export const PORTRAIT_MAP_HEIGHT = 620;
-export const PORTRAIT_DRILL_HEIGHT = 540;
+// Компактное квадратное окно для телефонов и планшетов (<= 960px)
+export const PORTRAIT_MAP_WIDTH = 520;
+export const PORTRAIT_MAP_HEIGHT = 520;
+export const PORTRAIT_DRILL_HEIGHT = 520;
 
 const SHORT_DOMAIN_TITLES: Record<string, string> = {
   Программирование: 'Программирование',
@@ -232,18 +233,18 @@ const CORNER_SLOTS: Point2D[] = [
 ];
 
 const PORTRAIT_CENTER_SLOTS: Point2D[] = [
-  { x: 0.50, y: 0.48 }, // rank 0 — главный центр
-  { x: 0.72, y: 0.25 }, // rank 1 — верх-право от центра
-  { x: 0.28, y: 0.71 }, // rank 2 — низ-лево от центра
-  { x: 0.26, y: 0.26 }, // rank 3 — верх-лево от центра
-  { x: 0.74, y: 0.71 }, // rank 4 — низ-право от центра
+  { x: 0.50, y: 0.50 }, // rank 0 — главный центр квадрата
+  { x: 0.76, y: 0.30 }, // rank 1 — верх-право
+  { x: 0.24, y: 0.70 }, // rank 2 — низ-лево
+  { x: 0.26, y: 0.28 }, // rank 3 — верх-лево
+  { x: 0.74, y: 0.72 }, // rank 4 — низ-право
 ];
 
 const PORTRAIT_CORNER_SLOTS: Point2D[] = [
-  { x: 0.25, y: 0.08 }, // верхняя левая горизонтальная ячейка
-  { x: 0.75, y: 0.08 }, // верхняя правая горизонтальная ячейка
-  { x: 0.25, y: 0.92 }, // нижняя левая горизонтальная ячейка
-  { x: 0.75, y: 0.92 }, // нижняя правая горизонтальная ячейка
+  { x: 0.16, y: 0.09 }, // верх-лево
+  { x: 0.84, y: 0.09 }, // верх-право
+  { x: 0.16, y: 0.91 }, // низ-лево
+  { x: 0.84, y: 0.91 }, // низ-право
 ];
 
 /**
@@ -830,19 +831,32 @@ function buildSubVoronoiCells(
   const left = centroid.x - wSpan / 2;
   const top = centroid.y - hSpan / 2;
 
-  // Портретный режим: 2 колонки × N/2 рядов (крупные кнопки под палец).
-  // Альбомный режим: 2 ряда × N/2 колонок (равномерная широкая панорама).
+  // В квадратном режиме строим ряды по парам с высотой пропорционально реальной доле спроса,
+  // чтобы даже небольшие подразделы (TypeScript, ML, API, ООП) оставались широкими и читаемыми.
+  const pairWeights: number[] = [];
+  if (options.orientation === 'portrait' && entries.length >= 4) {
+    for (let i = 0; i < entries.length; i += 2) {
+      pairWeights.push(entries[i].demand + (entries[i + 1]?.demand ?? 0));
+    }
+  }
+  const pairTotal = pairWeights.reduce((a, b) => a + b, 0) || 1;
+  const rowCenters: number[] = [];
+  let accW = 0;
+  for (const pw of pairWeights) {
+    rowCenters.push((accW + pw * 0.5) / pairTotal);
+    accW += pw;
+  }
+
   const sites: SiteState[] = entries.map((e, i) => {
     if (options.orientation === 'portrait' && entries.length >= 4) {
-      const rowsCount = Math.ceil(entries.length / 2);
       const row = Math.floor(i / 2);
       const isLastSingle = entries.length % 2 === 1 && i === entries.length - 1;
-      const fx = isLastSingle ? 0.5 : i % 2 === 0 ? 0.24 : 0.76;
-      const fy = rowsCount <= 1 ? 0.5 : (row + 0.5) / rowsCount;
+      const fx = isLastSingle ? 0.5 : i % 2 === 0 ? 0.25 : 0.75;
+      const fy = rowCenters[row] ?? 0.5;
       return {
         key: e.id,
-        x: left + fx * wSpan,
-        y: top + fy * hSpan,
+        x: minX + fx * (maxX - minX),
+        y: minY + fy * (maxY - minY),
         w: 0,
         targetShare: e.demand / totalSec,
       };

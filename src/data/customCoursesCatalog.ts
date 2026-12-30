@@ -97,6 +97,7 @@ export interface CustomCourse {
 
 const COURSES_KEY = 'spriq_custom_courses_v1';
 const ENROLLED_KEY = 'spriq_custom_enrolled_v1';
+const FAVORITES_KEY = 'spriq_custom_favorites_v1';
 const STEP_DONE_KEY = 'spriq_custom_steps_done_v1';
 
 export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
@@ -384,6 +385,30 @@ export function markCustomStepDone(stepId: string): string[] {
   const next = Array.from(cur);
   try {
     window.localStorage.setItem(STEP_DONE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function getFavoriteCourseIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleFavoriteCourse(courseId: string): string[] {
+  const cur = new Set(getFavoriteCourseIds());
+  if (cur.has(courseId)) cur.delete(courseId);
+  else cur.add(courseId);
+  const next = Array.from(cur);
+  try {
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
   } catch {
     // ignore
   }

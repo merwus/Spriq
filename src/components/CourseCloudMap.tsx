@@ -187,11 +187,11 @@ function useIsDarkTheme(): boolean {
 
 function useIsMobileMap(): boolean {
   const [mobile, setMobile] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 680px)').matches,
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 960px)').matches,
   );
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 680px)');
+    const mq = window.matchMedia('(max-width: 960px)');
     const onChange = (e: MediaQueryListEvent) => setMobile(e.matches);
     setMobile(mq.matches);
     mq.addEventListener('change', onChange);
@@ -549,12 +549,14 @@ export function CourseCloudMap({
         </div>
       </div>
 
-      {/* Интерактивная скруглённая диаграмма Вороного на всю область карточки (обзор ↔ погружение) */}
+      {/* Интерактивная скруглённая диаграмма Вороного на всю область карточки (на планшете и телефоне — компактный квадрат) */}
       <div
         style={{
           padding: 0,
           overflow: 'hidden',
           background: isDark ? '#0b1017' : '#eef2f6',
+          display: isMobile ? 'flex' : 'block',
+          justifyContent: isMobile ? 'center' : undefined,
         }}
       >
         <svg
@@ -573,6 +575,8 @@ export function CourseCloudMap({
           }}
           style={{
             display: 'block',
+            maxWidth: isMobile ? 480 : undefined,
+            aspectRatio: isMobile ? '1 / 1' : undefined,
             userSelect: 'none',
             animation: 'voronoiZoomIn 320ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}

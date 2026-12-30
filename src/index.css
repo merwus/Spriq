@@ -445,6 +445,55 @@ a:focus-visible {
   flex-wrap: wrap;
 }
 
+.courses-header {
+  margin-bottom: 18px;
+}
+
+.courses-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.courses-tabs {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.courses-title-compact {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .courses-header-top {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .courses-header-top .page-title {
+    font-size: 16px;
+    line-height: 1.15;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .courses-title-full {
+    display: none;
+  }
+
+  .courses-title-compact {
+    display: inline;
+  }
+
+  .courses-tabs .segmented-btn {
+    padding: 6px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
 .page-title {
   font-size: 26px;
   font-weight: 700;

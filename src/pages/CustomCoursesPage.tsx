@@ -39,9 +39,11 @@ import {
   getAllCustomCourses,
   getDoneCustomStepIds,
   getEnrolledCourseIds,
+  getFavoriteCourseIds,
   markCustomStepDone,
   STEP_TYPE_META,
   toggleEnrollCourse,
+  toggleFavoriteCourse,
   upsertUserCourse,
   type CustomCourse,
   type CustomCourseModule,
@@ -71,7 +73,7 @@ interface CourseComment {
   createdAt: string;
 }
 
-type CoursesTab = 'catalog' | 'my' | 'builder';
+type CoursesTab = 'all' | 'favorites' | 'my' | 'builder';
 const ACCENTS = ['#0d9488', '#0891b2', '#7c3aed', '#ea580c', '#16a34a', '#2563eb', '#e11d48'];
 const LOCAL_COMMENTS_KEY = 'spriq_course_comments_v1';
 
@@ -191,8 +193,9 @@ export function CustomCoursesPage({
   const importRef = useRef<HTMLInputElement | null>(null);
   const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses());
   const [enrolledIds, setEnrolledIds] = useState<string[]>(() => getEnrolledCourseIds());
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => getFavoriteCourseIds());
   const [doneSteps, setDoneSteps] = useState<string[]>(() => getDoneCustomStepIds());
-  const [tab, setTab] = useState<CoursesTab>('catalog');
+  const [tab, setTab] = useState<CoursesTab>('all');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('Все');
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
@@ -689,9 +692,11 @@ export function CustomCoursesPage({
 
   const filteredCatalog = useMemo(() => {
     let base =
-      tab === 'my'
-        ? courses.filter((c) => c.isUserCreated || enrolledIds.includes(c.id))
-        : courses;
+      tab === 'favorites'
+        ? courses.filter((c) => favoriteIds.includes(c.id))
+        : tab === 'my'
+          ? courses.filter((c) => c.isUserCreated)
+          : courses;
     if (catFilter !== 'Все') base = base.filter((c) => c.category === catFilter);
     if (levelFilter !== 'ALL') base = base.filter((c) => c.level === levelFilter);
     if (stepTypeFilter !== 'ALL') {
@@ -719,7 +724,7 @@ export function CustomCoursesPage({
         c.category.toLowerCase().includes(q) ||
         (c.keywords ?? []).some((k) => k.toLowerCase().includes(q)),
     );
-  }, [courses, enrolledIds, search, tab, catFilter, levelFilter, stepTypeFilter, selectedKeyword]);
+  }, [courses, favoriteIds, search, tab, catFilter, levelFilter, stepTypeFilter, selectedKeyword]);
 
   // Плеер открытой программы
   if (activeCourse && activeStep) {
@@ -1404,37 +1409,76 @@ export function CustomCoursesPage({
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Пользовательские программы</h1>
-          <p className="page-subtitle">
-            Обучающие программы сообщества и конструктор курсов.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => importRef.current?.click()}>
-            <Upload size={14} /> Импорт JSON
-          </button>
-          <input ref={importRef} type="file" accept=".json" hidden onChange={handleImportJson} />
-          <div className="segmented">
-            <button type="button" className={`segmented-btn ${tab === 'catalog' ? 'active' : ''}`} onClick={() => setTab('catalog')}>
-              Каталог ({courses.length})
+      <div className="courses-header">
+        <div className="courses-header-top">
+          <h1 className="page-title" style={{ margin: 0 }}>
+            <span className="courses-title-full">Пользовательские программы</span>
+            <span className="courses-title-compact">Программы</span>
+          </h1>
+          <div className="segmented courses-tabs" role="tablist" aria-label="Разделы программ">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'all'}
+              className={`segmented-btn ${tab === 'all' ? 'active' : ''}`}
+              onClick={() => setTab('all')}
+            >
+              Все курсы
             </button>
-            <button type="button" className={`segmented-btn ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'favorites'}
+              className={`segmented-btn ${tab === 'favorites' ? 'active' : ''}`}
+              onClick={() => setTab('favorites')}
+            >
+              Избранное{favoriteIds.length > 0 ? ` (${favoriteIds.length})` : ''}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'my' || tab === 'builder'}
+              className={`segmented-btn ${tab === 'my' || tab === 'builder' ? 'active' : ''}`}
+              onClick={() => setTab('my')}
+            >
               Мои курсы
-            </button>
-            <button type="button" className={`segmented-btn ${tab === 'builder' ? 'active' : ''}`} onClick={() => setTab('builder')}>
-              <Plus size={14} /> {editingCourseId ? 'Редактор' : 'Создать'}
             </button>
           </div>
         </div>
+        <p className="page-subtitle">
+          Обучающие программы сообщества и конструктор курсов.
+        </p>
       </div>
 
-      {(tab === 'catalog' || tab === 'my') && (
+      <input ref={importRef} type="file" accept=".json" hidden onChange={handleImportJson} />
+
+      {(tab === 'all' || tab === 'favorites' || tab === 'my') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Действия создания и импорта доступны прямо внутри вкладки «Мои курсы» */}
+          {tab === 'my' && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setEditingCourseId(null);
+                  setBTitle('');
+                  setBDesc('');
+                  setBKeywords('');
+                  setTab('builder');
+                }}
+              >
+                <Plus size={14} /> Создать программу
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => importRef.current?.click()}>
+                <Upload size={14} /> Импорт JSON
+              </button>
+            </div>
+          )}
+
           {/* Компактная строка поиска + раскрываемые по кнопке фильтры */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: '1 1 260px' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px' }}>
               <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 className="input"
@@ -1461,13 +1505,13 @@ export function CustomCoursesPage({
               </button>
             )}
 
-            {tab === 'catalog' && (
+            {tab === 'all' && (
               <button
                 type="button"
                 className={`btn btn-sm ${showCloudMap ? 'btn-ink' : 'btn-secondary'}`}
                 onClick={() => setShowCloudMap((v) => !v)}
               >
-                {showCloudMap ? 'Скрыть карту' : 'Карта облаков'}
+                {showCloudMap ? 'Скрыть карту' : 'Карта направлений'}
               </button>
             )}
           </div>
@@ -1556,7 +1600,7 @@ export function CustomCoursesPage({
           )}
 
           {/* Интерактивная карта облаков востребованности */}
-          {tab === 'catalog' && showCloudMap && (
+          {tab === 'all' && showCloudMap && (
             <CourseCloudMap
               courses={courses}
               matchingCourses={filteredCatalog}
@@ -1580,18 +1624,57 @@ export function CustomCoursesPage({
             />
           )}
 
-          <div className="grid-3" style={{ gap: 14 }}>
-            {filteredCatalog.map((course) => {
-              const totalSteps = countCourseSteps(course);
-              const done = course.modules.flatMap((m) => m.steps).filter((s) => doneSteps.includes(s.id)).length;
-              const enrolled = enrolledIds.includes(course.id);
+          {filteredCatalog.length === 0 ? (
+            <div className="card" style={{ padding: '28px 20px', textAlign: 'center', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <div style={{ fontSize: 14 }}>
+                {tab === 'favorites'
+                  ? 'Пока нет избранных программ. Нажмите ☆ на карточке курса, чтобы сохранить его сюда.'
+                  : tab === 'my'
+                    ? 'Вы ещё не создали ни одной собственной программы.'
+                    : 'По заданным фильтрам программы не найдены.'}
+              </div>
+              {tab === 'my' && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setEditingCourseId(null);
+                    setBTitle('');
+                    setBDesc('');
+                    setBKeywords('');
+                    setTab('builder');
+                  }}
+                >
+                  <Plus size={14} /> Создать первую программу
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid-3" style={{ gap: 14 }}>
+              {filteredCatalog.map((course) => {
+                const totalSteps = countCourseSteps(course);
+                const done = course.modules.flatMap((m) => m.steps).filter((s) => doneSteps.includes(s.id)).length;
+                const enrolled = enrolledIds.includes(course.id);
+                const isFav = favoriteIds.includes(course.id);
 
-              return (
-                <div key={course.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `3px solid ${course.accent}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="badge badge-info">{course.category}</span>
-                    <span className="badge">{course.level}</span>
-                  </div>
+                return (
+                  <div key={course.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `3px solid ${course.accent}` }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="badge badge-info">{course.category}</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span className="badge">{course.level}</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: 4, color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
+                          title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
+                          aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
+                          onClick={() => setFavoriteIds(toggleFavoriteCourse(course.id))}
+                        >
+                          <Star size={15} fill={isFav ? '#f59e0b' : 'none'} />
+                        </button>
+                      </div>
+                    </div>
                   <div>
                     <div style={{ fontSize: 16.5, fontWeight: 700, marginBottom: 4 }}>{course.title}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
@@ -1659,11 +1742,12 @@ export function CustomCoursesPage({
                         {enrolled ? 'Продолжить' : 'Открыть'} <ArrowRight size={13} />
                       </button>
                     </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -1671,9 +1755,14 @@ export function CustomCoursesPage({
       {tab === 'builder' && (
         <div className="card" style={{ maxWidth: 940, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <h2 className="section-title" style={{ margin: 0 }}>
-              {editingCourseId ? 'Редактирование программы' : 'Конструктор обучающей программы'}
-            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('my')}>
+                <ArrowLeft size={13} /> К моим курсам
+              </button>
+              <h2 className="section-title" style={{ margin: 0 }}>
+                {editingCourseId ? 'Редактирование программы' : 'Конструктор обучающей программы'}
+              </h2>
+            </div>
             {editingCourseId && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingCourseId(null)}>
                 Создать как новую
@@ -1707,7 +1796,7 @@ export function CustomCoursesPage({
                 style={{ marginTop: 4 }}
                 value={bKeywords}
                 onChange={(e) => setBKeywords(e.target.value)}
-                placeholder="Например: python, fastapi, бэкенд, тесты"
+                placeholder="Например: python, fastapi, api, тесты"
               />
             </label>
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
