@@ -185,6 +185,21 @@ function useIsDarkTheme(): boolean {
   return dark;
 }
 
+function useIsMobileMap(): boolean {
+  const [mobile, setMobile] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 680px)').matches,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 680px)');
+    const onChange = (e: MediaQueryListEvent) => setMobile(e.matches);
+    setMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return mobile;
+}
+
 function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return '7 дн.';
   try {
@@ -212,6 +227,8 @@ export function CourseCloudMap({
   onResetFilters,
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
+  const isMobile = useIsMobileMap();
+  const orientation = isMobile ? 'portrait' : 'landscape';
   const isAdmin = userRole === 'admin';
 
   const [snapshot, setSnapshot] = useState<CloudMapSnapshot | null>(null);
@@ -301,13 +318,16 @@ export function CourseCloudMap({
     return out;
   }, [snapshot, courses, serverDemand]);
 
-  const macroLayout = useMemo(() => buildVoronoiCloudMap(demandByCat), [demandByCat]);
+  const macroLayout = useMemo(
+    () => buildVoronoiCloudMap(demandByCat, orientation),
+    [demandByCat, orientation],
+  );
 
   const drillLayout = useMemo(() => {
     if (!drillCategory) return null;
     const d = demandByCat[drillCategory] ?? 1000;
-    return buildDrilldownVoronoiMap(drillCategory, d);
-  }, [drillCategory, demandByCat]);
+    return buildDrilldownVoronoiMap(drillCategory, d, orientation);
+  }, [drillCategory, demandByCat, orientation]);
 
   // Какие направления подсвечены в обзорном режиме
   const brightCats = useMemo(() => {
@@ -538,8 +558,8 @@ export function CourseCloudMap({
         }}
       >
         <svg
-          key={drillLayout ? `drill_${drillLayout.category}` : 'macro'}
-          viewBox={`0 0 ${macroLayout.width} ${macroLayout.height}`}
+          key={drillLayout ? `drill_${drillLayout.category}_${orientation}` : `macro_${orientation}`}
+          viewBox={`0 0 ${(drillLayout ?? macroLayout).width} ${(drillLayout ?? macroLayout).height}`}
           width="100%"
           role="img"
           aria-label={
@@ -684,13 +704,21 @@ export function CourseCloudMap({
                       transition: 'opacity 180ms ease, filter 180ms ease',
                       outline: 'none',
                     }}
-                    onMouseEnter={() => setHoveredCat(cell.category)}
-                    onMouseLeave={() => {
-                      setHoveredCat((c) => (c === cell.category ? null : c));
-                      setHoveredSubId(null);
+                    onMouseEnter={() => {
+                      if (!isMobile) setHoveredCat(cell.category);
                     }}
-                    onFocus={() => setHoveredCat(cell.category)}
-                    onBlur={() => setHoveredCat(null)}
+                    onMouseLeave={() => {
+                      if (!isMobile) {
+                        setHoveredCat((c) => (c === cell.category ? null : c));
+                        setHoveredSubId(null);
+                      }
+                    }}
+                    onFocus={() => {
+                      if (!isMobile) setHoveredCat(cell.category);
+                    }}
+                    onBlur={() => {
+                      if (!isMobile) setHoveredCat(null);
+                    }}
                     onClick={() => {
                       setDrillCategory(cell.category);
                       setHoveredCat(null);

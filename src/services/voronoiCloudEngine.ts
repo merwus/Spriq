@@ -77,8 +77,13 @@ export interface DrilldownVoronoiLayout {
   totalDemand: number;
 }
 
+export type MapOrientation = 'landscape' | 'portrait';
+
 export const MAP_WIDTH = 1160;
 export const MAP_HEIGHT = 384;
+export const PORTRAIT_MAP_WIDTH = 480;
+export const PORTRAIT_MAP_HEIGHT = 620;
+export const PORTRAIT_DRILL_HEIGHT = 540;
 
 const SHORT_DOMAIN_TITLES: Record<string, string> = {
   Программирование: 'Программирование',
@@ -226,34 +231,54 @@ const CORNER_SLOTS: Point2D[] = [
   { x: 0.88, y: 0.84 }, // низ-право
 ];
 
+const PORTRAIT_CENTER_SLOTS: Point2D[] = [
+  { x: 0.50, y: 0.48 }, // rank 0 — главный центр
+  { x: 0.72, y: 0.25 }, // rank 1 — верх-право от центра
+  { x: 0.28, y: 0.71 }, // rank 2 — низ-лево от центра
+  { x: 0.26, y: 0.26 }, // rank 3 — верх-лево от центра
+  { x: 0.74, y: 0.71 }, // rank 4 — низ-право от центра
+];
+
+const PORTRAIT_CORNER_SLOTS: Point2D[] = [
+  { x: 0.25, y: 0.08 }, // верхняя левая горизонтальная ячейка
+  { x: 0.75, y: 0.08 }, // верхняя правая горизонтальная ячейка
+  { x: 0.25, y: 0.92 }, // нижняя левая горизонтальная ячейка
+  { x: 0.75, y: 0.92 }, // нижняя правая горизонтальная ячейка
+];
+
 /**
  * Подбирает угловые позиции для направлений 5–8 по максимальному тематическому родству
  * к ближайшим уже размещённым центральным направлениям (100% детерминированно).
  */
 function buildDemandCenteredSeeds(
   entries: Array<{ dom: { category: string }; demand: number }>,
+  width: number,
+  height: number,
+  orientation: MapOrientation,
 ): SiteState[] {
   const sites: SiteState[] = [];
   const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
   const placed: Array<{ category: string; sx: number; sy: number }> = [];
+  const centerSlots = orientation === 'portrait' ? PORTRAIT_CENTER_SLOTS : CENTER_RING_SLOTS;
+  const cornerSlots = orientation === 'portrait' ? PORTRAIT_CORNER_SLOTS : CORNER_SLOTS;
 
   // 1. Ранги 0..4: лидер строго в центре, остальные окружают его
-  const innerCount = Math.min(entries.length, CENTER_RING_SLOTS.length);
+  const innerCount = Math.min(entries.length, centerSlots.length);
   for (let i = 0; i < innerCount; i++) {
-    const slot = CENTER_RING_SLOTS[i];
+    const slot = centerSlots[i];
     const cat = entries[i].dom.category;
     placed.push({ category: cat, sx: slot.x, sy: slot.y });
     sites.push({
       key: cat,
-      x: slot.x * MAP_WIDTH,
-      y: slot.y * MAP_HEIGHT,
+      x: slot.x * width,
+      y: slot.y * height,
       w: 0,
       targetShare: entries[i].demand / totalDemand,
     });
   }
 
   // 2. Оставшиеся направления занимают свободные углы с наибольшим родством к соседям рядом с углом
-  const remainingCorners = [...CORNER_SLOTS];
+  const remainingCorners = [...cornerSlots];
   for (let i = innerCount; i < entries.length; i++) {
     const cat = entries[i].dom.category;
     if (remainingCorners.length > 0) {
@@ -276,19 +301,19 @@ function buildDemandCenteredSeeds(
       placed.push({ category: cat, sx: chosen.x, sy: chosen.y });
       sites.push({
         key: cat,
-        x: chosen.x * MAP_WIDTH,
-        y: chosen.y * MAP_HEIGHT,
+        x: chosen.x * width,
+        y: chosen.y * height,
         w: 0,
         targetShare: entries[i].demand / totalDemand,
       });
     } else {
       // На случай роста каталога сверх 9 направлений — равномерная спираль по краю
-      const extraIdx = i - innerCount - CORNER_SLOTS.length;
+      const extraIdx = i - innerCount - cornerSlots.length;
       const angle = extraIdx * 2.39996 + 0.4;
       sites.push({
         key: cat,
-        x: MAP_WIDTH * (0.5 + Math.cos(angle) * 0.44),
-        y: MAP_HEIGHT * (0.5 + Math.sin(angle) * 0.42),
+        x: width * (0.5 + Math.cos(angle) * 0.44),
+        y: height * (0.5 + Math.sin(angle) * 0.42),
         w: 0,
         targetShare: entries[i].demand / totalDemand,
       });
@@ -777,7 +802,14 @@ function buildSubVoronoiCells(
   parentPoly: Point2D[],
   category: string,
   domainDemand: number,
-  options: { inset: number; cornerRadius: number; compactLabels: boolean; maxFont: number; minFont: number },
+  options: {
+    inset: number;
+    cornerRadius: number;
+    compactLabels: boolean;
+    maxFont: number;
+    minFont: number;
+    orientation?: MapOrientation;
+  },
 ): VoronoiSubCell[] {
   const entries = collectDomainSections(category, domainDemand, options.compactLabels);
   const totalSec = entries.reduce((s, e) => s + e.demand, 0) || 1;
@@ -794,13 +826,27 @@ function buildSubVoronoiCells(
     if (p.y > maxY) maxY = p.y;
   }
   const wSpan = (maxX - minX) * 0.78;
-  const hSpan = (maxY - minY) * 0.58;
+  const hSpan = (maxY - minY) * (options.orientation === 'portrait' ? 0.78 : 0.58);
   const left = centroid.x - wSpan / 2;
   const top = centroid.y - hSpan / 2;
 
-  // Двухрядная сетка посева: мелкие доли (API, TypeScript, ML, ООП) распределяются
-  // ровными скруглёнными ячейками, не сжимаясь в узкую вертикальную полоску у края!
+  // Портретный режим: 2 колонки × N/2 рядов (крупные кнопки под палец).
+  // Альбомный режим: 2 ряда × N/2 колонок (равномерная широкая панорама).
   const sites: SiteState[] = entries.map((e, i) => {
+    if (options.orientation === 'portrait' && entries.length >= 4) {
+      const rowsCount = Math.ceil(entries.length / 2);
+      const row = Math.floor(i / 2);
+      const isLastSingle = entries.length % 2 === 1 && i === entries.length - 1;
+      const fx = isLastSingle ? 0.5 : i % 2 === 0 ? 0.24 : 0.76;
+      const fy = rowsCount <= 1 ? 0.5 : (row + 0.5) / rowsCount;
+      return {
+        key: e.id,
+        x: left + fx * wSpan,
+        y: top + fy * hSpan,
+        w: 0,
+        targetShare: e.demand / totalSec,
+      };
+    }
     if (entries.length >= 5) {
       const topCount = Math.ceil(entries.length / 2);
       const isTop = i < topCount;
@@ -862,9 +908,16 @@ function buildSubVoronoiCells(
 
 /**
  * Основная функция построения глобальной взвешенной скруглённой карты Вороного для 9 направлений.
- * Гарантирует 0% перекрытий, честные площади под спрос и тематическую близость соседей.
+ * Поддерживает альбомную ('landscape') и вертикальную мобильную ('portrait') компоновку.
  */
-export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): VoronoiMapLayout {
+export function buildVoronoiCloudMap(
+  demandByCategory: Record<string, number>,
+  orientation: MapOrientation = 'landscape',
+): VoronoiMapLayout {
+  const width = orientation === 'portrait' ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
+  const height = orientation === 'portrait' ? PORTRAIT_MAP_HEIGHT : MAP_HEIGHT;
+  const isPortrait = orientation === 'portrait';
+
   const entries = CLOUD_DOMAINS.map((dom) => ({
     dom,
     demand: Math.max(100, Math.round(demandByCategory[dom.category] ?? dom.demand3m)),
@@ -874,19 +927,24 @@ export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): 
   });
 
   const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
-  const boundary = buildFullRectBoundary(MAP_WIDTH, MAP_HEIGHT, 0);
+  const boundary = buildFullRectBoundary(width, height, 0);
   const totalArea = polygonAreaAndCentroid(boundary).area || 1;
-  const sites = buildDemandCenteredSeeds(entries);
+  const sites = buildDemandCenteredSeeds(entries, width, height, orientation);
 
   const { polygons } = solveWeightedVoronoi(boundary, sites, true, 76);
 
   const cells: VoronoiDomainCell[] = entries.map((e, rank) => {
     const poly = polygons[rank];
-    const insetPoly = insetConvexPolygon(poly, 2.8);
-    const softPath = polygonToSoftCloudPath(insetPoly, 14);
+    const insetPoly = insetConvexPolygon(poly, isPortrait ? 3.0 : 2.8);
+    const softPath = polygonToSoftCloudPath(insetPoly, isPortrait ? 16 : 14);
     const shortLabel = SHORT_DOMAIN_TITLES[e.dom.category] ?? e.dom.shortLabel;
     const { centroid, area } = polygonAreaAndCentroid(poly);
-    const titleBox = findReadableCenterInPolygon(insetPoly, shortLabel.length, 24, 11);
+    const titleBox = findReadableCenterInPolygon(
+      insetPoly,
+      shortLabel.length,
+      isPortrait ? 26 : 24,
+      isPortrait ? 14 : 11,
+    );
 
     const neighbors = entries
       .filter((_other, j) => j !== rank && shareBorder(poly, polygons[j]))
@@ -896,8 +954,9 @@ export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): 
       inset: 3.4,
       cornerRadius: 12,
       compactLabels: true,
-      maxFont: 12.8,
-      minFont: 7.2,
+      maxFont: isPortrait ? 14 : 12.8,
+      minFont: isPortrait ? 9 : 7.2,
+      orientation,
     });
 
     return {
@@ -921,36 +980,41 @@ export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): 
   });
 
   return {
-    width: MAP_WIDTH,
-    height: MAP_HEIGHT,
-    outerPath: polygonToSoftCloudPath(boundary, 28),
+    width,
+    height,
+    outerPath: polygonToSoftCloudPath(boundary, 16),
     cells,
     totalDemand,
   };
 }
 
 /**
- * Полноэкранная вложенная диаграмма Вороного для режима погружения (drill-down) в выбранное направление.
- * Показывает 100% всех разделов и ключевых тем крупным планом без каких-либо перекрытий.
+ * Полноэкранная вложенная диаграмма Вороного для режима погружения (drill-down).
+ * На мобильных автоматически перестраивается в вертикальную сетку 2 × N/2 с крупными долями.
  */
 export function buildDrilldownVoronoiMap(
   category: string,
   domainDemand: number,
+  orientation: MapOrientation = 'landscape',
 ): DrilldownVoronoiLayout {
-  const boundary = buildFullRectBoundary(MAP_WIDTH, MAP_HEIGHT, 2);
+  const isPortrait = orientation === 'portrait';
+  const width = isPortrait ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
+  const height = isPortrait ? PORTRAIT_DRILL_HEIGHT : MAP_HEIGHT;
+  const boundary = buildFullRectBoundary(width, height, 0);
   const cells = buildSubVoronoiCells(boundary, category, domainDemand, {
     inset: 3.4,
     cornerRadius: 16,
     compactLabels: false,
-    maxFont: 24,
-    minFont: 11.5,
+    maxFont: isPortrait ? 24 : 24,
+    minFont: isPortrait ? 13.5 : 11.5,
+    orientation,
   });
 
   return {
     category,
     shortLabel: SHORT_DOMAIN_TITLES[category] ?? category,
-    width: MAP_WIDTH,
-    height: MAP_HEIGHT,
+    width,
+    height,
     outerPath: polygonToSoftCloudPath(boundary, 16),
     cells,
     totalDemand: cells.reduce((s, c) => s + c.demand, 0),
