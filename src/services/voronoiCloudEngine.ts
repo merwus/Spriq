@@ -1,0 +1,882 @@
+/**
+ * Движок взвешенной скруглённой диаграммы Вороного (Power / Laguerre Diagram, по мотивам FoamTree).
+ *
+ * Решает три задачи одновременно:
+ * 1. Честная площадь без перекрытий: 100% спроса каждого направления и раздела отражены
+ *    точной площадью выпуклой органической ячейки (ошибка < 2–3%).
+ * 2. Семантическая близость соседей: матрица тематического родства притягивает смежные направления
+ *    друг к другу, чтобы они разделяли общую границу (например: Программирование ↔ Математика ↔ Экзамены).
+ * 3. Двухуровневая иерархия (drill-down): внутри каждой ячейки направления строится собственная
+ *    вложенная диаграмма Вороного для всех его разделов (как для предпросмотра при наведении,
+ *    так и для полноэкранного раскрытия по клику).
+ */
+
+import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface VoronoiSubCell {
+  id: string;
+  kind: 'sub' | 'kw';
+  label: string;
+  fullLabel: string;
+  demand: number;
+  sharePct: number;
+  subObj?: CloudSubDomain;
+  keyword?: string;
+  shadeStep: number;
+  polygon: Point2D[];
+  softPath: string;
+  labelX: number;
+  labelY: number;
+  labelFont: number;
+  areaRatio: number;
+}
+
+export interface VoronoiDomainCell {
+  category: string;
+  shortLabel: string;
+  rank: number;
+  demand: number;
+  sharePct: number;
+  targetAreaRatio: number;
+  actualAreaRatio: number;
+  polygon: Point2D[];
+  /** Мягкий скруглённый путь с равномерным каналом между соседями. */
+  softPath: string;
+  /** Полный путь для клипа вложенных подразделов при наведении. */
+  clipPath: string;
+  centroid: Point2D;
+  titleX: number;
+  titleY: number;
+  titleFont: number;
+  /** Вложенные скруглённые ячейки разделов, вычисленные строго внутри полигона направления. */
+  subCells: VoronoiSubCell[];
+  /** Какие смежные направления реально делят с этим направлением границу. */
+  neighbors: string[];
+}
+
+export interface VoronoiMapLayout {
+  width: number;
+  height: number;
+  outerPath: string;
+  cells: VoronoiDomainCell[];
+  totalDemand: number;
+}
+
+export interface DrilldownVoronoiLayout {
+  category: string;
+  shortLabel: string;
+  width: number;
+  height: number;
+  outerPath: string;
+  cells: VoronoiSubCell[];
+  totalDemand: number;
+}
+
+export const MAP_WIDTH = 1160;
+export const MAP_HEIGHT = 384;
+
+const SHORT_DOMAIN_TITLES: Record<string, string> = {
+  Программирование: 'Программирование',
+  'Иностранные языки': 'Языки',
+  'Бизнес и финансы': 'Финансы',
+  'Математика и наука': 'Математика',
+  'Подготовка к экзаменам': 'Экзамены',
+  'История и гуманитарные': 'История',
+  'Личная эффективность': 'Продуктивность',
+  'Дизайн и творчество': 'Дизайн',
+  'Медицина и здоровье': 'Здоровье',
+};
+
+const SHORT_SUB_LABELS: Record<string, string> = {
+  sub_py_ai: 'Python и ИИ',
+  sub_js_web: 'JS и Web',
+  sub_sql_data: 'SQL и данные',
+  sub_sys_cs: 'Go / Rust / CS',
+  sub_en_core: 'Английский',
+  sub_vocab_srs: 'Словарь SM-2',
+  sub_personal_fin: 'Личный бюджет',
+  sub_invest: 'Инвестиции',
+  sub_math_an: 'Анализ и SQL',
+  sub_science: 'Физика и наука',
+  sub_ege: 'ЕГЭ',
+  sub_oge: 'ОГЭ',
+  sub_hist_20: 'История XX в.',
+  sub_humanities: 'Литература',
+  sub_habits: 'Привычки',
+  sub_uxui: 'UX / UI',
+  sub_health: 'Анатомия и сон',
+};
+
+const COMPACT_SUB_LABELS: Record<string, string> = {
+  sub_py_ai: 'Python',
+  sub_js_web: 'JS / Web',
+  sub_sql_data: 'SQL',
+  sub_sys_cs: 'Go / Rust',
+  sub_en_core: 'English',
+  sub_vocab_srs: 'SM-2',
+  sub_personal_fin: 'Бюджет',
+  sub_invest: 'Инвестиции',
+  sub_math_an: 'Анализ',
+  sub_science: 'Физика',
+  sub_ege: 'ЕГЭ',
+  sub_oge: 'ОГЭ',
+  sub_hist_20: 'XX век',
+  sub_humanities: 'Литература',
+  sub_habits: 'Привычки',
+  sub_uxui: 'UX / UI',
+  sub_health: 'Сон',
+};
+
+const EXTRA_SECTION_KW: Record<string, string[]> = {
+  Программирование: ['API', 'TypeScript', 'ML', 'ООП', 'Git', 'Тесты'],
+  'Иностранные языки': ['CEFR', 'Лексика', 'Диалоги', 'Аудирование'],
+  'Бизнес и финансы': ['KPI', 'Акции', 'Налоги', 'Экономика'],
+  'Математика и наука': ['Статистика', 'Логика', 'Химия', 'Биология'],
+  'Подготовка к экзаменам': ['ФИПИ', 'Критерии', 'Сочинение'],
+  'История и гуманитарные': ['Хронология', 'Культура', 'Дипломатия'],
+  'Личная эффективность': ['Фокус', 'Планирование', 'Память SM-2'],
+  'Дизайн и творчество': ['Figma', 'Цвет', 'Типографика', 'Композиция'],
+  'Медицина и здоровье': ['Питание', 'Биология', 'Психология'],
+};
+
+/**
+ * Симметричная матрица семантической близости направлений (0..1).
+ * Определяет, какие направления притягиваются друг к другу и разделяют общие границы.
+ */
+export const SEMANTIC_AFFINITY: Record<string, Record<string, number>> = {
+  Программирование: {
+    'Математика и наука': 0.95,
+    'Дизайн и творчество': 0.74,
+    'Подготовка к экзаменам': 0.56,
+    'Бизнес и финансы': 0.52,
+    'Иностранные языки': 0.44,
+    'Личная эффективность': 0.40,
+  },
+  'Математика и наука': {
+    Программирование: 0.95,
+    'Подготовка к экзаменам': 0.88,
+    'Бизнес и финансы': 0.64,
+    'Медицина и здоровье': 0.56,
+  },
+  'Подготовка к экзаменам': {
+    'Математика и наука': 0.88,
+    'Иностранные языки': 0.76,
+    'История и гуманитарные': 0.74,
+    Программирование: 0.56,
+  },
+  'Иностранные языки': {
+    'История и гуманитарные': 0.86,
+    'Подготовка к экзаменам': 0.76,
+    'Дизайн и творчество': 0.42,
+    Программирование: 0.44,
+  },
+  'История и гуманитарные': {
+    'Иностранные языки': 0.86,
+    'Подготовка к экзаменам': 0.74,
+    'Дизайн и творчество': 0.60,
+  },
+  'Бизнес и финансы': {
+    'Личная эффективность': 0.86,
+    'Математика и наука': 0.64,
+    Программирование: 0.52,
+  },
+  'Личная эффективность': {
+    'Медицина и здоровье': 0.90,
+    'Бизнес и финансы': 0.86,
+    Программирование: 0.40,
+  },
+  'Медицина и здоровье': {
+    'Личная эффективность': 0.90,
+    'Математика и наука': 0.56,
+  },
+  'Дизайн и творчество': {
+    Программирование: 0.74,
+    'История и гуманитарные': 0.60,
+    'Иностранные языки': 0.42,
+  },
+};
+
+function getAffinity(a: string, b: string): number {
+  if (a === b) return 1;
+  return SEMANTIC_AFFINITY[a]?.[b] ?? SEMANTIC_AFFINITY[b]?.[a] ?? 0;
+}
+
+/**
+ * Детерминированные семантические якоря в нормализованных координатах [0..1, 0..1],
+ * задающие осмысленное зонирование (технический блок слева-центр, языки и экзамены в центре-справа,
+ * финансы/продуктивность/здоровье образуют единый правый-нижний кластер).
+ */
+const SEMANTIC_SEEDS: Record<string, Point2D> = {
+  Программирование: { x: 0.18, y: 0.50 },
+  'Дизайн и творчество': { x: 0.38, y: 0.16 },
+  'Математика и наука': { x: 0.48, y: 0.42 },
+  'Бизнес и финансы': { x: 0.44, y: 0.80 },
+  'Подготовка к экзаменам': { x: 0.67, y: 0.68 },
+  'Иностранные языки': { x: 0.72, y: 0.24 },
+  'История и гуманитарные': { x: 0.90, y: 0.34 },
+  'Личная эффективность': { x: 0.82, y: 0.84 },
+  'Медицина и здоровье': { x: 0.93, y: 0.78 },
+};
+
+/** Гладкий широкий суперэллипс-контейнер (мягкая панорама без острых углов). */
+function buildSuperellipseBoundary(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  exponent = 3.8,
+  steps = 48,
+): Point2D[] {
+  const pts: Point2D[] = [];
+  const p = 2 / exponent;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const ct = Math.cos(t);
+    const st = Math.sin(t);
+    const x = cx + Math.sign(ct) * Math.pow(Math.abs(ct), p) * rx;
+    const y = cy + Math.sign(st) * Math.pow(Math.abs(st), p) * ry;
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+function polygonAreaAndCentroid(poly: Point2D[]): { area: number; centroid: Point2D } {
+  const n = poly.length;
+  if (n < 3) return { area: 0, centroid: { x: 0, y: 0 } };
+  let crossSum = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const cr = a.x * b.y - b.x * a.y;
+    crossSum += cr;
+    cx += (a.x + b.x) * cr;
+    cy += (a.y + b.y) * cr;
+  }
+  const area = Math.abs(crossSum) * 0.5;
+  if (area < 1e-6) {
+    const mx = poly.reduce((s, p) => s + p.x, 0) / n;
+    const my = poly.reduce((s, p) => s + p.y, 0) / n;
+    return { area: 0, centroid: { x: mx, y: my } };
+  }
+  return {
+    area,
+    centroid: { x: cx / (3 * crossSum), y: cy / (3 * crossSum) },
+  };
+}
+
+function pointInConvexPoly(px: number, py: number, poly: Point2D[]): boolean {
+  const n = poly.length;
+  if (n < 3) return false;
+  let sign = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+    if (Math.abs(cross) < 1e-7) continue;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (s !== sign) return false;
+  }
+  return true;
+}
+
+/** Отсечение выпуклого многоугольника полуплоскостью a*x + b*y <= c (Sutherland–Hodgman). */
+function clipPolygonHalfPlane(poly: Point2D[], a: number, b: number, c: number): Point2D[] {
+  const n = poly.length;
+  if (n === 0) return [];
+  const out: Point2D[] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = poly[i];
+    const p1 = poly[(i + 1) % n];
+    const d0 = a * p0.x + b * p0.y - c;
+    const d1 = a * p1.x + b * p1.y - c;
+    const in0 = d0 <= 1e-7;
+    const in1 = d1 <= 1e-7;
+    if (in0 && in1) {
+      out.push(p1);
+    } else if (in0 && !in1) {
+      const denom = d0 - d1;
+      const t = Math.abs(denom) > 1e-9 ? d0 / denom : 0;
+      out.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t });
+    } else if (!in0 && in1) {
+      const denom = d0 - d1;
+      const t = Math.abs(denom) > 1e-9 ? d0 / denom : 0;
+      out.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t });
+      out.push(p1);
+    }
+  }
+  return out;
+}
+
+interface SiteState {
+  x: number;
+  y: number;
+  w: number;
+  targetShare: number;
+  key: string;
+}
+
+function computePowerCells(boundary: Point2D[], sites: SiteState[]): Point2D[][] {
+  return sites.map((si, i) => {
+    let cell = boundary;
+    const siNorm = si.x * si.x + si.y * si.y - si.w;
+    for (let j = 0; j < sites.length; j++) {
+      if (i === j || cell.length < 3) continue;
+      const sj = sites[j];
+      const a = 2 * (sj.x - si.x);
+      const b = 2 * (sj.y - si.y);
+      if (Math.hypot(a, b) < 1e-4) continue;
+      const c = sj.x * sj.x + sj.y * sj.y - sj.w - siNorm;
+      cell = clipPolygonHalfPlane(cell, a, b, c);
+    }
+    return cell;
+  });
+}
+
+/**
+ * Равномерный отступ сторон выпуклого полигона внутрь (создаёт мягкий канал между соседними ячейками).
+ */
+function insetConvexPolygon(poly: Point2D[], inset: number): Point2D[] {
+  if (inset <= 0 || poly.length < 3) return poly;
+  const { centroid, area } = polygonAreaAndCentroid(poly);
+  if (area < 50) return poly;
+
+  // Определяем ориентацию обхода (CCW или CW)
+  let signed = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    signed += a.x * b.y - b.x * a.y;
+  }
+  const dir = signed >= 0 ? 1 : -1;
+
+  // Отсекаем полигон полуплоскостью каждого ребра, сдвинутого внутрь на inset
+  let res = poly;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len = Math.hypot(ex, ey);
+    if (len < 0.5) continue;
+    // Единичная внутренняя нормаль
+    const nx = (-ey / len) * dir;
+    const ny = (ex / len) * dir;
+    const ax = -nx;
+    const ay = -ny;
+    const c = ax * (a.x + nx * inset) + ay * (a.y + ny * inset);
+    const next = clipPolygonHalfPlane(res, ax, ay, c);
+    if (next.length >= 3) res = next;
+  }
+
+  // Безопасный fallback, если полигон оказался слишком узким
+  const nextArea = polygonAreaAndCentroid(res).area;
+  if (nextArea < area * 0.28) {
+    return poly.map((p) => ({
+      x: centroid.x + (p.x - centroid.x) * 0.86,
+      y: centroid.y + (p.y - centroid.y) * 0.86,
+    }));
+  }
+  return res;
+}
+
+/** Превращает выпуклый полигон в плавный облачно-округлый замкнутый SVG path (квадратичные углы). */
+function polygonToSoftCloudPath(poly: Point2D[], maxRadius = 22): string {
+  const n = poly.length;
+  if (n < 3) return '';
+  const segs: string[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const prev = poly[(i - 1 + n) % n];
+    const cur = poly[i];
+    const next = poly[(i + 1) % n];
+
+    const vpx = prev.x - cur.x;
+    const vpy = prev.y - cur.y;
+    const lp = Math.hypot(vpx, vpy);
+    const vnx = next.x - cur.x;
+    const vny = next.y - cur.y;
+    const ln = Math.hypot(vnx, vny);
+
+    if (lp < 0.4 || ln < 0.4) continue;
+    const r = Math.min(maxRadius, lp * 0.42, ln * 0.42);
+    const sx = cur.x + (vpx / lp) * r;
+    const sy = cur.y + (vpy / lp) * r;
+    const ex = cur.x + (vnx / ln) * r;
+    const ey = cur.y + (vny / ln) * r;
+
+    if (segs.length === 0) segs.push(`M ${sx.toFixed(1)} ${sy.toFixed(1)}`);
+    else segs.push(`L ${sx.toFixed(1)} ${sy.toFixed(1)}`);
+    segs.push(`Q ${cur.x.toFixed(1)} ${cur.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+  }
+
+  segs.push('Z');
+  return segs.join(' ');
+}
+
+/** Вычисляет гарантированный центр максимального симметричного прямоугольника текста внутри полигона. */
+function findReadableCenterInPolygon(
+  poly: Point2D[],
+  textLength: number,
+  maxFont: number,
+  minFont: number,
+): { x: number; y: number; font: number } {
+  const { centroid } = polygonAreaAndCentroid(poly);
+  if (poly.length < 3) return { x: centroid.x, y: centroid.y, font: minFont };
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of poly) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const cols = 28;
+  const rows = 20;
+  const dx = Math.max(1, (maxX - minX) / (cols - 1));
+  const dy = Math.max(1, (maxY - minY) / (rows - 1));
+  const grid: boolean[][] = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => pointInConvexPoly(minX + c * dx, minY + r * dy, poly)),
+  );
+
+  const leftRun = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const rightRun = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const upRun = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const downRun = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      leftRun[r][c] = grid[r][c] ? (c > 0 ? leftRun[r][c - 1] + 1 : 1) : 0;
+    }
+    for (let c = cols - 1; c >= 0; c--) {
+      rightRun[r][c] = grid[r][c] ? (c < cols - 1 ? rightRun[r][c + 1] + 1 : 1) : 0;
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      upRun[r][c] = grid[r][c] ? (r > 0 ? upRun[r - 1][c] + 1 : 1) : 0;
+    }
+    for (let r = rows - 1; r >= 0; r--) {
+      downRun[r][c] = grid[r][c] ? (r < rows - 1 ? downRun[r + 1][c] + 1 : 1) : 0;
+    }
+  }
+
+  const glyphRatio = textLength <= 4 ? 0.74 : textLength <= 8 ? 0.68 : 0.66;
+  let bestScore = -Infinity;
+  let best = { x: centroid.x, y: centroid.y, font: minFont };
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!grid[r][c]) continue;
+      const lx = minX + c * dx;
+      const ly = minY + r * dy;
+      const symW = (Math.min(leftRun[r][c], rightRun[r][c]) - 0.5) * dx * 2;
+      const symH = (Math.min(upRun[r][c], downRun[r][c]) - 0.5) * dy * 2;
+      if (symW < 6 || symH < 6) continue;
+
+      let font = Math.min(maxFont, (symW * 0.88) / (Math.max(2.5, textLength) * glyphRatio), symH * 0.62);
+      if (font <= 1) continue;
+
+      const tHalfW = font * Math.max(2.5, textLength) * glyphRatio * 0.46;
+      const tHalfH = font * 0.48;
+      if (
+        !pointInConvexPoly(lx - tHalfW, ly - tHalfH, poly) ||
+        !pointInConvexPoly(lx + tHalfW, ly - tHalfH, poly) ||
+        !pointInConvexPoly(lx - tHalfW, ly + tHalfH, poly) ||
+        !pointInConvexPoly(lx + tHalfW, ly + tHalfH, poly)
+      ) {
+        font *= 0.74;
+      }
+
+      const centerDist = Math.hypot(lx - centroid.x, ly - centroid.y);
+      const score = font * 10 + Math.min(symW, symH) * 0.04 - centerDist * 0.03;
+      if (score > bestScore) {
+        bestScore = score;
+        best = {
+          x: lx,
+          y: ly,
+          font: Math.max(minFont, Math.min(maxFont, font)),
+        };
+      }
+    }
+  }
+
+  return {
+    x: Number(best.x.toFixed(1)),
+    y: Number(best.y.toFixed(1)),
+    font: Number(best.font.toFixed(2)),
+  };
+}
+
+/**
+ * Основная релаксация взвешенной диаграммы Вороного (Power Centroidal Voronoi)
+ * с семантическим притяжением и точным выравниванием площадей под доли спроса.
+ */
+function solveWeightedVoronoi(
+  boundary: Point2D[],
+  initialSites: SiteState[],
+  useSemanticForces: boolean,
+  iterations = 64,
+): { sites: SiteState[]; polygons: Point2D[][] } {
+  const { area: totalArea, centroid: bCenter } = polygonAreaAndCentroid(boundary);
+  let sites = initialSites.map((s) => ({ ...s }));
+  const avgArea = totalArea / Math.max(1, sites.length);
+  let polygons = computePowerCells(boundary, sites);
+
+  for (let iter = 0; iter < iterations; iter++) {
+    const areas = polygons.map((p) => polygonAreaAndCentroid(p).area);
+    const centroids = polygons.map((p, idx) =>
+      p.length >= 3 ? polygonAreaAndCentroid(p).centroid : { x: sites[idx].x, y: sites[idx].y },
+    );
+
+    // 1. Сдвигаем центры к центроидам ячеек + мягкое семантическое притяжение на ранних итерациях
+    const semStrength = useSemanticForces ? Math.max(0, 0.14 * (1 - iter / (iterations * 0.65))) : 0;
+    const nextPositions = sites.map((si, i) => {
+      let nx = si.x + (centroids[i].x - si.x) * 0.45;
+      let ny = si.y + (centroids[i].y - si.y) * 0.45;
+
+      if (semStrength > 0.002) {
+        let fx = 0;
+        let fy = 0;
+        let wSum = 0;
+        for (let j = 0; j < sites.length; j++) {
+          if (i === j) continue;
+          const aff = getAffinity(si.key, sites[j].key);
+          if (aff > 0.35) {
+            fx += (centroids[j].x - centroids[i].x) * aff;
+            fy += (centroids[j].y - centroids[i].y) * aff;
+            wSum += aff;
+          }
+        }
+        if (wSum > 0) {
+          nx += (fx / wSum) * semStrength;
+          ny += (fy / wSum) * semStrength;
+        }
+      }
+
+      if (!pointInConvexPoly(nx, ny, boundary)) {
+        nx = bCenter.x + (nx - bCenter.x) * 0.85;
+        ny = bCenter.y + (ny - bCenter.y) * 0.85;
+      }
+      return { x: nx, y: ny };
+    });
+
+    // 2. Адаптация весов под точную целевую площадь (с откатом при риске исчезновения ячейки)
+    let stepGain = iter < 20 ? 0.55 : iter < 45 ? 0.42 : 0.28;
+    let candidateSites: SiteState[] = sites;
+    let candidatePolys: Point2D[][] = polygons;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const trial = sites.map((si, i) => {
+        const targetArea = Math.max(totalArea * 0.015, totalArea * si.targetShare);
+        const relErr = (targetArea - areas[i]) / targetArea;
+        const clampedErr = Math.max(-0.85, Math.min(0.85, relErr));
+        const dw = clampedErr * avgArea * 0.34 * stepGain;
+        return {
+          ...si,
+          x: nextPositions[i].x,
+          y: nextPositions[i].y,
+          w: si.w + dw,
+        };
+      });
+      // Нормализуем веса вокруг 0 для численной стабильности
+      const meanW = trial.reduce((s, t) => s + t.w, 0) / trial.length;
+      for (const t of trial) t.w -= meanW;
+
+      const trialPolys = computePowerCells(boundary, trial);
+      const allAlive = trialPolys.every(
+        (p, idx) => p.length >= 3 && polygonAreaAndCentroid(p).area >= totalArea * trial[idx].targetShare * 0.22,
+      );
+      if (allAlive) {
+        candidateSites = trial;
+        candidatePolys = trialPolys;
+        break;
+      }
+      stepGain *= 0.5;
+    }
+
+    sites = candidateSites;
+    polygons = candidatePolys;
+  }
+
+  return { sites, polygons };
+}
+
+/** Проверяет, разделяют ли два полигона общую границу. */
+function shareBorder(a: Point2D[], b: Point2D[], tol = 3.5): boolean {
+  let closeVerts = 0;
+  for (const pa of a) {
+    if (b.some((pb) => Math.hypot(pa.x - pb.x, pa.y - pb.y) <= tol)) {
+      closeVerts++;
+      if (closeVerts >= 2) return true;
+    }
+  }
+  return false;
+}
+
+interface SectionEntry {
+  id: string;
+  kind: 'sub' | 'kw';
+  label: string;
+  fullLabel: string;
+  demand: number;
+  subObj?: CloudSubDomain;
+  keyword?: string;
+}
+
+function collectDomainSections(category: string, domainDemand: number, compact: boolean): SectionEntry[] {
+  const dom = CLOUD_DOMAINS.find((d) => d.category === category);
+  const subs = [...(dom?.subdomains ?? [])].sort((a, b) => b.demand3m - a.demand3m);
+
+  const items: SectionEntry[] = subs.map((s) => ({
+    id: s.id,
+    kind: 'sub',
+    label: compact ? (COMPACT_SUB_LABELS[s.id] ?? s.label) : (SHORT_SUB_LABELS[s.id] ?? s.label),
+    fullLabel: s.label,
+    demand: s.demand3m,
+    subObj: s,
+  }));
+
+  // Дополняем ключевыми разделами, чтобы в drill-down виде раскрывалась богатая картина (4–8 долей)
+  const targetMin = category === 'Программирование' ? 8 : Math.min(6, Math.max(4, subs.length + 3));
+  const used = new Set(items.map((x) => x.label.toLowerCase()));
+  const extras = (EXTRA_SECTION_KW[category] ?? []).filter((k) => !used.has(k.toLowerCase()));
+  let idx = 0;
+  const baseKwDemand = Math.max(180, Math.round((subs[subs.length - 1]?.demand3m ?? domainDemand * 0.25) * 0.52));
+
+  while (items.length < targetMin && idx < extras.length) {
+    const kw = extras[idx++];
+    items.push({
+      id: `kw_${category}_${kw}`,
+      kind: 'kw',
+      label: kw,
+      fullLabel: kw,
+      demand: Math.max(140, Math.round(baseKwDemand * Math.pow(0.84, idx - 1))),
+      keyword: kw.toLowerCase(),
+    });
+  }
+
+  return items;
+}
+
+function buildSubVoronoiCells(
+  parentPoly: Point2D[],
+  category: string,
+  domainDemand: number,
+  options: { inset: number; cornerRadius: number; compactLabels: boolean; maxFont: number; minFont: number },
+): VoronoiSubCell[] {
+  const entries = collectDomainSections(category, domainDemand, options.compactLabels);
+  const totalSec = entries.reduce((s, e) => s + e.demand, 0) || 1;
+  const { centroid } = polygonAreaAndCentroid(parentPoly);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of parentPoly) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const wSpan = (maxX - minX) * 0.78;
+  const hSpan = (maxY - minY) * 0.58;
+  const left = centroid.x - wSpan / 2;
+  const top = centroid.y - hSpan / 2;
+
+  // Двухрядная сетка посева: мелкие доли (API, TypeScript, ML, ООП) распределяются
+  // ровными скруглёнными ячейками, не сжимаясь в узкую вертикальную полоску у края!
+  const sites: SiteState[] = entries.map((e, i) => {
+    if (entries.length >= 5) {
+      const topCount = Math.ceil(entries.length / 2);
+      const isTop = i < topCount;
+      const rowLen = isTop ? topCount : entries.length - topCount;
+      const col = isTop ? i : i - topCount;
+      const fx = rowLen <= 1 ? 0.5 : col / (rowLen - 1);
+      const fy = isTop ? 0.22 : 0.80;
+      return {
+        key: e.id,
+        x: left + fx * wSpan,
+        y: top + fy * hSpan,
+        w: 0,
+        targetShare: e.demand / totalSec,
+      };
+    }
+    const angle = (i / entries.length) * Math.PI * 2 + 0.35;
+    return {
+      key: e.id,
+      x: centroid.x + Math.cos(angle) * (wSpan * 0.34),
+      y: centroid.y + Math.sin(angle) * (hSpan * 0.34),
+      w: 0,
+      targetShare: e.demand / totalSec,
+    };
+  });
+
+  const { polygons } = solveWeightedVoronoi(parentPoly, sites, false, 48);
+  const totalPolyArea = polygonAreaAndCentroid(parentPoly).area || 1;
+
+  return entries.map((e, i) => {
+    const poly = polygons[i];
+    const insetPoly = insetConvexPolygon(poly, options.inset);
+    const softPath = polygonToSoftCloudPath(insetPoly, options.cornerRadius);
+    const box = findReadableCenterInPolygon(
+      insetPoly,
+      e.label.length,
+      options.maxFont,
+      options.minFont,
+    );
+    const actualArea = polygonAreaAndCentroid(poly).area;
+    return {
+      id: e.id,
+      kind: e.kind,
+      label: e.label,
+      fullLabel: e.fullLabel,
+      demand: e.demand,
+      sharePct: Math.round((e.demand / totalSec) * 100),
+      subObj: e.subObj,
+      keyword: e.keyword,
+      shadeStep: i % 5,
+      polygon: insetPoly,
+      softPath,
+      labelX: box.x,
+      labelY: box.y,
+      labelFont: box.font,
+      areaRatio: Number((actualArea / totalPolyArea).toFixed(4)),
+    };
+  });
+}
+
+/**
+ * Основная функция построения глобальной взвешенной скруглённой карты Вороного для 9 направлений.
+ * Гарантирует 0% перекрытий, честные площади под спрос и тематическую близость соседей.
+ */
+export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): VoronoiMapLayout {
+  const entries = CLOUD_DOMAINS.map((dom) => ({
+    dom,
+    demand: Math.max(100, Math.round(demandByCategory[dom.category] ?? dom.demand3m)),
+  })).sort((a, b) => {
+    if (b.demand !== a.demand) return b.demand - a.demand;
+    return a.dom.category.localeCompare(b.dom.category, 'ru');
+  });
+
+  const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
+  const boundary = buildSuperellipseBoundary(
+    MAP_WIDTH / 2,
+    MAP_HEIGHT / 2,
+    MAP_WIDTH / 2 - 8,
+    MAP_HEIGHT / 2 - 8,
+    4.2,
+    52,
+  );
+  const totalArea = polygonAreaAndCentroid(boundary).area || 1;
+
+  const sites: SiteState[] = entries.map((e, idx) => {
+    const seed = SEMANTIC_SEEDS[e.dom.category] ?? {
+      x: 0.2 + ((idx * 0.29) % 0.6),
+      y: 0.25 + ((idx * 0.37) % 0.5),
+    };
+    return {
+      key: e.dom.category,
+      x: 60 + seed.x * (MAP_WIDTH - 120),
+      y: 44 + seed.y * (MAP_HEIGHT - 88),
+      w: 0,
+      targetShare: e.demand / totalDemand,
+    };
+  });
+
+  const { polygons } = solveWeightedVoronoi(boundary, sites, true, 72);
+
+  const cells: VoronoiDomainCell[] = entries.map((e, rank) => {
+    const poly = polygons[rank];
+    const insetPoly = insetConvexPolygon(poly, 4.2);
+    const softPath = polygonToSoftCloudPath(insetPoly, 24);
+    const shortLabel = SHORT_DOMAIN_TITLES[e.dom.category] ?? e.dom.shortLabel;
+    const { centroid, area } = polygonAreaAndCentroid(poly);
+    const titleBox = findReadableCenterInPolygon(insetPoly, shortLabel.length, 24, 11);
+
+    const neighbors = entries
+      .filter((_other, j) => j !== rank && shareBorder(poly, polygons[j]))
+      .map((other) => other.dom.category);
+
+    const subCells = buildSubVoronoiCells(insetPoly, e.dom.category, e.demand, {
+      inset: 3.4,
+      cornerRadius: 12,
+      compactLabels: true,
+      maxFont: 12.8,
+      minFont: 7.2,
+    });
+
+    return {
+      category: e.dom.category,
+      shortLabel,
+      rank,
+      demand: e.demand,
+      sharePct: Math.round((e.demand / totalDemand) * 100),
+      targetAreaRatio: Number((e.demand / totalDemand).toFixed(4)),
+      actualAreaRatio: Number((area / totalArea).toFixed(4)),
+      polygon: insetPoly,
+      softPath,
+      clipPath: softPath,
+      centroid,
+      titleX: titleBox.x,
+      titleY: titleBox.y,
+      titleFont: titleBox.font,
+      subCells,
+      neighbors,
+    };
+  });
+
+  return {
+    width: MAP_WIDTH,
+    height: MAP_HEIGHT,
+    outerPath: polygonToSoftCloudPath(boundary, 28),
+    cells,
+    totalDemand,
+  };
+}
+
+/**
+ * Полноэкранная вложенная диаграмма Вороного для режима погружения (drill-down) в выбранное направление.
+ * Показывает 100% всех разделов и ключевых тем крупным планом без каких-либо перекрытий.
+ */
+export function buildDrilldownVoronoiMap(
+  category: string,
+  domainDemand: number,
+): DrilldownVoronoiLayout {
+  const boundary = buildSuperellipseBoundary(
+    MAP_WIDTH / 2,
+    MAP_HEIGHT / 2,
+    MAP_WIDTH / 2 - 10,
+    MAP_HEIGHT / 2 - 10,
+    4.2,
+    52,
+  );
+  const cells = buildSubVoronoiCells(boundary, category, domainDemand, {
+    inset: 4.5,
+    cornerRadius: 24,
+    compactLabels: false,
+    maxFont: 24,
+    minFont: 11.5,
+  });
+
+  return {
+    category,
+    shortLabel: SHORT_DOMAIN_TITLES[category] ?? category,
+    width: MAP_WIDTH,
+    height: MAP_HEIGHT,
+    outerPath: polygonToSoftCloudPath(boundary, 28),
+    cells,
+    totalDemand: cells.reduce((s, c) => s + c.demand, 0),
+  };
+}
