@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -34,6 +34,7 @@ interface DefensePageProps {
   onToggleHard: (question: DefenseQuestion) => void;
   onToast: (message: string) => void;
   onOpenPro: () => void;
+  resetSignal?: number;
 }
 
 const MODE_OPTIONS: Array<{
@@ -64,6 +65,7 @@ export function DefensePage({
   onToggleHard,
   onToast,
   onOpenPro,
+  resetSignal = 0,
 }: DefensePageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [docName, setDocName] = useState(BUBBLE_SORT_FILENAME);
@@ -79,6 +81,20 @@ export function DefensePage({
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [checkedAll, setCheckedAll] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    setResult(null);
+    setDocName(BUBBLE_SORT_FILENAME);
+    setText(BUBBLE_SORT_CODE);
+    setMode('standard');
+    setCustomPrompt('');
+    setViewMode('explanation');
+    setSelectedAnswers({});
+    setCheckedAll(false);
+    setCopied(false);
+    setAnalyzing(false);
+  }, [resetSignal]);
 
   const canStart = data.isPro || data.weeklyDefenseUsed < data.weeklyDefenseLimit;
 

@@ -28,6 +28,7 @@ interface LearningPageProps {
   onToast?: (msg: string) => void;
   requestedSection?: LearningSectionId | null;
   onClearRequestedSection?: () => void;
+  resetSignal?: number;
 }
 
 function SectionLoader() {
@@ -52,6 +53,7 @@ export function LearningPage({
   onToast,
   requestedSection,
   onClearRequestedSection,
+  resetSignal = 0,
 }: LearningPageProps) {
   const [section, setSection] = useState<LearningSectionId | null>(() =>
     loadLearningSection(),
@@ -64,6 +66,12 @@ export function LearningPage({
       onClearRequestedSection?.();
     }
   }, [requestedSection, onClearRequestedSection]);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    setSection(null);
+    saveLearningSection(null);
+  }, [resetSignal]);
 
   function openSection(next: LearningSectionId | null) {
     setSection(next);

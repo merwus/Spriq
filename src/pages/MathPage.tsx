@@ -27,6 +27,7 @@ interface MathPageProps {
   onGameEnd: (won: boolean) => void;
   onAnswer: (correct: boolean, currentStreak: number) => void;
   onToast: (message: string) => void;
+  resetSignal?: number;
 }
 
 type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz' | 'games';
@@ -420,6 +421,7 @@ export function MathPage({
   onGameEnd,
   onAnswer,
   onToast,
+  resetSignal = 0,
 }: MathPageProps) {
   const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection());
 
@@ -439,6 +441,19 @@ export function MathPage({
   const [textIdx, setTextIdx] = useState(0);
   const [textSelected, setTextSelected] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    setSection(null);
+    setDifficulty(null);
+    setSelected(null);
+    setTextSelected(null);
+    try {
+      window.localStorage.removeItem(SPRIKI_SECTION_KEY);
+    } catch {
+      // ignore
+    }
+  }, [resetSignal]);
 
   const nextMath = useCallback(
     (diff: MathDifficulty = difficulty ?? 'elementary') => {

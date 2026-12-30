@@ -63,6 +63,7 @@ interface CustomCoursesPageProps {
   userRole?: string;
   onStepSolved: (stepId: string) => void;
   onToast: (message: string) => void;
+  resetSignal?: number;
 }
 
 interface CourseComment {
@@ -188,6 +189,7 @@ export function CustomCoursesPage({
   userRole = 'user',
   onStepSolved,
   onToast,
+  resetSignal = 0,
 }: CustomCoursesPageProps) {
   const importRef = useRef<HTMLInputElement | null>(null);
   const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses());
@@ -207,6 +209,21 @@ export function CustomCoursesPage({
 
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [activeStepId, setActiveStepId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    setTab('all');
+    setActiveCourseId(null);
+    setActiveStepId(null);
+    setSearch('');
+    setCatFilter('Все');
+    setSelectedSubId(null);
+    setSelectedKeyword(null);
+    setLevelFilter('ALL');
+    setStepTypeFilter('ALL');
+    setShowFilters(false);
+    setShowCloudMap(true);
+  }, [resetSignal]);
 
   // Интерактивное состояние для разных типов шагов
   const [editorCode, setEditorCode] = useState('');
@@ -1640,6 +1657,7 @@ export function CustomCoursesPage({
               onSelectSubDomain={handleSelectSubDomain}
               onSelectKeyword={handleSelectKeyword}
               onResetFilters={resetAllFilters}
+              resetSignal={resetSignal}
             />
           )}
 

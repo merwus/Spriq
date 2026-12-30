@@ -52,6 +52,7 @@ interface CourseCloudMapProps {
   onSelectSubDomain: (category: string, sub: CloudSubDomain | null) => void;
   onSelectKeyword: (keyword: string | null, category?: string) => void;
   onResetFilters: () => void;
+  resetSignal?: number;
 }
 
 interface DomainStyle {
@@ -226,6 +227,7 @@ export function CourseCloudMap({
   onSelectSubDomain,
   onSelectKeyword,
   onResetFilters,
+  resetSignal = 0,
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
   const isMobile = useIsMobileMap();
@@ -237,6 +239,13 @@ export function CourseCloudMap({
   const [drillCategory, setDrillCategory] = useState<string | null>(null);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
   const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    setDrillCategory(null);
+    setHoveredCat(null);
+    setHoveredSubId(null);
+  }, [resetSignal]);
 
   useEffect(() => {
     let active = true;

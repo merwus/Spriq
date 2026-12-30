@@ -96,6 +96,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [requestedLearningSection, setRequestedLearningSection] =
     useState<LearningSectionId | null>(null);
+  const [routeResetSeq, setRouteResetSeq] = useState<Partial<Record<RouteId, number>>>({});
   const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -166,6 +167,28 @@ export function App() {
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
+  }
+
+  function handleNavClick(targetRoute: RouteId) {
+    if (targetRoute === route) {
+      if (targetRoute === 'learning') {
+        saveLearningSection(null);
+        setRequestedLearningSection(null);
+      } else if (targetRoute === 'spriki') {
+        try {
+          window.localStorage.removeItem('spriq_spriki_section_v1');
+        } catch {
+          // ignore
+        }
+      }
+      setRouteResetSeq((prev) => ({
+        ...prev,
+        [targetRoute]: (prev[targetRoute] ?? 0) + 1,
+      }));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRoute(targetRoute);
   }
 
   function handlePaletteSelect(target: CommandPaletteTarget) {
@@ -408,7 +431,7 @@ export function App() {
           className="brand-row"
           title="Перейти во вкладку «Обзор»"
           aria-label="Spriq — перейти во вкладку Обзор"
-          onClick={() => setRoute('overview')}
+          onClick={() => handleNavClick('overview')}
         >
           <BrandMark size={34} />
           <div className="sidebar-label">
@@ -424,7 +447,7 @@ export function App() {
               type="button"
               title={item.label}
               className={`nav-item ${route === item.id ? 'active' : ''}`}
-              onClick={() => setRoute(item.id)}
+              onClick={() => handleNavClick(item.id)}
             >
               {item.icon}
               <span className="sidebar-label">{item.label}</span>
@@ -470,7 +493,7 @@ export function App() {
           type="button"
           className="mobile-brand-btn"
           aria-label="Spriq — перейти во вкладку Обзор"
-          onClick={() => setRoute('overview')}
+          onClick={() => handleNavClick('overview')}
         >
           <BrandMark size={28} />
           <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
@@ -545,6 +568,7 @@ export function App() {
                 onToast={showToast}
                 requestedSection={requestedLearningSection}
                 onClearRequestedSection={() => setRequestedLearningSection(null)}
+                resetSignal={routeResetSeq.learning ?? 0}
               />
             )}
 
@@ -555,6 +579,7 @@ export function App() {
                 onToggleHard={handleToggleHard}
                 onToast={showToast}
                 onOpenPro={() => setRoute('profile')}
+                resetSignal={routeResetSeq.defense ?? 0}
               />
             )}
 
@@ -569,6 +594,7 @@ export function App() {
                 onGameEnd={handleGameEnd}
                 onAnswer={handleMathAnswer}
                 onToast={showToast}
+                resetSignal={routeResetSeq.spriki ?? 0}
               />
             )}
 
@@ -578,6 +604,7 @@ export function App() {
                 userRole={authUser?.role ?? 'user'}
                 onStepSolved={handleCodeSolve}
                 onToast={showToast}
+                resetSignal={routeResetSeq.custom_courses ?? 0}
               />
             )}
 
@@ -637,7 +664,7 @@ export function App() {
             key={t.id}
             type="button"
             className={`mobile-nav-btn ${route === t.id ? 'active' : ''}`}
-            onClick={() => setRoute(t.id)}
+            onClick={() => handleNavClick(t.id)}
           >
             {t.icon}
             <span>{t.label}</span>
