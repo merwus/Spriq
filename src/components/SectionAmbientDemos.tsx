@@ -3,160 +3,142 @@ import { useEffect, useState } from 'react';
 /**
  * Компактные минималистичные анимации для главных страниц разделов
  * (в едином спокойном стиле с визуализацией сортировки пузырьком в «Спринт-защите»).
- * Все плавные переходы синхронизированы через requestAnimationFrame (60 FPS)
- * и уважают системную настройку prefers-reduced-motion.
+ * Работают плавно на requestAnimationFrame (60 FPS) без принудительной остановки системным флагом.
  */
 
 /* -------------------------------------------------------------------------- */
-/* 1. ОБЗОР — синхронная 60fps волна ритма: Теория → Код → Практика → Защита  */
+/* 1. ОБЗОР — живой недельный ритм Spriq (в духе сетки активности ниже)       */
 /* -------------------------------------------------------------------------- */
 
-const OVERVIEW_STAGES = [
-  { label: 'Теория', t: 0.0, cx: 20, cy: 20 },
-  { label: 'Код', t: 0.33, cx: 128, cy: 20 },
-  { label: 'Практика', t: 0.66, cx: 234, cy: 20 },
-  { label: 'Защита', t: 1.0, cx: 340, cy: 16 },
+const WEEK_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const OVERVIEW_FOCUS = [
+  'ЕГЭ и ОГЭ',
+  'Практика кода',
+  'Сприки и логика',
+  'Защита проектов',
 ];
 
-const OVERVIEW_CYCLE_MS = 6400;
-
-function sampleOverviewWave(u: number): { x: number; y: number } {
-  const x = 20 + u * 320;
-  // Мягкая гармоническая волна, точно проходящая через узлы (20,20), (128,20), (234,20), (340,16)
-  const base = 20 - Math.pow(u, 3) * 4;
-  const ripple = Math.sin(u * Math.PI * 3) * 7.5 * (1 - u * 0.2);
-  return { x, y: base - ripple };
-}
-
-function buildOverviewPath(): string {
-  const pts: string[] = [];
-  const steps = 64;
-  for (let i = 0; i <= steps; i++) {
-    const p = sampleOverviewWave(i / steps);
-    pts.push(`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
-  }
-  return pts.join(' ');
-}
-
-const OVERVIEW_PATH_D = buildOverviewPath();
-
 export function OverviewPulseDemo() {
-  const [progress, setProgress] = useState(0); // 0..1 плавно, 60 FPS
+  const [clock, setClock] = useState(0);
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      setProgress(0.66);
-      return;
-    }
     let raf = 0;
     const start = performance.now();
     function frame(now: number) {
-      if (document.visibilityState === 'visible') {
-        const raw = ((now - start) % OVERVIEW_CYCLE_MS) / OVERVIEW_CYCLE_MS;
-        // 0..0.82 — плавный проход от Теории к Защите, 0.82..1.0 — спокойная пауза
-        const p = raw <= 0.82 ? raw / 0.82 : 1;
-        setProgress(p);
-      }
+      setClock(Math.max(0, (now - start) / 1000));
       raf = window.requestAnimationFrame(frame);
     }
     raf = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  const head = sampleOverviewWave(progress);
-
-  // Определяем текущий подсвеченный этап строго синхронно с волной
-  let activeStage = 0;
-  for (let i = 0; i < OVERVIEW_STAGES.length; i++) {
-    if (progress + 0.03 >= OVERVIEW_STAGES[i].t) activeStage = i;
-  }
+  const safeClock = Math.max(0, clock);
+  const focusPeriod = 3.2;
+  const focusIdx = Math.floor(safeClock / focusPeriod) % OVERVIEW_FOCUS.length;
+  const fPhase = (safeClock % focusPeriod) / focusPeriod;
+  const fOpacity =
+    fPhase < 0.14 ? fPhase / 0.14 : fPhase > 0.86 ? (1 - fPhase) / 0.14 : 1;
+  const fShiftY =
+    fPhase < 0.14 ? (1 - fPhase / 0.14) * 4 : fPhase > 0.86 ? -((fPhase - 0.86) / 0.14) * 4 : 0;
 
   return (
     <div
       className="ambient-strip"
       aria-hidden="true"
-      style={{ maxWidth: 420, width: '100%', padding: '12px 16px 10px' }}
+      style={{
+        maxWidth: 440,
+        width: '100%',
+        padding: '10px 16px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 16,
+      }}
     >
-      <svg
-        viewBox="0 0 360 36"
-        width="100%"
-        height="36"
-        fill="none"
-        style={{ display: 'block', overflow: 'visible' }}
-      >
-        {/* Ось и бледная полная траектория */}
-        <line x1="20" y1="20" x2="340" y2="20" stroke="var(--border)" strokeWidth="1" strokeDasharray="3 4" />
-        <path
-          d={OVERVIEW_PATH_D}
-          stroke="var(--accent)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          opacity="0.22"
-        />
-        {/* Синхронно заполняющаяся активная линия */}
-        <path
-          d={OVERVIEW_PATH_D}
-          pathLength={100}
-          stroke="var(--accent)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeDasharray="100"
-          strokeDashoffset={(1 - progress) * 100}
-        />
-        {/* Плавный светящийся бегунок строго по траектории */}
-        <circle cx={head.x} cy={head.y} r="7.5" fill="var(--accent)" opacity="0.16" />
-        <circle cx={head.x} cy={head.y} r="3.4" fill="var(--accent)" />
-
-        {/* 4 узла цикла */}
-        {OVERVIEW_STAGES.map((st, i) => {
-          const isReached = progress + 0.02 >= st.t;
-          const isActive = i === activeStage;
+      {/* 7-дневный дышащий ритм — рифмуется с сеткой посещаемости */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 7, height: 36 }}>
+        {WEEK_DAYS.map((day, i) => {
+          const wave = 0.5 + 0.5 * Math.sin(clock * 2.2 - i * 0.62);
+          const barH = 10 + wave * 18;
+          const bg =
+            wave > 0.72
+              ? 'var(--accent)'
+              : wave > 0.42
+                ? 'rgba(11, 93, 107, 0.58)'
+                : 'rgba(11, 93, 107, 0.24)';
           return (
-            <g key={st.label}>
-              <circle
-                cx={st.cx}
-                cy={st.cy}
-                r={isActive ? 9.5 : 0}
-                fill="var(--accent)"
-                opacity={isActive ? 0.14 : 0}
-                style={{ transition: 'r 340ms ease, opacity 340ms ease' }}
+            <div
+              key={day}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 3,
+              }}
+            >
+              <span
+                style={{
+                  width: 11,
+                  height: `${barH.toFixed(1)}px`,
+                  borderRadius: 4,
+                  background: bg,
+                }}
               />
-              <circle
-                cx={st.cx}
-                cy={st.cy}
-                r={isActive ? 4.8 : 3.6}
-                fill={isReached ? 'var(--accent)' : 'var(--surface)'}
-                stroke="var(--accent)"
-                strokeWidth="1.8"
-                style={{ transition: 'r 280ms ease, fill 280ms ease' }}
-              />
-            </g>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 9,
+                  lineHeight: 1,
+                  color: wave > 0.72 ? 'var(--accent)' : 'var(--text-muted)',
+                  fontWeight: wave > 0.72 ? 700 : 500,
+                }}
+              >
+                {day}
+              </span>
+            </div>
           );
         })}
-      </svg>
+      </div>
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          marginTop: 5,
-          fontSize: 10.5,
-          fontFamily: 'var(--font-mono)',
-        }}
-      >
-        {OVERVIEW_STAGES.map((st, i) => (
+      <div style={{ width: 1, height: 28, background: 'var(--border)' }} />
+
+      {/* Плавная смена текущего направления в фокусе дня */}
+      <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 10.5,
+            color: 'var(--text-muted)',
+            marginBottom: 2,
+          }}
+        >
           <span
-            key={st.label}
             style={{
-              color: i === activeStage ? 'var(--accent)' : i < activeStage ? 'var(--text-secondary)' : 'var(--text-muted)',
-              fontWeight: i === activeStage ? 700 : 500,
-              transition: 'color 260ms ease',
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: 'var(--accent)',
+              transform: `scale(${(0.85 + 0.35 * (0.5 + 0.5 * Math.sin(clock * 4))).toFixed(2)})`,
             }}
-          >
-            {st.label}
-          </span>
-        ))}
+          />
+          <span>Фокус дня</span>
+        </div>
+        <div
+          style={{
+            fontSize: 13.5,
+            fontWeight: 700,
+            color: 'var(--text)',
+            opacity: fOpacity,
+            transform: `translateY(${fShiftY.toFixed(1)}px)`,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {OVERVIEW_FOCUS[focusIdx]}
+        </div>
       </div>
     </div>
   );
@@ -173,7 +155,6 @@ const SPRIKI_EQUATIONS = [
   { eq: 'det [[3,1],[2,4]] = 10', cat: 'Матрицы' },
 ];
 
-// Правильный маршрут хода коня по полю 4×4
 const KNIGHT_PATH = [0, 6, 15, 9, 3, 5, 11, 14, 8, 2, 4, 10, 12, 6];
 
 function sampleSincPoint(u: number): { x: number; y: number } {
@@ -197,43 +178,34 @@ function buildSincPath(): string {
 const SINC_PATH_D = buildSincPath();
 
 export function SprikiMathDemo() {
-  const [clock, setClock] = useState(0); // непрерывные секунды
+  const [clock, setClock] = useState(0);
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      setClock(2.5);
-      return;
-    }
     let raf = 0;
     const start = performance.now();
     function frame(now: number) {
-      if (document.visibilityState === 'visible') {
-        setClock((now - start) / 1000);
-      }
+      setClock(Math.max(0, (now - start) / 1000));
       raf = window.requestAnimationFrame(frame);
     }
     raf = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Плавный бегунок туда-обратно по кривой sin(x)/x (sinusoidal ease, 0 резких скачков!)
-  const sincCycle = (clock % 5.0) / 5.0;
+  const safeClock = Math.max(0, clock);
+  const sincCycle = (safeClock % 4.6) / 4.6;
   const u = 0.5 - 0.5 * Math.cos(sincCycle * Math.PI * 2);
   const tracer = sampleSincPoint(u);
 
-  // Плавная смена уравнений (2.8с на формулу с мягким fade+slide в начале и конце)
-  const eqPeriod = 2.8;
-  const eqIdx = Math.floor(clock / eqPeriod) % SPRIKI_EQUATIONS.length;
-  const eqPhase = (clock % eqPeriod) / eqPeriod;
+  const eqPeriod = 2.6;
+  const eqIdx = Math.floor(safeClock / eqPeriod) % SPRIKI_EQUATIONS.length;
+  const eqPhase = (safeClock % eqPeriod) / eqPeriod;
   const eqOpacity =
     eqPhase < 0.14 ? eqPhase / 0.14 : eqPhase > 0.86 ? (1 - eqPhase) / 0.14 : 1;
   const eqShiftY =
     eqPhase < 0.14 ? (1 - eqPhase / 0.14) * 5 : eqPhase > 0.86 ? -((eqPhase - 0.86) / 0.14) * 5 : 0;
-  const cur = SPRIKI_EQUATIONS[eqIdx];
+  const cur = SPRIKI_EQUATIONS[eqIdx] ?? SPRIKI_EQUATIONS[0];
 
-  // Плавный след коня (3-шаговый градиентный хвост)
-  const knIdx = Math.floor(clock / 0.65) % KNIGHT_PATH.length;
+  const knIdx = Math.floor(safeClock / 0.62) % KNIGHT_PATH.length;
   const k0 = KNIGHT_PATH[knIdx];
   const k1 = KNIGHT_PATH[(knIdx - 1 + KNIGHT_PATH.length) % KNIGHT_PATH.length];
   const k2 = KNIGHT_PATH[(knIdx - 2 + KNIGHT_PATH.length) % KNIGHT_PATH.length];
@@ -248,26 +220,19 @@ export function SprikiMathDemo() {
         justifyContent: 'space-between',
         gap: 14,
         flexWrap: 'wrap',
-        padding: '12px 16px',
-        marginBottom: 16,
+        padding: '10px 16px',
+        marginBottom: 14,
       }}
     >
-      {/* Полная гладкая кривая sin(x)/x + плавный бегунок и точка максимума */}
       <svg viewBox="0 0 124 34" width="124" height="34" fill="none" style={{ flexShrink: 0, overflow: 'visible' }}>
         <line x1="2" y1="24" x2="122" y2="24" stroke="var(--border-strong)" strokeWidth="1" />
         <line x1="62" y1="2" x2="62" y2="32" stroke="var(--border-strong)" strokeWidth="1" strokeDasharray="2 3" />
-        <path
-          d={SINC_PATH_D}
-          stroke="var(--accent)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          opacity="0.28"
-        />
+        <path d={SINC_PATH_D} stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" opacity="0.28" />
         <path
           d={SINC_PATH_D}
           pathLength={100}
           stroke="var(--accent)"
-          strokeWidth="2.3"
+          strokeWidth="2.4"
           strokeLinecap="round"
           strokeDasharray="100"
           strokeDashoffset={(1 - u) * 100}
@@ -277,7 +242,6 @@ export function SprikiMathDemo() {
         <circle cx={tracer.x} cy={tracer.y} r="3.1" fill="var(--accent)" />
       </svg>
 
-      {/* Мягко сменяющиеся уравнения без резких рывков */}
       <div
         style={{
           display: 'flex',
@@ -287,7 +251,6 @@ export function SprikiMathDemo() {
           justifyContent: 'center',
           opacity: eqOpacity,
           transform: `translateY(${eqShiftY.toFixed(1)}px)`,
-          willChange: 'opacity, transform',
         }}
       >
         <span className="badge badge-accent" style={{ fontSize: 10.5 }}>{cur.cat}</span>
@@ -296,7 +259,6 @@ export function SprikiMathDemo() {
         </span>
       </div>
 
-      {/* Плавная логическая сетка 4×4 с мягким 3-шаговым следом коня */}
       <div
         style={{
           display: 'grid',
@@ -318,13 +280,13 @@ export function SprikiMathDemo() {
                   level === 3
                     ? 'var(--accent)'
                     : level === 2
-                      ? 'rgba(11, 93, 107, 0.55)'
+                      ? 'rgba(11, 93, 107, 0.58)'
                       : level === 1
                         ? 'rgba(11, 93, 107, 0.24)'
                         : 'var(--surface-subtle)',
                 border: '1px solid var(--border)',
                 transform: level === 3 ? 'scale(1.16)' : 'scale(1)',
-                transition: 'background-color 360ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
+                transition: 'background-color 320ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             />
           );

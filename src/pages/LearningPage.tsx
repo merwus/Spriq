@@ -74,6 +74,17 @@ export function LearningPage({
     saveLearningSection(null);
   }, [resetSignal]);
 
+  useEffect(() => {
+    if (!section) {
+      document.documentElement.setAttribute('data-no-scroll', '1');
+    } else {
+      document.documentElement.removeAttribute('data-no-scroll');
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-no-scroll');
+    };
+  }, [section]);
+
   function openSection(next: LearningSectionId | null) {
     setSection(next);
     saveLearningSection(next);
@@ -85,10 +96,10 @@ export function LearningPage({
     return (
       <div>
         <Breadcrumbs items={[{ label: 'Обучение' }]} />
-        <div className="page-header">
+        <div className="page-header" style={{ marginBottom: 10 }}>
           <div>
-            <h1 className="page-title">Обучение</h1>
-            <p className="page-subtitle">
+            <h1 className="page-title" style={{ fontSize: 24 }}>Обучение</h1>
+            <p className="page-subtitle" style={{ fontSize: 13.5, marginTop: 4 }}>
               Единый учебный центр: подготовка к ЕГЭ и ОГЭ, программирование от фундамента до
               системного дизайна и интерактивные курсы иностранных языков.
             </p>
@@ -97,7 +108,7 @@ export function LearningPage({
 
         <LearningPeopleShowcase />
 
-        <div className="grid-2" style={{ gap: 16 }}>
+        <div className="grid-2" style={{ gap: 12 }}>
           <button
             type="button"
             className="card card-interactive"

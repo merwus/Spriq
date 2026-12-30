@@ -207,22 +207,6 @@ function useIsMobileMap(): boolean {
   return mobile;
 }
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduced(mq.matches);
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
-  return reduced;
-}
-
 function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return '7 дн.';
   try {
@@ -252,7 +236,6 @@ export function CourseCloudMap({
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
   const isMobile = useIsMobileMap();
-  const reduceMotion = usePrefersReducedMotion();
   const orientation = isMobile ? 'portrait' : 'landscape';
   const isAdmin = userRole === 'admin';
 
@@ -372,64 +355,27 @@ export function CourseCloudMap({
     setLiveLayout(layout);
   }, [demandByCat, orientation]);
 
-  // Главный цикл «водяной» физики и плавного расширения ячейки под курсором
+  // Главный цикл «водяной» физики и плавного расширения ячейки под курсором (работает постоянно, без блокировки системным флагом)
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
-    let lastIdlePaint = 0;
 
     function tick(ts: number) {
       const state = simRef.current;
-      if (!state) {
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const dt = Math.min(0.032, Math.max(0.004, (ts - lastTs) / 1000));
-      const isFocused = focusedCatRef.current !== null;
-      const hasWake = state.nodes.some(
-        (n) =>
-          Math.abs(n.wakeVx) +
-            Math.abs(n.wakeVy) +
-            Math.abs(n.wakeX) +
-            Math.abs(n.wakeY) +
-            Math.abs(n.bubbleAmp) +
-            Math.abs(n.bubbleVel) >
-          0.18,
-      );
-
-      // Когда карта в покое — лёгкое дыхание пузырьков ~30 FPS, при движении/наведении — 60 FPS!
-      if (!isFocused && !hasWake && !reduceMotion && ts - lastIdlePaint < 30) {
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      if (reduceMotion) {
+      if (state) {
+        const dt = Math.min(0.032, Math.max(0.004, (ts - lastTs) / 1000));
         lastTs = ts;
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      lastTs = ts;
-      lastIdlePaint = ts;
-
-      if (document.visibilityState === 'visible') {
         const { layout } = stepFluidVoronoi(state, dt, ts / 1000, focusedCatRef.current, false);
         setLiveLayout(layout);
+      } else {
+        lastTs = ts;
       }
       rafId = window.requestAnimationFrame(tick);
     }
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [reduceMotion]);
-
-  // При включённом prefers-reduced-motion мгновенно перестраиваем расширение без волн
-  useEffect(() => {
-    if (!reduceMotion || !simRef.current) return;
-    const { layout } = stepFluidVoronoi(simRef.current, 0.016, 0, focusedCat, true);
-    setLiveLayout(layout);
-  }, [focusedCat, reduceMotion]);
+  }, []);
 
   // Очистка старых затухших кругов на воде
   useEffect(() => {
@@ -454,17 +400,16 @@ export function CourseCloudMap({
   }, []);
 
   const spawnRipple = useCallback((x: number, y: number, force = false) => {
-    if (reduceMotion) return;
     const now = performance.now();
-    if (!force && now - lastRippleAtRef.current < 130) return;
+    if (!force && now - lastRippleAtRef.current < 95) return;
     lastRippleAtRef.current = now;
     const id = rippleSeqRef.current++;
-    setRipples((prev) => [...prev.slice(-3), { id, x, y, bornAt: now }]);
-  }, [reduceMotion]);
+    setRipples((prev) => [...prev.slice(-4), { id, x, y, bornAt: now }]);
+  }, []);
 
   const handleSvgMouseMove = useCallback(
     (e: React.MouseEvent<SVGSVGElement>) => {
-      if (isMobile || reduceMotion) return;
+      if (isMobile) return;
       const pt = toSvgPoint(e.clientX, e.clientY);
       const state = simRef.current;
       if (!pt || !state) return;
@@ -477,18 +422,19 @@ export function CourseCloudMap({
         const dx = pt.x - prev.x;
         const dy = pt.y - prev.y;
         const dist = Math.hypot(dx, dy);
-        if (dist >= 1.5) {
-          const vx = Math.max(-140, Math.min(140, (dx / dt) * 0.16));
-          const vy = Math.max(-140, Math.min(140, (dy / dt) * 0.16));
+        if (dist >= 1.0) {
+          const vx = Math.max(-160, Math.min(160, (dx / dt) * 0.2));
+          const vy = Math.max(-160, Math.min(160, (dy / dt) * 0.2));
           applyWaterImpulse(state, pt.x, pt.y, vx, vy);
-          if (dist >= 14) spawnRipple(pt.x, pt.y);
+          if (dist >= 10) spawnRipple(pt.x, pt.y);
         }
       } else {
+        applyWaterImpulse(state, pt.x, pt.y, 0, 0);
         spawnRipple(pt.x, pt.y, true);
       }
       lastCursorRef.current = { x: pt.x, y: pt.y, t: now };
     },
-    [isMobile, reduceMotion, toSvgPoint, spawnRipple],
+    [isMobile, toSvgPoint, spawnRipple],
   );
 
   // Какие направления подсвечены
@@ -905,7 +851,7 @@ export function CourseCloudMap({
           </g>
 
           {/* Деликатный блик воды под курсором */}
-          {cursorSpot && !reduceMotion && (
+          {cursorSpot && (
             <rect
               x={0}
               y={0}
@@ -917,14 +863,14 @@ export function CourseCloudMap({
           )}
 
           {/* Расходящиеся круги на воде при движении и кликах */}
-          {!reduceMotion && ripples.map((rp) => (
+          {ripples.map((rp) => (
             <circle
               key={rp.id}
               cx={rp.x}
               cy={rp.y}
-              r={6}
+              r={7}
               fill="none"
-              stroke={isDark ? 'rgba(94, 234, 212, 0.55)' : 'rgba(255, 255, 255, 0.78)'}
+              stroke={isDark ? 'rgba(94, 234, 212, 0.7)' : 'rgba(11, 93, 107, 0.42)'}
               className="water-ripple-ring"
             />
           ))}

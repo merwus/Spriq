@@ -1224,10 +1224,9 @@ export function applyWaterImpulse(
     const ix = (dx / dist) * 26 * pushScale * falloff + cursorVx * 0.34 * falloff;
     const iy = (dy / dist) * 26 * pushScale * falloff + cursorVy * 0.34 * falloff;
 
-    node.wakeVx = Math.max(-78, Math.min(78, node.wakeVx + ix));
-    node.wakeVy = Math.max(-78, Math.min(78, node.wakeVy + iy));
-    node.bubbleVel = Math.min(24, node.bubbleVel + 10.5 * pushScale * falloff);
-    node.bubbleAmp = Math.min(7.2, node.bubbleAmp + 2.4 * pushScale * falloff);
+    node.wakeVx = Math.max(-92, Math.min(92, node.wakeVx + ix * 1.25));
+    node.wakeVy = Math.max(-92, Math.min(92, node.wakeVy + iy * 1.25));
+    node.bubbleAmp = Math.min(8.4, node.bubbleAmp + 3.0 * pushScale * falloff);
   }
 }
 
@@ -1456,7 +1455,7 @@ export function stepFluidVoronoi(
   const cells: VoronoiDomainCell[] = nodes.map((n, idx) => {
     const poly = polygons[idx];
     const insetPoly = insetConvexPolygon(poly, isPortrait ? 3.0 : 2.8);
-    const ambientAmp = reduceMotion ? 0 : 1.15;
+    const ambientAmp = reduceMotion ? 0 : 1.75;
     const softPath = polygonToSoftCloudPath(
       insetPoly,
       isPortrait ? 16 : 14,

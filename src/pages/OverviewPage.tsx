@@ -90,18 +90,18 @@ export function OverviewPage({
         margin: '0 auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: 30,
-        paddingTop: 24,
-        paddingBottom: 24,
+        gap: 18,
+        paddingTop: 8,
+        paddingBottom: 8,
       }}
     >
       {/* Минималистичный Hero с акцентом на логотип и название Spriq */}
-      <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}>
-          <BrandMark size={64} />
+      <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+          <BrandMark size={56} />
           <h1
             style={{
-              fontSize: 54,
+              fontSize: 48,
               fontWeight: 800,
               letterSpacing: '-0.045em',
               lineHeight: 1,
@@ -115,10 +115,10 @@ export function OverviewPage({
         <p
           style={{
             margin: 0,
-            fontSize: 16,
+            fontSize: 15,
             color: 'var(--text-secondary)',
             maxWidth: 460,
-            lineHeight: 1.55,
+            lineHeight: 1.48,
           }}
         >
           Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
@@ -126,15 +126,15 @@ export function OverviewPage({
 
         <OverviewPulseDemo />
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 2 }}>
           <button
             type="button"
             className="btn btn-primary btn-lg"
             onClick={() => onResumeLearning(lastSpot)}
             style={{
-              minWidth: 290,
-              padding: '16px 30px',
-              fontSize: 16.5,
+              minWidth: 270,
+              padding: '13px 26px',
+              fontSize: 15.5,
               fontWeight: 700,
               borderRadius: 'var(--radius-md)',
               boxShadow: 'var(--shadow-sm)',

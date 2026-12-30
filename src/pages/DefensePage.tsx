@@ -83,6 +83,17 @@ export function DefensePage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (!analyzing && !result) {
+      document.documentElement.setAttribute('data-no-scroll', '1');
+    } else {
+      document.documentElement.removeAttribute('data-no-scroll');
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-no-scroll');
+    };
+  }, [analyzing, result]);
+
+  useEffect(() => {
     if (!resetSignal) return;
     setResult(null);
     setDocName(BUBBLE_SORT_FILENAME);
@@ -232,18 +243,16 @@ export function DefensePage({
         </div>
       </div>
 
-      {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (всё на одном экране при 100%) */}
+      {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (только показ, без скролла на десктопе) */}
       {!analyzing && !result && (
         <div className="defense-entry-grid">
           <DefenseBubbleDemo
             docName={docName}
             text={text}
-            onChangeDocName={setDocName}
-            onChangeText={setText}
           />
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Большая контрастная кнопка загрузки документа НАД выбором формата */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* Спокойная фирменная кнопка загрузки документа НАД выбором формата */}
             <div>
               <input
                 ref={fileInputRef}
@@ -261,50 +270,50 @@ export function DefensePage({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 14,
-                  padding: '20px 24px',
+                  gap: 12,
+                  padding: '14px 18px',
                   borderRadius: 'var(--radius-lg)',
-                  border: 'none',
+                  border: '1.5px solid var(--accent-border)',
                   cursor: uploading ? 'wait' : 'pointer',
-                  background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
-                  color: '#ffffff',
-                  boxShadow: '0 10px 26px rgba(194, 65, 12, 0.34)',
-                  transition: 'transform 160ms ease, box-shadow 160ms ease',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--text)',
+                  boxShadow: 'var(--shadow-xs)',
+                  transition: 'background-color 160ms ease, border-color 160ms ease',
                   textAlign: 'left',
                 }}
               >
                 <span
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: 'rgba(255, 255, 255, 0.2)',
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'var(--accent)',
+                    color: '#ffffff',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  {uploading ? <Loader2 size={22} className="spin" /> : <Upload size={22} />}
+                  {uploading ? <Loader2 size={20} className="spin" /> : <Upload size={20} />}
                 </span>
-                <span>
-                  <span style={{ display: 'block', fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 15.5, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--accent)' }}>
                     {uploading ? 'Загружаем документ…' : 'Загрузить свой документ'}
                   </span>
-                  <span style={{ display: 'block', fontSize: 12.5, opacity: 0.9, marginTop: 2 }}>
-                    PDF, DOCX, TXT, MD или исходный код • файл: {docName}
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    PDF, DOCX, TXT, MD или код • {docName}
                   </span>
                 </span>
               </button>
-              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '7px 4px 0' }}>
-                TXT, MD и код читаются прямо в браузере; PDF и DOCX — через Python backend. Файлы не
-                сохраняются на диск (152-ФЗ).
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '5px 4px 0' }}>
+                TXT, MD и код читаются локально; PDF и DOCX — через Python backend (152-ФЗ).
               </p>
             </div>
 
-            <div className="card">
-              <h2 className="section-title">Формат принятия работы</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="card" style={{ padding: '14px 16px' }}>
+              <h2 className="section-title" style={{ marginBottom: 8 }}>Формат принятия работы</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {MODE_OPTIONS.map((opt) => {
                   const active = mode === opt.id;
                   return (
@@ -314,17 +323,17 @@ export function DefensePage({
                       onClick={() => setMode(opt.id)}
                       style={{
                         textAlign: 'left',
-                        padding: '13px 14px',
+                        padding: '10px 12px',
                         borderRadius: 'var(--radius-md)',
                         border: `1.5px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
                         background: active ? 'var(--accent-soft)' : 'var(--surface)',
                         cursor: 'pointer',
                       }}
                     >
-                      <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)' }}>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text)' }}>
                         {opt.title}
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 1 }}>
                         {opt.desc}
                       </div>
                     </button>
@@ -333,13 +342,13 @@ export function DefensePage({
               </div>
 
               {mode === 'custom' && (
-                <div style={{ marginTop: 12 }}>
-                  <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                <div style={{ marginTop: 10 }}>
+                  <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
                     Уточните, какой вид подготовки вам нужен
                   </label>
                   <textarea
                     className="textarea"
-                    style={{ minHeight: 82 }}
+                    style={{ minHeight: 68 }}
                     value={customPrompt}
                     onChange={(e) => setCustomPrompt(e.target.value)}
                     placeholder="Например: Техническое интервью backend-разработчика, фокус на отказоустойчивость и цифры..."
@@ -350,7 +359,7 @@ export function DefensePage({
               <button
                 type="button"
                 className="btn btn-primary btn-lg"
-                style={{ width: '100%', marginTop: 18 }}
+                style={{ width: '100%', marginTop: 12, padding: '10px 18px', fontSize: 14.5 }}
                 onClick={() => void handleGenerate()}
                 disabled={!canStart}
               >
@@ -383,8 +392,8 @@ export function DefensePage({
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
                 <Cpu size={14} /> Открытые модели Transformers
               </div>
-              Используются открытые модели Hugging Face Transformers (без Qwen API) с автоматическим
-              разделением отчёта на смысловые разделы и генерацией вопросов с вариантами ответа.
+              Используются открытые модели Hugging Face Transformers с автоматическим разделением
+              отчёта на смысловые разделы и генерацией вопросов с вариантами ответа.
             </div>
           </div>
         </div>

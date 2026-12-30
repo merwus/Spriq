@@ -163,7 +163,7 @@ a:focus-visible {
 }
 
 .sidebar:hover,
-.sidebar:focus-within,
+.sidebar:has(:focus-visible),
 .sidebar.pinned {
   width: var(--sidebar-w);
   box-shadow: var(--shadow-md);
@@ -184,7 +184,7 @@ a:focus-visible {
 }
 
 .sidebar:hover .sidebar-label,
-.sidebar:focus-within .sidebar-label,
+.sidebar:has(:focus-visible) .sidebar-label,
 .sidebar.pinned .sidebar-label {
   opacity: 1;
   pointer-events: auto;
@@ -431,8 +431,21 @@ a:focus-visible {
   width: 100%;
   max-width: 1060px;
   margin: 0 auto;
-  padding: 28px 32px 48px;
+  padding: 20px 32px 36px;
   animation: fadeSlide 0.2s ease;
+}
+
+@media (min-width: 961px) and (min-height: 680px) {
+  html[data-no-scroll='1'],
+  html[data-no-scroll='1'] body {
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  html[data-no-scroll='1'] .main-content {
+    padding-top: 14px;
+    padding-bottom: 16px;
+  }
 }
 
 @keyframes fadeSlide {
@@ -1435,14 +1448,14 @@ a:focus-visible {
 
 @keyframes waterRippleExpand {
   0% {
-    r: 6;
-    opacity: 0.42;
-    stroke-width: 2.2;
+    r: 7;
+    opacity: 0.62;
+    stroke-width: 2.8;
   }
   100% {
-    r: 105;
+    r: 122;
     opacity: 0;
-    stroke-width: 0.6;
+    stroke-width: 0.7;
   }
 }
 
@@ -1463,14 +1476,5 @@ a:focus-visible {
 
 .water-ripple-ring {
   pointer-events: none;
-  animation: waterRippleExpand 860ms cubic-bezier(0.18, 0.82, 0.32, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ambient-wave-runner,
-  .ambient-dot-halo,
-  .ambient-fade-swap,
-  .water-ripple-ring {
-    animation: none !important;
-  }
+  animation: waterRippleExpand 920ms cubic-bezier(0.18, 0.82, 0.32, 1) forwards;
 }

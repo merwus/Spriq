@@ -130,6 +130,21 @@ export function App() {
     document.documentElement.setAttribute('data-theme', data.theme);
   }, [data.theme]);
 
+  // На главном экране «Обзора» отключаем лишний скролл/люфт окна на десктопе.
+  // Для Learning, Defense и Spriki этот атрибут дополнительно регулируют сами страницы.
+  useEffect(() => {
+    if (route === 'overview') {
+      document.documentElement.setAttribute('data-no-scroll', '1');
+    } else if (route === 'custom_courses' || route === 'profile') {
+      document.documentElement.removeAttribute('data-no-scroll');
+    }
+    return () => {
+      if (route === 'overview') {
+        document.documentElement.removeAttribute('data-no-scroll');
+      }
+    };
+  }, [route]);
+
   useEffect(() => {
     let active = true;
     void fetchBackendHealth().then((health) => {
@@ -431,7 +446,10 @@ export function App() {
           className="brand-row"
           title="Перейти во вкладку «Обзор»"
           aria-label="Spriq — перейти во вкладку Обзор"
-          onClick={() => handleNavClick('overview')}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            handleNavClick('overview');
+          }}
         >
           <BrandMark size={34} />
           <div className="sidebar-label">
@@ -447,7 +465,10 @@ export function App() {
               type="button"
               title={item.label}
               className={`nav-item ${route === item.id ? 'active' : ''}`}
-              onClick={() => handleNavClick(item.id)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleNavClick(item.id);
+              }}
             >
               {item.icon}
               <span className="sidebar-label">{item.label}</span>
@@ -461,7 +482,10 @@ export function App() {
             type="button"
             className="nav-item"
             title={sidebarPinned ? 'Открепить панель' : 'Закрепить панель'}
-            onClick={() => setSidebarPinned((p) => !p)}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              setSidebarPinned((p) => !p);
+            }}
           >
             {sidebarPinned ? <PinOff size={18} strokeWidth={1.8} /> : <Pin size={18} strokeWidth={1.8} />}
             <span className="sidebar-label">
@@ -472,12 +496,13 @@ export function App() {
             type="button"
             className="nav-item"
             title={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-            onClick={() =>
+            onClick={(e) => {
+              e.currentTarget.blur();
               setData((prev) => ({
                 ...prev,
                 theme: prev.theme === 'dark' ? 'light' : 'dark',
-              }))
-            }
+              }));
+            }}
           >
             {data.theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
             <span className="sidebar-label">

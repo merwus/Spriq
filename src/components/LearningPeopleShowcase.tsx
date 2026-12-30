@@ -490,63 +490,72 @@ function SceneLanguages({ t }: { t: number }) {
 /* -------------------------------------------------------------------------- */
 
 export function LearningPeopleShowcase() {
-  const [sceneIdx, setSceneIdx] = useState(0);
-  const [t, setT] = useState(0); // 0..1 внутри текущей 5-секундной сцены
+  const [elapsedTotal, setElapsedTotal] = useState(0);
+  const startRef = useState(() => ({ t0: performance.now() }))[0];
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      setT(0.55);
-      return;
-    }
     let raf = 0;
-    let sceneStart = performance.now();
-    let lastElapsed = 0;
-    let localIdx = sceneIdx;
-
     function tick(now: number) {
-      if (document.visibilityState === 'visible') {
-        const elapsed = now - sceneStart;
-        if (elapsed >= SCENE_DURATION_MS) {
-          localIdx = (localIdx + 1) % SCENES.length;
-          sceneStart = now;
-          lastElapsed = 0;
-          setSceneIdx(localIdx);
-          setT(0);
-        } else {
-          lastElapsed = elapsed;
-          setT(elapsed / SCENE_DURATION_MS);
-        }
-      } else {
-        sceneStart = now - lastElapsed;
-      }
+      setElapsedTotal(Math.max(0, now - startRef.t0));
       raf = window.requestAnimationFrame(tick);
     }
-
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [sceneIdx]);
+  }, [startRef]);
 
-  const active = SCENES[sceneIdx];
+  const totalCycle = SCENE_DURATION_MS * SCENES.length;
+  const cyclePos = elapsedTotal % totalCycle;
+  const sceneIdx = Math.floor(cyclePos / SCENE_DURATION_MS) % SCENES.length;
+  const t = (cyclePos % SCENE_DURATION_MS) / SCENE_DURATION_MS;
+
+  function jumpToScene(idx: number) {
+    startRef.t0 = performance.now() - idx * SCENE_DURATION_MS;
+    setElapsedTotal(idx * SCENE_DURATION_MS);
+  }
 
   return (
     <div
       className="card"
       style={{
-        padding: '12px 16px 10px',
-        marginBottom: 18,
+        padding: '8px 14px 10px',
+        marginBottom: 14,
         overflow: 'hidden',
       }}
     >
+      {/* Все 4 сцены смонтированы одновременно — плавный перекрёстный fade + glide без рывков */}
       <div
-        key={active.id}
-        className="ambient-fade-swap"
-        style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 140 }}
+        style={{
+          position: 'relative',
+          height: 126,
+          width: '100%',
+        }}
       >
-        {active.id === 'oge' && <SceneOge t={t} />}
-        {active.id === 'ege' && <SceneEge t={t} />}
-        {active.id === 'code' && <SceneCode t={t} />}
-        {active.id === 'languages' && <SceneLanguages t={t} />}
+        {SCENES.map((sc, i) => {
+          const isCur = i === sceneIdx;
+          const sceneT = isCur ? t : i === (sceneIdx - 1 + SCENES.length) % SCENES.length ? 1 : 0;
+          return (
+            <div
+              key={sc.id}
+              aria-hidden={!isCur}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                opacity: isCur ? 1 : 0,
+                transform: isCur ? 'translateY(0) scale(1)' : 'translateY(8px) scale(0.985)',
+                transition: 'opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), transform 680ms cubic-bezier(0.22, 1, 0.36, 1)',
+                pointerEvents: 'none',
+              }}
+            >
+              {sc.id === 'oge' && <SceneOge t={sceneT} />}
+              {sc.id === 'ege' && <SceneEge t={sceneT} />}
+              {sc.id === 'code' && <SceneCode t={sceneT} />}
+              {sc.id === 'languages' && <SceneLanguages t={sceneT} />}
+            </div>
+          );
+        })}
       </div>
 
       {/* Подписи по порядку с плавным 5-секундным индикатором */}
@@ -555,8 +564,8 @@ export function LearningPeopleShowcase() {
           display: 'grid',
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           gap: 8,
-          marginTop: 8,
-          paddingTop: 10,
+          marginTop: 6,
+          paddingTop: 8,
           borderTop: '1px solid var(--border)',
         }}
       >
@@ -566,10 +575,7 @@ export function LearningPeopleShowcase() {
             <button
               key={sc.id}
               type="button"
-              onClick={() => {
-                setSceneIdx(i);
-                setT(0);
-              }}
+              onClick={() => jumpToScene(i)}
               style={{
                 border: 'none',
                 background: 'transparent',
@@ -587,7 +593,7 @@ export function LearningPeopleShowcase() {
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  transition: 'color 220ms ease',
+                  transition: 'color 260ms ease',
                 }}
               >
                 {sc.label}

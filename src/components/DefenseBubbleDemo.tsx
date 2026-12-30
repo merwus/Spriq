@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  Edit3,
-  Pause,
-  Play,
-  RotateCcw,
   Terminal,
   XCircle,
 } from 'lucide-react';
@@ -185,32 +181,24 @@ function highlightPythonLine(line: string): React.ReactNode {
 interface DefenseBubbleDemoProps {
   docName: string;
   text: string;
-  onChangeDocName: (name: string) => void;
-  onChangeText: (text: string) => void;
 }
 
 export function DefenseBubbleDemo({
   docName,
   text,
-  onChangeDocName,
-  onChangeText,
 }: DefenseBubbleDemoProps) {
-  const [editingManual, setEditingManual] = useState(false);
-
-  // Визуализация сортировки пузырьком
+  // Визуализация сортировки пузырьком (только просмотр, без интерактива)
   const steps = useMemo(() => buildBubbleSortSteps(INITIAL_DATA), []);
   const [stepIdx, setStepIdx] = useState(0);
-  const [sortPlaying, setSortPlaying] = useState(true);
 
   useEffect(() => {
-    if (!sortPlaying) return;
     const isLast = stepIdx >= steps.length - 1;
     const delay = isLast ? 1800 : steps[stepIdx].swapped ? 520 : 380;
     const timer = window.setTimeout(() => {
       setStepIdx((prev) => (prev + 1 >= steps.length ? 0 : prev + 1));
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [sortPlaying, stepIdx, steps]);
+  }, [stepIdx, steps]);
 
   const curStep = steps[stepIdx] ?? steps[0];
 
@@ -288,162 +276,62 @@ export function DefenseBubbleDemo({
               </span>
             )}
           </div>
-
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button
-              type="button"
-              onClick={() => setEditingManual((v) => !v)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '2px 7px',
-                borderRadius: 5,
-                border: '1px solid #30363d',
-                background: editingManual ? '#1f6feb' : '#21262d',
-                color: '#e6edf3',
-                fontSize: 10.5,
-                cursor: 'pointer',
-              }}
-            >
-              <Edit3 size={10} /> {editingManual ? 'Просмотр' : 'Править'}
-            </button>
-            {isCustomContent && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeDocName(BUBBLE_SORT_FILENAME);
-                  onChangeText(BUBBLE_SORT_CODE);
-                  setEditingManual(false);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '2px 7px',
-                  borderRadius: 5,
-                  border: '1px solid #30363d',
-                  background: '#21262d',
-                  color: '#cbd5e1',
-                  fontSize: 10.5,
-                  cursor: 'pointer',
-                }}
-              >
-                <RotateCcw size={10} /> К примеру
-              </button>
-            )}
-          </div>
+          <span className="mono" style={{ fontSize: 9.5, color: '#8b949e' }}>
+            Предпросмотр
+          </span>
         </div>
 
-        {editingManual ? (
-          <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <input
-              value={docName}
-              onChange={(e) => onChangeDocName(e.target.value)}
-              placeholder="Название документа"
-              className="mono"
-              style={{
-                background: '#010409',
-                color: '#e6edf3',
-                border: '1px solid #30363d',
-                borderRadius: 5,
-                padding: '5px 8px',
-                fontSize: 11.5,
-              }}
-            />
-            <textarea
-              value={text}
-              onChange={(e) => onChangeText(e.target.value)}
-              className="mono"
-              rows={9}
-              style={{
-                background: '#010409',
-                color: '#e6edf3',
-                border: '1px solid #30363d',
-                borderRadius: 5,
-                padding: '7px 10px',
-                fontSize: 11,
-                lineHeight: 1.42,
-                resize: 'vertical',
-              }}
-            />
+        <div style={{ padding: '6px 0 5px', overflowX: 'hidden', userSelect: 'none' }}>
+          <div className="mono" style={{ fontSize: 10.6, lineHeight: 1.3 }}>
+            {text.split('\n').slice(0, 14).map((line, i) => (
+              <div
+                key={i}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '28px 1fr',
+                  padding: '0 10px 0 0',
+                }}
+              >
+                <span style={{ textAlign: 'right', paddingRight: 9, color: '#484f58', userSelect: 'none' }}>
+                  {i + 1}
+                </span>
+                <span style={{ whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {docName.endsWith('.py') ? highlightPythonLine(line) : line}
+                </span>
+              </div>
+            ))}
+            {text.split('\n').length > 14 && (
+              <div style={{ padding: '2px 10px 0 28px', color: '#8b949e', fontSize: 10 }}>
+                … ещё {text.split('\n').length - 14} строк
+              </div>
+            )}
           </div>
-        ) : (
-          <div style={{ padding: '6px 0 5px', overflowX: 'auto' }}>
-            <div className="mono" style={{ fontSize: 10.8, lineHeight: 1.32 }}>
-              {text.split('\n').slice(0, 14).map((line, i) => (
-                <div
-                  key={i}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '28px 1fr',
-                    padding: '0 10px 0 0',
-                  }}
-                >
-                  <span style={{ textAlign: 'right', paddingRight: 9, color: '#484f58', userSelect: 'none' }}>
-                    {i + 1}
-                  </span>
-                  <span style={{ whiteSpace: 'pre' }}>
-                    {docName.endsWith('.py') ? highlightPythonLine(line) : line}
-                  </span>
-                </div>
-              ))}
-              {text.split('\n').length > 14 && (
-                <div style={{ padding: '2px 10px 0 28px', color: '#8b949e', fontSize: 10 }}>
-                  … ещё {text.split('\n').length - 14} строк (нажмите «Править»)
-                </div>
-              )}
-            </div>
-            <div style={{ marginTop: 5, padding: '4px 10px 0', borderTop: '1px dashed #262b33', fontSize: 10.5, color: '#34d399' }} className="mono">
-              $ python3 bubble_sort.py → [1, 2, 3, 4, 6, 7, 8, 9]
-            </div>
+          <div style={{ marginTop: 5, padding: '4px 10px 0', borderTop: '1px dashed #262b33', fontSize: 10.5, color: '#34d399' }} className="mono">
+            $ python3 bubble_sort.py → [1, 2, 3, 4, 6, 7, 8, 9]
           </div>
-        )}
+        </div>
       </div>
 
-      {/* 2. Компактная анимация-визуализация сортировки пузырьком */}
-      <div className="card" style={{ padding: '9px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {/* 2. Компактная анимация-визуализация сортировки пузырьком (автопоказ) */}
+      <div className="card" style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 5 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 12.5 }}>Визуализация</strong>
             <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{curStep.note}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span className="badge mono" style={{ fontSize: 10, padding: '1px 6px' }}>
-              {curStep.comparisons} / {curStep.swaps}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ padding: '2px 6px' }}
-              onClick={() => setSortPlaying((p) => !p)}
-              aria-label={sortPlaying ? 'Пауза' : 'Пуск'}
-            >
-              {sortPlaying ? <Pause size={11} /> : <Play size={11} />}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '2px 6px' }}
-              onClick={() => {
-                setStepIdx(0);
-                setSortPlaying(true);
-              }}
-              aria-label="Сначала"
-            >
-              <RotateCcw size={11} />
-            </button>
-          </div>
+          <span className="badge mono" style={{ fontSize: 10, padding: '1px 6px' }}>
+            {curStep.comparisons} / {curStep.swaps}
+          </span>
         </div>
 
         <div
           style={{
-            height: 70,
+            height: 68,
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'space-between',
             gap: 7,
-            padding: '6px 9px 4px',
+            padding: '10px 9px 4px',
             borderRadius: 'var(--radius-sm)',
             background: 'var(--surface-subtle)',
             border: '1px solid var(--border)',
@@ -455,7 +343,7 @@ export function DefenseBubbleDemo({
               (curStep.comparing[0] === idx || curStep.comparing[1] === idx);
             const isSwapping = isComparing && curStep.swapped;
             const isSorted = idx >= curStep.sortedFrom;
-            const heightPct = Math.round((val / 9) * 82) + 18;
+            const heightPct = Math.round((val / 9) * 58) + 14;
 
             let bg = 'linear-gradient(180deg, #0d9488 0%, #0f766e 100%)';
             if (isSorted) bg = 'linear-gradient(180deg, #10b981 0%, #059669 100%)';
@@ -485,9 +373,9 @@ export function DefenseBubbleDemo({
                     borderRadius: '5px 5px 2px 2px',
                     background: bg,
                     transform: isSwapping
-                      ? 'translateY(-4px) scaleX(1.05)'
+                      ? 'translateY(-2px) scaleX(1.04)'
                       : isComparing
-                        ? 'translateY(-2px)'
+                        ? 'translateY(-1px)'
                         : 'translateY(0)',
                     transition: 'height 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms ease, background 180ms ease',
                   }}
@@ -517,11 +405,11 @@ export function DefenseBubbleDemo({
       <div
         className="card"
         style={{
-          padding: '9px 12px',
-          minHeight: 152,
+          padding: '8px 12px',
+          minHeight: 136,
           display: 'flex',
           flexDirection: 'column',
-          gap: 6,
+          gap: 5,
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
