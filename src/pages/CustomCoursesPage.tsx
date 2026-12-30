@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { CodeEditor } from '../components/CodeEditor';
 import { CourseCloudMap, type ServerDemandPayload } from '../components/CourseCloudMap';
+import { CoursesBuilderDemo } from '../components/SectionAmbientDemos';
 import {
   countCourseSteps,
   COURSE_CATEGORIES,
@@ -1490,6 +1491,7 @@ export function CustomCoursesPage({
 
       {(tab === 'all' || tab === 'favorites' || tab === 'my') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {tab === 'all' && <CoursesBuilderDemo />}
           {/* Действия создания и импорта доступны прямо внутри вкладки «Мои курсы» */}
           {tab === 'my' && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

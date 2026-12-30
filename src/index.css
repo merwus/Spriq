@@ -1391,3 +1391,86 @@ a:focus-visible {
     padding: 10px 16px 12px;
   }
 }
+
+/* === Minimalist Ambient Section Animations === */
+.ambient-strip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+@keyframes ambientDashFlow {
+  0% {
+    stroke-dasharray: 48 340;
+    stroke-dashoffset: 388;
+  }
+  100% {
+    stroke-dasharray: 48 340;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ambientDotHalo {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.12;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.28;
+  }
+}
+
+@keyframes ambientFadeSwap {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes waterRippleExpand {
+  0% {
+    r: 6;
+    opacity: 0.42;
+    stroke-width: 2.2;
+  }
+  100% {
+    r: 105;
+    opacity: 0;
+    stroke-width: 0.6;
+  }
+}
+
+.ambient-wave-runner {
+  stroke-dasharray: 48 340;
+  animation: ambientDashFlow 3.6s linear infinite;
+}
+
+.ambient-dot-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ambientDotHalo 1.5s ease-in-out infinite;
+}
+
+.ambient-fade-swap {
+  animation: ambientFadeSwap 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.water-ripple-ring {
+  pointer-events: none;
+  animation: waterRippleExpand 860ms cubic-bezier(0.18, 0.82, 0.32, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-wave-runner,
+  .ambient-dot-halo,
+  .ambient-fade-swap,
+  .water-ripple-ring {
+    animation: none !important;
+  }
+}

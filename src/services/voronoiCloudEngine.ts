@@ -1047,34 +1047,396 @@ export function buildVoronoiCloudMap(
 }
 
 /**
- * Полноэкранная вложенная диаграмма Вороного для режима погружения (drill-down).
- * На мобильных автоматически перестраивается в вертикальную сетку 2 × N/2 с крупными долями.
+ * Состояние живой «водяной» диаграммы Вороного с упругими пружинами и динамическим расширением
+ * наведённой ячейки (fisheye) за счёт плавного вытеснения соседних направлений.
  */
-export function buildDrilldownVoronoiMap(
-  category: string,
-  domainDemand: number,
+export interface FluidSiteNode {
+  category: string;
+  shortLabel: string;
+  demand: number;
+  rank: number;
+  restX: number;
+  restY: number;
+  restW: number;
+  restShare: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  share: number;
+  wakeX: number;
+  wakeY: number;
+  wakeVx: number;
+  wakeVy: number;
+  phase: number;
+}
+
+export interface FluidVoronoiState {
+  width: number;
+  height: number;
+  orientation: MapOrientation;
+  boundary: Point2D[];
+  totalDemand: number;
+  nodes: FluidSiteNode[];
+}
+
+export function createFluidVoronoiState(
+  demandByCategory: Record<string, number>,
   orientation: MapOrientation = 'landscape',
-): DrilldownVoronoiLayout {
-  const isPortrait = orientation === 'portrait';
-  const width = isPortrait ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
-  const height = isPortrait ? PORTRAIT_DRILL_HEIGHT : MAP_HEIGHT;
+): FluidVoronoiState {
+  const width = orientation === 'portrait' ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
+  const height = orientation === 'portrait' ? PORTRAIT_MAP_HEIGHT : MAP_HEIGHT;
+
+  const entries = CLOUD_DOMAINS.map((dom) => ({
+    dom,
+    demand: Math.max(100, Math.round(demandByCategory[dom.category] ?? dom.demand3m)),
+  })).sort((a, b) => {
+    if (b.demand !== a.demand) return b.demand - a.demand;
+    return a.dom.category.localeCompare(b.dom.category, 'ru');
+  });
+
+  const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
   const boundary = buildFullRectBoundary(width, height, 0);
-  const cells = buildSubVoronoiCells(boundary, category, domainDemand, {
-    inset: 3.4,
-    cornerRadius: 20,
-    compactLabels: false,
-    maxFont: isPortrait ? 24 : 24,
-    minFont: isPortrait ? 13.5 : 11.5,
-    orientation,
+  const initSites = buildDemandCenteredSeeds(entries, width, height, orientation);
+  const { sites, polygons } = solveWeightedVoronoi(boundary, initSites, true, 76);
+
+  const nodes: FluidSiteNode[] = entries.map((e, rank) => {
+    const restShare = e.demand / totalDemand;
+    const c = polygons[rank]?.length >= 3
+      ? polygonAreaAndCentroid(polygons[rank]).centroid
+      : { x: sites[rank].x, y: sites[rank].y };
+    const rx = sites[rank].x * 0.65 + c.x * 0.35;
+    const ry = sites[rank].y * 0.65 + c.y * 0.35;
+    return {
+      category: e.dom.category,
+      shortLabel: SHORT_DOMAIN_TITLES[e.dom.category] ?? e.dom.shortLabel,
+      demand: e.demand,
+      rank,
+      restX: rx,
+      restY: ry,
+      restW: sites[rank].w,
+      restShare,
+      x: rx,
+      y: ry,
+      vx: 0,
+      vy: 0,
+      w: sites[rank].w,
+      share: restShare,
+      wakeX: 0,
+      wakeY: 0,
+      wakeVx: 0,
+      wakeVy: 0,
+      phase: rank * 1.37 + 0.4,
+    };
   });
 
   return {
-    category,
-    shortLabel: SHORT_DOMAIN_TITLES[category] ?? category,
     width,
     height,
-    outerPath: polygonToSoftCloudPath(boundary, 16),
-    cells,
-    totalDemand: cells.reduce((s, c) => s + c.demand, 0),
+    orientation,
+    boundary,
+    totalDemand,
+    nodes,
+  };
+}
+
+/**
+ * Передаёт плавный «водяной» импульс ближайшим ячейкам при движении курсора по карте.
+ */
+export function applyWaterImpulse(
+  state: FluidVoronoiState,
+  cursorX: number,
+  cursorY: number,
+  cursorVx: number,
+  cursorVy: number,
+): void {
+  const sigma = state.orientation === 'portrait' ? 128 : 200;
+  const invTwoSigSq = 1 / (2 * sigma * sigma);
+  const speed = Math.hypot(cursorVx, cursorVy);
+  const pushScale = Math.min(1.6, 0.35 + speed / 26);
+
+  for (const node of state.nodes) {
+    const dx = node.x + node.wakeX - cursorX;
+    const dy = node.y + node.wakeY - cursorY;
+    const distSq = dx * dx + dy * dy;
+    const falloff = Math.exp(-distSq * invTwoSigSq);
+    if (falloff < 0.04) continue;
+
+    const dist = Math.max(22, Math.sqrt(distSq));
+    // Мягкий радиальный отток + лёгкий след за направлением курсора
+    const ix = (dx / dist) * 14 * pushScale * falloff + cursorVx * 0.22 * falloff;
+    const iy = (dy / dist) * 14 * pushScale * falloff + cursorVy * 0.22 * falloff;
+
+    node.wakeVx = Math.max(-58, Math.min(58, node.wakeVx + ix));
+    node.wakeVy = Math.max(-58, Math.min(58, node.wakeVy + iy));
+  }
+}
+
+/**
+ * Шаг живой физической симуляции (60 FPS):
+ * - плавно расширяет ячейку под курсором до 40–52% площади, вытесняя соседей по честной Power-Voronoi;
+ * - уводит угловые ячейки ближе к центру при наведении, чтобы все подсекции читались крупно;
+ * - поддерживает мягкое колыхание и затухающие волны после движения мыши.
+ */
+export function stepFluidVoronoi(
+  state: FluidVoronoiState,
+  rawDt: number,
+  timeSec: number,
+  hoveredCategory: string | null,
+  reduceMotion = false,
+): { layout: VoronoiMapLayout; energy: number } {
+  const dt = Math.min(0.032, Math.max(0.004, rawDt));
+  const { width, height, boundary, nodes, orientation, totalDemand } = state;
+  const isPortrait = orientation === 'portrait';
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const hoveredIdx = hoveredCategory
+    ? nodes.findIndex((n) => n.category === hoveredCategory)
+    : -1;
+
+  // 1. Целевые доли площади (увеличение наведённого направления с защитой минимального размера соседей)
+  const targetShares = new Array<number>(nodes.length);
+  if (hoveredIdx >= 0) {
+    const hRest = nodes[hoveredIdx].restShare;
+    const focusShare = isPortrait
+      ? Math.min(0.48, Math.max(0.40, hRest * 1.42))
+      : Math.min(0.46, Math.max(0.38, hRest * 1.40));
+    const remRest = Math.max(0.01, 1 - hRest);
+    const remTarget = 1 - focusShare;
+    const minFloor = isPortrait ? 0.042 : 0.038;
+
+    let othersSum = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      if (i === hoveredIdx) {
+        targetShares[i] = focusShare;
+      } else {
+        targetShares[i] = Math.max(minFloor, (nodes[i].restShare / remRest) * remTarget);
+        othersSum += targetShares[i];
+      }
+    }
+    const normOthers = remTarget / Math.max(0.001, othersSum);
+    for (let i = 0; i < nodes.length; i++) {
+      if (i !== hoveredIdx) targetShares[i] *= normOthers;
+    }
+  } else {
+    for (let i = 0; i < nodes.length; i++) targetShares[i] = nodes[i].restShare;
+  }
+
+  // 2. Целевые координаты + упругие пружины воды (соседи отходят прежде, чем раскрытая ячейка войдёт в их зону)
+  const hNode = hoveredIdx >= 0 ? nodes[hoveredIdx] : null;
+  let energy = 0;
+  const padX = 28;
+  const padY = 24;
+
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    let tx = n.restX;
+    let ty = n.restY;
+
+    if (hNode) {
+      if (i === hoveredIdx) {
+        // Угловые и боковые ячейки умеренно смещаются к центру без наезда на соседний центр
+        const distFromCenter = Math.hypot(n.restX - cx, n.restY - cy);
+        const pull = Math.min(0.28, (distFromCenter / (Math.max(width, height) * 0.52)) * 0.30);
+        tx = n.restX + (cx - n.restX) * pull;
+        ty = n.restY + (cy - n.restY) * pull;
+      } else {
+        // Соседи мягко отходят от раскрывающегося направления, как на воде
+        const dx = n.restX - hNode.restX;
+        const dy = n.restY - hNode.restY;
+        const d = Math.max(40, Math.hypot(dx, dy));
+        const push = (isPortrait ? 22 : 34) * Math.min(1, 260 / d);
+        tx = n.restX + (dx / d) * push;
+        ty = n.restY + (dy / d) * push;
+      }
+    }
+
+    if (!reduceMotion) {
+      tx += Math.sin(timeSec * 0.85 + n.phase) * (isPortrait ? 2.1 : 2.6);
+      ty += Math.cos(timeSec * 0.68 + n.phase * 1.15) * (isPortrait ? 1.8 : 2.1);
+    }
+
+    tx = Math.max(padX, Math.min(width - padX, tx));
+    ty = Math.max(padY, Math.min(height - padY, ty));
+
+    if (reduceMotion) {
+      n.x = tx;
+      n.y = ty;
+      n.vx = 0;
+      n.vy = 0;
+      n.wakeX = 0;
+      n.wakeY = 0;
+      n.wakeVx = 0;
+      n.wakeVy = 0;
+      n.share = targetShares[i];
+    } else {
+      const k = 102;
+      const c = 14.8;
+      n.vx += ((tx - n.x) * k - n.vx * c) * dt;
+      n.vy += ((ty - n.y) * k - n.vy * c) * dt;
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+
+      const wk = 48;
+      const wc = 5.8;
+      n.wakeVx += (-n.wakeX * wk - n.wakeVx * wc) * dt;
+      n.wakeVy += (-n.wakeY * wk - n.wakeVy * wc) * dt;
+      n.wakeX = Math.max(-20, Math.min(20, n.wakeX + n.wakeVx * dt));
+      n.wakeY = Math.max(-16, Math.min(16, n.wakeY + n.wakeVy * dt));
+
+      const shareDelta = targetShares[i] - n.share;
+      n.share += shareDelta * Math.min(1, dt * 8.0);
+
+      energy +=
+        Math.abs(n.vx) +
+        Math.abs(n.vy) +
+        Math.abs(n.wakeVx) +
+        Math.abs(n.wakeVy) +
+        Math.abs(n.wakeX) +
+        Math.abs(n.wakeY) +
+        Math.abs(shareDelta) * 180;
+    }
+  }
+
+  // 3. Непробиваемый расчёт весов Лагерра с теоремой гарантированной видимости:
+  // если для точки s_i выполняется w_i > max_j (w_j - ||s_i - s_j||²), ячейка i математически НЕ МОЖЕТ исчезнуть!
+  const liveSites: SiteState[] = nodes.map((n) => ({
+    key: n.category,
+    x: Math.max(padX * 0.65, Math.min(width - padX * 0.65, n.x + n.wakeX)),
+    y: Math.max(padY * 0.65, Math.min(height - padY * 0.65, n.y + n.wakeY)),
+    w: n.w,
+    targetShare: n.share,
+  }));
+
+  const { area: totalArea } = polygonAreaAndCentroid(boundary);
+  const avgArea = totalArea / Math.max(1, liveSites.length);
+
+  // Предохранитель перед итерациями: поднимаем любой просевший вес над порогом исчезновения
+  function rescueHiddenSites(sitesArr: SiteState[], polys: Point2D[][]): Point2D[][] {
+    let curPolys = polys;
+    for (let pass = 0; pass < 3; pass++) {
+      let rescued = false;
+      for (let i = 0; i < sitesArr.length; i++) {
+        const area = curPolys[i]?.length >= 3 ? polygonAreaAndCentroid(curPolys[i]).area : 0;
+        if (area >= totalArea * sitesArr[i].targetShare * 0.08) continue;
+        let maxThreshold = -Infinity;
+        for (let j = 0; j < sitesArr.length; j++) {
+          if (i === j) continue;
+          const dx = sitesArr[i].x - sitesArr[j].x;
+          const dy = sitesArr[i].y - sitesArr[j].y;
+          const thr = sitesArr[j].w - (dx * dx + dy * dy);
+          if (thr > maxThreshold) maxThreshold = thr;
+        }
+        const needed = maxThreshold + avgArea * 0.14;
+        if (sitesArr[i].w < needed) {
+          sitesArr[i].w = needed;
+          rescued = true;
+        }
+      }
+      if (!rescued) break;
+      const meanW = sitesArr.reduce((s, t) => s + t.w, 0) / sitesArr.length;
+      for (const t of sitesArr) t.w -= meanW;
+      curPolys = computePowerCells(boundary, sitesArr);
+    }
+    return curPolys;
+  }
+
+  let polygons = rescueHiddenSites(liveSites, computePowerCells(boundary, liveSites));
+  const weightIters = hoveredIdx >= 0 ? 28 : 16;
+
+  for (let iter = 0; iter < weightIters; iter++) {
+    const areas = polygons.map((p) => (p.length >= 3 ? polygonAreaAndCentroid(p).area : 0));
+    let stepGain = iter < 8 ? 0.62 : iter < 18 ? 0.44 : 0.28;
+    let chosenSites = liveSites;
+    let chosenPolys = polygons;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const trial = liveSites.map((si, i) => {
+        const targetArea = Math.max(totalArea * 0.015, totalArea * si.targetShare);
+        const relErr = (targetArea - areas[i]) / targetArea;
+        const clampedErr = Math.max(-0.85, Math.min(1.25, relErr));
+        return {
+          ...si,
+          w: si.w + clampedErr * avgArea * 0.42 * stepGain,
+        };
+      });
+      const meanW = trial.reduce((s, t) => s + t.w, 0) / trial.length;
+      for (const t of trial) t.w -= meanW;
+
+      const trialPolys = computePowerCells(boundary, trial);
+      const alive = trialPolys.every(
+        (p, idx) => p.length >= 3 && polygonAreaAndCentroid(p).area >= totalArea * trial[idx].targetShare * 0.14,
+      );
+      if (alive) {
+        chosenSites = trial;
+        chosenPolys = trialPolys;
+        break;
+      }
+      stepGain *= 0.5;
+    }
+    for (let i = 0; i < liveSites.length; i++) liveSites[i].w = chosenSites[i].w;
+    polygons = chosenPolys;
+    if (polygons.some((p) => p.length < 3)) {
+      polygons = rescueHiddenSites(liveSites, polygons);
+    }
+  }
+
+  for (let i = 0; i < nodes.length; i++) nodes[i].w = liveSites[i].w;
+
+  // 4. Сборка скруглённых полигонов и вложенных разделов (только внутри раскрытой наведённой ячейки!)
+  const cells: VoronoiDomainCell[] = nodes.map((n, idx) => {
+    const poly = polygons[idx];
+    const insetPoly = insetConvexPolygon(poly, isPortrait ? 3.0 : 2.8);
+    const softPath = polygonToSoftCloudPath(insetPoly, isPortrait ? 16 : 14);
+    const { centroid, area } = polygonAreaAndCentroid(poly);
+    const titleBox = findReadableCenterInPolygon(
+      insetPoly,
+      n.shortLabel.length,
+      isPortrait ? 25 : 23,
+      isPortrait ? 7.2 : 6.4,
+    );
+
+    const isFocused = idx === hoveredIdx;
+    const subCells = isFocused && area > 400
+      ? buildSubVoronoiCells(insetPoly, n.category, n.demand, {
+          inset: 3.4,
+          cornerRadius: 15,
+          compactLabels: false,
+          maxFont: isPortrait ? 17.5 : 18.5,
+          minFont: isPortrait ? 9.2 : 8.5,
+          orientation,
+        })
+      : [];
+
+    return {
+      category: n.category,
+      shortLabel: n.shortLabel,
+      rank: n.rank,
+      demand: n.demand,
+      sharePct: Math.round((n.demand / totalDemand) * 100),
+      targetAreaRatio: Number(n.restShare.toFixed(4)),
+      actualAreaRatio: Number((area / totalArea).toFixed(4)),
+      polygon: insetPoly,
+      softPath,
+      clipPath: softPath,
+      centroid,
+      titleX: titleBox.x,
+      titleY: titleBox.y,
+      titleFont: titleBox.font,
+      subCells,
+      neighbors: [],
+    };
+  });
+
+  return {
+    layout: {
+      width,
+      height,
+      outerPath: polygonToSoftCloudPath(boundary, 16),
+      cells,
+      totalDemand,
+    },
+    energy,
   };
 }

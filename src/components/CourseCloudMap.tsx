@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  CalendarClock,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarClock, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 import { getAuthHeaders } from '../services/authApi';
 import {
-  buildDrilldownVoronoiMap,
+  applyWaterImpulse,
   buildVoronoiCloudMap,
+  createFluidVoronoiState,
+  stepFluidVoronoi,
+  type FluidVoronoiState,
+  type VoronoiMapLayout,
   type VoronoiSubCell,
 } from '../services/voronoiCloudEngine';
 
@@ -34,6 +32,13 @@ interface CloudMapSnapshot {
   combinedDemandByCategory?: Record<string, number>;
   coursesByCategory: Record<string, number>;
   demandByKeyword: Record<string, number>;
+}
+
+interface WaterRipple {
+  id: number;
+  x: number;
+  y: number;
+  bornAt: number;
 }
 
 interface CourseCloudMapProps {
@@ -189,17 +194,33 @@ function useIsDarkTheme(): boolean {
 
 function useIsMobileMap(): boolean {
   const [mobile, setMobile] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 960px)').matches,
+    () => typeof window !== 'undefined' && window.innerWidth <= 960,
   );
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 960px)');
-    const onChange = (e: MediaQueryListEvent) => setMobile(e.matches);
-    setMobile(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const sync = () => setMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
   return mobile;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(mq.matches);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return reduced;
 }
 
 function formatShortDate(iso: string | null | undefined): string {
@@ -231,21 +252,48 @@ export function CourseCloudMap({
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
   const isMobile = useIsMobileMap();
+  const reduceMotion = usePrefersReducedMotion();
   const orientation = isMobile ? 'portrait' : 'landscape';
   const isAdmin = userRole === 'admin';
 
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const simRef = useRef<FluidVoronoiState | null>(null);
+  const focusedCatRef = useRef<string | null>(null);
+  const lastCursorRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const lastRippleAtRef = useRef<number>(0);
+  const rippleSeqRef = useRef<number>(1);
+
   const [snapshot, setSnapshot] = useState<CloudMapSnapshot | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
-  const [drillCategory, setDrillCategory] = useState<string | null>(null);
-  const [hoveredCat, setHoveredCat] = useState<string | null>(null);
+  const [focusedCat, setFocusedCat] = useState<string | null>(null);
   const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
+  const [cursorSpot, setCursorSpot] = useState<{ x: number; y: number } | null>(null);
+  const [ripples, setRipples] = useState<WaterRipple[]>([]);
+
+  useEffect(() => {
+    focusedCatRef.current = focusedCat;
+  }, [focusedCat]);
 
   useEffect(() => {
     if (!resetSignal) return;
-    setDrillCategory(null);
-    setHoveredCat(null);
+    setFocusedCat(null);
     setHoveredSubId(null);
+    setCursorSpot(null);
+    setRipples([]);
   }, [resetSignal]);
+
+  // Выход из раскрытого наведения по Escape
+  useEffect(() => {
+    if (!focusedCat) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFocusedCat(null);
+        setHoveredSubId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusedCat]);
 
   useEffect(() => {
     let active = true;
@@ -259,23 +307,6 @@ export function CourseCloudMap({
       active = false;
     };
   }, []);
-
-  // Выход из режима погружения по клавише Escape
-  useEffect(() => {
-    if (!drillCategory) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrillCategory(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drillCategory]);
-
-  // Синхронизируем выход из drill-down при сбросе фильтра снаружи
-  useEffect(() => {
-    if (drillCategory && selectedCategory !== 'Все' && selectedCategory !== drillCategory) {
-      setDrillCategory(selectedCategory);
-    }
-  }, [selectedCategory, drillCategory]);
 
   const handleAdminRebuild = useCallback(async () => {
     if (!isAdmin || rebuilding) return;
@@ -328,26 +359,140 @@ export function CourseCloudMap({
     return out;
   }, [snapshot, courses, serverDemand]);
 
-  const macroLayout = useMemo(
-    () => buildVoronoiCloudMap(demandByCat, orientation),
-    [demandByCat, orientation],
+  // Начальный расчёт покоя для мгновенного первого рендера без вспышек
+  const [liveLayout, setLiveLayout] = useState<VoronoiMapLayout>(() =>
+    buildVoronoiCloudMap(demandByCat, orientation),
   );
 
-  const drillLayout = useMemo(() => {
-    if (!drillCategory) return null;
-    const d = demandByCat[drillCategory] ?? 1000;
-    return buildDrilldownVoronoiMap(drillCategory, d, orientation);
-  }, [drillCategory, demandByCat, orientation]);
+  // Пересоздаём физическое состояние при изменении спроса или ориентации
+  useEffect(() => {
+    const state = createFluidVoronoiState(demandByCat, orientation);
+    simRef.current = state;
+    const { layout } = stepFluidVoronoi(state, 0.016, 0, focusedCatRef.current, true);
+    setLiveLayout(layout);
+  }, [demandByCat, orientation]);
 
-  // Какие направления подсвечены в обзорном режиме
+  // Главный цикл «водяной» физики и плавного расширения ячейки под курсором
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    let lastIdlePaint = 0;
+
+    function tick(ts: number) {
+      const state = simRef.current;
+      if (!state) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(0.032, Math.max(0.004, (ts - lastTs) / 1000));
+      const isFocused = focusedCatRef.current !== null;
+      const hasWake = state.nodes.some(
+        (n) => Math.abs(n.wakeVx) + Math.abs(n.wakeVy) + Math.abs(n.wakeX) + Math.abs(n.wakeY) > 0.25,
+      );
+
+      // Когда карта в покое — лёгкое дыхание воды ~22 FPS (бережем CPU), при движении/наведении — 60 FPS!
+      if (!isFocused && !hasWake && !reduceMotion && ts - lastIdlePaint < 44) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      if (reduceMotion) {
+        lastTs = ts;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      lastTs = ts;
+      lastIdlePaint = ts;
+
+      if (document.visibilityState === 'visible') {
+        const { layout } = stepFluidVoronoi(state, dt, ts / 1000, focusedCatRef.current, false);
+        setLiveLayout(layout);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [reduceMotion]);
+
+  // При включённом prefers-reduced-motion мгновенно перестраиваем расширение без волн
+  useEffect(() => {
+    if (!reduceMotion || !simRef.current) return;
+    const { layout } = stepFluidVoronoi(simRef.current, 0.016, 0, focusedCat, true);
+    setLiveLayout(layout);
+  }, [focusedCat, reduceMotion]);
+
+  // Очистка старых затухших кругов на воде
+  useEffect(() => {
+    if (ripples.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const now = performance.now();
+      setRipples((prev) => prev.filter((r) => now - r.bornAt < 900));
+    }, 920);
+    return () => window.clearTimeout(timer);
+  }, [ripples]);
+
+  const toSvgPoint = useCallback((clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    const state = simRef.current;
+    if (!svg || !state) return null;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * state.width,
+      y: ((clientY - rect.top) / rect.height) * state.height,
+    };
+  }, []);
+
+  const spawnRipple = useCallback((x: number, y: number, force = false) => {
+    if (reduceMotion) return;
+    const now = performance.now();
+    if (!force && now - lastRippleAtRef.current < 130) return;
+    lastRippleAtRef.current = now;
+    const id = rippleSeqRef.current++;
+    setRipples((prev) => [...prev.slice(-3), { id, x, y, bornAt: now }]);
+  }, [reduceMotion]);
+
+  const handleSvgMouseMove = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      if (isMobile || reduceMotion) return;
+      const pt = toSvgPoint(e.clientX, e.clientY);
+      const state = simRef.current;
+      if (!pt || !state) return;
+
+      setCursorSpot(pt);
+      const now = performance.now();
+      const prev = lastCursorRef.current;
+      if (prev) {
+        const dt = Math.max(0.008, (now - prev.t) / 1000);
+        const dx = pt.x - prev.x;
+        const dy = pt.y - prev.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist >= 1.5) {
+          const vx = Math.max(-140, Math.min(140, (dx / dt) * 0.16));
+          const vy = Math.max(-140, Math.min(140, (dy / dt) * 0.16));
+          applyWaterImpulse(state, pt.x, pt.y, vx, vy);
+          if (dist >= 14) spawnRipple(pt.x, pt.y);
+        }
+      } else {
+        spawnRipple(pt.x, pt.y, true);
+      }
+      lastCursorRef.current = { x: pt.x, y: pt.y, t: now };
+    },
+    [isMobile, reduceMotion, toSvgPoint, spawnRipple],
+  );
+
+  // Какие направления подсвечены
   const brightCats = useMemo(() => {
     const set = new Set<string>();
-    if (hoveredCat) {
-      set.add(hoveredCat);
+    if (focusedCat) {
+      set.add(focusedCat);
       return set;
     }
     if (!hasActiveFilter) {
-      for (const c of macroLayout.cells) set.add(c.category);
+      for (const c of liveLayout.cells) set.add(c.category);
       return set;
     }
 
@@ -356,7 +501,7 @@ export function CourseCloudMap({
     const matchingCourseCats = new Set(matchingCourses.map((c) => c.category));
     const levelOrTypeActive = selectedLevel !== 'ALL' || selectedStepType !== 'ALL';
 
-    for (const cell of macroLayout.cells) {
+    for (const cell of liveLayout.cells) {
       const dom = CLOUD_DOMAINS.find((d) => d.category === cell.category);
       if (!dom) continue;
 
@@ -387,9 +532,9 @@ export function CourseCloudMap({
     }
     return set;
   }, [
-    hoveredCat,
+    focusedCat,
     hasActiveFilter,
-    macroLayout.cells,
+    liveLayout.cells,
     matchingCourses,
     searchQuery,
     selectedCategory,
@@ -411,74 +556,35 @@ export function CourseCloudMap({
     }
   }
 
-  function handleExitDrill() {
-    setDrillCategory(null);
-    setHoveredSubId(null);
-    onResetFilters();
-  }
-
-  // Компактная нижняя строка подробностей при наведении или погружении
+  // Компактная нижняя строка деталей при наведении или активном фильтре
   const inspector = useMemo(() => {
-    if (drillLayout) {
-      const dom = CLOUD_DOMAINS.find((d) => d.category === drillLayout.category);
-      const style = DOMAIN_STYLES[drillLayout.category] ?? DOMAIN_STYLES.Программирование;
-      const focusedCell =
-        (hoveredSubId ? drillLayout.cells.find((c) => c.id === hoveredSubId) : null) ??
-        drillLayout.cells.find(
-          (c) =>
-            (c.kind === 'sub' && c.subObj?.id === selectedSubId) ||
-            (c.kind === 'kw' && c.keyword && selectedKeyword?.toLowerCase() === c.keyword.toLowerCase()),
-        ) ??
-        null;
-
-      if (focusedCell) {
-        return {
-          category: drillLayout.category,
-          title: `${drillLayout.shortLabel} › ${focusedCell.fullLabel}`,
-          meta: `${focusedCell.demand.toLocaleString('ru-RU')} уч. · ${focusedCell.sharePct}%`,
-          color: style.accent,
-          keywords: (focusedCell.subObj?.keywords ?? dom?.keywords ?? []).slice(0, 5),
-        };
-      }
-      return {
-        category: drillLayout.category,
-        title: drillLayout.category,
-        meta: `${(demandByCat[drillLayout.category] ?? 0).toLocaleString('ru-RU')} уч. · ${drillLayout.cells.length} разделов`,
-        color: style.accent,
-        keywords: (dom?.keywords ?? []).slice(0, 5),
-      };
-    }
-
-    const focusCat = hoveredCat ?? (selectedCategory !== 'Все' ? selectedCategory : null);
+    const focusCat = focusedCat ?? (selectedCategory !== 'Все' ? selectedCategory : null);
     if (!focusCat) return null;
-    const cell = macroLayout.cells.find((c) => c.category === focusCat);
+    const cell = liveLayout.cells.find((c) => c.category === focusCat);
     const dom = CLOUD_DOMAINS.find((d) => d.category === focusCat);
     if (!cell || !dom) return null;
     const style = DOMAIN_STYLES[focusCat] ?? DOMAIN_STYLES.Программирование;
-    const subCell = hoveredSubId ? cell.subCells.find((s) => s.id === hoveredSubId) : null;
+    const subCell =
+      (hoveredSubId ? cell.subCells.find((s) => s.id === hoveredSubId) : null) ??
+      cell.subCells.find(
+        (s) =>
+          (s.kind === 'sub' && s.subObj?.id === selectedSubId) ||
+          (s.kind === 'kw' && s.keyword && selectedKeyword?.toLowerCase() === s.keyword.toLowerCase()),
+      ) ??
+      null;
 
     return {
       category: focusCat,
       title: subCell ? `${cell.shortLabel} › ${subCell.fullLabel}` : dom.category,
-      meta: `${cell.demand.toLocaleString('ru-RU')} уч. · ${cell.sharePct}% · клик — открыть все разделы`,
+      meta: subCell
+        ? `${subCell.demand.toLocaleString('ru-RU')} уч. · ${subCell.sharePct}% раздела`
+        : `${cell.demand.toLocaleString('ru-RU')} уч. · ${cell.sharePct}% · нажмите на подраздел`,
       color: style.accent,
       keywords: (subCell?.subObj?.keywords ?? dom.keywords).slice(0, 5),
     };
-  }, [
-    drillLayout,
-    hoveredSubId,
-    selectedSubId,
-    selectedKeyword,
-    hoveredCat,
-    selectedCategory,
-    macroLayout.cells,
-    demandByCat,
-  ]);
+  }, [focusedCat, hoveredSubId, selectedCategory, selectedSubId, selectedKeyword, liveLayout.cells]);
 
-  const anyMacroDim = hoveredCat !== null || hasActiveFilter;
-  const drillStyle = drillLayout
-    ? (DOMAIN_STYLES[drillLayout.category] ?? DOMAIN_STYLES.Программирование)
-    : null;
+  const anyDim = focusedCat !== null || hasActiveFilter;
 
   return (
     <div
@@ -489,7 +595,7 @@ export function CourseCloudMap({
         border: '1px solid var(--border)',
       }}
     >
-      {/* Минималистичная шапка в одну строку (с хлебными крошками в режиме погружения) */}
+      {/* Минималистичная шапка в одну строку */}
       <div
         style={{
           display: 'flex',
@@ -503,39 +609,24 @@ export function CourseCloudMap({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {drillLayout ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleExitDrill}
-              >
-                <ArrowLeft size={13} /> Все направления
-              </button>
-              <strong style={{ fontSize: 14 }}>{drillLayout.category}</strong>
-            </>
-          ) : (
-            <>
-              <strong style={{ fontSize: 14 }}>Карта направлений</strong>
-              <span
-                title={
-                  snapshot
-                    ? `Версия v${snapshot.version} · обновлено ${formatShortDate(snapshot.builtAt)}`
-                    : 'Автообновление раз в неделю'
-                }
-                style={{
-                  fontSize: 11.5,
-                  color: 'var(--text-muted)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <CalendarClock size={12} />
-                {snapshot ? `до ${formatShortDate(snapshot.nextRebuildAt)}` : 'раз в неделю'}
-              </span>
-            </>
-          )}
+          <strong style={{ fontSize: 14 }}>Карта направлений</strong>
+          <span
+            title={
+              snapshot
+                ? `Версия v${snapshot.version} · обновлено ${formatShortDate(snapshot.builtAt)}`
+                : 'Автообновление раз в неделю'
+            }
+            style={{
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            <CalendarClock size={12} />
+            {snapshot ? `до ${formatShortDate(snapshot.nextRebuildAt)}` : 'раз в неделю'}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -551,15 +642,23 @@ export function CourseCloudMap({
               Перестроить
             </button>
           )}
-          {hasActiveFilter && !drillLayout && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}>
+          {(hasActiveFilter || (isMobile && focusedCat)) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setFocusedCat(null);
+                setHoveredSubId(null);
+                onResetFilters();
+              }}
+            >
               <RotateCcw size={13} /> Сброс
             </button>
           )}
         </div>
       </div>
 
-      {/* Интерактивная скруглённая диаграмма Вороного на всю область карточки (на планшете и телефоне — компактный квадрат) */}
+      {/* Единая «водяная» интерактивная карта направлений: наведение расширяет ячейку и открывает все разделы прямо на месте */}
       <div
         style={{
           padding: 0,
@@ -567,285 +666,265 @@ export function CourseCloudMap({
           background: isDark ? '#0b1017' : '#e6edf4',
           display: isMobile ? 'flex' : 'block',
           justifyContent: isMobile ? 'center' : undefined,
+          position: 'relative',
         }}
       >
         <svg
-          key={drillLayout ? `drill_${drillLayout.category}_${orientation}` : `macro_${orientation}`}
-          viewBox={`0 0 ${(drillLayout ?? macroLayout).width} ${(drillLayout ?? macroLayout).height}`}
+          ref={svgRef}
+          viewBox={`0 0 ${liveLayout.width} ${liveLayout.height}`}
           width="100%"
           role="img"
-          aria-label={
-            drillLayout
-              ? `Разделы направления ${drillLayout.category}`
-              : 'Карта востребованных направлений'
-          }
+          aria-label="Интерактивная карта востребованных направлений с эффектом воды"
+          onMouseMove={handleSvgMouseMove}
           onMouseLeave={() => {
-            setHoveredCat(null);
+            setFocusedCat(null);
             setHoveredSubId(null);
+            setCursorSpot(null);
+            lastCursorRef.current = null;
           }}
           style={{
             display: 'block',
             maxWidth: isMobile ? 480 : undefined,
             aspectRatio: isMobile ? '1 / 1' : undefined,
             userSelect: 'none',
-            animation: 'voronoiZoomIn 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            touchAction: 'manipulation',
           }}
         >
-          <style>{`
-            @keyframes voronoiZoomIn {
-              0% { opacity: 0.45; transform: scale(0.975); transform-origin: center; }
-              100% { opacity: 1; transform: scale(1); transform-origin: center; }
-            }
-          `}</style>
+          <defs>
+            {liveLayout.cells.map((cell) => (
+              <clipPath key={`vc_${cell.category}`} id={`voronoiCellClip_${cell.rank}`}>
+                <path d={cell.clipPath} />
+              </clipPath>
+            ))}
+            {cursorSpot && (
+              <radialGradient
+                id="spriqWaterSheen"
+                cx={cursorSpot.x}
+                cy={cursorSpot.y}
+                r={isMobile ? 120 : 190}
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor={isDark ? '#5eead4' : '#ffffff'} stopOpacity={isDark ? 0.14 : 0.34} />
+                <stop offset="55%" stopColor={isDark ? '#0e7490' : '#bae6fd'} stopOpacity={isDark ? 0.05 : 0.12} />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </radialGradient>
+            )}
+          </defs>
 
-          {/* Точный клип для вложенных подразделов при наведении — 0 выходов за контур ячейки */}
-          {!drillLayout && (
-            <defs>
-              {macroLayout.cells.map((cell) => (
-                <clipPath key={`vc_${cell.category}`} id={`voronoiCellClip_${cell.rank}`}>
-                  <path d={cell.clipPath} />
-                </clipPath>
-              ))}
-            </defs>
-          )}
+          <g>
+            {liveLayout.cells.map((cell) => {
+              const style = DOMAIN_STYLES[cell.category] ?? DOMAIN_STYLES.Программирование;
+              const isFocused = focusedCat === cell.category;
+              const isBright = !anyDim || brightCats.has(cell.category);
+              const fill = isDark ? style.fillDark : style.fillLight;
+              const shades = isDark ? style.subShadesDark : style.subShadesLight;
+              const stroke = isDark ? style.strokeDark : style.strokeLight;
+              const textColor = isDark ? style.textDark : style.textLight;
 
-          {/* === РЕЖИМ ПОГРУЖЕНИЯ (DRILL-DOWN): 100% разделов выбранного направления крупным планом === */}
-          {drillLayout && drillStyle ? (
-            <g>
-              {drillLayout.cells.map((sc) => {
-                const isActive =
-                  hoveredSubId === sc.id ||
-                  (sc.kind === 'sub' && selectedSubId === sc.subObj?.id) ||
-                  (sc.kind === 'kw' &&
-                    sc.keyword &&
-                    selectedKeyword?.toLowerCase() === sc.keyword.toLowerCase());
-                const anyFocused =
-                  hoveredSubId !== null ||
-                  Boolean(selectedSubId) ||
-                  Boolean(selectedKeyword);
-
-                const shades = isDark ? drillStyle.subShadesDark : drillStyle.subShadesLight;
-                const fill = shades[sc.shadeStep % shades.length];
-                const stroke = isDark ? drillStyle.strokeDark : drillStyle.strokeLight;
-                const textColor = isDark ? drillStyle.textDark : drillStyle.textLight;
-
-                return (
-                  <g
-                    key={sc.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${sc.fullLabel}, ${sc.sharePct}%`}
-                    style={{
-                      cursor: 'pointer',
-                      opacity: !anyFocused || isActive ? 1 : isDark ? 0.44 : 0.56,
-                      transition: 'opacity 180ms ease, filter 180ms ease',
-                      filter: isActive ? (isDark ? 'brightness(1.12)' : 'saturate(1.08)') : 'none',
-                      outline: 'none',
-                    }}
-                    onMouseEnter={() => setHoveredSubId(sc.id)}
-                    onMouseLeave={() => setHoveredSubId(null)}
-                    onFocus={() => setHoveredSubId(sc.id)}
-                    onBlur={() => setHoveredSubId(null)}
-                    onClick={() => handleSubCellClick(drillLayout.category, sc)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleSubCellClick(drillLayout.category, sc);
-                      }
-                    }}
-                  >
-                    <path
-                      d={sc.softPath}
-                      fill={fill}
-                      stroke={stroke}
-                      strokeWidth={isActive ? 2.8 : isDark ? 1.8 : 1.5}
-                      strokeLinejoin="round"
-                    />
-                    <text
-                      x={sc.labelX}
-                      y={sc.labelY - Math.min(7, sc.labelFont * 0.34)}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill={textColor}
-                      fontSize={sc.labelFont}
-                      fontWeight={800}
-                      letterSpacing="-0.02em"
-                      fontFamily="Inter, system-ui, sans-serif"
-                      style={{ pointerEvents: 'none' }}
-                    >
-                      {sc.label}
-                    </text>
-                    <text
-                      x={sc.labelX}
-                      y={sc.labelY + Math.max(10, sc.labelFont * 0.68)}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill={textColor}
-                      fontSize={Math.max(10, Math.min(13.5, sc.labelFont * 0.58))}
-                      fontWeight={650}
-                      fontFamily="JetBrains Mono, monospace"
-                      opacity={0.72}
-                      style={{ pointerEvents: 'none' }}
-                    >
-                      {sc.sharePct}%
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          ) : (
-            /* === ОБЗОРНАЯ КАРТА: скруглённая взвешенная диаграмма Вороного без перекрытий === */
-            <g>
-              {macroLayout.cells.map((cell) => {
-                const style = DOMAIN_STYLES[cell.category] ?? DOMAIN_STYLES.Программирование;
-                const isBright = !anyMacroDim || brightCats.has(cell.category);
-                const isHovered = hoveredCat === cell.category;
-                const fill = isDark ? style.fillDark : style.fillLight;
-                const shades = isDark ? style.subShadesDark : style.subShadesLight;
-                const stroke = isDark ? style.strokeDark : style.strokeLight;
-                const textColor = isDark ? style.textDark : style.textLight;
-
-                return (
-                  <g
-                    key={cell.category}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${cell.category} (${cell.sharePct}%) — нажмите для раскрытия разделов`}
-                    style={{
-                      cursor: 'pointer',
-                      opacity: isBright ? 1 : 0.22,
-                      filter: isBright ? 'none' : 'grayscale(0.7)',
-                      transition: 'opacity 180ms ease, filter 180ms ease',
-                      outline: 'none',
-                    }}
-                    onMouseEnter={() => {
-                      if (!isMobile) setHoveredCat(cell.category);
-                    }}
-                    onMouseLeave={() => {
-                      if (!isMobile) {
-                        setHoveredCat((c) => (c === cell.category ? null : c));
-                        setHoveredSubId(null);
-                      }
-                    }}
-                    onFocus={() => {
-                      if (!isMobile) setHoveredCat(cell.category);
-                    }}
-                    onBlur={() => {
-                      if (!isMobile) setHoveredCat(null);
-                    }}
-                    onClick={() => {
-                      setDrillCategory(cell.category);
-                      setHoveredCat(null);
+              return (
+                <g
+                  key={cell.category}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${cell.category} (${cell.sharePct}%)`}
+                  style={{
+                    cursor: 'pointer',
+                    opacity: isBright ? 1 : focusedCat ? (isDark ? 0.52 : 0.62) : 0.25,
+                    filter: isBright || focusedCat ? 'none' : 'grayscale(0.55)',
+                    transition: 'opacity 180ms ease, filter 180ms ease',
+                    outline: 'none',
+                  }}
+                  onMouseEnter={() => {
+                    if (!isMobile) setFocusedCat(cell.category);
+                  }}
+                  onFocus={() => {
+                    if (!isMobile) setFocusedCat(cell.category);
+                  }}
+                  onClick={(e) => {
+                    const pt = toSvgPoint(e.clientX, e.clientY);
+                    if (pt && simRef.current) {
+                      applyWaterImpulse(simRef.current, pt.x, pt.y, 0, 0);
+                      spawnRipple(pt.x, pt.y, true);
+                    }
+                    if (isMobile && focusedCat !== cell.category) {
+                      // На телефоне первый тап расширяет направление на месте, открывая все подразделы
+                      setFocusedCat(cell.category);
                       setHoveredSubId(null);
-                      onSelectCategory(cell.category);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setDrillCategory(cell.category);
-                        onSelectCategory(cell.category);
+                      return;
+                    }
+                    const next = selectedCategory === cell.category && !selectedSubId && !selectedKeyword
+                      ? 'Все'
+                      : cell.category;
+                    onSelectCategory(next);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (focusedCat !== cell.category) {
+                        setFocusedCat(cell.category);
+                      } else {
+                        onSelectCategory(selectedCategory === cell.category ? 'Все' : cell.category);
                       }
-                    }}
-                  >
-                    {/* По умолчанию — одна чистая мягкая ячейка */}
-                    {!isHovered && (
-                      <>
-                        <path
-                          d={cell.softPath}
-                          fill={fill}
-                          stroke={stroke}
-                          strokeWidth={isDark ? 2.1 : 1.65}
-                          strokeLinejoin="round"
-                        />
-                        <text
-                          x={cell.titleX}
-                          y={cell.titleY}
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fill={textColor}
-                          fontSize={cell.titleFont}
-                          fontWeight={800}
-                          letterSpacing="-0.02em"
-                          fontFamily="Inter, system-ui, sans-serif"
-                          style={{ pointerEvents: 'none' }}
-                        >
-                          {cell.shortLabel}
-                        </text>
-                      </>
-                    )}
+                    }
+                  }}
+                >
+                  {!isFocused && (
+                    <>
+                      <path
+                        d={cell.softPath}
+                        fill={fill}
+                        stroke={stroke}
+                        strokeWidth={isDark ? 2.0 : 1.6}
+                        strokeLinejoin="round"
+                      />
+                      <text
+                        x={cell.titleX}
+                        y={cell.titleY}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill={textColor}
+                        fontSize={cell.titleFont}
+                        fontWeight={800}
+                        letterSpacing="-0.02em"
+                        fontFamily="Inter, system-ui, sans-serif"
+                        style={{ pointerEvents: 'none' }}
+                      >
+                        {cell.shortLabel}
+                      </text>
+                    </>
+                  )}
 
-                    {/* При наведении — мгновенный предпросмотр всех скруглённых подразделов без перекрытий! */}
-                    {isHovered && (
-                      <g>
-                        <path
-                          d={cell.softPath}
-                          fill={fill}
-                          stroke={stroke}
-                          strokeWidth={2.8}
-                          strokeLinejoin="round"
-                        />
-                        <g clipPath={`url(#voronoiCellClip_${cell.rank})`}>
+                  {isFocused && (
+                    <g>
+                      <path
+                        d={cell.softPath}
+                        fill={fill}
+                        stroke={stroke}
+                        strokeWidth={2.6}
+                        strokeLinejoin="round"
+                      />
+                      <g clipPath={`url(#voronoiCellClip_${cell.rank})`}>
                         {cell.subCells.map((sc) => {
-                          const isSubHot = hoveredSubId === sc.id;
+                          const isSubHot =
+                            hoveredSubId === sc.id ||
+                            (sc.kind === 'sub' && selectedSubId === sc.subObj?.id) ||
+                            (sc.kind === 'kw' &&
+                              sc.keyword &&
+                              selectedKeyword?.toLowerCase() === sc.keyword.toLowerCase());
+                          const anySubActive =
+                            hoveredSubId !== null ||
+                            Boolean(selectedSubId) ||
+                            Boolean(selectedKeyword);
+                          const showShare = sc.labelFont >= 11.2;
+
                           return (
                             <g
                               key={sc.id}
-                              onMouseEnter={() => setHoveredSubId(sc.id)}
+                              onMouseEnter={() => {
+                                if (!isMobile) setHoveredSubId(sc.id);
+                              }}
+                              onMouseLeave={() => {
+                                if (!isMobile) setHoveredSubId((prev) => (prev === sc.id ? null : prev));
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setDrillCategory(cell.category);
+                                const pt = toSvgPoint(e.clientX, e.clientY);
+                                if (pt) spawnRipple(pt.x, pt.y, true);
                                 handleSubCellClick(cell.category, sc);
                               }}
                             >
                               <path
                                 d={sc.softPath}
                                 fill={shades[sc.shadeStep % shades.length]}
-                                stroke={isSubHot ? stroke : 'none'}
-                                strokeWidth={isSubHot ? 2.4 : 0}
+                                stroke={isSubHot ? stroke : isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.5)'}
+                                strokeWidth={isSubHot ? 2.4 : 1.0}
+                                strokeLinejoin="round"
                                 style={{
-                                  opacity: hoveredSubId && !isSubHot ? 0.56 : 1,
-                                  transition: 'opacity 140ms ease',
+                                  opacity: anySubActive && !isSubHot ? 0.58 : 1,
+                                  filter: isSubHot
+                                    ? isDark ? 'brightness(1.12)' : 'saturate(1.09)'
+                                    : 'none',
+                                  transition: 'opacity 140ms ease, filter 140ms ease',
                                 }}
                               />
                               <text
                                 x={sc.labelX}
-                                y={sc.labelY}
+                                y={showShare ? sc.labelY - Math.min(6, sc.labelFont * 0.34) : sc.labelY}
                                 textAnchor="middle"
                                 dominantBaseline="central"
                                 fill={textColor}
                                 fontSize={sc.labelFont}
-                                fontWeight={isSubHot ? 800 : 650}
+                                fontWeight={isSubHot ? 800 : 700}
                                 letterSpacing="-0.015em"
                                 fontFamily="Inter, system-ui, sans-serif"
-                                opacity={hoveredSubId && !isSubHot ? 0.65 : 1}
+                                opacity={anySubActive && !isSubHot ? 0.72 : 1}
                                 style={{ pointerEvents: 'none' }}
                               >
                                 {sc.label}
                               </text>
+                              {showShare && (
+                                <text
+                                  x={sc.labelX}
+                                  y={sc.labelY + Math.max(9.5, sc.labelFont * 0.68)}
+                                  textAnchor="middle"
+                                  dominantBaseline="central"
+                                  fill={textColor}
+                                  fontSize={Math.max(9, Math.min(11.5, sc.labelFont * 0.6))}
+                                  fontWeight={600}
+                                  fontFamily="JetBrains Mono, monospace"
+                                  opacity={anySubActive && !isSubHot ? 0.5 : 0.72}
+                                  style={{ pointerEvents: 'none' }}
+                                >
+                                  {sc.sharePct}%
+                                </text>
+                              )}
                             </g>
                           );
                         })}
-                        </g>
-                        {/* Внешний контур поверх внутренних ячеек */}
-                        <path
-                          d={cell.softPath}
-                          fill="none"
-                          stroke={stroke}
-                          strokeWidth={2.8}
-                          strokeLinejoin="round"
-                          style={{ pointerEvents: 'none' }}
-                        />
                       </g>
-                    )}
-                  </g>
-                );
-              })}
-            </g>
+                      <path
+                        d={cell.softPath}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={2.6}
+                        strokeLinejoin="round"
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Деликатный блик воды под курсором */}
+          {cursorSpot && !reduceMotion && (
+            <rect
+              x={0}
+              y={0}
+              width={liveLayout.width}
+              height={liveLayout.height}
+              fill="url(#spriqWaterSheen)"
+              style={{ pointerEvents: 'none' }}
+            />
           )}
+
+          {/* Расходящиеся круги на воде при движении и кликах */}
+          {!reduceMotion && ripples.map((rp) => (
+            <circle
+              key={rp.id}
+              cx={rp.x}
+              cy={rp.y}
+              r={6}
+              fill="none"
+              stroke={isDark ? 'rgba(94, 234, 212, 0.55)' : 'rgba(255, 255, 255, 0.78)'}
+              className="water-ripple-ring"
+            />
+          ))}
         </svg>
       </div>
 
-      {/* Компактная нижняя строка деталей — появляется при наведении или в режиме погружения */}
+      {/* Компактная нижняя строка деталей — появляется при наведении или активном фильтре */}
       {inspector && (
         <div
           style={{

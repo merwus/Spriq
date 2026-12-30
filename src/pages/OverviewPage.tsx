@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, CalendarClock, Flame, Play } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
+import { OverviewPulseDemo } from '../components/SectionAmbientDemos';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
@@ -122,6 +123,8 @@ export function OverviewPage({
         >
           Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
         </p>
+
+        <OverviewPulseDemo />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 4 }}>
           <button

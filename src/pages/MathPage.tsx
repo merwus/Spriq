@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { GamesPage } from './GamesPage';
 import { LogicSection } from '../components/LogicSection';
+import { SprikiMathDemo } from '../components/SectionAmbientDemos';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
 
@@ -514,6 +515,8 @@ export function MathPage({
 
       {/* По умолчанию показываем только выбор подраздела */}
       {!section && (
+        <>
+        <SprikiMathDemo />
         <div className="grid-2">
           <button type="button" className="card card-interactive" onClick={() => { setSection('math'); setDifficulty(null); }}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 10 }}><Calculator size={20} /></div>
@@ -541,6 +544,7 @@ export function MathPage({
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Шахматы с реальными правилами и морской бой против бота.</div>
           </button>
         </div>
+        </>
       )}
 
       {/* Кнопка возврата к списку разделов Сприков */}
