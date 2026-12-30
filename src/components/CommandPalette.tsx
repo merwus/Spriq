@@ -8,6 +8,7 @@ import {
   Search,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
 import { ALL_CS_LESSONS } from '../data/cs/csHubCatalog';
 import { EDUCATIONAL_KEYWORDS } from '../data/programKeywords';
@@ -35,11 +36,17 @@ interface CommandItem {
 
 interface CommandPaletteProps {
   open: boolean;
+  sidebarPinned?: boolean;
   onClose: () => void;
   onSelect: (target: CommandPaletteTarget) => void;
 }
 
-export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps) {
+export function CommandPalette({
+  open,
+  sidebarPinned = false,
+  onClose,
+  onSelect,
+}: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -135,121 +142,102 @@ export function CommandPalette({ open, onClose, onSelect }: CommandPaletteProps)
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Быстрый поиск"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.48)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'center',
-        padding: '10vh 16px 20px',
-        zIndex: 130,
-      }}
-    >
+    <>
       <div
-        className="card"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: 600,
-          padding: 0,
-          overflow: 'hidden',
-          boxShadow: 'var(--shadow-md)',
-        }}
+        className="search-drawer-catcher"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        role="search"
+        aria-label="Поиск по Spriq"
+        className={`search-drawer ${sidebarPinned ? 'sidebar-pinned' : ''}`}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '12px 16px',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <Search size={17} color="var(--text-muted)" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIdx(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
-              else if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setActiveIdx((i) => Math.min(filtered.length - 1, i + 1));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setActiveIdx((i) => Math.max(0, i - 1));
-              } else if (e.key === 'Enter' && filtered[activeIdx]) {
-                pick(filtered[activeIdx]);
-              }
-            }}
-            placeholder="Поиск по названию, теме или ключевым словам (Python, SM-2, графы, ФИПИ…)"
-            style={{
-              flex: 1,
-              border: 'none',
-              background: 'transparent',
-              outline: 'none',
-              fontSize: 15,
-            }}
-          />
-          <span className="badge mono" style={{ fontSize: 10 }}>ESC</span>
-        </div>
-
-        <div style={{ maxHeight: 380, overflowY: 'auto', padding: 6 }}>
-          {filtered.map((item, idx) => {
-            const active = idx === activeIdx;
-            return (
+        <div className="search-drawer-inner">
+          <div className="search-drawer-bar">
+            <Search size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+            <input
+              ref={inputRef}
+              className="search-drawer-input"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') onClose();
+                else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActiveIdx((i) => Math.min(filtered.length - 1, i + 1));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveIdx((i) => Math.max(0, i - 1));
+                } else if (e.key === 'Enter' && filtered[activeIdx]) {
+                  pick(filtered[activeIdx]);
+                }
+              }}
+              placeholder="Поиск по названию, теме или ключевым словам…"
+            />
+            {query && (
               <button
-                key={item.id}
                 type="button"
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => pick(item)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  width: '100%',
-                  padding: '9px 12px',
-                  border: 'none',
-                  borderRadius: 'var(--radius-sm)',
-                  background: active ? 'var(--accent-soft)' : 'transparent',
-                  color: active ? 'var(--accent)' : 'var(--text)',
-                  cursor: 'pointer',
-                  textAlign: 'left',
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '4px 6px', fontSize: 12 }}
+                aria-label="Очистить запрос"
+                onClick={() => {
+                  setQuery('');
+                  setActiveIdx(0);
+                  inputRef.current?.focus();
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  {item.icon}
-                  <span style={{ minWidth: 0 }}>
-                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.title}
-                    </span>
-                    <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)' }}>
-                      {item.subtitle}
+                Очистить
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: 4 }}
+              aria-label="Закрыть поиск"
+              onClick={onClose}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="search-drawer-results">
+            {filtered.map((item, idx) => {
+              const active = idx === activeIdx;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`search-drawer-item ${active ? 'active' : ''}`}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => pick(item)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    {item.icon}
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.title}
+                      </span>
+                      <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {item.subtitle}
+                      </span>
                     </span>
                   </span>
-                </span>
-                <span className="badge" style={{ fontSize: 10, flexShrink: 0 }}>{item.group}</span>
-              </button>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-              Ничего не найдено по запросу «{query}».
-            </div>
-          )}
+                  <span className="badge" style={{ fontSize: 10, flexShrink: 0 }}>{item.group}</span>
+                </button>
+              );
+            })}
+            {filtered.length === 0 && (
+              <div style={{ padding: 16, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                Ничего не найдено по запросу «{query}».
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

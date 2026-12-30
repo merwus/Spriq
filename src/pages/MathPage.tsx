@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Brain,
   Calculator,
@@ -527,70 +528,20 @@ export function MathPage({
         </div>
       )}
 
-      {/* Подразделы Сприков (когда выбран подраздел) */}
+      {/* Кнопка возврата к списку разделов Сприков */}
       {section && (
-      <div className="segmented" style={{ marginBottom: 16 }}>
-        <button
-          type="button"
-          className="segmented-btn"
-          onClick={() => {
-            setSection(null);
-            setDifficulty(null);
-          }}
-        >
-          ← Все разделы
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${section === 'math' ? 'active' : ''}`}
-          onClick={() => {
-            setSection('math');
-            setDifficulty(null);
-          }}
-        >
-          <Calculator size={14} /> Математика
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${section === 'logic' ? 'active' : ''}`}
-          onClick={() => {
-            setSection('logic');
-            setTextIdx(0);
-            setTextSelected(null);
-          }}
-        >
-          <Brain size={14} /> Логика
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${section === 'finance' ? 'active' : ''}`}
-          onClick={() => {
-            setSection('finance');
-            setTextIdx(0);
-            setTextSelected(null);
-          }}
-        >
-          <Coins size={14} /> Финансы
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${section === 'blitz' ? 'active' : ''}`}
-          onClick={() => {
-            setSection('blitz');
-            setTextIdx(0);
-            setTextSelected(null);
-          }}
-        >
-          <Sparkles size={14} /> Блиц
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${section === 'games' ? 'active' : ''}`}
-          onClick={() => setSection('games')}
-        >
-          <Gamepad2 size={14} /> Мини-игры
-        </button>
-      </div>
+        <div style={{ marginBottom: 16 }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setSection(null);
+              setDifficulty(null);
+            }}
+          >
+            <ArrowLeft size={14} /> Все разделы
+          </button>
+        </div>
       )}
 
       {/* Подраздел: Математика (4 уровня сложности) */}

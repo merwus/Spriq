@@ -493,12 +493,13 @@ export function App() {
         <div className="desktop-topbar no-print" style={{ justifyContent: 'space-between' }}>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setPaletteOpen(true)}
-            style={{ color: 'var(--text-secondary)', gap: 8 }}
+            className="search-trigger"
+            aria-label="Поиск по Spriq"
+            aria-expanded={paletteOpen}
+            onClick={() => setPaletteOpen((prev) => !prev)}
           >
-            <Search size={14} /> Поиск по Spriq…
-            <span className="badge mono" style={{ fontSize: 10, padding: '0 5px' }}>Ctrl+K</span>
+            <Search size={14} />
+            <span>Поиск по Spriq…</span>
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -646,6 +647,7 @@ export function App() {
 
       <CommandPalette
         open={paletteOpen}
+        sidebarPinned={sidebarPinned}
         onClose={() => setPaletteOpen(false)}
         onSelect={handlePaletteSelect}
       />
