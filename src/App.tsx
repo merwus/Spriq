@@ -403,13 +403,19 @@ export function App() {
     <div className="app-shell">
       {/* Desktop Sidebar — раскрывается по наведению или закрепляется кнопкой */}
       <aside className={`sidebar ${sidebarPinned ? 'pinned' : ''}`} aria-label="Боковая панель">
-        <div className="brand-row">
+        <button
+          type="button"
+          className="brand-row"
+          title="Перейти во вкладку «Обзор»"
+          aria-label="Spriq — перейти во вкладку Обзор"
+          onClick={() => setRoute('overview')}
+        >
           <BrandMark size={34} />
           <div className="sidebar-label">
             <div className="brand-title">Spriq</div>
             <div className="brand-sub">Учёба и практика</div>
           </div>
-        </div>
+        </button>
 
         <nav aria-label="Основная навигация" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {navItems.map((item) => (
@@ -460,10 +466,15 @@ export function App() {
 
       {/* Mobile Header */}
       <header className="mobile-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        <button
+          type="button"
+          className="mobile-brand-btn"
+          aria-label="Spriq — перейти во вкладку Обзор"
+          onClick={() => setRoute('overview')}
+        >
           <BrandMark size={28} />
           <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
-        </div>
+        </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 6 }} aria-label="Поиск" onClick={() => setPaletteOpen(true)}>
             <Search size={17} />

@@ -187,6 +187,43 @@ a:focus-visible {
   gap: 10px;
   padding: 4px 6px 20px;
   min-height: 54px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: opacity 150ms ease;
+}
+
+.brand-row:hover {
+  opacity: 0.85;
+}
+
+.brand-row:focus-visible,
+.mobile-brand-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mobile-brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: opacity 150ms ease;
+}
+
+.mobile-brand-btn:hover {
+  opacity: 0.85;
 }
 
 .brand-title {
