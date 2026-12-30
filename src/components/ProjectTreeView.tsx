@@ -38,8 +38,8 @@ export function ProjectTreeView({
   onSelectTopic,
 }: ProjectTreeViewProps) {
   const tree = useMemo(
-    () => buildProjectTree(language.id, language.topics),
-    [language.id, language.topics],
+    () => buildProjectTree(language.id, language.topics, language.petProject.title),
+    [language.id, language.topics, language.petProject.title],
   );
 
   function renderNode(node: ProjectTreeNode, depth: number) {

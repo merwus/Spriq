@@ -136,11 +136,11 @@ export function ProfilePage({
                   {authUser ? `Вход: ${authUser.email}` : 'Локальный режим (без входа)'}
                 </span>
               </div>
-              <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <label style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 Имя пользователя
                 <input
                   className="input"
-                  style={{ marginTop: 4, maxWidth: 260 }}
+                  style={{ maxWidth: 280 }}
                   value={data.username}
                   maxLength={28}
                   onChange={(e) => onUpdateIdentity(e.target.value, data.avatarColor)}
@@ -209,9 +209,23 @@ export function ProfilePage({
           <div className="stat-value">{data.foreignLangSolved}</div>
           <div className="stat-label">Иностранные языки (уроков)</div>
         </div>
-        <div className="card">
-          <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
-          <div className="stat-label">Сприки ({data.mathSolved}) • Игры: {data.gamesWon}/{data.gamesPlayed}</div>
+        <div
+          className="card"
+          style={{
+            gridColumn: '1 / -1',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: 16,
+          }}
+        >
+          <div>
+            <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
+            <div className="stat-label">Сприки: математика, логика и блиц ({data.mathSolved} задач)</div>
+          </div>
+          <div>
+            <div className="stat-value">{data.gamesPlayed > 0 ? `${data.gamesWon}/${data.gamesPlayed}` : '—'}</div>
+            <div className="stat-label">Мини-игры: победы в шахматах и морском бое</div>
+          </div>
         </div>
       </div>
 

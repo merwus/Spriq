@@ -15,6 +15,7 @@ import {
 import { GamesPage } from './GamesPage';
 import { LogicSection } from '../components/LogicSection';
 import { SprikiMathDemo } from '../components/SectionAmbientDemos';
+import { BLITZ_BANK, FINANCE_BANK } from '../data/sprikiBanks';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
 
@@ -47,17 +48,7 @@ function loadSprikiSection(): SprikiSection | null {
   return null;
 }
 
-interface TextProblem {
-  id: string;
-  category: string;
-  question: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
-  isPartnerExample?: boolean;
-  partnerBrand?: string;
-  erid?: string;
-}
+
 
 function buildOptions(correct: number, step: number): number[] {
   const set = new Set<number>([correct]);
@@ -356,54 +347,7 @@ function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean):
   };
 }
 
-const FINANCE_BANK: TextProblem[] = [
-  {
-    id: 'fn_1',
-    category: 'Сложный процент',
-    question: 'Вклад 100 000 руб. под 10% годовых с капитализацией. Сколько будет на счёте через 2 года?',
-    options: ['110 000 руб.', '120 000 руб.', '121 000 руб.', '125 000 руб.'],
-    correctIndex: 2,
-    explanation: '100 000 × 1.1² = 100 000 × 1.21 = 121 000 руб.',
-  },
-  {
-    id: 'fn_2',
-    category: 'Скидки',
-    question: 'Цена сначала выросла на 20%, а потом упала на 20%. Как изменилась итоговая цена относительно исходной?',
-    options: ['Не изменилась', 'Снизилась на 4%', 'Выросла на 4%', 'Снизилась на 2%'],
-    correctIndex: 1,
-    explanation: '1.2 × 0.8 = 0.96 ⇒ цена стала на 4% ниже исходной.',
-  },
-  {
-    id: 'fn_3',
-    category: 'Партнёрский пример',
-    question: 'Подписка стоит 1 000 руб./мес. При оплате за год действует скидка 30%. Сколько вы сэкономите за 12 месяцев?',
-    options: ['2 400 руб.', '3 000 руб.', '3 600 руб.', '4 000 руб.'],
-    correctIndex: 2,
-    explanation: 'Без скидки: 12 000 руб. Скидка 30%: 12 000 × 0.3 = 3 600 руб.',
-    isPartnerExample: true,
-    partnerBrand: 'Партнёрский пример • Spriq Pro',
-    erid: 'erid: 2VtzquSpriqFin01',
-  },
-];
 
-const BLITZ_BANK: TextProblem[] = [
-  {
-    id: 'bl_1',
-    category: 'Информатика',
-    question: 'Какая алгоритмическая сложность у бинарного поиска в отсортированном массиве?',
-    options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
-    correctIndex: 1,
-    explanation: 'На каждом шаге область поиска делится пополам ⇒ O(log n).',
-  },
-  {
-    id: 'bl_2',
-    category: 'Эрудиция',
-    question: 'Какая структура данных работает по принципу LIFO (последним пришёл — первым ушёл)?',
-    options: ['Очередь', 'Стек', 'Хеш-таблица', 'Куча'],
-    correctIndex: 1,
-    explanation: 'Стек (Stack): push/pop выполняются с одной вершины.',
-  },
-];
 
 const DIFFICULTY_META: Array<{ id: MathDifficulty; label: string; desc: string }> = [
   { id: 'elementary', label: '1. Начальная школа', desc: 'Сложение, вычитание, деление' },

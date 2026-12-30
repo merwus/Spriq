@@ -232,6 +232,7 @@ export async function syncEgeSources(subject: EgeSubjectId): Promise<{
   try {
     const res = await fetch('/api/ege/sync', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ subject }),
     });

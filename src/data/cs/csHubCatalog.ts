@@ -1,3 +1,4 @@
+import { enrichCsLessons } from './csEnrich';
 import { ALGORITHMS_LESSONS } from './algorithmsData';
 import type { CsLesson, ProgrammingHubMeta, ProgrammingHubTab } from './csTypes';
 import { ENGINEERING_LESSONS } from './engineeringData';
@@ -64,19 +65,19 @@ export const CS_HUB_SECTIONS: ProgrammingHubMeta[] = [
 ];
 
 const LESSONS_BY_SECTION: Record<Exclude<ProgrammingHubTab, 'languages'>, CsLesson[]> = {
-  algorithms: ALGORITHMS_LESSONS,
-  principles: PRINCIPLES_LESSONS,
-  patterns: PATTERNS_LESSONS,
-  system_design: SYSTEM_DESIGN_LESSONS,
-  engineering: ENGINEERING_LESSONS,
+  algorithms: enrichCsLessons(ALGORITHMS_LESSONS),
+  principles: enrichCsLessons(PRINCIPLES_LESSONS),
+  patterns: enrichCsLessons(PATTERNS_LESSONS),
+  system_design: enrichCsLessons(SYSTEM_DESIGN_LESSONS),
+  engineering: enrichCsLessons(ENGINEERING_LESSONS),
 };
 
 export const ALL_CS_LESSONS: CsLesson[] = [
-  ...ALGORITHMS_LESSONS,
-  ...PRINCIPLES_LESSONS,
-  ...PATTERNS_LESSONS,
-  ...SYSTEM_DESIGN_LESSONS,
-  ...ENGINEERING_LESSONS,
+  ...LESSONS_BY_SECTION.algorithms,
+  ...LESSONS_BY_SECTION.principles,
+  ...LESSONS_BY_SECTION.patterns,
+  ...LESSONS_BY_SECTION.system_design,
+  ...LESSONS_BY_SECTION.engineering,
 ];
 
 export function getLessonsForSection(section: Exclude<ProgrammingHubTab, 'languages'>): CsLesson[] {

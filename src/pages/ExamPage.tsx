@@ -98,6 +98,44 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
     }
   }, [attempts]);
 
+  // Таймер реального экзамена (235 мин)
+  const EXAM_TIMER_SEC = 235 * 60;
+  const [timerSec, setTimerSec] = useState(EXAM_TIMER_SEC);
+  const [timerRunning, setTimerRunning] = useState(false);
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerSec((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
+
+  const formatTimer = (sec: number) => {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  // Сводка ошибок по номерам заданий для точечной отработки
+  const weakNumbers = useMemo(() => {
+    if (!subjectId) return [] as Array<{ num: number; wrongCount: number }>;
+    const counts = new Map<number, number>();
+    for (const [key, att] of Object.entries(attempts)) {
+      if (!key.startsWith(`${exam}_${subjectId}_`)) continue;
+      if (att.shortResult && !att.shortResult.correct) {
+        const m = key.match(/_t(\d+)$/);
+        const num = m ? Number(m[1]) : 0;
+        if (num > 0) counts.set(num, (counts.get(num) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([num, wrongCount]) => ({ num, wrongCount }))
+      .sort((a, b) => b.wrongCount - a.wrongCount)
+      .slice(0, 6);
+  }, [attempts, exam, subjectId]);
+
   // Автосинхронизация раз в 12 часов
   const [syncing, setSyncing] = useState(false);
   const [syncReports, setSyncReports] = useState<SyncReport[] | null>(null);
@@ -436,13 +474,36 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
             ))}
           </div>
 
-      {/* Источники */}
+      {/* Источники + честная пометка о режиме банка + таймер и разбор ошибок */}
       <div className="card-subtle" style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
           <strong style={{ fontSize: 13.5 }}>
             {meta.name} — {meta.totalTasks} заданий в каждом варианте (макс. {meta.maxPrimary} б.)
           </strong>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="badge mono tabular" title="Таймер пробного экзамена">
+              <Clock size={11} /> {formatTimer(timerSec)}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ padding: '3px 9px', fontSize: 11.5 }}
+              onClick={() => setTimerRunning((r) => !r)}
+            >
+              {timerRunning ? 'Пауза' : 'Таймер'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '3px 7px', fontSize: 11.5 }}
+              onClick={() => {
+                setTimerRunning(false);
+                setTimerSec(EXAM_TIMER_SEC);
+              }}
+              aria-label="Сбросить таймер"
+            >
+              <RotateCcw size={12} />
+            </button>
             {meta.sources.map((src) => (
               <a
                 key={src.id}
@@ -458,6 +519,32 @@ export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPage
           </div>
         </div>
         <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{meta.notes2026}</div>
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
+          Режим банка: проверенные открытые задания + тренажёрные варианты. Проверка части 2 без загруженной нейросети выполняется по локальным правилам критериев.
+        </div>
+        {weakNumbers.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--danger)' }}>
+              Западающие номера:
+            </span>
+            {weakNumbers.map((w) => (
+              <button
+                key={w.num}
+                type="button"
+                className="badge badge-warning"
+                style={{ cursor: 'pointer', border: '1px solid var(--warning-border)' }}
+                onClick={() => {
+                  setMode('number');
+                  setSelectedNumber(w.num);
+                  setActiveVariant(null);
+                  setActiveTaskId(null);
+                }}
+              >
+                №{w.num} ({w.wrongCount} ош.)
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Отчёт синхронизации */}

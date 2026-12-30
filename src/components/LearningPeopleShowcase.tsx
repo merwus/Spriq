@@ -562,8 +562,8 @@ export function LearningPeopleShowcase() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          gap: 8,
+          gridTemplateColumns: '0.72fr 0.72fr 1.66fr 0.9fr',
+          gap: 6,
           marginTop: 6,
           paddingTop: 8,
           borderTop: '1px solid var(--border)',
@@ -582,17 +582,16 @@ export function LearningPeopleShowcase() {
                 padding: '2px 0 0',
                 cursor: 'pointer',
                 textAlign: 'center',
+                minWidth: 0,
               }}
             >
               <div
                 style={{
-                  fontSize: 12,
+                  fontSize: 'clamp(10px, 2.7vw, 12px)',
                   fontWeight: isCur ? 700 : 500,
                   color: isCur ? 'var(--accent)' : 'var(--text-muted)',
                   marginBottom: 5,
                   whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
                   transition: 'color 260ms ease',
                 }}
               >

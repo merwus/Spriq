@@ -191,22 +191,6 @@ export function LearningPage({
 
   return (
     <div>
-      <Breadcrumbs
-        items={[
-          { label: 'Обучение', onClick: () => openSection(null) },
-          {
-            label:
-              section === 'ege'
-                ? 'ЕГЭ'
-                : section === 'oge'
-                  ? 'ОГЭ'
-                  : section === 'languages'
-                    ? 'Языки'
-                    : 'Программирование',
-          },
-        ]}
-      />
-
       <div
         style={{
           display: 'flex',
@@ -214,7 +198,7 @@ export function LearningPage({
           justifyContent: 'space-between',
           gap: 10,
           flexWrap: 'wrap',
-          marginBottom: 14,
+          marginBottom: 12,
         }}
       >
         <button

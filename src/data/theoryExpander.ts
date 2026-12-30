@@ -51,10 +51,18 @@ export function getExpandedTheory(
           ? `Продвинутый уровень Middle+/Senior: управление сложностью, производительностью, безопасностью типов и конкурентностью.`
           : `Экспертный уровень (Internals / Staff): глубокое понимание рантайма, компилятора, планировщика и низкоуровневых компромиссов ${lang.name}.`;
 
+  const sourcePlural =
+    effectiveSources.length % 10 === 1 && effectiveSources.length % 100 !== 11
+      ? 'источник'
+      : [2, 3, 4].includes(effectiveSources.length % 10) &&
+          ![12, 13, 14].includes(effectiveSources.length % 100)
+        ? 'источника'
+        : 'источников';
+
   return {
     intro: addonMeta
-      ? `Дополнение «${addonMeta.name}» • раздел «${topic.title}». Подробный конспект уровня официальной документации и профильных книг (${sourceNames}).`
-      : `Раздел «${topic.title}» (${topic.masteryGroup ?? 'Ядро языка'}) — полный инженерный разбор, объединяющий подходы из ${effectiveSources.length} источников и книг.`,
+      ? `Дополнение «${addonMeta.name}» • раздел «${topic.title}». Опора на документацию и профильные книги (${sourceNames}).`
+      : `Раздел «${topic.title}» (${topic.masteryGroup ?? 'Ядро языка'}) — разбор с опорой на ${effectiveSources.length} ${sourcePlural} (${sourceNames}).`,
     concept: topic.theory,
     howItWorks: levelNotes,
     internals: deep.internals,

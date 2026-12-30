@@ -142,20 +142,43 @@ export function buildSynthesizedDeepDive(
       'Сначала добивайтесь корректности и простоты, затем измеряйте профилировщиком. На практике алгоритмическая сложность O(N²) → O(N log N) даёт выигрыш на порядки больше микрооптимизаций синтаксиса.',
   };
 
-  const topicLabel = addonName ? `дополнения «${addonName}» — «${topic.title}»` : `темы «${topic.title}»`;
+  const commentPrefix: Record<ProgLangId, string> = {
+    python: '#',
+    sql: '--',
+    typescript: '//',
+    go: '//',
+    rust: '//',
+    cpp: '//',
+    java: '//',
+  };
+  const cmt = commentPrefix[langId];
+  const topicLocative = addonName
+    ? `дополнении «${addonName}» (${topic.title})`
+    : `теме «${topic.title}»`;
+
+  const familyInternalsAddon: Record<string, string> = {
+    concurrency: `Дополнительно в «${topic.title}»: следите за отменой операций, таймаутами и границей владения задачами.`,
+    sql_query: `Дополнительно в «${topic.title}»: проверяйте кардинальность соединений, порядок колонок в индексе и обработку NULL.`,
+    collections: `Дополнительно в «${topic.title}»: оценивайте стоимость поиска, копирования и изменения коллекции на росте объёма данных.`,
+    modeling: `Дополнительно в «${topic.title}»: фиксируйте инварианты на границе конструктора и избегайте скрытых мутаций состояния.`,
+    errors: `Дополнительно в «${topic.title}»: сохраняйте первопричину ошибки и не допускайте молчаливого проглатывания исключений.`,
+    functional: `Дополнительно в «${topic.title}»: учитывайте ленивость, однопроходность и отсутствие побочных эффектов в чистых преобразованиях.`,
+    types_memory: `Дополнительно в «${topic.title}»: проверяйте время жизни значений, нуллабельность и стоимость лишних аллокаций.`,
+    core: `Дополнительно в «${topic.title}»: держите контракт входа/выхода явным и покрывайте крайние значения минимальными тестами.`,
+  };
 
   return {
     internals: addonName
-      ? `${internalsByLang[langId]} В рамках ${topicLabel} эта механика связывает ядро ${langName} с API фреймворка/инструмента, поэтому особенно важно соблюдать жизненный цикл объектов, контракты типов и изоляцию слоёв.`
-      : internalsByLang[langId],
+      ? `${internalsByLang[langId]} В ${topicLocative} эта механика связывает ядро ${langName} с API фреймворка/инструмента, поэтому особенно важно соблюдать жизненный цикл объектов, контракты типов и изоляцию слоёв.`
+      : `${internalsByLang[langId]} ${familyInternalsAddon[family] ?? familyInternalsAddon.core}`,
     semantics: semanticsByFamily[family] ?? semanticsByFamily.core,
     performance: performanceByFamily[family] ?? performanceByFamily.core,
     idiomaticBad: addonName
-      ? `// Антипаттерн в «${addonName}»: смешивать транспорт/UI, бизнес-логику и работу с данными в одной функции\n// + отключать проверки типов и игнорировать ошибки на границе.`
-      : `// Антипаттерн для «${topic.title}»: копировать шаблон без проверки типов, границ и ошибок.\n${topic.starterCode}`,
+      ? `${cmt} Антипаттерн в «${addonName}»: смешивать транспорт/UI, бизнес-логику и доступ к данным в одной функции\n${cmt} + отключать проверки типов и игнорировать ошибки на границе.`
+      : `${cmt} Антипаттерн для «${topic.title}»: копировать шаблон без проверки типов, границ и ошибок.\n${topic.starterCode}`,
     idiomaticGood: topic.solutionCode,
     pitfalls: [
-      `В ${topicLabel} частая ошибка — не проверять граничные входы (пустые данные, null/None, невалидный формат).`,
+      `В ${topicLocative} частая ошибка — не проверять граничные входы (пустые данные, null/None, невалидный формат).`,
       'Неверная область видимости, опечатки в именах или нарушение контракта возвращаемого значения.',
       family === 'concurrency'
         ? 'Отсутствие таймаута, отмены или защиты разделяемого состояния ведёт к зависаниям и гонкам.'
@@ -166,7 +189,7 @@ export function buildSynthesizedDeepDive(
     interviewQA: [
       {
         q: `Как устроена механика «${topic.title}» под капотом в ${langName}?`,
-        a: internalsByLang[langId],
+        a: `${internalsByLang[langId]} ${familyInternalsAddon[family] ?? ''}`.trim(),
       },
       {
         q: `Какие ошибки и компромиссы по производительности важно контролировать в «${topic.title}»?`,

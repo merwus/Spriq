@@ -164,7 +164,7 @@ export function EnglishVocabLab({
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-secondary' : 'btn-primary'}`}
             disabled={loading || items.length === 0}
             onClick={() => onStartDynamicSession('new_words', level, items)}
           >
@@ -172,11 +172,17 @@ export function EnglishVocabLab({
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-primary' : 'btn-secondary'}`}
+            style={srsSummary.due === 0 ? { opacity: 0.72 } : undefined}
             disabled={loading || items.length === 0}
             onClick={() => onStartDynamicSession('srs_review', level, items)}
+            title={
+              srsSummary.due > 0
+                ? `Повторить ${srsSummary.due} карточек по алгоритму SM-2`
+                : 'Сейчас карточек к повтору нет — можно пройти внеплановый повтор'
+            }
           >
-            <Zap size={13} /> Повтор SRS ({level})
+            <Zap size={13} /> Повтор SRS ({srsSummary.due} к повтору)
           </button>
         </div>
       </div>
@@ -211,7 +217,7 @@ export function EnglishVocabLab({
 
           <select
             className="input"
-            style={{ width: 155 }}
+            style={{ width: 'auto', minWidth: 162, height: 38, whiteSpace: 'nowrap' }}
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value as StatusFilter);
@@ -229,7 +235,7 @@ export function EnglishVocabLab({
 
           <select
             className="input"
-            style={{ width: 130 }}
+            style={{ width: 'auto', minWidth: 170, height: 38, whiteSpace: 'nowrap' }}
             value={posFilter}
             onChange={(e) => {
               setPosFilter(e.target.value);

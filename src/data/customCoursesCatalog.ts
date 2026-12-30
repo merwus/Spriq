@@ -1,4 +1,5 @@
 import type { SandboxLang } from '../services/codeSandbox';
+import { EXTRA_CUSTOM_COURSES } from './customCoursesExtra';
 
 export type CustomStepType =
   | 'theory'
@@ -302,6 +303,7 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
       },
     ],
   },
+  ...EXTRA_CUSTOM_COURSES,
 ];
 
 function readUserCourses(): CustomCourse[] {

@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Boxes,
   CheckCircle2,
   Code2,
   Compass,
@@ -20,7 +19,6 @@ import {
   Lightbulb,
   Loader2,
   MessageSquarePlus,
-  Network,
   Pencil,
   Play,
   Rocket,
@@ -28,10 +26,12 @@ import {
   Sparkles,
   Target,
   Trash2,
-  Wrench,
   XCircle,
 } from 'lucide-react';
 import { Breadcrumbs, type BreadcrumbItem } from '../components/Breadcrumbs';
+import { CodeDiagnosticModal } from '../components/code/CodeDiagnosticModal';
+import { CodeHubMenu } from '../components/code/CodeHubMenu';
+import { CodePracticeModeBar } from '../components/code/CodePracticeModeBar';
 import { CodeEditor } from '../components/CodeEditor';
 import { CsHubSection } from '../components/CsHubSection';
 import { PetProjectChatModal } from '../components/PetProjectChatModal';
@@ -41,7 +41,6 @@ import { ProjectTreeView } from '../components/ProjectTreeView';
 import {
   ALL_CS_LESSONS,
   CS_HUB_SECTIONS,
-  getLessonsForSection,
 } from '../data/cs/csHubCatalog';
 import type { ProgrammingHubTab } from '../data/cs/csTypes';
 import {
@@ -64,9 +63,14 @@ import {
   TOTAL_PROG_TOPICS,
   type ProgLangId,
 } from '../data/programmingCurriculum';
+import {
+  buildPracticeModeVariant,
+  type PracticeMode,
+} from '../data/programmingPracticeModes';
 import { getExpandedTheory } from '../data/theoryExpander';
 import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
 import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
+import { getCodeSrsSummary, gradeCodeTopicSrs } from '../services/codeSrs';
 import {
   buildAdaptedTheoryNote,
   buildGoalCodeSnippet,
@@ -136,14 +140,6 @@ function loadCodeNav(): SavedCodeNav {
   };
 }
 
-function HubIcon({ id, color }: { id: Exclude<ProgrammingHubTab, 'languages'>; color: string }) {
-  if (id === 'algorithms') return <Cpu size={22} color={color} />;
-  if (id === 'principles') return <Compass size={22} color={color} />;
-  if (id === 'patterns') return <Boxes size={22} color={color} />;
-  if (id === 'system_design') return <Network size={22} color={color} />;
-  return <Wrench size={22} color={color} />;
-}
-
 export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const initialNav = useMemo(() => loadCodeNav(), []);
   // Восстанавливаем последнее открытое окошко внутри Программирования
@@ -172,6 +168,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [customPresetsMap, setCustomPresetsMap] = useState(() => getAllCustomPresetsMap());
   const [chatModalPreset, setChatModalPreset] = useState<CustomPetPreset | null>(null);
   const [chatEditingExisting, setChatEditingExisting] = useState(false);
+  const [practiceMode, setPracticeMode] = useState<PracticeMode>('build');
+  const [hintRevealedSolution, setHintRevealedSolution] = useState(false);
+  const [showDiagnostic, setShowDiagnostic] = useState(false);
+  const [lastEngine, setLastEngine] = useState<string>('');
+  const [srsVersion, setSrsVersion] = useState(0);
 
   // Автосохранение позиции навигации в Программировании + точка «Продолжить обучение»
   useEffect(() => {
@@ -453,9 +454,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       setCarriedFromFile(null);
       setSavedFilename(existing.filename);
     } else if (prevFile) {
-      const comment = language.id === 'python' ? '#' : '//';
+      const comment = language.id === 'python' ? '#' : '--';
+      const prefix = language.id === 'python' ? '#' : '//';
+      const cmt = language.id === 'sql' ? comment : prefix;
       setCode(
-        `${prevFile.code}\n\n${comment} --- Этап ${idx + 1}: ${tObj.title} ---\n${tObj.starterCode}`,
+        `${cmt} Этап ${idx + 1}: ${tObj.title}\n${cmt} Предыдущий модуль проекта: ${prevFile.filename}\n${tObj.starterCode}`,
       );
       setCarriedFromFile(prevFile.filename);
       setSavedFilename(null);
@@ -471,13 +474,39 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setHintStep(0);
     setHintTotal(null);
     setHintNote('');
+    setPracticeMode('build');
+    setHintRevealedSolution(false);
+    setRunLog(null);
+    setLastEngine('');
+  }
+
+  function handleChangePracticeMode(nextMode: PracticeMode) {
+    if (!language || !topic) return;
+    setPracticeMode(nextMode);
+    const variant = buildPracticeModeVariant(
+      language.id,
+      topic,
+      language.petProject.title,
+      nextMode,
+    );
+    setCode(variant.starterCode);
+    setStatus('idle');
+    setFeedback('');
+    setHintStep(0);
+    setHintTotal(null);
+    setHintNote('');
+    setHintRevealedSolution(false);
+    setRunLog(null);
   }
 
   async function handleIncrementalHint() {
     if (!language || !topic) return;
     setHintLoading(true);
     const res = await requestIncrementalHint(language.name, code, topic, hintStep);
-    setCode(res.nextCode);
+    if (res.tier === 'skeleton' || res.tier === 'solution') {
+      setCode(res.nextCode);
+    }
+    if (res.revealedSolution) setHintRevealedSolution(true);
     setHintStep(res.step);
     setHintTotal(res.totalSteps);
     setHintNote(res.note);
@@ -493,6 +522,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     if (language.id === 'sql') {
       const sqlRes = await runSqlTask(code, topic.solutionCode);
       setSqlResult(sqlRes);
+      setLastEngine('SQLite WASM');
       setRunning(false);
       const passed = Boolean(sqlRes.ok && sqlRes.matchesExpected);
       setStatus(passed ? 'pass' : 'fail');
@@ -500,28 +530,26 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         passed
           ? `Отлично! Этап сквозного проекта выполнен. ${topic.expectedSummary}`
           : sqlRes.ok
-            ? 'Запрос выполнился, но строки не совпадают с эталонным результатом. Нажмите «Подсказка» для следующего шага.'
+            ? 'Запрос выполнился, но строки не совпадают с эталонным результатом. Нажмите «Подсказка» для наводящего вопроса.'
             : `Ошибка SQL: ${sqlRes.error}`,
       );
       if (passed) {
         const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
         setSavedFilename(saved.filename);
+        gradeCodeTopicSrs(language.id, topic.id, hintRevealedSolution ? 2 : 4, hintRevealedSolution);
+        setSrsVersion((v) => v + 1);
         onSolve(topic.id);
       }
       return;
     }
 
-    const res = await checkCodeWithAi(language.name, code, topic);
-    // Параллельно запускаем реальный sandbox / backend тест для вывода в терминал
+    const res = await checkCodeWithAi(language.id, code, topic);
     let sandboxRes: SandboxRunResult | null = null;
-    if (language.id === 'python') {
-      sandboxRes = await runSandboxCode('python', code);
-    } else if (language.id === 'typescript') {
-      const strippedJs = code
-        .replace(/\bexport\s+type\s+[^;]+;/g, '')
-        .replace(/\binterface\s+\w+\s*\{[^}]*\}/g, '')
-        .replace(/:\s*[A-Za-z_][\w<>\[\]|\s&]*(?=[,=;)\n])/g, '');
-      sandboxRes = await runSandboxCode('javascript', strippedJs);
+    if (language.id === 'python' || language.id === 'typescript') {
+      sandboxRes = await runSandboxCode(language.id, code);
+      setLastEngine(sandboxRes.engine);
+    } else {
+      setLastEngine(res.engine);
     }
     setRunLog(sandboxRes);
     setRunning(false);
@@ -537,6 +565,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     if (passed) {
       const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
       setSavedFilename(saved.filename);
+      gradeCodeTopicSrs(
+        language.id,
+        topic.id,
+        hintRevealedSolution ? 2 : practiceMode === 'blank' ? 4 : 3,
+        hintRevealedSolution,
+      );
+      setSrsVersion((v) => v + 1);
       onSolve(topic.id);
     }
   }
@@ -637,99 +672,22 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Главное меню вкладки «Программирование» (6 разделов) */}
       {hubTab === null && (
-        <div>
-          <h2 className="section-title">Выберите раздел</h2>
-          <div className="grid-3" style={{ gap: 14 }}>
-            <button
-              type="button"
-              className="card card-interactive"
-              onClick={() => {
-                setHubTab('languages');
-                setLangId(null);
-                setLangSubTab(null);
-                setSelectedTopicId(null);
-                setViewingPetProject(false);
-              }}
-              style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div className="icon-box icon-box-accent">
-                  <Code2 size={22} />
-                </div>
-                <span className="badge badge-accent mono">{TOTAL_PROG_TOPICS} тем + доп.</span>
-              </div>
-              <div>
-                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-                  Языки программирования
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  Python, SQL, TypeScript, Go, Rust, C++ и Java: от фундамента до internals, 35
-                  целевых пет-проектов, дерево дополнений и сборка продукта.
-                </div>
-              </div>
-              <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
-                Пройдено: {langSolvedCount} / {totalVisibleLangTopics}
-              </div>
-            </button>
-
-            {CS_HUB_SECTIONS.map((sec) => {
-              const secLessons = getLessonsForSection(sec.id);
-              const done = secLessons.filter((l) => solvedIds.includes(l.id)).length;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  className="card card-interactive"
-                  onClick={() => {
-                    setHubTab(sec.id);
-                    setSelectedCsLessonId(null);
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                    borderColor: sec.border,
-                    borderTop: `3px solid ${sec.color}`,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div
-                      className="icon-box"
-                      style={{
-                        background: sec.softBg,
-                        border: `1px solid ${sec.border}`,
-                      }}
-                    >
-                      <HubIcon id={sec.id} color={sec.color} />
-                    </div>
-                    <span
-                      className="badge mono"
-                      style={{
-                        background: sec.softBg,
-                        borderColor: sec.border,
-                        color: sec.color,
-                      }}
-                    >
-                      {sec.badge}
-                    </span>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-                      {sec.title}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                      {sec.description}
-                    </div>
-                  </div>
-                  <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
-                    Освоено: {done} / {secLessons.length} глав
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <CodeHubMenu
+          langSolvedCount={langSolvedCount}
+          totalVisibleLangTopics={totalVisibleLangTopics}
+          solvedIds={solvedIds}
+          onOpenLanguages={() => {
+            setHubTab('languages');
+            setLangId(null);
+            setLangSubTab(null);
+            setSelectedTopicId(null);
+            setViewingPetProject(false);
+          }}
+          onOpenCsSection={(id) => {
+            setHubTab(id);
+            setSelectedCsLessonId(null);
+          }}
+        />
       )}
 
       {/* Не-языковые разделы (Алгоритмы, Принципы, Паттерны, Системный дизайн, Инженерная практика) */}
@@ -1467,11 +1425,20 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       {optionalTopicsCount}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ whiteSpace: 'nowrap', height: 38 }}
+                      onClick={() => setShowDiagnostic(true)}
+                    >
+                      <Compass size={13} /> Диагностика уровня
+                    </button>
                     {optionalTopicsCount > 0 && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
+                        style={{ whiteSpace: 'nowrap', height: 38 }}
                         onClick={() => setHideOptional((h) => !h)}
                       >
                         {hideOptional ? <Eye size={13} /> : <EyeOff size={13} />}
@@ -1480,7 +1447,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     )}
                     <input
                       className="input"
-                      style={{ maxWidth: 250 }}
+                      style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 260, height: 38 }}
                       placeholder="Поиск темы, уровня или раздела…"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -2460,7 +2427,59 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     {getTopicFilename(language, topic, topicIndex)}
                   </code>
                 </div>
-                <strong>Техническое задание этапа {topicIndex + 1}:</strong> {topic.taskPrompt}
+                <CodePracticeModeBar
+                  mode={practiceMode}
+                  onChangeMode={handleChangePracticeMode}
+                  dueSrsCount={(() => {
+                    void srsVersion;
+                    return getCodeSrsSummary(language.id).due;
+                  })()}
+                  engineLabel={
+                    lastEngine ||
+                    (language.id === 'python'
+                      ? 'Pyodide WASM'
+                      : language.id === 'sql'
+                        ? 'SQLite WASM'
+                        : language.id === 'typescript'
+                          ? 'TS → JS Worker'
+                          : 'Статическая проверка')
+                  }
+                />
+                <strong>
+                  {buildPracticeModeVariant(
+                    language.id,
+                    topic,
+                    language.petProject.title,
+                    practiceMode,
+                  ).title}{' '}
+                  • Этап {topicIndex + 1}:
+                </strong>{' '}
+                {buildPracticeModeVariant(
+                  language.id,
+                  topic,
+                  language.petProject.title,
+                  practiceMode,
+                )
+                  .prompt.split(/(`[^`]+`)/g)
+                  .map((chunk, ci) =>
+                    chunk.startsWith('`') && chunk.endsWith('`') && chunk.length >= 2 ? (
+                      <code
+                        key={ci}
+                        className="mono"
+                        style={{
+                          fontSize: '0.9em',
+                          padding: '1px 5px',
+                          borderRadius: 5,
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        {chunk.slice(1, -1)}
+                      </code>
+                    ) : (
+                      <span key={ci}>{chunk}</span>
+                    ),
+                  )}
                 <ul
                   style={{
                     margin: '8px 0 0',
@@ -2470,9 +2489,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     lineHeight: 1.6,
                   }}
                 >
-                  <li>Сохраняйте рабочий код из предыдущих этапов (не ломая его структуру).</li>
-                  <li>Реализуйте новую конструкцию темы «{topic.title}».</li>
-                  <li>После нажатия «Проверить» файл сохранится по этому пути в проекте.</li>
+                  {buildPracticeModeVariant(
+                    language.id,
+                    topic,
+                    language.petProject.title,
+                    practiceMode,
+                  ).acceptanceChecklist.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
                 </ul>
                 {activeCustomPreset && (
                   <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -2803,6 +2827,22 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           )}
         </div>
+      )}
+
+      {baseLanguage && showDiagnostic && (
+        <CodeDiagnosticModal
+          langId={baseLanguage.id}
+          langName={baseLanguage.name}
+          onClose={() => setShowDiagnostic(false)}
+          onApplySkip={(skipCount, levelLabel) => {
+            const toMark = baseLanguage.topics.slice(0, skipCount);
+            toMark.forEach((t) => {
+              if (!solvedIds.includes(t.id)) onSolve(t.id);
+            });
+            setShowDiagnostic(false);
+            setFeedback(`Уровень «${levelLabel}»: отмечены ${toMark.length} базовых тем.`);
+          }}
+        />
       )}
 
       {baseLanguage && chatModalPreset && (

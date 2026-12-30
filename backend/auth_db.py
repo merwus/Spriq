@@ -92,8 +92,50 @@ def init_auth_db() -> None:
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS rate_limits (
+                bucket TEXT NOT NULL,
+                client_ip TEXT NOT NULL,
+                hit_at REAL NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_rate_limits_lookup
+                ON rate_limits(bucket, client_ip, hit_at);
             """
         )
+
+
+def check_and_record_rate_limit(
+    bucket: str,
+    client_ip: str,
+    limit: int,
+    window_seconds: int,
+) -> bool:
+    """Персистентное скользящее окно rate limit в SQLite. Возвращает True, если запрос разрешён."""
+    import time
+
+    now = time.time()
+    cutoff = now - window_seconds
+    ip = (client_ip or "unknown")[:120]
+    bkt = (bucket or "default")[:64]
+    with get_conn() as conn:
+        # Периодически удаляем устаревшие записи
+        conn.execute(
+            "DELETE FROM rate_limits WHERE bucket = ? AND client_ip = ? AND hit_at <= ?",
+            (bkt, ip, cutoff),
+        )
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM rate_limits WHERE bucket = ? AND client_ip = ?",
+            (bkt, ip),
+        ).fetchone()
+        cnt = int(row["cnt"]) if row else 0
+        if cnt >= limit:
+            return False
+        conn.execute(
+            "INSERT INTO rate_limits (bucket, client_ip, hit_at) VALUES (?, ?, ?)",
+            (bkt, ip, now),
+        )
+        return True
 
 
 def hash_password(password: str, salt: bytes | None = None) -> tuple[str, str]:

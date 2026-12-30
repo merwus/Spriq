@@ -225,6 +225,12 @@ export function DefensePage({
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span
+            className="badge"
+            title="Если переменная SPRIQ_ENABLE_TRANSFORMERS не включена на backend, разбор работает по локальным правилам."
+          >
+            Режим: локальные правила / нейросеть
+          </span>
           <span className={`badge ${canStart ? 'badge-accent' : 'badge-warning'}`}>
             <ShieldCheck size={12} />
             {data.isPro

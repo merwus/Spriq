@@ -6,13 +6,11 @@ from __future__ import annotations
 
 import os
 import re
-import time
-from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import HTTPException, Request, Response
 
-from auth_db import SESSION_TTL_DAYS, get_user_by_session_token
+from auth_db import SESSION_TTL_DAYS, check_and_record_rate_limit, get_user_by_session_token
 
 SESSION_COOKIE_NAME = "spriq_session"
 COOKIE_SECURE = os.getenv("SPRIQ_COOKIE_SECURE", "false").lower() in {"1", "true", "yes"}
@@ -21,23 +19,15 @@ USERNAME_RE = re.compile(r"^[A-Za-zА-Яа-яЁё0-9_-]{3,28}$")
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}$")
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
-# Простое in-memory окно rate limit по (bucket, client_ip)
-_rate_buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
-
 
 def check_rate_limit(request: Request, bucket: str, limit: int, window_seconds: int) -> None:
     client_ip = request.client.host if request.client else "unknown"
-    key = (bucket, client_ip)
-    now = time.monotonic()
-    q = _rate_buckets[key]
-    while q and now - q[0] > window_seconds:
-        q.popleft()
-    if len(q) >= limit:
+    allowed = check_and_record_rate_limit(bucket, client_ip, limit, window_seconds)
+    if not allowed:
         raise HTTPException(
             status_code=429,
             detail="Слишком много попыток. Повторите через несколько минут.",
         )
-    q.append(now)
 
 
 def validate_registration(username: str, email: str, password: str) -> tuple[str, str]:

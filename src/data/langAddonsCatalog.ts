@@ -1,3 +1,4 @@
+import { EXTRA_ADDON_TOPICS } from './langAddonsExtra';
 import type { PetProjectOption } from './petProjectsCatalog';
 import type { CourseSource, ProgLangId, ProgLanguage, ProgTopic } from './programmingCurriculum';
 
@@ -30,7 +31,6 @@ function addonTopic(
   requiredPatterns: RegExp[],
   expectedSummary: string,
 ): ProgTopic {
-  const lines = solutionCode.split('\n').filter((l) => l.trim().length > 0);
   return {
     id,
     title,
@@ -42,7 +42,10 @@ function addonTopic(
     solutionCode,
     requiredPatterns,
     expectedSummary,
-    hintNotes: lines.map((_, idx) => `Добавлена строка решения ${idx + 1} из ${lines.length}.`),
+    hintNotes: [
+      `Разберите задачу «${title}» (${level}): какие входные данные, ограничения и граничные случаи нужно учесть в коде?`,
+      `Ожидаемый результат этапа: ${expectedSummary}`,
+    ],
     addonId,
     filePath,
   };
@@ -1355,6 +1358,14 @@ export const LANG_ADDONS: LangAddon[] = [
     ],
   },
 ];
+
+// Подключаем расширенные практические главы (+4 к каждому из 30 дополнений → по 6 глав на стек)
+for (const addon of LANG_ADDONS) {
+  const extras = EXTRA_ADDON_TOPICS[addon.id];
+  if (extras && extras.length > 0) {
+    addon.topics = [...addon.topics, ...extras];
+  }
+}
 
 export function getAddonsForLanguage(langId: ProgLangId): LangAddon[] {
   return LANG_ADDONS.filter((a) => a.langId === langId);

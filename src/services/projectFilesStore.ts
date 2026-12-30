@@ -20,7 +20,7 @@ function makeKey(langId: string, topicId: string): string {
 }
 
 export function getTopicFilename(lang: ProgLanguage, topic: ProgTopic, index: number): string {
-  return getRealProjectPath(lang.id, topic, index);
+  return getRealProjectPath(lang.id, topic, index, lang.petProject.title);
 }
 
 function readAll(): FileStoreMap {

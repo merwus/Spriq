@@ -116,13 +116,13 @@ export function ForeignLanguagesPage({
   const [manifest, setManifest] = useState<VocabManifest>({
     total: 8501,
     levels: {
-      A0: { count: 1020, withExamples: 945, file: '/data/vocab/en_a0.json' },
-      A1: { count: 1100, withExamples: 889, file: '/data/vocab/en_a1.json' },
-      A2: { count: 1250, withExamples: 1100, file: '/data/vocab/en_a2.json' },
-      B1: { count: 1450, withExamples: 842, file: '/data/vocab/en_b1.json' },
-      B2: { count: 1431, withExamples: 376, file: '/data/vocab/en_b2.json' },
-      C1: { count: 1150, withExamples: 521, file: '/data/vocab/en_c1.json' },
-      C2: { count: 1100, withExamples: 53, file: '/data/vocab/en_c2.json' },
+      A0: { count: 1020, withExamples: 1020, file: '/data/vocab/en_a0.json' },
+      A1: { count: 1100, withExamples: 1100, file: '/data/vocab/en_a1.json' },
+      A2: { count: 1250, withExamples: 1250, file: '/data/vocab/en_a2.json' },
+      B1: { count: 1450, withExamples: 1450, file: '/data/vocab/en_b1.json' },
+      B2: { count: 1431, withExamples: 1431, file: '/data/vocab/en_b2.json' },
+      C1: { count: 1150, withExamples: 1150, file: '/data/vocab/en_c1.json' },
+      C2: { count: 1100, withExamples: 1100, file: '/data/vocab/en_c2.json' },
     },
   });
 
@@ -1311,7 +1311,8 @@ export function ForeignLanguagesPage({
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-primary' : 'btn-secondary'}`}
+            style={srsSummary.due === 0 ? { opacity: 0.72 } : undefined}
             disabled={launchingDynamic}
             onClick={() => void launchDynamicSession('srs_review', currentLevelUnit.cefr)}
           >
@@ -1319,7 +1320,7 @@ export function ForeignLanguagesPage({
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-secondary' : 'btn-primary'}`}
             disabled={launchingDynamic}
             onClick={() => void launchDynamicSession('new_words', currentLevelUnit.cefr)}
           >

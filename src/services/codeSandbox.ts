@@ -1,6 +1,14 @@
+import { runPythonInPyodide } from './pyodideRunner';
 import { runSqlTask } from './sqlRunner';
+import { transpileTypeScriptToJs } from './tsTranspiler';
 
-export type SandboxLang = 'javascript' | 'python' | 'sql';
+export type SandboxLang = 'javascript' | 'typescript' | 'python' | 'sql';
+
+export interface SandboxTestCase {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
 
 export interface SandboxRunResult {
   ok: boolean;
@@ -11,6 +19,7 @@ export interface SandboxRunResult {
   engine: string;
   passedTest?: boolean;
   testNote?: string;
+  testResults?: SandboxTestCase[];
 }
 
 function formatSqlTable(
@@ -24,7 +33,10 @@ function formatSqlTable(
   return [header, sep, ...body].join('\n');
 }
 
-function runJsInWorker(code: string, timeoutMs = 2000): Promise<{ stdout: string; stderr: string; exitCode: 0 | 1; durationMs: number }> {
+function runJsInWorker(
+  code: string,
+  timeoutMs = 2000,
+): Promise<{ stdout: string; stderr: string; exitCode: 0 | 1; durationMs: number }> {
   return new Promise((resolve) => {
     const t0 = performance.now();
     const workerSrc = `
@@ -39,6 +51,7 @@ function runJsInWorker(code: string, timeoutMs = 2000): Promise<{ stdout: string
           log: (...args) => logs.push(args.map(safeFmt).join(' ')),
           error: (...args) => errs.push(args.map(safeFmt).join(' ')),
           warn: (...args) => logs.push(args.map(safeFmt).join(' ')),
+          info: (...args) => logs.push(args.map(safeFmt).join(' ')),
         };
         try {
           const fn = new Function('console', ev.data);
@@ -46,7 +59,7 @@ function runJsInWorker(code: string, timeoutMs = 2000): Promise<{ stdout: string
           if (ret !== undefined) logs.push(safeFmt(ret));
           self.postMessage({ stdout: logs.join('\\n'), stderr: errs.join('\\n'), exitCode: errs.length ? 1 : 0 });
         } catch (e) {
-          self.postMessage({ stdout: logs.join('\\n'), stderr: String(e && e.stack ? e.message : e), exitCode: 1 });
+          self.postMessage({ stdout: logs.join('\\n'), stderr: String(e && e.message ? e.message : e), exitCode: 1 });
         }
       };
     `;
@@ -60,7 +73,7 @@ function runJsInWorker(code: string, timeoutMs = 2000): Promise<{ stdout: string
       URL.revokeObjectURL(url);
       resolve({
         stdout: '',
-        stderr: `Превышен таймаут выполнения (${timeoutMs} мс). Проверьте цикл на зацикливание.`,
+        stderr: `Превышен таймаут выполнения (${timeoutMs} мс). Проверьте цикл на бесконечность.`,
         exitCode: 1,
         durationMs: Math.round(performance.now() - t0),
       });
@@ -92,87 +105,62 @@ function runJsInWorker(code: string, timeoutMs = 2000): Promise<{ stdout: string
   });
 }
 
-function previewPythonPrints(code: string): { stdout: string; stderr: string; exitCode: 0 | 1 } {
-  const lines = code.split('\n');
-  const vars: Record<string, string | number> = {};
-  const out: string[] = [];
-
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-
-    const assignNum = line.match(/^([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?)$/);
-    if (assignNum) {
-      vars[assignNum[1]] = Number(assignNum[2]);
+function checkPythonSyntaxStatic(code: string): { ok: boolean; err: string } {
+  let parens = 0;
+  let brackets = 0;
+  let braces = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const prev = code[i - 1];
+    if (ch === '#' && !inSingle && !inDouble) {
+      while (i < code.length && code[i] !== '\n') i++;
       continue;
     }
-    const assignStr = line.match(/^([A-Za-z_]\w*)\s*=\s*["']([^"']*)["']$/);
-    if (assignStr) {
-      vars[assignStr[1]] = assignStr[2];
-      continue;
-    }
-    const printMatch = line.match(/^print\s*\((.*)\)$/);
-    if (printMatch) {
-      const inner = printMatch[1].trim();
-      const strLit = inner.match(/^["']([\s\S]*)["']$/);
-      if (strLit) {
-        out.push(strLit[1]);
-        continue;
-      }
-      if (inner in vars) {
-        out.push(String(vars[inner]));
-        continue;
-      }
-      const fMatch = inner.match(/^f["']([\s\S]*)["']$/);
-      if (fMatch) {
-        out.push(fMatch[1].replace(/\{([A-Za-z_]\w*)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`)));
-        continue;
-      }
-      if (/^[\d\s+\-*/().]+$/.test(inner)) {
-        try {
-          const val = Function(`"use strict"; return (${inner});`)() as number;
-          out.push(String(val));
-          continue;
-        } catch {
-          // fall through
-        }
-      }
-      out.push(inner);
+    if (ch === "'" && !inDouble && prev !== '\\') inSingle = !inSingle;
+    else if (ch === '"' && !inSingle && prev !== '\\') inDouble = !inDouble;
+    if (inSingle || inDouble) continue;
+    if (ch === '(') parens++;
+    else if (ch === ')') parens--;
+    else if (ch === '[') brackets++;
+    else if (ch === ']') brackets--;
+    else if (ch === '{') braces++;
+    else if (ch === '}') braces--;
+    if (parens < 0 || brackets < 0 || braces < 0) {
+      return { ok: false, err: 'SyntaxError: лишняя закрывающая скобка.' };
     }
   }
-
-  const openP = (code.match(/\(/g) ?? []).length;
-  const closeP = (code.match(/\)/g) ?? []).length;
-  if (openP !== closeP) {
-    return {
-      stdout: out.join('\n'),
-      stderr: `SyntaxError: несбалансированные скобки (${openP} открывающих / ${closeP} закрывающих)`,
-      exitCode: 1,
-    };
+  if (inSingle || inDouble) return { ok: false, err: 'SyntaxError: незакрытая строка.' };
+  if (parens !== 0 || brackets !== 0 || braces !== 0) {
+    return { ok: false, err: 'SyntaxError: несбалансированные скобки.' };
   }
-
-  return { stdout: out.join('\n'), stderr: '', exitCode: 0 };
+  return { ok: true, err: '' };
 }
 
 export async function runSandboxCode(
   lang: SandboxLang,
   code: string,
   expectedOutput?: string,
+  opts?: { testCode?: string; files?: Array<{ path: string; code: string }>; entryPath?: string },
 ): Promise<SandboxRunResult> {
   const expectedNorm = (expectedOutput ?? '').trim();
 
-  if (lang === 'javascript') {
-    const res = await runJsInWorker(code);
+  if (lang === 'javascript' || lang === 'typescript') {
+    const jsCode = lang === 'typescript' ? transpileTypeScriptToJs(code) : code;
+    const res = await runJsInWorker(jsCode);
     const actual = res.stdout.trim();
     const hasExpect = expectedNorm.length > 0;
-    const passedTest = hasExpect ? res.exitCode === 0 && actual === expectedNorm : res.exitCode === 0;
+    const passedTest = hasExpect
+      ? res.exitCode === 0 && actual === expectedNorm
+      : res.exitCode === 0;
     return {
       ok: res.exitCode === 0,
       stdout: res.stdout,
       stderr: res.stderr,
       exitCode: res.exitCode,
       durationMs: res.durationMs,
-      engine: 'Web Worker JS (sandbox)',
+      engine: lang === 'typescript' ? 'TS → JS Web Worker (sandbox)' : 'Web Worker JS (sandbox)',
       passedTest,
       testNote: hasExpect
         ? passedTest
@@ -220,72 +208,55 @@ export async function runSandboxCode(
     };
   }
 
-  // Python: пробуем реальный backend /api/project/compile, иначе безопасный локальный предпросмотр
+  // Python: основной безопасный движок — Pyodide WebAssembly прямо в браузере
   const t0 = performance.now();
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 3500);
-    const resp = await fetch('/api/project/compile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang: 'python', files: [{ path: 'main.py', code }] }),
-      signal: ctrl.signal,
-    });
-    window.clearTimeout(timer);
-    if (resp.ok) {
-      const data = (await resp.json()) as {
-        status: string;
-        engine: string;
-        durationMs: number;
-        stdout: string;
-        stderr: string;
-      };
-      const cleanStdout = data.stdout
-        .replace(/^\[OK\].*\n?/, '')
-        .replace(/^\s*--- Вывод программы ---\s*\n?/, '')
-        .trim();
-      const passedTest = expectedNorm
-        ? data.status === 'ok' && cleanStdout === expectedNorm
-        : data.status === 'ok';
-      return {
-        ok: data.status !== 'error',
-        stdout: cleanStdout || data.stdout,
-        stderr: data.stderr,
-        exitCode: data.status === 'error' ? 1 : 0,
-        durationMs: data.durationMs,
-        engine: `Backend (${data.engine})`,
-        passedTest,
-        testNote: expectedNorm
-          ? passedTest
-            ? `Вывод Python совпал с ожидаемым («${expectedNorm}»).`
-            : `Ожидалось: «${expectedNorm}», получено: «${cleanStdout || 'пусто'}».`
-          : data.status === 'ok'
-            ? 'Код выполнен без ошибок.'
-            : 'Проверьте вывод stderr.',
-      };
-    }
-  } catch {
-    // Offline fallback
+  const pyRes = await runPythonInPyodide(code, {
+    files: opts?.files,
+    entryPath: opts?.entryPath,
+    testCode: opts?.testCode,
+  });
+
+  if (pyRes.available) {
+    const actual = pyRes.stdout.trim();
+    const testsAllPassed =
+      !pyRes.testResults || pyRes.testResults.length === 0
+        ? true
+        : pyRes.testResults.every((t) => t.passed);
+    const hasExpect = expectedNorm.length > 0;
+    const outputMatch = hasExpect ? actual === expectedNorm || actual.includes(expectedNorm) : true;
+    const passedTest = pyRes.exitCode === 0 && testsAllPassed && outputMatch;
+
+    return {
+      ok: pyRes.exitCode === 0,
+      stdout: pyRes.stdout,
+      stderr: pyRes.stderr,
+      exitCode: pyRes.exitCode,
+      durationMs: pyRes.durationMs,
+      engine: 'Pyodide WASM (CPython в браузере)',
+      passedTest,
+      testResults: pyRes.testResults,
+      testNote: !testsAllPassed
+        ? 'Часть автотестов не пройдена — проверьте детали ниже.'
+        : hasExpect && !outputMatch
+          ? `Ожидалось: «${expectedNorm}», получено: «${actual || 'пусто'}».`
+          : pyRes.exitCode === 0
+            ? 'Реальное выполнение Python в браузере прошло успешно.'
+            : 'Исправьте исключение Python в терминале.',
+    };
   }
 
-  const preview = previewPythonPrints(code);
-  const actual = preview.stdout.trim();
-  const hasExpect = expectedNorm.length > 0;
-  const passedTest = hasExpect
-    ? preview.exitCode === 0 && (actual === expectedNorm || code.includes(expectedNorm))
-    : preview.exitCode === 0;
+  // Честный офлайн fallback: ТОЛЬКО синтаксическая проверка (не имитируем успешный запуск)
+  const syn = checkPythonSyntaxStatic(code);
   return {
-    ok: preview.exitCode === 0,
-    stdout: preview.stdout || '(локальный предпросмотр print(); для полного CPython запустите backend)',
-    stderr: preview.stderr,
-    exitCode: preview.exitCode,
+    ok: syn.ok,
+    stdout: syn.ok
+      ? '[Офлайн-режим] Сеть недоступна для загрузки Pyodide WASM — выполнена статическая проверка скобок и строк.'
+      : '',
+    stderr: syn.ok ? '' : syn.err,
+    exitCode: syn.ok ? 0 : 1,
     durationMs: Math.round(performance.now() - t0),
-    engine: 'local-preview (Python)',
-    passedTest,
-    testNote: hasExpect
-      ? passedTest
-        ? `Проверка пройдена («${expectedNorm}»).`
-        : `Ожидалось: «${expectedNorm}», получено: «${actual || 'пусто'}».`
-      : 'Синтаксис скобок проверен (запустите backend для полного Python).',
+    engine: 'Статическая проверка (Pyodide офлайн)',
+    passedTest: undefined,
+    testNote: 'Для полного выполнения Python и автотестов требуется доступ к Pyodide WASM.',
   };
 }

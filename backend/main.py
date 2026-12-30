@@ -8,8 +8,10 @@ Backend API для платформы Spriq.
 
 from __future__ import annotations
 
+import ast
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -105,6 +107,31 @@ async def add_security_headers(request: Request, call_next):
 
 FEEDBACK_FILE = Path(__file__).parent / "feedback.jsonl"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
+# Безопасность: выполнение произвольного кода на хосте по умолчанию ВЫКЛЮЧЕНО.
+# В браузере Python исполняется безопасно через Pyodide (WebAssembly).
+ALLOW_UNSAFE_LOCAL_EXEC = os.getenv("SPRIQ_ALLOW_UNSAFE_LOCAL_EXEC", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+
+
+def _safe_relative_project_path(raw_path: str) -> Path | None:
+    normalized = raw_path.replace("\\", "/").strip()
+    if (
+        not normalized
+        or normalized.startswith("/")
+        or "\x00" in normalized
+        or ":" in normalized.split("/")[0]
+    ):
+        return None
+    rel = Path(normalized)
+    if rel.is_absolute():
+        return None
+    parts = [p for p in rel.parts if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    return Path(*parts)
 
 
 class DefenseRequest(BaseModel):
@@ -337,17 +364,16 @@ def courses_cloud_map_rebuild(request: Request, days: int = 90) -> dict:
 
 @app.post("/api/courses")
 def courses_upsert(req: CustomCourseUpsertRequest, request: Request) -> dict:
-    user = get_optional_user(request)
-    author_name = user["username"] if user else req.author
-    author_uid = user["id"] if user else None
+    user = require_current_user(request)
+    check_rate_limit(request, "courses_upsert", limit=20, window_seconds=300)
     try:
         saved = upsert_course(
             {
                 **req.model_dump(),
-                "author": author_name,
+                "author": user["username"],
                 "accent": validate_avatar_color(req.accent),
             },
-            author_user_id=author_uid,
+            author_user_id=user["id"],
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -373,14 +399,14 @@ def courses_comments_list(course_id: str, stepId: str | None = None) -> dict:
 
 @app.post("/api/courses/{course_id}/comments")
 def courses_comments_add(course_id: str, req: CourseCommentRequest, request: Request) -> dict:
-    user = get_optional_user(request)
-    author_name = user["username"] if user else (req.author or "Гость")
+    user = require_current_user(request)
+    check_rate_limit(request, "courses_comment", limit=30, window_seconds=300)
     try:
         comment = add_comment(
             course_id=course_id,
-            author=author_name,
+            author=user["username"],
             text=req.text.strip(),
-            user_id=user["id"] if user else None,
+            user_id=user["id"],
             step_id=req.stepId,
         )
     except KeyError as exc:
@@ -400,7 +426,12 @@ def courses_rate(course_id: str, req: CourseRateRequest, request: Request) -> di
 
 @app.get("/api/health")
 def health() -> dict:
-    return engine.status()
+    base = engine.status()
+    return {
+        **base,
+        "localExecEnabled": ALLOW_UNSAFE_LOCAL_EXEC,
+        "aiMode": "transformers" if base.get("loaded") or base.get("transformersEnabled") else "local-rules",
+    }
 
 
 @app.post("/api/defense/upload")
@@ -494,7 +525,9 @@ def exam_sync_status() -> dict:
 
 
 @app.post("/api/exam/sync")
-def exam_sync_now(req: EgeSyncRequest | None = None) -> dict:
+def exam_sync_now(request: Request, req: EgeSyncRequest | None = None) -> dict:
+    require_current_user(request)
+    check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
     if req and req.subject:
         return sync_subject_sources(req.subject)
     return run_sync_cycle()
@@ -602,11 +635,14 @@ def code_pet_chat(req: PetProjectChatRequest) -> dict:
 
 
 @app.post("/api/project/compile")
-def project_compile(req: ProjectCompileRequest) -> dict:
+def project_compile(req: ProjectCompileRequest, request: Request) -> dict:
     """
-    Компилирует/запускает реально написанные пользователем файлы проекта
-    в изолированной временной директории (автоматически удаляется после запуска).
+    Безопасно проверяет файлы проекта с сохранением вложенной структуры каталогов.
+    Произвольный запуск кода на хост-машине отключён по умолчанию (защита от RCE):
+    выполняется AST/синтаксическая проверка, а запуск Python происходит в браузере (Pyodide WASM).
     """
+    require_current_user(request)
+    check_rate_limit(request, "project_compile", limit=15, window_seconds=60)
     t0 = time.perf_counter()
     if not req.files:
         return {
@@ -614,12 +650,17 @@ def project_compile(req: ProjectCompileRequest) -> dict:
             "engine": "backend",
             "durationMs": 0,
             "stdout": "",
-            "stderr": "Нет сохранённых файлов для компиляции.",
+            "stderr": "Нет сохранённых файлов для проверки.",
             "symbols": [],
         }
 
+    if len(req.files) > 80:
+        raise HTTPException(status_code=413, detail="Слишком много файлов в одном запросе (макс. 80).")
+
     symbols: list[str] = []
     for f in req.files:
+        if len(f.code) > 200_000:
+            raise HTTPException(status_code=413, detail=f"Файл {f.path} превышает 200 КБ.")
         for m in re.findall(
             r"\b(?:def|class|func|fn|struct|interface|type|record)\s+([A-Za-z_][A-Za-z0-9_]*)",
             f.code,
@@ -630,46 +671,82 @@ def project_compile(req: ProjectCompileRequest) -> dict:
     stdout_parts: list[str] = []
     stderr_parts: list[str] = []
     status = "ok"
-    engine_label = f"backend-{req.lang}"
+    engine_label = f"static-check:{req.lang}"
 
     with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-        written_paths: list[Path] = []
+        tmp_path = Path(tmp).resolve()
+        written_paths: list[tuple[Path, Path]] = []
         for f in req.files:
-            safe_rel = Path(f.path.replace("\\", "/")).name
-            fp = tmp_path / safe_rel
+            rel = _safe_relative_project_path(f.path)
+            if rel is None:
+                status = "error"
+                stderr_parts.append(f"[Security] Недопустимый путь файла: {f.path}")
+                continue
+            fp = (tmp_path / rel).resolve()
+            if not fp.is_relative_to(tmp_path):
+                status = "error"
+                stderr_parts.append(f"[Security] Выход за пределы каталога проекта: {f.path}")
+                continue
+            fp.parent.mkdir(parents=True, exist_ok=True)
             fp.write_text(f.code, encoding="utf-8")
-            written_paths.append(fp)
+            written_paths.append((rel, fp))
 
         if req.lang == "python":
-            engine_label = "python-runtime"
-            # Синтаксическая проверка всех файлов
-            for fp in written_paths:
+            engine_label = "python-ast"
+            import_links: list[str] = []
+            for rel, fp in written_paths:
+                src = fp.read_text(encoding="utf-8")
                 try:
-                    compile(fp.read_text(encoding="utf-8"), fp.name, "exec")
-                    stdout_parts.append(f"[OK] {fp.name}: синтаксис корректен")
+                    tree = ast.parse(src, filename=rel.as_posix())
+                    imports = 0
+                    for node in ast.walk(tree):
+                        if isinstance(node, (ast.Import, ast.ImportFrom)):
+                            imports += 1
+                    stdout_parts.append(
+                        f"[OK] {rel.as_posix()}: AST корректен (импортов: {imports})"
+                    )
+                    if imports:
+                        import_links.append(f"{rel.as_posix()}: {imports} имп.")
                 except SyntaxError as exc:
                     status = "error"
-                    stderr_parts.append(f"[SyntaxError] {fp.name}:{exc.lineno}: {exc.msg}")
-            # Запуск последнего файла (если нет синтаксических ошибок)
-            if status == "ok" and written_paths:
-                last_fp = written_paths[-1]
-                try:
-                    proc = subprocess.run(
-                        [sys.executable, str(last_fp)],
-                        capture_output=True,
-                        text=True,
-                        timeout=4,
-                        cwd=str(tmp_path),
+                    stderr_parts.append(
+                        f"[SyntaxError] {rel.as_posix()}:{exc.lineno}: {exc.msg}"
                     )
-                    if proc.stdout.strip():
-                        stdout_parts.append("\n--- Вывод программы ---\n" + proc.stdout.strip())
-                    if proc.stderr.strip():
-                        stderr_parts.append(proc.stderr.strip())
-                        status = "warn" if proc.returncode == 0 else "error"
-                except subprocess.TimeoutExpired:
-                    status = "warn"
-                    stderr_parts.append("Выполнение остановлено по таймауту (4 сек).")
+
+            if status == "ok" and written_paths:
+                if ALLOW_UNSAFE_LOCAL_EXEC:
+                    engine_label = "python-runtime-opt-in"
+                    _, last_fp = written_paths[-1]
+                    minimal_env = {
+                        "PATH": os.environ.get("PATH", ""),
+                        "PYTHONDONTWRITEBYTECODE": "1",
+                        "PYTHONNOUSERSITE": "1",
+                    }
+                    try:
+                        proc = subprocess.run(
+                            [sys.executable, "-I", str(last_fp)],
+                            capture_output=True,
+                            text=True,
+                            timeout=4,
+                            cwd=str(tmp_path),
+                            env=minimal_env,
+                        )
+                        if proc.stdout.strip():
+                            stdout_parts.append(
+                                "\n--- Вывод программы ---\n" + proc.stdout.strip()
+                            )
+                        if proc.stderr.strip():
+                            stderr_parts.append(proc.stderr.strip())
+                            status = "warn" if proc.returncode == 0 else "error"
+                    except subprocess.TimeoutExpired:
+                        status = "warn"
+                        stderr_parts.append("Выполнение остановлено по таймауту (4 сек).")
+                else:
+                    stdout_parts.append(
+                        "\n[Безопасный режим] Серверный запуск кода отключён. "
+                        "Используйте встроенный запуск Python в браузере (Pyodide WebAssembly) "
+                        "во вкладке «Продукт»."
+                    )
         else:
             tool_map = {
                 "go": ("go", ["go", "vet"]),
@@ -679,14 +756,23 @@ def project_compile(req: ProjectCompileRequest) -> dict:
                 "typescript": ("tsc", ["tsc", "--noEmit"]),
             }
             tool_info = tool_map.get(req.lang)
-            if tool_info and shutil.which(tool_info[0]):
+            if ALLOW_UNSAFE_LOCAL_EXEC and tool_info and shutil.which(tool_info[0]):
                 engine_label = f"compiler:{tool_info[0]}"
-                target = written_paths[-1]
+                rel, target = written_paths[-1]
                 try:
                     cmd = [*tool_info[1], str(target)]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6, cwd=str(tmp_path))
+                    proc = subprocess.run(
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        timeout=6,
+                        cwd=str(tmp_path),
+                        env={"PATH": os.environ.get("PATH", "")},
+                    )
                     if proc.returncode == 0:
-                        stdout_parts.append(f"[OK] {tool_info[0]} успешно проверил {target.name}")
+                        stdout_parts.append(
+                            f"[OK] {tool_info[0]} успешно проверил {rel.as_posix()}"
+                        )
                     else:
                         status = "error"
                         stderr_parts.append((proc.stderr or proc.stdout).strip()[:1200])
@@ -696,11 +782,15 @@ def project_compile(req: ProjectCompileRequest) -> dict:
             else:
                 engine_label = "static-analyzer"
                 status = "warn"
-                stdout_parts.append(f"Проверено файлов: {len(written_paths)}")
-                if tool_info:
-                    stderr_parts.append(
-                        f"Локальный компилятор «{tool_info[0]}» не установлен — выполнена статическая проверка кода."
-                    )
+                stdout_parts.append(
+                    f"Структурная проверка файлов завершена (файлов: {len(written_paths)}, сохранена вложенность каталогов)."
+                )
+                for rel, _ in written_paths[:12]:
+                    stdout_parts.append(f"  • {rel.as_posix()}")
+                stderr_parts.append(
+                    "Серверный вызов внешнего компилятора отключён политикой безопасности "
+                    "(для TS/SQL используйте встроенный браузерный раннер)."
+                )
 
     duration_ms = int((time.perf_counter() - t0) * 1000)
     return {
@@ -765,7 +855,9 @@ def ege_check_extended(req: EgeCheckExtendedRequest) -> dict:
 
 
 @app.post("/api/ege/sync")
-def ege_sync(req: EgeSyncRequest) -> dict:
+def ege_sync(req: EgeSyncRequest, request: Request) -> dict:
+    require_current_user(request)
+    check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
     if not get_subject_meta(req.subject):
         raise HTTPException(status_code=404, detail="Неизвестный предмет ЕГЭ")
     return sync_subject_sources(req.subject)

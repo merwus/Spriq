@@ -79,7 +79,6 @@ function makeTopic(
   expectedSummary: string,
   hintNotes?: string[],
 ): ProgTopic {
-  const lines = solutionCode.split('\n').filter((l) => l.trim().length > 0);
   return {
     id,
     title,
@@ -94,7 +93,10 @@ function makeTopic(
     hintNotes:
       hintNotes && hintNotes.length > 0
         ? hintNotes
-        : lines.map((_, idx) => `Добавлена строка решения ${idx + 1} из ${lines.length}.`),
+        : [
+            `Разберите контракт этапа «${title}»: какие входы получает код и какой результат ожидается на обычных и граничных данных?`,
+            `Ожидаемый итог: ${expectedSummary}`,
+          ],
   };
 }
 
