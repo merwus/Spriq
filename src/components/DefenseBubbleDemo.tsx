@@ -348,7 +348,7 @@ export function DefenseBubbleDemo({
             let bg = 'linear-gradient(180deg, #0d9488 0%, #0f766e 100%)';
             if (isSorted) bg = 'linear-gradient(180deg, #10b981 0%, #059669 100%)';
             if (isComparing) bg = 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)';
-            if (isSwapping) bg = 'linear-gradient(180deg, #fb7185 0%, #e11d48 100%)';
+            if (isSwapping) bg = 'linear-gradient(180deg, #4ade80 0%, #16a34a 100%)';
 
             return (
               <div
@@ -363,7 +363,7 @@ export function DefenseBubbleDemo({
                   gap: 1,
                 }}
               >
-                <span className="mono" style={{ fontSize: 10, fontWeight: 700, lineHeight: 1, color: isSwapping ? 'var(--danger)' : isComparing ? 'var(--warning)' : 'var(--text-secondary)' }}>
+                <span className="mono" style={{ fontSize: 10, fontWeight: 700, lineHeight: 1, color: isSwapping ? 'var(--success)' : isComparing ? 'var(--warning)' : 'var(--text-secondary)' }}>
                   {val}
                 </span>
                 <div
@@ -383,21 +383,6 @@ export function DefenseBubbleDemo({
               </div>
             );
           })}
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, fontSize: 10, color: 'var(--text-muted)', flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, background: '#0f766e' }} /> Исходн.
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, background: '#d97706' }} /> Сравнение
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, background: '#e11d48' }} /> Обмен
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 2, background: '#059669' }} /> На месте
-          </span>
         </div>
       </div>
 
