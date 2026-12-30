@@ -191,16 +191,7 @@ export function LearningPage({
 
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexWrap: 'wrap',
-          marginBottom: 12,
-        }}
-      >
+      <div style={{ marginBottom: 12 }}>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
@@ -208,37 +199,6 @@ export function LearningPage({
         >
           <ArrowLeft size={14} /> Все разделы обучения
         </button>
-
-        <div className="segmented">
-          <button
-            type="button"
-            className={`segmented-btn ${section === 'ege' ? 'active' : ''}`}
-            onClick={() => openSection('ege')}
-          >
-            ЕГЭ
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${section === 'oge' ? 'active' : ''}`}
-            onClick={() => openSection('oge')}
-          >
-            ОГЭ
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${section === 'code' ? 'active' : ''}`}
-            onClick={() => openSection('code')}
-          >
-            Программирование
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${section === 'languages' ? 'active' : ''}`}
-            onClick={() => openSection('languages')}
-          >
-            Языки
-          </button>
-        </div>
       </div>
 
       <Suspense fallback={<SectionLoader />}>
