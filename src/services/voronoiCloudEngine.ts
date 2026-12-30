@@ -207,42 +207,105 @@ function getAffinity(a: string, b: string): number {
 }
 
 /**
- * Детерминированные семантические якоря в нормализованных координатах [0..1, 0..1],
- * задающие осмысленное зонирование (технический блок слева-центр, языки и экзамены в центре-справа,
- * финансы/продуктивность/здоровье образуют единый правый-нижний кластер).
+ * Концентрические якоря по рангу спроса (работают динамически для любого лидера):
+ * rank 0 (самое востребованное направление) всегда стоит строго в центре карты,
+ * rank 1–4 окружают центр, а rank 5–8 занимают четыре угла без узких полосок.
  */
-const SEMANTIC_SEEDS: Record<string, Point2D> = {
-  Программирование: { x: 0.18, y: 0.50 },
-  'Дизайн и творчество': { x: 0.38, y: 0.16 },
-  'Математика и наука': { x: 0.48, y: 0.42 },
-  'Бизнес и финансы': { x: 0.44, y: 0.80 },
-  'Подготовка к экзаменам': { x: 0.67, y: 0.68 },
-  'Иностранные языки': { x: 0.72, y: 0.24 },
-  'История и гуманитарные': { x: 0.90, y: 0.34 },
-  'Личная эффективность': { x: 0.82, y: 0.84 },
-  'Медицина и здоровье': { x: 0.93, y: 0.78 },
-};
+const CENTER_RING_SLOTS: Point2D[] = [
+  { x: 0.50, y: 0.50 }, // rank 0 — главный центр
+  { x: 0.76, y: 0.42 }, // rank 1 — правый фланг
+  { x: 0.24, y: 0.56 }, // rank 2 — левый фланг
+  { x: 0.30, y: 0.20 }, // rank 3 — верх-лево рядом с центром
+  { x: 0.70, y: 0.80 }, // rank 4 — низ-право рядом с центром
+];
 
-/** Гладкий широкий суперэллипс-контейнер (мягкая панорама без острых углов). */
-function buildSuperellipseBoundary(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  exponent = 3.8,
-  steps = 48,
-): Point2D[] {
-  const pts: Point2D[] = [];
-  const p = 2 / exponent;
-  for (let i = 0; i < steps; i++) {
-    const t = (i / steps) * Math.PI * 2;
-    const ct = Math.cos(t);
-    const st = Math.sin(t);
-    const x = cx + Math.sign(ct) * Math.pow(Math.abs(ct), p) * rx;
-    const y = cy + Math.sign(st) * Math.pow(Math.abs(st), p) * ry;
-    pts.push({ x, y });
+const CORNER_SLOTS: Point2D[] = [
+  { x: 0.88, y: 0.18 }, // верх-право
+  { x: 0.12, y: 0.18 }, // верх-лево
+  { x: 0.12, y: 0.84 }, // низ-лево
+  { x: 0.88, y: 0.84 }, // низ-право
+];
+
+/**
+ * Подбирает угловые позиции для направлений 5–8 по максимальному тематическому родству
+ * к ближайшим уже размещённым центральным направлениям (100% детерминированно).
+ */
+function buildDemandCenteredSeeds(
+  entries: Array<{ dom: { category: string }; demand: number }>,
+): SiteState[] {
+  const sites: SiteState[] = [];
+  const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
+  const placed: Array<{ category: string; sx: number; sy: number }> = [];
+
+  // 1. Ранги 0..4: лидер строго в центре, остальные окружают его
+  const innerCount = Math.min(entries.length, CENTER_RING_SLOTS.length);
+  for (let i = 0; i < innerCount; i++) {
+    const slot = CENTER_RING_SLOTS[i];
+    const cat = entries[i].dom.category;
+    placed.push({ category: cat, sx: slot.x, sy: slot.y });
+    sites.push({
+      key: cat,
+      x: slot.x * MAP_WIDTH,
+      y: slot.y * MAP_HEIGHT,
+      w: 0,
+      targetShare: entries[i].demand / totalDemand,
+    });
   }
-  return pts;
+
+  // 2. Оставшиеся направления занимают свободные углы с наибольшим родством к соседям рядом с углом
+  const remainingCorners = [...CORNER_SLOTS];
+  for (let i = innerCount; i < entries.length; i++) {
+    const cat = entries[i].dom.category;
+    if (remainingCorners.length > 0) {
+      let bestIdx = 0;
+      let bestScore = -Infinity;
+      for (let cIdx = 0; cIdx < remainingCorners.length; cIdx++) {
+        const corner = remainingCorners[cIdx];
+        let score = 0;
+        for (const pl of placed) {
+          const dist = Math.hypot(pl.sx - corner.x, pl.sy - corner.y);
+          const aff = getAffinity(cat, pl.category);
+          score += aff / Math.max(0.25, dist);
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = cIdx;
+        }
+      }
+      const chosen = remainingCorners.splice(bestIdx, 1)[0];
+      placed.push({ category: cat, sx: chosen.x, sy: chosen.y });
+      sites.push({
+        key: cat,
+        x: chosen.x * MAP_WIDTH,
+        y: chosen.y * MAP_HEIGHT,
+        w: 0,
+        targetShare: entries[i].demand / totalDemand,
+      });
+    } else {
+      // На случай роста каталога сверх 9 направлений — равномерная спираль по краю
+      const extraIdx = i - innerCount - CORNER_SLOTS.length;
+      const angle = extraIdx * 2.39996 + 0.4;
+      sites.push({
+        key: cat,
+        x: MAP_WIDTH * (0.5 + Math.cos(angle) * 0.44),
+        y: MAP_HEIGHT * (0.5 + Math.sin(angle) * 0.42),
+        w: 0,
+        targetShare: entries[i].demand / totalDemand,
+      });
+    }
+  }
+
+  return sites;
+}
+
+/** Полный прямоугольный контур — карта заполняет 100% области окошка «Карта направлений». */
+function buildFullRectBoundary(width: number, height: number, pad = 2): Point2D[] {
+  return [
+    { x: pad, y: pad },
+    { x: width - pad, y: pad },
+    { x: width - pad, y: height - pad },
+    { x: pad, y: height - pad },
+  ];
 }
 
 function polygonAreaAndCentroid(poly: Point2D[]): { area: number; centroid: Point2D } {
@@ -500,7 +563,7 @@ function findReadableCenterInPolygon(
       }
 
       const centerDist = Math.hypot(lx - centroid.x, ly - centroid.y);
-      const score = font * 10 + Math.min(symW, symH) * 0.04 - centerDist * 0.03;
+      const score = font * 10 + Math.min(symW, symH) * 0.04 - centerDist * 0.16;
       if (score > bestScore) {
         bestScore = score;
         best = {
@@ -540,11 +603,17 @@ function solveWeightedVoronoi(
       p.length >= 3 ? polygonAreaAndCentroid(p).centroid : { x: sites[idx].x, y: sites[idx].y },
     );
 
-    // 1. Сдвигаем центры к центроидам ячеек + мягкое семантическое притяжение на ранних итерациях
+    // 1. Сдвигаем центры к центроидам ячеек; лидер спроса (индекс 0) мягко удерживается в центре!
     const semStrength = useSemanticForces ? Math.max(0, 0.14 * (1 - iter / (iterations * 0.65))) : 0;
     const nextPositions = sites.map((si, i) => {
       let nx = si.x + (centroids[i].x - si.x) * 0.45;
       let ny = si.y + (centroids[i].y - si.y) * 0.45;
+
+      if (useSemanticForces && i === 0) {
+        // Держим самое востребованное направление строго в центре карты
+        nx += (bCenter.x - centroids[i].x) * 0.24;
+        ny += (bCenter.y - centroids[i].y) * 0.24;
+      }
 
       if (semStrength > 0.002) {
         let fx = 0;
@@ -771,36 +840,16 @@ export function buildVoronoiCloudMap(demandByCategory: Record<string, number>): 
   });
 
   const totalDemand = entries.reduce((s, e) => s + e.demand, 0) || 1;
-  const boundary = buildSuperellipseBoundary(
-    MAP_WIDTH / 2,
-    MAP_HEIGHT / 2,
-    MAP_WIDTH / 2 - 8,
-    MAP_HEIGHT / 2 - 8,
-    4.2,
-    52,
-  );
+  const boundary = buildFullRectBoundary(MAP_WIDTH, MAP_HEIGHT, 0);
   const totalArea = polygonAreaAndCentroid(boundary).area || 1;
+  const sites = buildDemandCenteredSeeds(entries);
 
-  const sites: SiteState[] = entries.map((e, idx) => {
-    const seed = SEMANTIC_SEEDS[e.dom.category] ?? {
-      x: 0.2 + ((idx * 0.29) % 0.6),
-      y: 0.25 + ((idx * 0.37) % 0.5),
-    };
-    return {
-      key: e.dom.category,
-      x: 60 + seed.x * (MAP_WIDTH - 120),
-      y: 44 + seed.y * (MAP_HEIGHT - 88),
-      w: 0,
-      targetShare: e.demand / totalDemand,
-    };
-  });
-
-  const { polygons } = solveWeightedVoronoi(boundary, sites, true, 72);
+  const { polygons } = solveWeightedVoronoi(boundary, sites, true, 76);
 
   const cells: VoronoiDomainCell[] = entries.map((e, rank) => {
     const poly = polygons[rank];
-    const insetPoly = insetConvexPolygon(poly, 4.2);
-    const softPath = polygonToSoftCloudPath(insetPoly, 24);
+    const insetPoly = insetConvexPolygon(poly, 2.8);
+    const softPath = polygonToSoftCloudPath(insetPoly, 14);
     const shortLabel = SHORT_DOMAIN_TITLES[e.dom.category] ?? e.dom.shortLabel;
     const { centroid, area } = polygonAreaAndCentroid(poly);
     const titleBox = findReadableCenterInPolygon(insetPoly, shortLabel.length, 24, 11);
@@ -854,17 +903,10 @@ export function buildDrilldownVoronoiMap(
   category: string,
   domainDemand: number,
 ): DrilldownVoronoiLayout {
-  const boundary = buildSuperellipseBoundary(
-    MAP_WIDTH / 2,
-    MAP_HEIGHT / 2,
-    MAP_WIDTH / 2 - 10,
-    MAP_HEIGHT / 2 - 10,
-    4.2,
-    52,
-  );
+  const boundary = buildFullRectBoundary(MAP_WIDTH, MAP_HEIGHT, 2);
   const cells = buildSubVoronoiCells(boundary, category, domainDemand, {
-    inset: 4.5,
-    cornerRadius: 24,
+    inset: 3.4,
+    cornerRadius: 16,
     compactLabels: false,
     maxFont: 24,
     minFont: 11.5,
@@ -875,7 +917,7 @@ export function buildDrilldownVoronoiMap(
     shortLabel: SHORT_DOMAIN_TITLES[category] ?? category,
     width: MAP_WIDTH,
     height: MAP_HEIGHT,
-    outerPath: polygonToSoftCloudPath(boundary, 28),
+    outerPath: polygonToSoftCloudPath(boundary, 16),
     cells,
     totalDemand: cells.reduce((s, c) => s + c.demand, 0),
   };

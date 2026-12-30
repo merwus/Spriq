@@ -529,13 +529,12 @@ export function CourseCloudMap({
         </div>
       </div>
 
-      {/* Интерактивная скруглённая диаграмма Вороного (обзор ↔ погружение) */}
+      {/* Интерактивная скруглённая диаграмма Вороного на всю область карточки (обзор ↔ погружение) */}
       <div
         style={{
-          padding: '10px 12px',
-          background: isDark
-            ? 'radial-gradient(ellipse 90% 80% at 50% 50%, rgba(20,184,166,0.06) 0%, #0b1017 92%)'
-            : 'linear-gradient(180deg, #fafcfe 0%, #f1f5f9 100%)',
+          padding: 0,
+          overflow: 'hidden',
+          background: isDark ? '#0b1017' : '#eef2f6',
         }}
       >
         <svg
