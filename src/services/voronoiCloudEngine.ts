@@ -536,6 +536,40 @@ function findReadableCenterInPolygon(
   }
 
   const glyphRatio = textLength <= 4 ? 0.74 : textLength <= 8 ? 0.68 : 0.66;
+  // Сначала проверяем сам геометрический центроид выпуклой ячейки:
+  // для правильных и слегка трапециевидных ячеек текст должен стоять строго по центру!
+  const measureSpanAt = (px: number, py: number) => {
+    if (!pointInConvexPoly(px, py, poly)) return { symW: 0, symH: 0 };
+    const step = 2.0;
+    let l = 0; while (l < 400 && pointInConvexPoly(px - (l + step), py, poly)) l += step;
+    let r = 0; while (r < 400 && pointInConvexPoly(px + (r + step), py, poly)) r += step;
+    let u = 0; while (u < 400 && pointInConvexPoly(px, py - (u + step), poly)) u += step;
+    let d = 0; while (d < 400 && pointInConvexPoly(px, py + (d + step), poly)) d += step;
+    return { symW: Math.min(l, r) * 2, symH: Math.min(u, d) * 2 };
+  };
+
+  const cSpan = measureSpanAt(centroid.x, centroid.y);
+  if (cSpan.symW >= 18 && cSpan.symH >= 14) {
+    let cFont = Math.min(maxFont, (cSpan.symW * 0.86) / (Math.max(2.5, textLength) * glyphRatio), cSpan.symH * 0.60);
+    const hw = cFont * Math.max(2.5, textLength) * glyphRatio * 0.46;
+    const hh = cFont * 0.48;
+    if (
+      !pointInConvexPoly(centroid.x - hw, centroid.y - hh, poly) ||
+      !pointInConvexPoly(centroid.x + hw, centroid.y - hh, poly) ||
+      !pointInConvexPoly(centroid.x - hw, centroid.y + hh, poly) ||
+      !pointInConvexPoly(centroid.x + hw, centroid.y + hh, poly)
+    ) {
+      cFont *= 0.86;
+    }
+    if (cFont >= Math.min(minFont, 10.5)) {
+      return {
+        x: Number(centroid.x.toFixed(1)),
+        y: Number(centroid.y.toFixed(1)),
+        font: Number(Math.max(minFont, Math.min(maxFont, cFont)).toFixed(2)),
+      };
+    }
+  }
+
   let bestScore = -Infinity;
   let best = { x: centroid.x, y: centroid.y, font: minFont };
 
