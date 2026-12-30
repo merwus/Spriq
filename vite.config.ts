@@ -14,8 +14,8 @@ export default defineConfig({
         description:
           'Платформа интеллектуальных спринтов, микрообучения и подготовки к защите проектов.',
         lang: 'ru',
-        theme_color: '#0F766E',
-        background_color: '#F6F6F4',
+        theme_color: '#0B5D6B',
+        background_color: '#F3F5F8',
         display: 'standalone',
         start_url: '/',
         icons: [

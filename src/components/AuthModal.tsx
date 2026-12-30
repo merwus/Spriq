@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Loader2, Lock, Mail, ShieldCheck, User, X } from 'lucide-react';
+import { Loader2, Lock, Mail, User, X } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 import { loginUser, registerUser, type AuthUser } from '../services/authApi';
 
 interface AuthModalProps {
@@ -92,8 +93,8 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
         style={{ width: '100%', maxWidth: 430, padding: 24, boxShadow: 'var(--shadow-md)' }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={20} color="var(--accent)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <BrandMark size={28} />
             <strong style={{ fontSize: 18 }}>
               {mode === 'login' ? 'Вход в Spriq' : 'Регистрация'}
             </strong>
