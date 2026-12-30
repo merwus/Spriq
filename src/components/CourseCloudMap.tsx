@@ -786,7 +786,7 @@ export function CourseCloudMap({
             const titleFont = Number(
               Math.min(
                 14,
-                Math.max(8, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.42),
+                Math.max(6.8, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.38),
               ).toFixed(2),
             );
 

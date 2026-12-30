@@ -465,7 +465,8 @@ export function buildCloudMapLayout(
         }
 
         const maxAllowedOccluded = Math.max(0, Math.floor(pattern.parts.length * 0.34));
-        const maxAllowedOverlap = Math.min(76, 48 * scale);
+        const maxAllowedOverlap =
+          rank === 6 ? Math.min(44, 28 * scale) : Math.min(76, 48 * scale);
 
         if (
           stats.titleClear &&
@@ -566,19 +567,27 @@ export function buildCloudMapLayout(
       };
     });
 
-    // Заголовок выбирается только из внутренних точек облака (чтобы не касаться верхней дуги!)
-    const innerVisPts = allVisPts.filter((pt) => pt.inner);
+    // Заголовок выбирается по центру открытой области (без прижатия к собственной верхней дуге!)
+    const centerVisPts = allVisPts.filter((pt) => pt.inner);
     const titleAnchor =
       higher.length > 0
         ? pickBestVisibleAnchor(
-            innerVisPts.length > 0 ? innerVisPts : allVisPts,
+            centerVisPts.length > 0 ? centerVisPts : allVisPts,
             higher,
             c.pattern.titleX,
             c.pattern.titleY,
           )
         : null;
-    const titleX = titleAnchor ? Number(titleAnchor.lx.toFixed(1)) : c.pattern.titleX;
-    const titleY = titleAnchor ? Number((titleAnchor.ly + 2).toFixed(1)) : c.pattern.titleY;
+    const rawTitleX = titleAnchor ? titleAnchor.lx : c.pattern.titleX;
+    const rawTitleY = titleAnchor ? titleAnchor.ly : c.pattern.titleY;
+    // Мягко оттягиваем заголовок от самой верхней кромки облака вниз в широкую часть силуэта
+    const titleX = Number(rawTitleX.toFixed(1));
+    const titleY = Number(
+      Math.max(
+        c.pattern.titleY - 4,
+        Math.min(c.pattern.titleY + 12, rawTitleY + 2),
+      ).toFixed(1),
+    );
 
     // Распределение разделов строго по неперекрытым видимым долям
     const dom = CLOUD_DOMAINS.find((d) => d.category === c.category);
