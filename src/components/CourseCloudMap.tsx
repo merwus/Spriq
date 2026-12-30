@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Sparkles, TrendingUp } from 'lucide-react';
+import { LayoutGrid, RotateCcw, Shuffle, Sparkles, TrendingUp } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
+import {
+  CLOUD_PATTERNS,
+  getCloudPatternById,
+  type CloudBalanceKind,
+  type CloudPartCount,
+  type CloudPattern,
+} from '../data/cloudPatterns';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 
 export interface ServerDemandPayload {
@@ -27,524 +34,319 @@ interface CourseCloudMapProps {
   onResetFilters: () => void;
 }
 
-interface ScallopedShape {
-  id: string;
-  /** Внешний контур плоского снизу, пышного сверху облака. */
-  path: string;
-  /** Деликатные внутренние дуги-складки между клубами (как на эскизе). */
-  creases: string[];
-  labelX: number;
-  labelY: number;
-}
-
-interface SubWingShape extends ScallopedShape {
-  subId: string;
-  label: string;
-  demand3m: number;
-  keywords: string[];
-  /** Оттенок крыла (чуть темнее/насыщеннее родителя, в той же гамме). */
-  fillLight: string;
-  fillDark: string;
-  textDarkBg: boolean;
-  /** Спереди или позади основного тела облака. */
-  layer: 'behind' | 'front';
-  fontSize: number;
-}
-
-interface IllustratedCloud {
-  category: string;
-  shortLabel: string;
-  demand3m: number;
-  body: ScallopedShape;
-  bodyFillLightTop: string;
-  bodyFillLightBottom: string;
-  bodyFillDarkTop: string;
-  bodyFillDarkBottom: string;
+interface DomainPalette {
+  shadesLight: [string, string, string, string, string];
+  shadesDark: [string, string, string, string, string];
+  lightTextSteps: boolean[];
   strokeLight: string;
   strokeDark: string;
   accent: string;
-  titleSize: number;
-  wings: SubWingShape[];
-  /** Порядок глубины по умолчанию (меньше = сзади). */
+}
+
+interface DomainLayoutSlot {
+  category: string;
+  shortLabel: string;
+  cx: number;
+  yb: number;
   zBase: number;
+  defaultPatternId: string;
+  allowedCounts: CloudPartCount[];
 }
 
-/**
- * Генерирует аккуратное облако с ровным скруглённым основанием и 3 пышными дугами сверху.
- */
-function makeCloud(
-  x: number,
-  yBottom: number,
-  w: number,
-  h: number,
-  tallSide: 'left' | 'right' | 'center' = 'right',
-): { path: string; creases: string[] } {
-  const x0 = x - w / 2;
-  const x1 = x + w / 2;
-  const r = Math.min(28, h * 0.24);
-
-  const hL = tallSide === 'left' ? h * 0.86 : tallSide === 'center' ? h * 0.56 : h * 0.54;
-  const hM = tallSide === 'center' ? h : h * 0.78;
-  const hR = tallSide === 'right' ? h : tallSide === 'center' ? h * 0.58 : h * 0.58;
-
-  const p1x = x0 + w * 0.23;
-  const p1y = yBottom - hL * 0.80;
-  const p2x = x0 + w * 0.52;
-  const p2y = yBottom - Math.max(hL, hM) * 0.90;
-  const p3x = x0 + w * 0.80;
-
-  const path = [
-    `M ${x0 + r} ${yBottom}`,
-    `Q ${x0 - w * 0.04} ${yBottom} ${x0 + w * 0.01} ${yBottom - hL * 0.42}`,
-    `C ${x0 - w * 0.03} ${yBottom - hL * 0.92} ${x0 + w * 0.14} ${yBottom - hL * 1.06} ${p1x} ${p1y}`,
-    `C ${p1x + w * 0.01} ${yBottom - Math.max(hL, hM) * 1.08} ${p2x - w * 0.06} ${yBottom - Math.max(hL, hM) * 1.12} ${p2x} ${p2y}`,
-    `C ${p2x + w * 0.04} ${yBottom - hR * 1.18} ${x1 - w * 0.05} ${yBottom - hR * 1.16} ${x1 - w * 0.04} ${yBottom - hR * 0.52}`,
-    `C ${x1 + w * 0.04} ${yBottom - hR * 0.28} ${x1 + w * 0.02} ${yBottom} ${x1 - r} ${yBottom}`,
-    `Z`,
-  ].join(' ');
-
-  // Короткие дуги-складки между клубами — фирменный штрих рисованного облака
-  const creases = [
-    `M ${p1x} ${p1y} Q ${p1x + w * 0.09} ${p1y + h * 0.04} ${p1x + w * 0.13} ${p1y + h * 0.18}`,
-    `M ${p2x} ${p2y} Q ${p2x - w * 0.02} ${p2y + h * 0.16} ${p2x + w * 0.04} ${p2y + h * 0.25}`,
-    `M ${p3x - w * 0.01} ${yBottom - hR * 0.62} Q ${p3x + w * 0.02} ${yBottom - hR * 0.42} ${p3x - w * 0.04} ${yBottom - hR * 0.28}`,
-  ];
-  return { path, creases };
+interface PartAssignment {
+  partIndex: number;
+  kind: 'main' | 'sub' | 'kw';
+  label: string;
+  fullLabel: string;
+  demand: number;
+  subObj?: CloudSubDomain;
+  keyword?: string;
 }
 
-/**
- * Генерирует боковое крыло-отросток (как «Python» на эскизе),
- * плотно примыкающее к правому или левому борту родительского облака.
- */
-function makeWing(
-  side: 'left' | 'right',
-  anchorX: number,
-  yBottom: number,
-  w: number,
-  h: number,
-): { path: string; creases: string[] } {
-  const dir = side === 'right' ? 1 : -1;
-  const xOuter = anchorX + dir * w;
-  const xMid = anchorX + dir * w * 0.58;
-  const yTop = yBottom - h;
-  const path = [
-    `M ${anchorX - dir * 18} ${yBottom}`,
-    `L ${anchorX - dir * 18} ${yBottom - h * 0.90}`,
-    `C ${anchorX + dir * w * 0.24} ${yTop - h * 0.20} ${xMid + dir * w * 0.20} ${yTop + h * 0.02} ${xMid + dir * w * 0.06} ${yBottom - h * 0.50}`,
-    `C ${xOuter + dir * w * 0.08} ${yBottom - h * 0.56} ${xOuter + dir * w * 0.12} ${yBottom - h * 0.06} ${xOuter - dir * 14} ${yBottom}`,
-    `Z`,
-  ].join(' ');
+const DOMAIN_PALETTES: Record<string, DomainPalette> = {
+  Программирование: {
+    // Лаймово-изумрудная палитра (вдохновлена эскизом: лайм + глубокий зелёный Python)
+    shadesLight: ['#c7f246', '#9ae032', '#5ec947', '#26ad52', '#178742'],
+    shadesDark: ['#71a81b', '#528f24', '#31783c', '#1f6142', '#154b35'],
+    lightTextSteps: [false, false, true, true, true],
+    strokeLight: '#141d12',
+    strokeDark: '#d9f99d',
+    accent: '#16a34a',
+  },
+  'Иностранные языки': {
+    shadesLight: ['#c9e0ff', '#9ec5fe', '#66a0f7', '#357de8', '#1d5bc4'],
+    shadesDark: ['#3b6ab8', '#2c559c', '#214280', '#183266', '#12254d'],
+    lightTextSteps: [false, false, true, true, true],
+    strokeLight: '#14294f',
+    strokeDark: '#93c5fd',
+    accent: '#2563eb',
+  },
+  'Бизнес и финансы': {
+    shadesLight: ['#ffedb3', '#fdd974', '#f8bc3b', '#e59918', '#be760b'],
+    shadesDark: ['#a67919', '#8c6313', '#734f0f', '#5c3e0c', '#472f09'],
+    lightTextSteps: [false, false, false, true, true],
+    strokeLight: '#3d2807',
+    strokeDark: '#fcd34d',
+    accent: '#d97706',
+  },
+  'Математика и наука': {
+    shadesLight: ['#c2f0ff', '#8adcfc', '#4ac0f0', '#149bd4', '#0877aa'],
+    shadesDark: ['#1f7ea8', '#19688d', '#135473', '#0e415a', '#0a3145'],
+    lightTextSteps: [false, false, false, true, true],
+    strokeLight: '#0c2f42',
+    strokeDark: '#7dd3fc',
+    accent: '#0284c7',
+  },
+  'Подготовка к экзаменам': {
+    shadesLight: ['#ffdec7', '#fcbe92', '#f79558', '#e66c28', '#bf4f12'],
+    shadesDark: ['#b35927', '#96471e', '#7a3817', '#612b11', '#4a200c'],
+    lightTextSteps: [false, false, false, true, true],
+    strokeLight: '#421c08',
+    strokeDark: '#fdba74',
+    accent: '#ea580c',
+  },
+  'История и гуманитарные': {
+    shadesLight: ['#e8dcff', '#d0bafa', '#ae8df2', '#8960de', '#683eb8'],
+    shadesDark: ['#6a45b0', '#583796', '#462a7d', '#372063', '#29174d'],
+    lightTextSteps: [false, false, true, true, true],
+    strokeLight: '#2c1b4d',
+    strokeDark: '#c4b5fd',
+    accent: '#7c3aed',
+  },
+  'Личная эффективность': {
+    shadesLight: ['#e4eaf5', '#c8d4e8', '#a1b2cf', '#7689ab', '#526587'],
+    shadesDark: ['#51617d', '#425069', '#344057', '#293245', '#1f2636'],
+    lightTextSteps: [false, false, false, true, true],
+    strokeLight: '#232e42',
+    strokeDark: '#cbd5e1',
+    accent: '#475569',
+  },
+  'Дизайн и творчество': {
+    shadesLight: ['#fed9e6', '#fbb4cc', '#f484aa', '#de4f81', '#b82e60'],
+    shadesDark: ['#a63b64', '#8a2e52', '#702342', '#571a33', '#421226'],
+    lightTextSteps: [false, false, true, true, true],
+    strokeLight: '#421325',
+    strokeDark: '#f9a8d4',
+    accent: '#e11d48',
+  },
+  'Медицина и здоровье': {
+    shadesLight: ['#c6f7eb', '#8fe8d4', '#4cd1b7', '#1ca88f', '#0f826f'],
+    shadesDark: ['#1f8272', '#186b5e', '#13574c', '#0e453c', '#0a362f'],
+    lightTextSteps: [false, false, false, true, true],
+    strokeLight: '#0c362e',
+    strokeDark: '#6ee7b7',
+    accent: '#0d9488',
+  },
+};
 
-  const creases = [
-    `M ${xMid + dir * w * 0.06} ${yBottom - h * 0.50} Q ${xMid - dir * w * 0.07} ${yBottom - h * 0.44} ${xMid - dir * w * 0.13} ${yBottom - h * 0.26}`,
-  ];
-  return { path, creases };
+/** Гармоничная плотная панорама облаков: крупные востребованные направления в центре и среднем плане, компактные — по краям. */
+const CLOUD_SLOTS: DomainLayoutSlot[] = [
+  {
+    category: 'Личная эффективность',
+    shortLabel: 'Продуктивность',
+    cx: 454,
+    yb: 162,
+    zBase: 1,
+    defaultPatternId: 'p3_right_wing',
+    allowedCounts: [3, 4],
+  },
+  {
+    category: 'История и гуманитарные',
+    shortLabel: 'История',
+    cx: 736,
+    yb: 166,
+    zBase: 2,
+    defaultPatternId: 'p4_center_twin',
+    allowedCounts: [3, 4, 5],
+  },
+  {
+    category: 'Иностранные языки',
+    shortLabel: 'Языки',
+    cx: 222,
+    yb: 282,
+    zBase: 3,
+    defaultPatternId: 'p6_hero_2_4',
+    allowedCounts: [5, 6, 7],
+  },
+  {
+    category: 'Бизнес и финансы',
+    shortLabel: 'Финансы',
+    cx: 958,
+    yb: 284,
+    zBase: 4,
+    defaultPatternId: 'p5_tier_2_3',
+    allowedCounts: [4, 5, 6],
+  },
+  {
+    category: 'Программирование',
+    shortLabel: 'Программирование',
+    cx: 590,
+    yb: 374,
+    zBase: 5,
+    defaultPatternId: 'p8_cathedral',
+    allowedCounts: [7, 8],
+  },
+  {
+    category: 'Дизайн и творчество',
+    shortLabel: 'Дизайн',
+    cx: 112,
+    yb: 432,
+    zBase: 6,
+    defaultPatternId: 'p3_equal_dome',
+    allowedCounts: [3, 4],
+  },
+  {
+    category: 'Медицина и здоровье',
+    shortLabel: 'Здоровье',
+    cx: 1068,
+    yb: 432,
+    zBase: 6,
+    defaultPatternId: 'p3_classic_sketch',
+    allowedCounts: [3, 4],
+  },
+  {
+    category: 'Математика и наука',
+    shortLabel: 'Математика',
+    cx: 356,
+    yb: 492,
+    zBase: 7,
+    defaultPatternId: 'p5_hero_core',
+    allowedCounts: [4, 5, 6],
+  },
+  {
+    category: 'Подготовка к экзаменам',
+    shortLabel: 'Экзамены',
+    cx: 824,
+    yb: 492,
+    zBase: 8,
+    defaultPatternId: 'p4_two_tier',
+    allowedCounts: [4, 5],
+  },
+];
+
+const SHORT_SUB_LABELS: Record<string, string> = {
+  sub_py_ai: 'Python',
+  sub_js_web: 'JS/Web',
+  sub_sql_data: 'SQL',
+  sub_sys_cs: 'Go/Rust',
+  sub_en_core: 'English',
+  sub_vocab_srs: 'SM-2',
+  sub_personal_fin: 'Бюджет',
+  sub_invest: 'Инвест.',
+  sub_math_an: 'Матан',
+  sub_science: 'Физика',
+  sub_ege: 'ЕГЭ',
+  sub_oge: 'ОГЭ',
+  sub_hist_20: 'XX век',
+  sub_humanities: 'Лит.',
+  sub_habits: 'Привыч.',
+  sub_uxui: 'UX/UI',
+  sub_health: 'Сон',
+};
+
+const BALANCE_LABELS: Record<CloudBalanceKind, string> = {
+  equal: 'равные',
+  varied: 'разные',
+  hero: 'с ядром',
+};
+
+const PART_COUNT_FILTERS: Array<CloudPartCount | 'ALL'> = ['ALL', 3, 4, 5, 6, 7, 8];
+
+function buildDefaultPatternMap(): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const slot of CLOUD_SLOTS) map[slot.category] = slot.defaultPatternId;
+  return map;
 }
 
-/**
- * Небольшая верхняя лопасть-корона, выглядывающая из-за плеча родительского облака.
- */
-function makeCrownWing(
-  x: number,
-  yBase: number,
-  w: number,
-  h: number,
-): { path: string; creases: string[] } {
-  const x0 = x - w / 2;
-  const x1 = x + w / 2;
-  const path = [
-    `M ${x0} ${yBase}`,
-    `C ${x0 - w * 0.08} ${yBase - h * 0.72} ${x0 + w * 0.22} ${yBase - h * 1.15} ${x} ${yBase - h * 0.88}`,
-    `C ${x + w * 0.22} ${yBase - h * 1.18} ${x1 + w * 0.08} ${yBase - h * 0.68} ${x1} ${yBase}`,
-    `Z`,
-  ].join(' ');
-  const creases = [
-    `M ${x} ${yBase - h * 0.88} Q ${x - w * 0.04} ${yBase - h * 0.62} ${x + w * 0.03} ${yBase - h * 0.46}`,
-  ];
-  return { path, creases };
-}
+const SHORT_DOMAIN_KW: Record<string, string[]> = {
+  Программирование: ['API', 'TS', 'ML', 'ООП', 'Git', 'HTTP', 'React', 'Tests'],
+  'Иностранные языки': ['CEFR', 'Слова', 'Речь', 'Аудио', 'B1–B2', 'A0–A2', 'Чтение'],
+  'Бизнес и финансы': ['KPI', 'Акции', 'Налоги', 'Кэшфлоу', 'Риск', 'Рынок'],
+  'Математика и наука': ['Стат.', 'Логика', 'Химия', 'Био', 'Предел'],
+  'Подготовка к экзаменам': ['ФИПИ', 'Тесты', 'Баллы', 'Эссе', 'Темы'],
+  'История и гуманитарные': ['Даты', 'Культ.', 'СССР', 'Войны', 'Эпохи'],
+  'Личная эффективность': ['Фокус', 'SM-2', 'Тайминг', 'Цели', 'Ритм'],
+  'Дизайн и творчество': ['Figma', 'Цвет', 'Сетка', 'Шрифт'],
+  'Медицина и здоровье': ['Сон', 'Питание', 'Био', 'Псих.'],
+};
 
-function buildCloudScene(): IllustratedCloud[] {
-  const byCat = new Map(CLOUD_DOMAINS.map((d) => [d.category, d]));
-  const kwOf = (cat: string, subId: string) =>
-    byCat.get(cat)?.subdomains.find((s) => s.id === subId)?.keywords ?? [];
-  const dOf = (cat: string, subId: string) =>
-    byCat.get(cat)?.subdomains.find((s) => s.id === subId)?.demand3m ?? 0;
+function assignPartsForPattern(
+  slot: DomainLayoutSlot,
+  pattern: CloudPattern,
+  domainDemand: number,
+): PartAssignment[] {
+  const dom = CLOUD_DOMAINS.find((d) => d.category === slot.category);
+  const subs = [...(dom?.subdomains ?? [])].sort((a, b) => b.demand3m - a.demand3m);
 
-  // 1. ЦЕНТР-ГЕРОЙ: ПРОГРАММИРОВАНИЕ (вдохновлено эскизом: лаймовое тело + тёмно-зелёный Python справа!)
-  const progBody = makeCloud(556, 404, 380, 198, 'right');
-  const progPy = makeWing('right', 716, 404, 152, 162);
-  const progJs = makeWing('left', 392, 404, 134, 144);
-  const progSql = makeCrownWing(444, 272, 138, 66);
-  const progGo = makeCrownWing(678, 252, 126, 58);
+  // Используем короткие аккуратные метки для доп. секций (6–8 частей), чтобы ничего не обрезалось троеточием
+  const usedNorm = new Set<string>([
+    slot.shortLabel.toLowerCase(),
+    slot.category.toLowerCase(),
+    ...subs.map((s) => (SHORT_SUB_LABELS[s.id] ?? s.label).toLowerCase()),
+    ...subs.map((s) => s.label.toLowerCase()),
+  ]);
 
-  // 2. ЯЗЫКИ (слева, вплотную к Программированию)
-  const langBody = makeCloud(190, 316, 210, 114, 'right');
-  const langSrs = makeWing('left', 106, 316, 76, 86);
-  const langEn = makeCrownWing(244, 232, 118, 52);
+  const curatedExtras = (SHORT_DOMAIN_KW[slot.category] ?? []).filter(
+    (k) => !usedNorm.has(k.toLowerCase()),
+  );
+  const fallbackExtras: string[] = [];
+  for (const kw of dom?.keywords ?? []) {
+    const clean = kw.trim();
+    const norm = clean.toLowerCase();
+    if (clean.length < 2 || clean.length > 9 || usedNorm.has(norm)) continue;
+    if (curatedExtras.some((c) => c.toLowerCase() === norm)) continue;
+    usedNorm.add(norm);
+    fallbackExtras.push(clean.length <= 3 ? clean.toUpperCase() : clean.charAt(0).toUpperCase() + clean.slice(1));
+  }
+  const extraKeywords = [...curatedExtras, ...fallbackExtras];
 
-  // 3. БИЗНЕС И ФИНАНСЫ (справа, вплотную к крылу Python!)
-  const finBody = makeCloud(996, 314, 212, 112, 'left');
-  const finInv = makeWing('right', 1076, 314, 80, 84);
-  const finBud = makeCrownWing(938, 230, 116, 50);
+  // Самые крупные части (по фактической площади boxW × boxH!) получают главное название и топ-подразделы
+  const partIndicesBySize = pattern.parts
+    .map((p, idx) => ({ idx, w: p.boxW * p.boxH }))
+    .sort((a, b) => b.w - a.w)
+    .map((x) => x.idx);
 
-  // 4. ПРОДУКТИВНОСТЬ (верх-лево, выглядывает из-за центрального облака)
-  const prodBody = makeCloud(416, 196, 174, 88, 'center');
-  const prodHab = makeCrownWing(416, 126, 98, 38);
+  const assignments: PartAssignment[] = [];
+  let subPtr = 0;
+  let kwPtr = 0;
 
-  // 5. ИСТОРИЯ И ГУМ. (верх-право, выглядывает из-за центрального облака)
-  const histBody = makeCloud(766, 200, 196, 98, 'right');
-  const histLit = makeWing('right', 844, 200, 74, 72);
+  partIndicesBySize.forEach((partIndex, rank) => {
+    if (rank === 0) {
+      assignments.push({
+        partIndex,
+        kind: 'main',
+        label: slot.shortLabel,
+        fullLabel: slot.category,
+        demand: domainDemand,
+      });
+      return;
+    }
 
-  // 6. МАТЕМАТИКА И НАУКА (нижний-левый горизонт)
-  const mathBody = makeCloud(336, 520, 216, 110, 'right');
-  const mathSci = makeWing('left', 246, 520, 82, 82);
+    if (subPtr < subs.length) {
+      const sub = subs[subPtr++];
+      assignments.push({
+        partIndex,
+        kind: 'sub',
+        label: SHORT_SUB_LABELS[sub.id] ?? sub.label,
+        fullLabel: sub.label,
+        demand: sub.demand3m,
+        subObj: sub,
+      });
+      return;
+    }
 
-  // 7. ЭКЗАМЕНЫ (нижний-правый горизонт)
-  const examBody = makeCloud(846, 520, 208, 108, 'left');
-  const examOge = makeWing('right', 930, 520, 74, 78);
+    const displayKw = extraKeywords[kwPtr++] ?? 'Темы';
+    assignments.push({
+      partIndex,
+      kind: 'kw',
+      label: displayKw,
+      fullLabel: displayKw,
+      demand: Math.max(120, Math.round((domainDemand / (pattern.partCount + 2)) * (1 - kwPtr * 0.08))),
+      keyword: displayKw.toLowerCase(),
+    });
+  });
 
-  // 8. ДИЗАЙН (дальний левый край)
-  const desBody = makeCloud(136, 466, 146, 82, 'center');
-
-  // 9. ЗДОРОВЬЕ (дальний правый край)
-  const healthBody = makeCloud(1046, 466, 146, 80, 'center');
-
-  return [
-    {
-      category: 'Личная эффективность',
-      shortLabel: 'Продуктивность',
-      demand3m: byCat.get('Личная эффективность')?.demand3m ?? 1460,
-      zBase: 1,
-      body: { id: 'prod_body', ...prodBody, labelX: 416, labelY: 162 },
-      bodyFillLightTop: '#e3e9f4',
-      bodyFillLightBottom: '#cbd5e6',
-      bodyFillDarkTop: '#3a465e',
-      bodyFillDarkBottom: '#283144',
-      strokeLight: '#283344',
-      strokeDark: '#94a3b8',
-      accent: '#475569',
-      titleSize: 12.5,
-      wings: [
-        {
-          id: 'prod_hab',
-          subId: 'sub_habits',
-          label: 'Привычки',
-          demand3m: dOf('Личная эффективность', 'sub_habits'),
-          keywords: kwOf('Личная эффективность', 'sub_habits'),
-          ...prodHab,
-          labelX: 416,
-          labelY: 108,
-          fillLight: '#aebcd4',
-          fillDark: '#4d5d7a',
-          textDarkBg: false,
-          layer: 'behind',
-          fontSize: 9.8,
-        },
-      ],
-    },
-    {
-      category: 'История и гуманитарные',
-      shortLabel: 'История',
-      demand3m: byCat.get('История и гуманитарные')?.demand3m ?? 1920,
-      zBase: 2,
-      body: { id: 'hist_body', ...histBody, labelX: 754, labelY: 158 },
-      bodyFillLightTop: '#e6d8fc',
-      bodyFillLightBottom: '#cdb4f8',
-      bodyFillDarkTop: '#513782',
-      bodyFillDarkBottom: '#39255e',
-      strokeLight: '#2f1e4f',
-      strokeDark: '#c4b5fd',
-      accent: '#7c3aed',
-      titleSize: 13.5,
-      wings: [
-        {
-          id: 'hist_lit',
-          subId: 'sub_humanities',
-          label: 'Лит.',
-          demand3m: dOf('История и гуманитарные', 'sub_humanities'),
-          keywords: kwOf('История и гуманитарные', 'sub_humanities'),
-          ...histLit,
-          labelX: 882,
-          labelY: 174,
-          fillLight: '#8a5de0',
-          fillDark: '#6c42be',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10.5,
-        },
-      ],
-    },
-    {
-      category: 'Иностранные языки',
-      shortLabel: 'Языки',
-      demand3m: byCat.get('Иностранные языки')?.demand3m ?? 4120,
-      zBase: 3,
-      body: { id: 'lang_body', ...langBody, labelX: 194, labelY: 274 },
-      bodyFillLightTop: '#cce0ff',
-      bodyFillLightBottom: '#9fc3fb',
-      bodyFillDarkTop: '#264d8f',
-      bodyFillDarkBottom: '#1a3666',
-      strokeLight: '#172c52',
-      strokeDark: '#93c5fd',
-      accent: '#2563eb',
-      titleSize: 15,
-      wings: [
-        {
-          id: 'lang_en',
-          subId: 'sub_en_core',
-          label: 'Английский',
-          demand3m: dOf('Иностранные языки', 'sub_en_core'),
-          keywords: kwOf('Иностранные языки', 'sub_en_core'),
-          ...langEn,
-          labelX: 244,
-          labelY: 212,
-          fillLight: '#3b82f6',
-          fillDark: '#2563eb',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10.5,
-        },
-        {
-          id: 'lang_srs',
-          subId: 'sub_vocab_srs',
-          label: 'SM-2',
-          demand3m: dOf('Иностранные языки', 'sub_vocab_srs'),
-          keywords: kwOf('Иностранные языки', 'sub_vocab_srs'),
-          ...langSrs,
-          labelX: 66,
-          labelY: 288,
-          fillLight: '#2563eb',
-          fillDark: '#1d4ed8',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10.5,
-        },
-      ],
-    },
-    {
-      category: 'Бизнес и финансы',
-      shortLabel: 'Финансы',
-      demand3m: byCat.get('Бизнес и финансы')?.demand3m ?? 3480,
-      zBase: 4,
-      body: { id: 'fin_body', ...finBody, labelX: 992, labelY: 272 },
-      bodyFillLightTop: '#ffebb0',
-      bodyFillLightBottom: '#fcd36d',
-      bodyFillDarkTop: '#7a5816',
-      bodyFillDarkBottom: '#573d0e',
-      strokeLight: '#402c0a',
-      strokeDark: '#fcd34d',
-      accent: '#d97706',
-      titleSize: 14.5,
-      wings: [
-        {
-          id: 'fin_bud',
-          subId: 'sub_personal_fin',
-          label: 'Бюджет',
-          demand3m: dOf('Бизнес и финансы', 'sub_personal_fin'),
-          keywords: kwOf('Бизнес и финансы', 'sub_personal_fin'),
-          ...finBud,
-          labelX: 938,
-          labelY: 210,
-          fillLight: '#f59e0b',
-          fillDark: '#d97706',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10.5,
-        },
-        {
-          id: 'fin_inv',
-          subId: 'sub_invest',
-          label: 'Инвест.',
-          demand3m: dOf('Бизнес и финансы', 'sub_invest'),
-          keywords: kwOf('Бизнес и финансы', 'sub_invest'),
-          ...finInv,
-          labelX: 1118,
-          labelY: 288,
-          fillLight: '#d97706',
-          fillDark: '#b45309',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10,
-        },
-      ],
-    },
-    {
-      // ГЛАВНОЕ ОБЛАКО — точно в стилистике пользовательского эскиза!
-      category: 'Программирование',
-      shortLabel: 'Программирование',
-      demand3m: byCat.get('Программирование')?.demand3m ?? 6840,
-      zBase: 5,
-      body: { id: 'prog_body', ...progBody, labelX: 556, labelY: 320 },
-      bodyFillLightTop: '#c4f244',
-      bodyFillLightBottom: '#9fd921',
-      bodyFillDarkTop: '#679c18',
-      bodyFillDarkBottom: '#477010',
-      strokeLight: '#141a12',
-      strokeDark: '#d9f99d',
-      accent: '#16a34a',
-      titleSize: 22,
-      wings: [
-        {
-          id: 'prog_sql',
-          subId: 'sub_sql_data',
-          label: 'SQL',
-          demand3m: dOf('Программирование', 'sub_sql_data'),
-          keywords: kwOf('Программирование', 'sub_sql_data'),
-          ...progSql,
-          labelX: 444,
-          labelY: 242,
-          fillLight: '#6ad13a',
-          fillDark: '#3f8f22',
-          textDarkBg: false,
-          layer: 'behind',
-          fontSize: 12,
-        },
-        {
-          id: 'prog_go',
-          subId: 'sub_sys_cs',
-          label: 'Go / Rust',
-          demand3m: dOf('Программирование', 'sub_sys_cs'),
-          keywords: kwOf('Программирование', 'sub_sys_cs'),
-          ...progGo,
-          labelX: 678,
-          labelY: 226,
-          fillLight: '#36b56c',
-          fillDark: '#23804c',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 11,
-        },
-        {
-          id: 'prog_js',
-          subId: 'sub_js_web',
-          label: 'JS / Web',
-          demand3m: dOf('Программирование', 'sub_js_web'),
-          keywords: kwOf('Программирование', 'sub_js_web'),
-          ...progJs,
-          labelX: 332,
-          labelY: 348,
-          fillLight: '#49bf55',
-          fillDark: '#2d8a3a',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 13,
-        },
-        {
-          // ПРАВОЕ ИЗУМРУДНОЕ КРЫЛО «Python» — 1 в 1 с эскиза пользователя!
-          id: 'prog_py',
-          subId: 'sub_py_ai',
-          label: 'Python',
-          demand3m: dOf('Программирование', 'sub_py_ai'),
-          keywords: kwOf('Программирование', 'sub_py_ai'),
-          ...progPy,
-          labelX: 794,
-          labelY: 342,
-          fillLight: '#1fa652',
-          fillDark: '#16803e',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 17,
-        },
-      ],
-    },
-    {
-      category: 'Дизайн и творчество',
-      shortLabel: 'Дизайн',
-      demand3m: byCat.get('Дизайн и творчество')?.demand3m ?? 1180,
-      zBase: 6,
-      body: { id: 'des_body', ...desBody, labelX: 136, labelY: 432 },
-      bodyFillLightTop: '#fdd4e2',
-      bodyFillLightBottom: '#f7a9c4',
-      bodyFillDarkTop: '#7a2f4b',
-      bodyFillDarkBottom: '#571f35',
-      strokeLight: '#471528',
-      strokeDark: '#f9a8d4',
-      accent: '#e11d48',
-      titleSize: 13.5,
-      wings: [],
-    },
-    {
-      category: 'Медицина и здоровье',
-      shortLabel: 'Здоровье',
-      demand3m: byCat.get('Медицина и здоровье')?.demand3m ?? 1090,
-      zBase: 7,
-      body: { id: 'health_body', ...healthBody, labelX: 1046, labelY: 434 },
-      bodyFillLightTop: '#c4f5e9',
-      bodyFillLightBottom: '#8be6cf',
-      bodyFillDarkTop: '#1d6152',
-      bodyFillDarkBottom: '#134238',
-      strokeLight: '#0f3830',
-      strokeDark: '#6ee7b7',
-      accent: '#0d9488',
-      titleSize: 13.5,
-      wings: [],
-    },
-    {
-      category: 'Математика и наука',
-      shortLabel: 'Математика',
-      demand3m: byCat.get('Математика и наука')?.demand3m ?? 3190,
-      zBase: 8,
-      body: { id: 'math_body', ...mathBody, labelX: 344, labelY: 478 },
-      bodyFillLightTop: '#bcecff',
-      bodyFillLightBottom: '#7fd6fa',
-      bodyFillDarkTop: '#1b5578',
-      bodyFillDarkBottom: '#123b54',
-      strokeLight: '#103147',
-      strokeDark: '#7dd3fc',
-      accent: '#0284c7',
-      titleSize: 15,
-      wings: [
-        {
-          id: 'math_sci',
-          subId: 'sub_science',
-          label: 'Физика',
-          demand3m: dOf('Математика и наука', 'sub_science'),
-          keywords: kwOf('Математика и наука', 'sub_science'),
-          ...mathSci,
-          labelX: 204,
-          labelY: 492,
-          fillLight: '#0ea5e9',
-          fillDark: '#0369a1',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 10.8,
-        },
-      ],
-    },
-    {
-      category: 'Подготовка к экзаменам',
-      shortLabel: 'Экзамены',
-      demand3m: byCat.get('Подготовка к экзаменам')?.demand3m ?? 2890,
-      zBase: 9,
-      body: { id: 'exam_body', ...examBody, labelX: 842, labelY: 478 },
-      bodyFillLightTop: '#ffd9c2',
-      bodyFillLightBottom: '#fbb186',
-      bodyFillDarkTop: '#803d1d',
-      bodyFillDarkBottom: '#592912',
-      strokeLight: '#471e0b',
-      strokeDark: '#fdba74',
-      accent: '#ea580c',
-      titleSize: 15,
-      wings: [
-        {
-          id: 'exam_oge',
-          subId: 'sub_oge',
-          label: 'ОГЭ',
-          demand3m: dOf('Подготовка к экзаменам', 'sub_oge'),
-          keywords: kwOf('Подготовка к экзаменам', 'sub_oge'),
-          ...examOge,
-          labelX: 966,
-          labelY: 492,
-          fillLight: '#ea580c',
-          fillDark: '#c2410c',
-          textDarkBg: true,
-          layer: 'behind',
-          fontSize: 11.2,
-        },
-      ],
-    },
-  ];
+  return assignments;
 }
 
 function useIsDarkTheme(): boolean {
@@ -568,6 +370,16 @@ function safeId(input: string): string {
   return input.replace(/[^a-zA-Z0-9]+/g, '_');
 }
 
+function formatShortDemand(value: number): string {
+  if (value >= 1000) return `${(value / 1000).toFixed(1).replace('.', ',')}K`;
+  return String(value);
+}
+
+function fitLabelText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, Math.max(2, maxChars - 1))}…`;
+}
+
 export function CourseCloudMap({
   courses,
   matchingCourses,
@@ -584,12 +396,28 @@ export function CourseCloudMap({
   onResetFilters,
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
-  const scene = useMemo(() => buildCloudScene(), []);
+  const [patternMap, setPatternMap] = useState<Record<string, string>>(() => buildDefaultPatternMap());
+  const [showGallery, setShowGallery] = useState(false);
+  const [galleryFilter, setGalleryFilter] = useState<CloudPartCount | 'ALL'>('ALL');
+  const [targetDomain, setTargetDomain] = useState<string>('Программирование');
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+
   const [hovered, setHovered] = useState<
     | { kind: 'domain'; category: string }
     | { kind: 'sub'; category: string; subId: string }
+    | { kind: 'kw'; category: string; keyword: string }
     | null
   >(null);
+
+  const activeTargetDomain =
+    selectedCategory !== 'Все' && DOMAIN_PALETTES[selectedCategory]
+      ? selectedCategory
+      : targetDomain;
+
+  const hasCustomPatterns = useMemo(
+    () => CLOUD_SLOTS.some((s) => patternMap[s.category] !== s.defaultPatternId),
+    [patternMap],
+  );
 
   const hasActiveFilter = Boolean(
     searchQuery.trim() ||
@@ -618,31 +446,62 @@ export function CourseCloudMap({
     [demandByCat],
   );
 
-  // Определяем, какие облака и крылья светятся ярко, а какие затемняются (при наведении ИЛИ фильтре!)
-  const { brightCats, brightSubIds } = useMemo(() => {
+  const maxDemand = useMemo(
+    () => Math.max(1, ...Object.values(demandByCat)),
+    [demandByCat],
+  );
+
+  // Масштабирование строго по востребованности (чем больше спрос — тем крупнее облако!)
+  const cloudNodes = useMemo(() => {
+    return CLOUD_SLOTS.map((slot) => {
+      const demand = demandByCat[slot.category] ?? 1000;
+      const ratio = demand / maxDemand;
+      const scale = Number(Math.max(0.94, Math.min(2.22, 2.16 * Math.pow(ratio, 0.40))).toFixed(3));
+      const pattern = getCloudPatternById(patternMap[slot.category] ?? slot.defaultPatternId);
+      const palette = DOMAIN_PALETTES[slot.category];
+      const assignments = assignPartsForPattern(slot, pattern, demand);
+      return {
+        slot,
+        demand,
+        scale,
+        pattern,
+        palette,
+        assignments,
+      };
+    });
+  }, [demandByCat, maxDemand, patternMap]);
+
+  // Вычисляем, какие облака и отдельные части светятся ярко, а какие плавно затемняются
+  const { brightCats, brightSubIds, brightKeywords } = useMemo(() => {
     const cats = new Set<string>();
     const subs = new Set<string>();
+    const kws = new Set<string>();
 
-    // Приоритет №1: живое наведение (как на эскизе: навели на Python → светятся Программирование + Python, остальное затемняется!)
     if (hovered?.kind === 'sub') {
       cats.add(hovered.category);
       subs.add(hovered.subId);
-      return { brightCats: cats, brightSubIds: subs };
+      return { brightCats: cats, brightSubIds: subs, brightKeywords: kws };
+    }
+    if (hovered?.kind === 'kw') {
+      cats.add(hovered.category);
+      kws.add(`${hovered.category}::${hovered.keyword.toLowerCase()}`);
+      return { brightCats: cats, brightSubIds: subs, brightKeywords: kws };
     }
     if (hovered?.kind === 'domain') {
       cats.add(hovered.category);
       const dom = CLOUD_DOMAINS.find((d) => d.category === hovered.category);
       for (const s of dom?.subdomains ?? []) subs.add(s.id);
-      return { brightCats: cats, brightSubIds: subs };
+      for (const k of dom?.keywords ?? []) kws.add(`${hovered.category}::${k.toLowerCase()}`);
+      return { brightCats: cats, brightSubIds: subs, brightKeywords: kws };
     }
 
-    // Приоритет №2: активные фильтры
     if (!hasActiveFilter) {
       for (const d of CLOUD_DOMAINS) {
         cats.add(d.category);
         for (const s of d.subdomains) subs.add(s.id);
+        for (const k of d.keywords) kws.add(`${d.category}::${k.toLowerCase()}`);
       }
-      return { brightCats: cats, brightSubIds: subs };
+      return { brightCats: cats, brightSubIds: subs, brightKeywords: kws };
     }
 
     const q = searchQuery.trim().toLowerCase();
@@ -679,15 +538,27 @@ export function CourseCloudMap({
         cats.add(dom.category);
         for (const sub of dom.subdomains) {
           const sHitQ =
-            !q || sub.label.toLowerCase().includes(q) || sub.keywords.some((k) => k.toLowerCase().includes(q));
+            !q ||
+            sub.label.toLowerCase().includes(q) ||
+            sub.keywords.some((k) => k.toLowerCase().includes(q));
           const sHitK = !kwFilter || sub.keywords.some((k) => k.toLowerCase().includes(kwFilter));
           if (selectedCategory === dom.category && !q && !kwFilter) subs.add(sub.id);
           else if (sHitQ && sHitK) subs.add(sub.id);
         }
+        for (const k of dom.keywords) {
+          const kl = k.toLowerCase();
+          if (
+            (selectedCategory === dom.category && !q && !kwFilter) ||
+            (kwFilter && kl === kwFilter) ||
+            (q && kl.includes(q))
+          ) {
+            kws.add(`${dom.category}::${kl}`);
+          }
+        }
       }
     }
 
-    return { brightCats: cats, brightSubIds: subs };
+    return { brightCats: cats, brightSubIds: subs, brightKeywords: kws };
   }, [
     hovered,
     hasActiveFilter,
@@ -702,48 +573,96 @@ export function CourseCloudMap({
 
   const anyDimActive = hovered !== null || hasActiveFilter;
 
-  // Сортировка слоёв: наведённое или выбранное облако всегда всплывает поверх соседей!
-  const orderedScene = useMemo(() => {
+  // Наведённое или выбранное облако всегда всплывает на самый верхний слой
+  const orderedNodes = useMemo(() => {
     const focusCat = hovered?.category ?? (selectedCategory !== 'Все' ? selectedCategory : null);
-    return [...scene].sort((a, b) => {
-      const aTop = a.category === focusCat ? 1 : 0;
-      const bTop = b.category === focusCat ? 1 : 0;
+    return [...cloudNodes].sort((a, b) => {
+      const aTop = a.slot.category === focusCat ? 1 : 0;
+      const bTop = b.slot.category === focusCat ? 1 : 0;
       if (aTop !== bTop) return aTop - bTop;
-      return a.zBase - b.zBase;
+      return a.slot.zBase - b.slot.zBase;
     });
-  }, [scene, hovered, selectedCategory]);
+  }, [cloudNodes, hovered, selectedCategory]);
 
-  // Инспектор внизу панели
+  // Перемешивание композиции: подбирает новые паттерны строго в рамках размерного ранга каждого направления
+  function handleShuffleLayout() {
+    const nextSeed = shuffleSeed + 1;
+    setShuffleSeed(nextSeed);
+    const nextMap: Record<string, string> = {};
+    CLOUD_SLOTS.forEach((slot, idx) => {
+      const candidates = CLOUD_PATTERNS.filter((p) => slot.allowedCounts.includes(p.partCount));
+      const pick = candidates[(nextSeed * 3 + idx * 5) % candidates.length];
+      nextMap[slot.category] = pick?.id ?? slot.defaultPatternId;
+    });
+    setPatternMap(nextMap);
+  }
+
+  function handleApplyPattern(patternId: string) {
+    setPatternMap((prev) => ({ ...prev, [activeTargetDomain]: patternId }));
+  }
+
+  const filteredGalleryPatterns = useMemo(
+    () =>
+      galleryFilter === 'ALL'
+        ? CLOUD_PATTERNS
+        : CLOUD_PATTERNS.filter((p) => p.partCount === galleryFilter),
+    [galleryFilter],
+  );
+
+  // Нижний инспектор подробностей
   const inspector = useMemo(() => {
     const focusCat = hovered?.category ?? (selectedCategory !== 'Все' ? selectedCategory : null);
-    const focusSubId = hovered?.kind === 'sub' ? hovered.subId : selectedSubId;
     if (!focusCat) return null;
+    const node = cloudNodes.find((n) => n.slot.category === focusCat);
     const dom = CLOUD_DOMAINS.find((d) => d.category === focusCat);
-    if (!dom) return null;
-    const cloudObj = scene.find((c) => c.category === focusCat);
+    if (!node || !dom) return null;
+
+    const courseCount = courses.filter((c) => c.category === dom.category).length;
+
+    if (hovered?.kind === 'kw') {
+      const kwEntry = node.assignments.find(
+        (a) => a.kind === 'kw' && a.keyword?.toLowerCase() === hovered.keyword.toLowerCase(),
+      );
+      const d = kwEntry?.demand ?? Math.round(node.demand / 8);
+      return {
+        title: `${node.slot.shortLabel} › #${hovered.keyword}`,
+        patternLabel: `${node.pattern.name} (${node.pattern.partCount} ч.)`,
+        demand: d,
+        share: totalDemand > 0 ? Math.round((d / totalDemand) * 100) : 0,
+        color: node.palette.accent,
+        keywords: dom.keywords.slice(0, 7),
+        courseCount,
+      };
+    }
+
+    const focusSubId = hovered?.kind === 'sub' ? hovered.subId : selectedSubId;
     if (focusSubId) {
       const sub = dom.subdomains.find((s) => s.id === focusSubId);
       if (sub) {
         return {
-          title: `${dom.shortLabel} › ${sub.label}`,
+          title: `${node.slot.shortLabel} › ${sub.label}`,
+          patternLabel: `${node.pattern.name} (${node.pattern.partCount} ч.)`,
           demand: sub.demand3m,
           share: totalDemand > 0 ? Math.round((sub.demand3m / totalDemand) * 100) : 0,
-          color: cloudObj?.accent ?? dom.stroke,
+          color: node.palette.accent,
           keywords: sub.keywords,
-          courseCount: courses.filter((c) => c.category === dom.category).length,
+          courseCount,
         };
       }
     }
-    const d = demandByCat[dom.category] ?? dom.demand3m;
+
     return {
       title: dom.category,
-      demand: d,
-      share: totalDemand > 0 ? Math.round((d / totalDemand) * 100) : 0,
-      color: cloudObj?.accent ?? dom.stroke,
-      keywords: dom.keywords.slice(0, 8),
-      courseCount: courses.filter((c) => c.category === dom.category).length,
+      patternLabel: `${node.pattern.name} (${node.pattern.partCount} ч.)`,
+      demand: node.demand,
+      share: totalDemand > 0 ? Math.round((node.demand / totalDemand) * 100) : 0,
+      color: node.palette.accent,
+      keywords: dom.keywords.slice(0, 7),
+      courseCount,
     };
-  }, [hovered, selectedCategory, selectedSubId, scene, courses, demandByCat, totalDemand]);
+  }, [hovered, selectedCategory, selectedSubId, cloudNodes, courses, totalDemand]);
+
+  const activeTargetPalette = DOMAIN_PALETTES[activeTargetDomain] ?? DOMAIN_PALETTES.Программирование;
 
   return (
     <div
@@ -775,223 +694,469 @@ export function CourseCloudMap({
             <span className="badge badge-accent mono" style={{ fontSize: 10.5 }}>
               {totalDemand.toLocaleString('ru-RU')} уч. / 3 мес.
             </span>
+            <span className="badge mono" style={{ fontSize: 10.5 }}>
+              {CLOUD_PATTERNS.length} паттерна · 3–8 ч.
+            </span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Наведите на облако или на примыкающий подраздел (например, Python) — остальное плавно затемнится.
+            Размер облака пропорционален спросу; наведите на любую секцию (например, Python) — остальное затемнится.
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${showGallery ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowGallery((v) => !v)}
+          >
+            <LayoutGrid size={13} /> Паттерны ({CLOUD_PATTERNS.length})
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleShuffleLayout}
+            title="Подобрать новую гармоничную раскладку из 24 паттернов"
+          >
+            <Shuffle size={13} /> Перемешать
+          </button>
           <span className="badge mono" style={{ fontSize: 11 }}>
             Программ: {matchingCourses.length}
           </span>
-          {hasActiveFilter && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}>
+          {(hasActiveFilter || hasCustomPatterns) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                if (hasActiveFilter) onResetFilters();
+                if (hasCustomPatterns) setPatternMap(buildDefaultPatternMap());
+              }}
+            >
               <RotateCcw size={13} /> Сбросить
             </button>
           )}
         </div>
       </div>
 
-      {/* Тесная сцена рисованных облаков с крыльями подразделов */}
-      <div
-        style={{
-          background: isDark
-            ? 'radial-gradient(ellipse 80% 75% at 50% 55%, rgba(20,184,166,0.08) 0%, #0d1117 85%)'
-            : 'linear-gradient(180deg, #fbfcfd 0%, #f1f5f7 100%)',
-        }}
-      >
-        <svg
-          viewBox="0 0 1180 560"
-          width="100%"
-          role="img"
-          aria-label="Иллюстрированная карта облаков востребованных направлений"
-          style={{ display: 'block', maxHeight: 500, userSelect: 'none' }}
+      {/* Интерактивная галерея всех 24 паттернов (3–8 частей) */}
+      {showGallery && (
+        <div
+          style={{
+            padding: '14px 18px',
+            borderBottom: '1px solid var(--border)',
+            background: isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(241, 245, 249, 0.72)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
         >
-          <defs>
-            <filter id="illuCloudShadow" x="-16%" y="-18%" width="132%" height="142%">
-              <feDropShadow
-                dx="0"
-                dy="6"
-                stdDeviation="8"
-                floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.52' : '0.13'}
-              />
-            </filter>
-            <filter id="illuActiveShadow" x="-20%" y="-20%" width="140%" height="148%">
-              <feDropShadow
-                dx="0"
-                dy="10"
-                stdDeviation="13"
-                floodColor={isDark ? '#000000' : '#0f172a'}
-                floodOpacity={isDark ? '0.68' : '0.24'}
-              />
-            </filter>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Частей:</span>
+              {PART_COUNT_FILTERS.map((cnt) => (
+                <button
+                  key={String(cnt)}
+                  type="button"
+                  className={`btn btn-sm ${galleryFilter === cnt ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ fontSize: 11, padding: '2px 9px', borderRadius: 999 }}
+                  onClick={() => setGalleryFilter(cnt)}
+                >
+                  {cnt === 'ALL' ? `Все (${CLOUD_PATTERNS.length})` : `${cnt} ч.`}
+                </button>
+              ))}
+            </div>
 
-            {scene.map((cl) => (
-              <linearGradient
-                key={cl.category}
-                id={`illuGrad_${safeId(cl.category)}`}
-                x1="20%"
-                y1="0%"
-                x2="80%"
-                y2="100%"
-              >
-                <stop offset="0%" stopColor={isDark ? cl.bodyFillDarkTop : cl.bodyFillLightTop} />
-                <stop offset="100%" stopColor={isDark ? cl.bodyFillDarkBottom : cl.bodyFillLightBottom} />
-              </linearGradient>
-            ))}
-          </defs>
-
-          {orderedScene.map((cl) => {
-            const isCatBright = !anyDimActive || brightCats.has(cl.category);
-            const isCatFocused = hovered?.category === cl.category || selectedCategory === cl.category;
-            const stroke = isDark ? cl.strokeDark : cl.strokeLight;
-            const gradUrl = `url(#illuGrad_${safeId(cl.category)})`;
-            const demand = demandByCat[cl.category] ?? cl.demand3m;
-            const sharePct = totalDemand > 0 ? Math.round((demand / totalDemand) * 100) : 0;
-
-            return (
-              <g
-                key={cl.category}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
+                Применить к:
+              </span>
+              <select
+                value={activeTargetDomain}
+                onChange={(e) => {
+                  const cat = e.target.value;
+                  setTargetDomain(cat);
+                  if (selectedCategory !== 'Все') onSelectCategory(cat);
+                }}
                 style={{
-                  opacity: isCatBright ? 1 : 0.18,
-                  filter: isCatBright
-                    ? isCatFocused
-                      ? 'url(#illuActiveShadow)'
-                      : 'url(#illuCloudShadow)'
-                    : 'grayscale(0.65)',
-                  transition: 'opacity 220ms ease, filter 220ms ease',
+                  fontSize: 12,
+                  padding: '4px 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface)',
+                  color: 'var(--text)',
                 }}
               >
-                {/* Примыкающие крылья подразделов (как тёмно-зелёный Python на эскизе!) */}
-                {cl.wings.map((wing) => {
-                  const isWingBright = !anyDimActive || brightSubIds.has(wing.subId);
-                  const isWingHovered = hovered?.kind === 'sub' && hovered.subId === wing.subId;
-                  const isWingSelected = selectedSubId === wing.subId;
-                  const subObj = CLOUD_DOMAINS.find((d) => d.category === cl.category)?.subdomains.find(
-                    (s) => s.id === wing.subId,
-                  );
+                {CLOUD_SLOTS.map((s) => (
+                  <option key={s.category} value={s.category}>
+                    {s.category}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-                  return (
-                    <g
-                      key={wing.id}
-                      style={{
-                        cursor: 'pointer',
-                        opacity: isWingBright ? 1 : isCatBright ? 0.34 : 1,
-                        transition: 'opacity 200ms ease, transform 180ms ease',
-                        transformBox: 'fill-box',
-                        transformOrigin: 'center',
-                        transform: isWingHovered || isWingSelected ? 'scale(1.04)' : 'scale(1)',
-                      }}
-                      onMouseEnter={() => setHovered({ kind: 'sub', category: cl.category, subId: wing.subId })}
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => {
-                        if (subObj) {
-                          onSelectSubDomain(cl.category, isWingSelected ? null : subObj);
-                        }
-                      }}
-                    >
-                      <path
-                        d={wing.path}
-                        fill={isDark ? wing.fillDark : wing.fillLight}
-                        stroke={stroke}
-                        strokeWidth={isWingHovered || isWingSelected ? 2.8 : 2}
-                        strokeLinejoin="round"
-                      />
-                      {wing.creases.map((c, idx) => (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(146px, 1fr))',
+              gap: 8,
+              maxHeight: 280,
+              overflowY: 'auto',
+              paddingRight: 2,
+            }}
+          >
+            {filteredGalleryPatterns.map((pat) => {
+              const isApplied = patternMap[activeTargetDomain] === pat.id;
+              const thumbClipId = `thumbClip_${pat.id}`;
+              const stroke = isDark ? activeTargetPalette.strokeDark : activeTargetPalette.strokeLight;
+              const shades = isDark ? activeTargetPalette.shadesDark : activeTargetPalette.shadesLight;
+
+              return (
+                <button
+                  key={pat.id}
+                  type="button"
+                  onClick={() => handleApplyPattern(pat.id)}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    padding: '6px 8px 7px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    border: isApplied
+                      ? `2px solid ${activeTargetPalette.accent}`
+                      : '1px solid var(--border)',
+                    background: isApplied
+                      ? isDark
+                        ? 'rgba(30, 41, 59, 0.95)'
+                        : '#ffffff'
+                      : 'var(--surface)',
+                    boxShadow: isApplied ? 'var(--shadow-sm)' : 'none',
+                    transition: 'border-color 140ms ease, transform 140ms ease',
+                  }}
+                >
+                  <svg viewBox="0 0 200 112" width="100%" style={{ display: 'block', height: 54 }}>
+                    <defs>
+                      <clipPath id={thumbClipId}>
+                        <path d={pat.outlinePath} />
+                      </clipPath>
+                    </defs>
+                    <g clipPath={`url(#${thumbClipId})`}>
+                      {pat.parts.map((part) => (
                         <path
-                          key={idx}
-                          d={c}
-                          fill="none"
-                          stroke={stroke}
-                          strokeWidth={1.8}
-                          strokeLinecap="round"
+                          key={part.id}
+                          d={part.path}
+                          fill={shades[Math.min(4, Math.max(0, part.shadeStep))]}
                         />
                       ))}
-                      <text
-                        x={wing.labelX}
-                        y={wing.labelY}
-                        textAnchor="middle"
-                        fill={wing.textDarkBg ? '#ffffff' : '#0f172a'}
-                        fontSize={wing.fontSize}
-                        fontWeight={800}
-                        letterSpacing="-0.015em"
-                        fontFamily="Inter, system-ui, sans-serif"
-                        style={{
-                          pointerEvents: 'none',
-                          paintOrder: 'stroke',
-                          stroke: wing.textDarkBg ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.45)',
-                          strokeWidth: 2,
-                        }}
-                      >
-                        {wing.label}
-                      </text>
+                      {pat.seams.map((d, i) => (
+                        <path
+                          key={i}
+                          d={d}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={1.6}
+                          vectorEffect="non-scaling-stroke"
+                          opacity={0.78}
+                        />
+                      ))}
                     </g>
-                  );
-                })}
-
-                {/* Основное тело облака */}
-                <g
-                  style={{ cursor: 'pointer' }}
-                  onMouseEnter={() => setHovered({ kind: 'domain', category: cl.category })}
-                  onMouseLeave={() => setHovered(null)}
-                  onClick={() =>
-                    onSelectCategory(
-                      selectedCategory === cl.category && !selectedSubId ? 'Все' : cl.category,
-                    )
-                  }
-                >
-                  <path
-                    d={cl.body.path}
-                    fill={gradUrl}
-                    stroke={stroke}
-                    strokeWidth={isCatFocused && hovered?.kind !== 'sub' ? 3 : 2.1}
-                    strokeLinejoin="round"
-                  />
-                  {/* Внутренние складки-завитки облака */}
-                  {cl.body.creases.map((c, idx) => (
                     <path
-                      key={idx}
-                      d={c}
+                      d={pat.outlinePath}
                       fill="none"
                       stroke={stroke}
                       strokeWidth={2}
-                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
                     />
-                  ))}
-                  {/* Лёгкий верхний блик */}
-                  <text
-                    x={cl.body.labelX}
-                    y={cl.body.labelY}
-                    textAnchor="middle"
-                    fill={isDark ? '#f8fafc' : '#0f172a'}
-                    fontSize={cl.titleSize}
-                    fontWeight={800}
-                    letterSpacing="-0.02em"
-                    fontFamily="Inter, system-ui, sans-serif"
+                  </svg>
+                  <div
                     style={{
-                      pointerEvents: 'none',
-                      paintOrder: 'stroke',
-                      stroke: isDark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.72)',
-                      strokeWidth: cl.category === 'Программирование' ? 4 : 3,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 4,
+                      width: '100%',
                     }}
                   >
-                    {cl.shortLabel}
-                  </text>
-                  <text
-                    x={cl.body.labelX}
-                    y={cl.body.labelY + (cl.category === 'Программирование' ? 20 : 15)}
-                    textAnchor="middle"
-                    fill={isDark ? '#e2e8f0' : '#1e293b'}
-                    fontSize={cl.category === 'Программирование' ? 11.5 : 9.2}
-                    fontWeight={700}
-                    fontFamily="JetBrains Mono, monospace"
-                    opacity={0.85}
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'var(--text)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {pat.name}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 700,
+                        color: isApplied ? activeTargetPalette.accent : 'var(--text-muted)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {pat.partCount}ч
+                    </span>
+                  </div>
+                  <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+                    {BALANCE_LABELS[pat.balance]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Главная гармоничная панорама из 9 облаков, отмасштабированных по спросу */}
+      <div
+        style={{
+          background: isDark
+            ? 'radial-gradient(ellipse 84% 78% at 50% 52%, rgba(20,184,166,0.09) 0%, #0b1017 86%)'
+            : 'radial-gradient(ellipse 86% 78% at 50% 42%, #ffffff 0%, #eef4f8 100%)',
+        }}
+      >
+        <svg
+          viewBox="0 0 1180 512"
+          width="100%"
+          role="img"
+          aria-label="Гармоничная картина из облаков востребованных направлений (24 паттерна, 3–8 частей)"
+          style={{ display: 'block', maxHeight: 540, userSelect: 'none' }}
+        >
+          <defs>
+            {cloudNodes.map((node) => (
+              <clipPath
+                key={node.slot.category}
+                id={`cloudClip_${safeId(node.slot.category)}_${node.pattern.id}`}
+              >
+                <path d={node.pattern.outlinePath} />
+              </clipPath>
+            ))}
+          </defs>
+
+          {orderedNodes.map((node) => {
+            const { slot, demand, scale, pattern, palette, assignments } = node;
+            const isCatBright = !anyDimActive || brightCats.has(slot.category);
+            const isCatFocused = hovered?.category === slot.category || selectedCategory === slot.category;
+            const stroke = isDark ? palette.strokeDark : palette.strokeLight;
+            const shades = isDark ? palette.shadesDark : palette.shadesLight;
+            const clipId = `cloudClip_${safeId(slot.category)}_${pattern.id}`;
+            const tx = slot.cx - 100 * scale;
+            const ty = slot.yb - 108 * scale;
+            const sharePct = totalDemand > 0 ? Math.round((demand / totalDemand) * 100) : 0;
+
+            const dropShadow = isDark
+              ? isCatFocused
+                ? 'drop-shadow(0px 10px 16px rgba(0,0,0,0.72))'
+                : 'drop-shadow(0px 6px 10px rgba(0,0,0,0.5))'
+              : isCatFocused
+                ? 'drop-shadow(0px 11px 16px rgba(15,23,42,0.24))'
+                : 'drop-shadow(0px 6px 10px rgba(15,23,42,0.13))';
+
+            return (
+              <g
+                key={slot.category}
+                style={{
+                  opacity: isCatBright ? 1 : 0.16,
+                  filter: isCatBright ? dropShadow : 'grayscale(0.68)',
+                  transition: 'opacity 220ms ease, filter 220ms ease',
+                }}
+              >
+                <g transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${scale})`}>
+                  {/* Все части и внутренние швы обрезаны идеальным контуром облака */}
+                  <g clipPath={`url(#${clipId})`}>
+                    {assignments.map((asgn) => {
+                      const part = pattern.parts[asgn.partIndex];
+                      const shadeIdx = Math.min(4, Math.max(0, part.shadeStep));
+                      const fill = shades[shadeIdx];
+                      const isTextLight = isDark ? true : palette.lightTextSteps[shadeIdx];
+
+                      let isPartBright = true;
+                      if (anyDimActive && isCatBright) {
+                        if (asgn.kind === 'main') {
+                          isPartBright = true;
+                        } else if (asgn.kind === 'sub' && asgn.subObj) {
+                          isPartBright = brightSubIds.has(asgn.subObj.id);
+                        } else if (asgn.kind === 'kw' && asgn.keyword) {
+                          isPartBright = brightKeywords.has(
+                            `${slot.category}::${asgn.keyword.toLowerCase()}`,
+                          );
+                        }
+                      }
+
+                      const isPartHovered =
+                        (hovered?.kind === 'sub' && asgn.kind === 'sub' && hovered.subId === asgn.subObj?.id) ||
+                        (hovered?.kind === 'kw' &&
+                          asgn.kind === 'kw' &&
+                          hovered.category === slot.category &&
+                          hovered.keyword.toLowerCase() === asgn.keyword?.toLowerCase()) ||
+                        (hovered?.kind === 'domain' &&
+                          asgn.kind === 'main' &&
+                          hovered.category === slot.category);
+
+                      const isPartSelected =
+                        (asgn.kind === 'sub' && selectedSubId === asgn.subObj?.id) ||
+                        (asgn.kind === 'kw' &&
+                          selectedKeyword?.toLowerCase() === asgn.keyword?.toLowerCase() &&
+                          selectedCategory === slot.category) ||
+                        (asgn.kind === 'main' && selectedCategory === slot.category && !selectedSubId);
+
+                      // Расчёт размера шрифта строго по реальному внутреннему прямоугольнику (boxW × boxH)
+                      const charLen = Math.max(2.6, asgn.label.length);
+                      const maxFontByWidth = (part.boxW / charLen) * 1.42;
+                      const maxFontByHeight = asgn.kind === 'main' ? part.boxH * 0.34 : part.boxH * 0.40;
+                      const baseTarget = asgn.kind === 'main' ? 9.8 : 8.2;
+                      const fontSize = Number(
+                        Math.max(4.4, Math.min(baseTarget, maxFontByWidth, maxFontByHeight)).toFixed(2),
+                      );
+                      const subFontSize = Number(
+                        Math.max(3.8, Math.min(5.9, (part.boxW / 10.5) * 1.4, part.boxH * 0.23)).toFixed(2),
+                      );
+                      const showDemandLine = asgn.kind === 'main' && part.boxH >= 19;
+                      const maxFitChars = Math.max(4, Math.floor((part.boxW / (fontSize * 0.64)) + 0.35));
+                      const displayLabel =
+                        asgn.kind === 'main'
+                          ? asgn.label
+                          : fitLabelText(asgn.label, maxFitChars);
+
+                      return (
+                        <g
+                          key={part.id}
+                          style={{
+                            cursor: 'pointer',
+                            opacity: isPartBright ? 1 : 0.34,
+                            transition: 'opacity 180ms ease, filter 180ms ease',
+                            filter:
+                              isPartHovered || isPartSelected
+                                ? 'brightness(1.06)'
+                                : 'none',
+                          }}
+                          onMouseEnter={() => {
+                            if (asgn.kind === 'sub' && asgn.subObj) {
+                              setHovered({ kind: 'sub', category: slot.category, subId: asgn.subObj.id });
+                            } else if (asgn.kind === 'kw' && asgn.keyword) {
+                              setHovered({ kind: 'kw', category: slot.category, keyword: asgn.keyword });
+                            } else {
+                              setHovered({ kind: 'domain', category: slot.category });
+                            }
+                          }}
+                          onMouseLeave={() => setHovered(null)}
+                          onClick={() => {
+                            setTargetDomain(slot.category);
+                            if (asgn.kind === 'sub' && asgn.subObj) {
+                              onSelectSubDomain(
+                                slot.category,
+                                selectedSubId === asgn.subObj.id ? null : asgn.subObj,
+                              );
+                            } else if (asgn.kind === 'kw' && asgn.keyword) {
+                              const already =
+                                selectedKeyword?.toLowerCase() === asgn.keyword.toLowerCase();
+                              if (!already && selectedCategory !== slot.category) {
+                                onSelectCategory(slot.category);
+                              }
+                              onSelectKeyword(already ? null : asgn.keyword);
+                            } else {
+                              onSelectCategory(
+                                selectedCategory === slot.category && !selectedSubId
+                                  ? 'Все'
+                                  : slot.category,
+                              );
+                            }
+                          }}
+                        >
+                          <title>
+                            {asgn.kind === 'main'
+                              ? `${asgn.fullLabel} — ${demand.toLocaleString('ru-RU')} уч. (${sharePct}%) · паттерн «${pattern.name}» (${pattern.partCount} ч.)`
+                              : `${slot.shortLabel} › ${asgn.fullLabel} — ${asgn.demand.toLocaleString('ru-RU')} уч.`}
+                          </title>
+                          <path
+                            d={part.path}
+                            fill={fill}
+                            stroke={isPartHovered || isPartSelected ? stroke : 'none'}
+                            strokeWidth={isPartHovered || isPartSelected ? 2.4 : 0}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          <text
+                            x={part.labelX}
+                            y={showDemandLine ? part.labelY - subFontSize * 0.45 : part.labelY + fontSize * 0.35}
+                            textAnchor="middle"
+                            fill={isTextLight ? '#ffffff' : '#0f172a'}
+                            fontSize={fontSize}
+                            fontWeight={asgn.kind === 'main' ? 800 : 750}
+                            letterSpacing="-0.02em"
+                            fontFamily="Inter, system-ui, sans-serif"
+                            style={{
+                              pointerEvents: 'none',
+                              ...(isTextLight
+                                ? {
+                                    paintOrder: 'stroke',
+                                    stroke: 'rgba(0,0,0,0.28)',
+                                    strokeWidth: 0.9,
+                                    vectorEffect: 'non-scaling-stroke',
+                                  }
+                                : {}),
+                            }}
+                          >
+                            {displayLabel}
+                          </text>
+                          {showDemandLine && (
+                            <text
+                              x={part.labelX}
+                              y={part.labelY + subFontSize * 1.15}
+                              textAnchor="middle"
+                              fill={isTextLight ? '#f1f5f9' : '#1e293b'}
+                              fontSize={subFontSize}
+                              fontWeight={700}
+                              fontFamily="JetBrains Mono, monospace"
+                              opacity={0.86}
+                              style={{ pointerEvents: 'none' }}
+                            >
+                              {formatShortDemand(demand)} · {sharePct}%
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+
+                    {/* Внутренние дугообразные швы между частями облака */}
+                    {pattern.seams.map((d, idx) => (
+                      <path
+                        key={idx}
+                        d={d}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={1.65}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                        opacity={0.84}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    ))}
+                  </g>
+
+                  {/* Непрерывный внешний контур облака поверх обрезанных частей */}
+                  <path
+                    d={pattern.outlinePath}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={isCatFocused ? 3.1 : 2.1}
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
                     style={{ pointerEvents: 'none' }}
-                  >
-                    {demand.toLocaleString('ru-RU')} · {sharePct}%
-                  </text>
+                  />
                 </g>
               </g>
             );
@@ -1016,10 +1181,21 @@ export function CourseCloudMap({
         {inspector ? (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: inspector.color, flexShrink: 0 }} />
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: '50%',
+                  background: inspector.color,
+                  flexShrink: 0,
+                }}
+              />
               <strong style={{ fontSize: 13.5 }}>{inspector.title}</strong>
               <span className="badge mono" style={{ fontSize: 10.5 }}>
                 {inspector.demand.toLocaleString('ru-RU')} уч. ({inspector.share}%)
+              </span>
+              <span className="badge" style={{ fontSize: 10.5 }}>
+                {inspector.patternLabel}
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 курсов: {inspector.courseCount}
@@ -1044,10 +1220,18 @@ export function CourseCloudMap({
             </div>
           </>
         ) : (
-          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{
+              fontSize: 12.5,
+              color: 'var(--text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
             <Sparkles size={13} color="var(--accent)" />
-            Наведите на любое облако или крыло подраздела (Python, JS / Web, SQL, Английский, ОГЭ…),
-            чтобы выделить его и затемнить остальное.
+            Крупные направления используют паттерны на 6–8 частей, средние — на 4–5, компактные — на 3.
+            Нажмите «Паттерны (24)», чтобы просмотреть и примерить любую форму.
           </div>
         )}
       </div>
