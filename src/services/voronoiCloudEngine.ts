@@ -651,6 +651,7 @@ function solveWeightedVoronoi(
   initialSites: SiteState[],
   useSemanticForces: boolean,
   iterations = 64,
+  lockedSites = false,
 ): { sites: SiteState[]; polygons: Point2D[][] } {
   const { area: totalArea, centroid: bCenter } = polygonAreaAndCentroid(boundary);
   let sites = initialSites.map((s) => ({ ...s }));
@@ -663,43 +664,49 @@ function solveWeightedVoronoi(
       p.length >= 3 ? polygonAreaAndCentroid(p).centroid : { x: sites[idx].x, y: sites[idx].y },
     );
 
-    // 1. Сдвигаем центры к центроидам ячеек; лидер спроса (индекс 0) мягко удерживается в центре!
-    const semStrength = useSemanticForces ? Math.max(0, 0.14 * (1 - iter / (iterations * 0.65))) : 0;
-    const nextPositions = sites.map((si, i) => {
-      let nx = si.x + (centroids[i].x - si.x) * 0.45;
-      let ny = si.y + (centroids[i].y - si.y) * 0.45;
+    // 1. Для малого числа ячеек (lockedSites) сохраняем диагональные якоря,
+    // чтобы широкое полотно не схлопывалось в параллельные прямоугольные столбцы.
+    const semStrength =
+      !lockedSites && useSemanticForces
+        ? Math.max(0, 0.14 * (1 - iter / (iterations * 0.65)))
+        : 0;
+    const nextPositions = lockedSites
+      ? sites.map((si) => ({ x: si.x, y: si.y }))
+      : sites.map((si, i) => {
+          let nx = si.x + (centroids[i].x - si.x) * 0.45;
+          let ny = si.y + (centroids[i].y - si.y) * 0.45;
 
-      if (useSemanticForces && i === 0) {
-        // Держим самое востребованное направление строго в центре карты
-        nx += (bCenter.x - centroids[i].x) * 0.24;
-        ny += (bCenter.y - centroids[i].y) * 0.24;
-      }
-
-      if (semStrength > 0.002) {
-        let fx = 0;
-        let fy = 0;
-        let wSum = 0;
-        for (let j = 0; j < sites.length; j++) {
-          if (i === j) continue;
-          const aff = getAffinity(si.key, sites[j].key);
-          if (aff > 0.35) {
-            fx += (centroids[j].x - centroids[i].x) * aff;
-            fy += (centroids[j].y - centroids[i].y) * aff;
-            wSum += aff;
+          if (useSemanticForces && i === 0) {
+            // Держим самое востребованное направление строго в центре карты
+            nx += (bCenter.x - centroids[i].x) * 0.24;
+            ny += (bCenter.y - centroids[i].y) * 0.24;
           }
-        }
-        if (wSum > 0) {
-          nx += (fx / wSum) * semStrength;
-          ny += (fy / wSum) * semStrength;
-        }
-      }
 
-      if (!pointInConvexPoly(nx, ny, boundary)) {
-        nx = bCenter.x + (nx - bCenter.x) * 0.85;
-        ny = bCenter.y + (ny - bCenter.y) * 0.85;
-      }
-      return { x: nx, y: ny };
-    });
+          if (semStrength > 0.002) {
+            let fx = 0;
+            let fy = 0;
+            let wSum = 0;
+            for (let j = 0; j < sites.length; j++) {
+              if (i === j) continue;
+              const aff = getAffinity(si.key, sites[j].key);
+              if (aff > 0.35) {
+                fx += (centroids[j].x - centroids[i].x) * aff;
+                fy += (centroids[j].y - centroids[i].y) * aff;
+                wSum += aff;
+              }
+            }
+            if (wSum > 0) {
+              nx += (fx / wSum) * semStrength;
+              ny += (fy / wSum) * semStrength;
+            }
+          }
+
+          if (!pointInConvexPoly(nx, ny, boundary)) {
+            nx = bCenter.x + (nx - bCenter.x) * 0.85;
+            ny = bCenter.y + (ny - bCenter.y) * 0.85;
+          }
+          return { x: nx, y: ny };
+        });
 
     // 2. Адаптация весов под точную целевую площадь (с откатом при риске исчезновения ячейки)
     let stepGain = iter < 20 ? 0.55 : iter < 45 ? 0.42 : 0.28;
@@ -847,16 +854,47 @@ function buildSubVoronoiCells(
     accW += pw;
   }
 
+  // Для малого числа разделов (2–4) задаём асимметричные диагональные якоря и фиксируем их позиции,
+  // чтобы ячейки Вороного сохраняли органичные наклонные грани даже на широком полотне 3:1!
+  const wFull = maxX - minX;
+  const hFull = maxY - minY;
+  const isSmallLocked = entries.length >= 2 && entries.length <= 4;
+  const asymmetricSmallSeeds: Record<number, Array<[number, number]>> = {
+    2:
+      options.orientation === 'portrait'
+        ? [[0.32, 0.28], [0.68, 0.72]]
+        : [[0.36, 0.22], [0.64, 0.78]],
+    3:
+      options.orientation === 'portrait'
+        ? [[0.28, 0.30], [0.74, 0.38], [0.46, 0.78]]
+        : [[0.24, 0.56], [0.58, 0.22], [0.76, 0.78]],
+    4:
+      options.orientation === 'portrait'
+        ? [[0.26, 0.36], [0.70, 0.20], [0.38, 0.80], [0.82, 0.64]]
+        : [[0.24, 0.62], [0.50, 0.20], [0.66, 0.78], [0.84, 0.28]],
+  };
+
   const sites: SiteState[] = entries.map((e, i) => {
-    if (options.orientation === 'portrait' && entries.length >= 4) {
+    const asym = asymmetricSmallSeeds[entries.length];
+    if (asym) {
+      const [fx, fy] = asym[i] ?? [0.5, 0.5];
+      return {
+        key: e.id,
+        x: minX + fx * wFull,
+        y: minY + fy * hFull,
+        w: 0,
+        targetShare: e.demand / totalSec,
+      };
+    }
+    if (options.orientation === 'portrait' && entries.length >= 5) {
       const row = Math.floor(i / 2);
       const isLastSingle = entries.length % 2 === 1 && i === entries.length - 1;
       const fx = isLastSingle ? 0.5 : i % 2 === 0 ? 0.25 : 0.75;
       const fy = rowCenters[row] ?? 0.5;
       return {
         key: e.id,
-        x: minX + fx * (maxX - minX),
-        y: minY + fy * (maxY - minY),
+        x: minX + fx * wFull,
+        y: minY + fy * hFull,
         w: 0,
         targetShare: e.demand / totalSec,
       };
@@ -886,7 +924,13 @@ function buildSubVoronoiCells(
     };
   });
 
-  const { polygons } = solveWeightedVoronoi(parentPoly, sites, false, 48);
+  const { polygons } = solveWeightedVoronoi(
+    parentPoly,
+    sites,
+    false,
+    isSmallLocked ? 72 : 48,
+    isSmallLocked,
+  );
   const totalPolyArea = polygonAreaAndCentroid(parentPoly).area || 1;
 
   return entries.map((e, i) => {
@@ -1017,7 +1061,7 @@ export function buildDrilldownVoronoiMap(
   const boundary = buildFullRectBoundary(width, height, 0);
   const cells = buildSubVoronoiCells(boundary, category, domainDemand, {
     inset: 3.4,
-    cornerRadius: 16,
+    cornerRadius: 20,
     compactLabels: false,
     maxFont: isPortrait ? 24 : 24,
     minFont: isPortrait ? 13.5 : 11.5,

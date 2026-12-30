@@ -68,104 +68,104 @@ interface DomainStyle {
 
 const DOMAIN_STYLES: Record<string, DomainStyle> = {
   Программирование: {
-    fillLight: '#d8f5a2',
+    fillLight: '#c8f09c',
     fillDark: '#365928',
-    subShadesLight: ['#e2f8ba', '#cbf08a', '#b1e856', '#95dc31', '#7bc91d'],
+    subShadesLight: ['#ddf7bd', '#bfe98d', '#a3dc62', '#87cc3f', '#6eb829'],
     subShadesDark: ['#457031', '#3b612a', '#325224', '#29441e', '#4f8533'],
-    strokeLight: '#172318',
+    strokeLight: '#2f6f1b',
     strokeDark: '#d9f99d',
-    textLight: '#122014',
+    textLight: '#16380b',
     textDark: '#f4fce3',
-    accent: '#16a34a',
+    accent: '#15803d',
   },
   'Иностранные языки': {
-    fillLight: '#d0e4ff',
+    fillLight: '#bfd9ff',
     fillDark: '#233f6b',
-    subShadesLight: ['#dfeeff', '#c2dcff', '#a2c9ff', '#80b4fc', '#63a0f7'],
+    subShadesLight: ['#d8e8ff', '#b2d1ff', '#8dbbff', '#6ba4fc', '#4e8df2'],
     subShadesDark: ['#2f538c', '#284778', '#223d69', '#1c3357', '#3864a8'],
-    strokeLight: '#132645',
+    strokeLight: '#1d4f9e',
     strokeDark: '#93c5fd',
-    textLight: '#0f213f',
+    textLight: '#102a59',
     textDark: '#eff6ff',
-    accent: '#2563eb',
+    accent: '#1d4ed8',
   },
   'Бизнес и финансы': {
-    fillLight: '#fef0c7',
+    fillLight: '#fde6a3',
     fillDark: '#5e4516',
-    subShadesLight: ['#fff6db', '#fce8b0', '#f9da82', '#f6ca52', '#f0ba2c'],
+    subShadesLight: ['#fef0c7', '#fce08a', '#f9cf5b', '#f2bd34', '#e0a514'],
     subShadesDark: ['#7d5c1e', '#6d501a', '#5f4616', '#503b12', '#8c6620'],
-    strokeLight: '#33240a',
+    strokeLight: '#a6620a',
     strokeDark: '#fcd34d',
-    textLight: '#2e1f06',
+    textLight: '#4a2b04',
     textDark: '#fffbeb',
-    accent: '#d97706',
+    accent: '#b45309',
   },
   'Математика и наука': {
-    fillLight: '#cef0fd',
+    fillLight: '#b3e6fb',
     fillDark: '#1c4c66',
-    subShadesLight: ['#e0f6fe', '#bce9fb', '#96dcf8', '#6ecdf4', '#4bbfee'],
+    subShadesLight: ['#d1f0fd', '#a3dff8', '#79d0f4', '#50beeb', '#2fa9dc'],
     subShadesDark: ['#256385', '#205573', '#1c4a63', '#173e54', '#2c749c'],
-    strokeLight: '#0d2b3d',
+    strokeLight: '#0c6694',
     strokeDark: '#7dd3fc',
-    textLight: '#0b2535',
+    textLight: '#07354d',
     textDark: '#f0f9ff',
-    accent: '#0284c7',
+    accent: '#0369a1',
   },
   'Подготовка к экзаменам': {
-    fillLight: '#ffe4d1',
+    fillLight: '#ffd3b6',
     fillDark: '#633219',
-    subShadesLight: ['#ffefe3', '#fed8bd', '#fcc197', '#faa86f', '#f5904b'],
+    subShadesLight: ['#ffe4d1', '#fcc49f', '#f8ab78', '#f29050', '#e37732'],
     subShadesDark: ['#824221', '#733a1d', '#633219', '#542a15', '#914923'],
-    strokeLight: '#3a1b0a',
+    strokeLight: '#b54516',
     strokeDark: '#fdba74',
-    textLight: '#361808',
+    textLight: '#4f1b06',
     textDark: '#fff7ed',
-    accent: '#ea580c',
+    accent: '#c2410c',
   },
   'История и гуманитарные': {
-    fillLight: '#ebe2ff',
+    fillLight: '#ddd0fd',
     fillDark: '#422c6b',
-    subShadesLight: ['#f3eeff', '#e0d2fc', '#ccb6fa', '#b79af7', '#a27ff2'],
+    subShadesLight: ['#ece5fe', '#d3c2fc', '#bba1f9', '#a282f4', '#8b66ea'],
     subShadesDark: ['#563a8a', '#4b3378', '#412c69', '#372559', '#61419e'],
-    strokeLight: '#261742',
+    strokeLight: '#5a2ca8',
     strokeDark: '#c4b5fd',
-    textLight: '#241540',
+    textLight: '#2c1257',
     textDark: '#f5f3ff',
-    accent: '#7c3aed',
+    accent: '#6d28d9',
   },
   'Личная эффективность': {
     // Уникальный фуксиево-сливовый оттенок: серый цвет зарезервирован исключительно для неначатых курсов (0%).
-    fillLight: '#fae8ff',
+    fillLight: '#f5cafc',
     fillDark: '#571f61',
-    subShadesLight: ['#fdf4ff', '#f5d0fe', '#f0abfc', '#e879f9', '#d946ef'],
+    subShadesLight: ['#fae1fe', '#f1b9fb', '#e896f7', '#dc75ee', '#cc55e0'],
     subShadesDark: ['#6e287a', '#5f2269', '#511c59', '#43174a', '#7c2f8a'],
-    strokeLight: '#4a044e',
+    strokeLight: '#931ca8',
     strokeDark: '#f0abfc',
-    textLight: '#3b0744',
+    textLight: '#470a52',
     textDark: '#fdf4ff',
-    accent: '#c026d3',
+    accent: '#a21caf',
   },
   'Дизайн и творчество': {
-    fillLight: '#ffe0ec',
+    fillLight: '#fec9de',
     fillDark: '#5c263d',
-    subShadesLight: ['#ffedf4', '#fdd2e3', '#fab7d1', '#f69abf', '#f17eab'],
+    subShadesLight: ['#ffe0ec', '#fbb5d0', '#f691b8', '#ed6fa1', '#df508a'],
     subShadesDark: ['#7a3351', '#6b2c47', '#5c263d', '#4f2034', '#8c3a5d'],
-    strokeLight: '#3b1224',
+    strokeLight: '#ad1846',
     strokeDark: '#f9a8d4',
-    textLight: '#360f20',
+    textLight: '#520a21',
     textDark: '#fdf2f8',
-    accent: '#e11d48',
+    accent: '#be123c',
   },
   'Медицина и здоровье': {
-    fillLight: '#cdf7ec',
+    fillLight: '#b3efe2',
     fillDark: '#194f45',
-    subShadesLight: ['#e1faf4', '#b8f2e3', '#8debd4', '#63e0c2', '#3fd1af'],
+    subShadesLight: ['#d2f7ef', '#9fe8d7', '#71d9c1', '#46c7ab', '#24b093'],
     subShadesDark: ['#226b5e', '#1e5c51', '#1a4f45', '#15423a', '#277a6b'],
-    strokeLight: '#0c3029',
+    strokeLight: '#0c6e62',
     strokeDark: '#6ee7b7',
-    textLight: '#0a2923',
+    textLight: '#063b34',
     textDark: '#ecfdf5',
-    accent: '#0d9488',
+    accent: '#0f766e',
   },
 };
 
@@ -555,7 +555,7 @@ export function CourseCloudMap({
         style={{
           padding: 0,
           overflow: 'hidden',
-          background: isDark ? '#0b1017' : '#eef2f6',
+          background: isDark ? '#0b1017' : '#e6edf4',
           display: isMobile ? 'flex' : 'block',
           justifyContent: isMobile ? 'center' : undefined,
         }}
@@ -628,9 +628,9 @@ export function CourseCloudMap({
                     aria-label={`${sc.fullLabel}, ${sc.sharePct}%`}
                     style={{
                       cursor: 'pointer',
-                      opacity: !anyFocused || isActive ? 1 : 0.42,
+                      opacity: !anyFocused || isActive ? 1 : isDark ? 0.44 : 0.56,
                       transition: 'opacity 180ms ease, filter 180ms ease',
-                      filter: isActive ? 'brightness(1.06)' : 'none',
+                      filter: isActive ? (isDark ? 'brightness(1.12)' : 'saturate(1.08)') : 'none',
                       outline: 'none',
                     }}
                     onMouseEnter={() => setHoveredSubId(sc.id)}
@@ -649,7 +649,7 @@ export function CourseCloudMap({
                       d={sc.softPath}
                       fill={fill}
                       stroke={stroke}
-                      strokeWidth={isActive ? 3.2 : 2}
+                      strokeWidth={isActive ? 2.8 : isDark ? 1.8 : 1.5}
                       strokeLinejoin="round"
                     />
                     <text
@@ -745,7 +745,7 @@ export function CourseCloudMap({
                           d={cell.softPath}
                           fill={fill}
                           stroke={stroke}
-                          strokeWidth={2.2}
+                          strokeWidth={isDark ? 2.1 : 1.65}
                           strokeLinejoin="round"
                         />
                         <text
