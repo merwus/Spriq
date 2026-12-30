@@ -33,6 +33,8 @@ export interface CloudPuffGeometry {
   occluded: boolean;
   labelX: number;
   labelY: number;
+  /** Максимально читаемый размер шрифта (в локальных координатах), рассчитанный по открытой зоне доли. */
+  labelFont: number;
   visibleWeight: number;
 }
 
@@ -60,6 +62,8 @@ export interface PlacedCloud {
   titleX: number;
   titleY: number;
   titleMaxW: number;
+  /** Оптимальный размер шрифта заголовка, строго вписанный в центр самой широкой видимой зоны облака. */
+  titleFont: number;
   assignments: PuffSectionAssignment[];
   visibleCount: number;
   occludedCount: number;
@@ -264,6 +268,122 @@ function samplePuffPoints(cx: number, cy: number, rx: number, ry: number): Array
     pts.push([cx + Math.cos(a) * rx * 0.70, cy + Math.sin(a) * ry * 0.70]);
   }
   return pts;
+}
+
+/**
+ * Точный поиск геометрического центра самой широкой и высокой читаемой зоны (максимальный вписанный
+ * симметричный прямоугольник текста) внутри произвольной видимой фигуры, заданной предикатом isInside.
+ * Гарантирует: одинаковые отступы слева/справа и сверху/снизу, без наезда на края и перекрытия.
+ */
+function findMaximalReadableBox(
+  isInside: (lx: number, ly: number) => boolean,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  cols: number,
+  rows: number,
+  textLength: number,
+  maxFont: number,
+  minFont: number,
+): { x: number; y: number; font: number; boxW: number; boxH: number } {
+  const dx = (x1 - x0) / (cols - 1);
+  const dy = (y1 - y0) / (rows - 1);
+  const grid: boolean[][] = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => isInside(x0 + c * dx, y0 + r * dy)),
+  );
+
+  // Префиксные суммы непрерывных видимых отрезков по 4 направлениям
+  const leftRun: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const rightRun: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const upRun: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  const downRun: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      leftRun[r][c] = grid[r][c] ? (c > 0 ? leftRun[r][c - 1] + 1 : 1) : 0;
+    }
+    for (let c = cols - 1; c >= 0; c--) {
+      rightRun[r][c] = grid[r][c] ? (c < cols - 1 ? rightRun[r][c + 1] + 1 : 1) : 0;
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      upRun[r][c] = grid[r][c] ? (r > 0 ? upRun[r - 1][c] + 1 : 1) : 0;
+    }
+    for (let r = rows - 1; r >= 0; r--) {
+      downRun[r][c] = grid[r][c] ? (r < rows - 1 ? downRun[r + 1][c] + 1 : 1) : 0;
+    }
+  }
+
+  // Центр масс видимой фигуры (для мягкого тай-брейка по центру)
+  let sumX = 0;
+  let sumY = 0;
+  let count = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c]) {
+        sumX += x0 + c * dx;
+        sumY += y0 + r * dy;
+        count++;
+      }
+    }
+  }
+  const massX = count > 0 ? sumX / count : (x0 + x1) / 2;
+  const massY = count > 0 ? sumY / count : (y0 + y1) / 2;
+
+  const glyphRatio = textLength <= 4 ? 0.72 : textLength <= 8 ? 0.66 : 0.62;
+  let bestScore = -Infinity;
+  let best = { x: massX, y: massY, font: minFont, boxW: 20, boxH: 12 };
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!grid[r][c]) continue;
+      const lx = x0 + c * dx;
+      const ly = y0 + r * dy;
+      const halfW = (Math.min(leftRun[r][c], rightRun[r][c]) - 0.5) * dx;
+      const halfH = (Math.min(upRun[r][c], downRun[r][c]) - 0.5) * dy;
+      if (halfW <= 2 || halfH <= 2) continue;
+
+      const symW = halfW * 2;
+      const symH = halfH * 2;
+      let font = Math.min(maxFont, symW / (Math.max(2.5, textLength) * glyphRatio), symH * 0.68);
+      if (font <= 1) continue;
+
+      // Проверяем углы самого прямоугольника текста, чтобы буквы не врезались в вогнутую дугу
+      const tHalfW = font * Math.max(2.5, textLength) * glyphRatio * 0.48;
+      const tHalfH = font * 0.52;
+      const cornersOk =
+        isInside(lx - tHalfW, ly - tHalfH) &&
+        isInside(lx + tHalfW, ly - tHalfH) &&
+        isInside(lx - tHalfW, ly + tHalfH) &&
+        isInside(lx + tHalfW, ly + tHalfH);
+      if (!cornersOk) font *= 0.76;
+
+      // Сбалансированный скор: максимум шрифта + бонус за запас по высоте/ширине и близость к центру масс
+      const marginBonus = Math.min(symH, symW) * 0.055;
+      const centerDist = Math.hypot(lx - massX, ly - massY);
+      const score = font * 10 + marginBonus - centerDist * 0.04;
+      if (score > bestScore) {
+        bestScore = score;
+        best = {
+          x: lx,
+          y: ly,
+          font: Math.max(minFont, Math.min(maxFont, font)),
+          boxW: symW,
+          boxH: symH,
+        };
+      }
+    }
+  }
+
+  return {
+    x: Number(best.x.toFixed(1)),
+    y: Number(best.y.toFixed(1)),
+    font: Number(best.font.toFixed(2)),
+    boxW: Number(best.boxW.toFixed(1)),
+    boxH: Number(best.boxH.toFixed(1)),
+  };
 }
 
 /** Ищет лучшую открытую точку (полюс недоступности) среди переданных видимых точек. */
@@ -521,22 +641,15 @@ export function buildCloudMapLayout(
       (other) => other.category !== c.category && measureCloudPairOverlap(c, other) >= 8,
     );
 
-    const allVisPts: Array<{ lx: number; ly: number; wx: number; wy: number; inner: boolean }> = [];
-
     const puffs: CloudPuffGeometry[] = c.pattern.parts.map((p, puffIndex) => {
       const pts = samplePuffPoints(p.cx, p.cy, p.rx, p.ry);
-      const puffVis: Array<{ lx: number; ly: number; wx: number; wy: number }> = [];
       let covered = 0;
 
-      pts.forEach(([lx, ly], ptIdx) => {
+      pts.forEach(([lx, ly]) => {
         const wx = tx + lx * c.scale;
         const wy = ty + ly * c.scale;
         if (higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 1.5))) {
           covered++;
-        } else {
-          const item = { lx, ly, wx, wy };
-          puffVis.push(item);
-          allVisPts.push({ ...item, inner: ptIdx <= 8 });
         }
       });
 
@@ -545,12 +658,6 @@ export function buildCloudMapLayout(
         cloudContainsWorldPoint(tx + p.cx * c.scale, ty + p.cy * c.scale, h, 1.5),
       );
       const occluded = occludedFraction >= 0.45 || (centerCovered && occludedFraction >= 0.30);
-
-      // Для частично перекрытых долей подпись гарантированно ложится в открытую точку (без мёртвых зон!)
-      const bestPt =
-        !occluded && occludedFraction > 0.06
-          ? pickBestVisibleAnchor(puffVis, higher, p.labelX, p.labelY)
-          : null;
 
       return {
         puffIndex,
@@ -561,33 +668,35 @@ export function buildCloudMapLayout(
         ry: p.ry,
         occludedFraction,
         occluded,
-        labelX: bestPt ? Number(bestPt.lx.toFixed(1)) : p.labelX,
-        labelY: bestPt ? Number(bestPt.ly.toFixed(1)) : p.labelY,
+        labelX: p.labelX,
+        labelY: p.labelY,
+        labelFont: 7.2,
         visibleWeight: occluded ? 0 : Number((p.sizeWeight * (1 - occludedFraction)).toFixed(3)),
       };
     });
 
-    // Заголовок выбирается по центру открытой области (без прижатия к собственной верхней дуге!)
-    const centerVisPts = allVisPts.filter((pt) => pt.inner);
-    const titleAnchor =
-      higher.length > 0
-        ? pickBestVisibleAnchor(
-            centerVisPts.length > 0 ? centerVisPts : allVisPts,
-            higher,
-            c.pattern.titleX,
-            c.pattern.titleY,
-          )
-        : null;
-    const rawTitleX = titleAnchor ? titleAnchor.lx : c.pattern.titleX;
-    const rawTitleY = titleAnchor ? titleAnchor.ly : c.pattern.titleY;
-    // Мягко оттягиваем заголовок от самой верхней кромки облака вниз в широкую часть силуэта
-    const titleX = Number(rawTitleX.toFixed(1));
-    const titleY = Number(
-      Math.max(
-        c.pattern.titleY - 4,
-        Math.min(c.pattern.titleY + 12, rawTitleY + 2),
-      ).toFixed(1),
+    // Точный центр самой широкой и высокой читаемой зоны облака (сетка 52 × 32)
+    const isInVisibleCloud = (lx: number, ly: number): boolean => {
+      const wx = tx + lx * c.scale;
+      const wy = ty + ly * c.scale;
+      if (!cloudContainsWorldPoint(wx, wy, c, -2.5 * c.scale)) return false;
+      return !higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 3.0));
+    };
+    const titleBox = findMaximalReadableBox(
+      isInVisibleCloud,
+      4,
+      4,
+      196,
+      112,
+      52,
+      32,
+      c.shortLabel.length,
+      14.2,
+      6.4,
     );
+    const titleX = titleBox.x;
+    const titleY = titleBox.y;
+    const titleFont = titleBox.font;
 
     // Распределение разделов строго по неперекрытым видимым долям
     const dom = CLOUD_DOMAINS.find((d) => d.category === c.category);
@@ -604,27 +713,52 @@ export function buildCloudMapLayout(
     let kwIdx = 0;
 
     for (const vp of visiblePuffsSorted) {
+      let label: string;
       if (subIdx < subs.length) {
         const sub = subs[subIdx++];
+        label = SHORT_SUB_LABELS[sub.id] ?? sub.label;
         assignments.push({
           puffIndex: vp.puffIndex,
           kind: 'sub',
-          label: SHORT_SUB_LABELS[sub.id] ?? sub.label,
+          label,
           fullLabel: sub.label,
           demand: sub.demand3m,
           subObj: sub,
         });
       } else {
-        const kw = extras[kwIdx++] ?? 'Темы';
+        label = extras[kwIdx++] ?? 'Темы';
         assignments.push({
           puffIndex: vp.puffIndex,
           kind: 'kw',
-          label: kw,
-          fullLabel: kw,
+          label,
+          fullLabel: label,
           demand: Math.max(120, Math.round((c.demand / (visiblePuffsSorted.length + 2)) * (1 - kwIdx * 0.08))),
-          keyword: kw.toLowerCase(),
+          keyword: label.toLowerCase(),
         });
       }
+
+      // Точный центр и размер шрифта для конкретной подписи внутри открытой части доли (сетка 22 × 18)
+      const isInVisiblePuff = (lx: number, ly: number): boolean => {
+        if (!ellipseContains(lx, ly, vp.cx, vp.cy, vp.rx, vp.ry, -2.0)) return false;
+        const wx = tx + lx * c.scale;
+        const wy = ty + ly * c.scale;
+        return !higher.some((h) => cloudContainsWorldPoint(wx, wy, h, 2.0));
+      };
+      const puffBox = findMaximalReadableBox(
+        isInVisiblePuff,
+        vp.cx - vp.rx,
+        vp.cy - vp.ry,
+        vp.cx + vp.rx,
+        vp.cy + vp.ry,
+        22,
+        18,
+        label.length,
+        10.2,
+        4.6,
+      );
+      vp.labelX = puffBox.x;
+      vp.labelY = puffBox.y;
+      vp.labelFont = puffBox.font;
     }
 
     const visibleCount = visiblePuffsSorted.length;
@@ -635,7 +769,8 @@ export function buildCloudMapLayout(
       puffs,
       titleX,
       titleY,
-      titleMaxW: Number((c.pattern.titleMaxW * Math.max(0.68, visibleCount / puffs.length + 0.14)).toFixed(1)),
+      titleMaxW: titleBox.boxW,
+      titleFont,
       assignments,
       visibleCount,
       occludedCount,

@@ -783,12 +783,7 @@ export function CourseCloudMap({
             const tx = node.worldCx - 100 * node.scale;
             const ty = node.worldCy - 60 * node.scale;
             const contourExpand = Number((3.2 / Math.pow(node.scale, 0.52)).toFixed(2));
-            const titleFont = Number(
-              Math.min(
-                14,
-                Math.max(6.8, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.38),
-              ).toFixed(2),
-            );
+            const titleFont = node.titleFont;
 
             const focusedPuff =
               focusedPuffIndex !== undefined
@@ -857,20 +852,19 @@ export function CourseCloudMap({
                         if (asgn.puffIndex === focusedPuffIndex) return null;
                         const p = node.puffs.find((x) => x.puffIndex === asgn.puffIndex);
                         if (!p || p.occluded) return null;
-                        const sibFont = Number(
-                          Math.min(6.8, Math.max(4.4, ((p.rx * 1.32) / Math.max(3, asgn.label.length)) * 1.3)).toFixed(2),
-                        );
+                        const sibFont = Number(Math.max(4.4, Math.min(6.8, p.labelFont * 0.78)).toFixed(2));
                         return (
                           <text
                             key={p.id}
                             x={p.labelX}
-                            y={p.labelY + sibFont * 0.34}
+                            y={p.labelY}
                             textAnchor="middle"
+                            dominantBaseline="central"
                             fill={textColor}
                             fontSize={sibFont}
                             fontWeight={600}
                             fontFamily="Inter, system-ui, sans-serif"
-                            opacity={0.55}
+                            opacity={0.58}
                           >
                             {asgn.label}
                           </text>
@@ -890,15 +884,11 @@ export function CourseCloudMap({
                       />
                       <text
                         x={focusedPuff.labelX}
-                        y={focusedPuff.labelY + 1.5}
+                        y={focusedPuff.labelY}
                         textAnchor="middle"
+                        dominantBaseline="central"
                         fill={textColor}
-                        fontSize={Number(
-                          Math.min(
-                            10.2,
-                            Math.max(5.5, ((focusedPuff.rx * 1.48) / Math.max(3, focusedAsgn.label.length)) * 1.36),
-                          ).toFixed(2),
-                        )}
+                        fontSize={focusedPuff.labelFont}
                         fontWeight={800}
                         letterSpacing="-0.02em"
                         fontFamily="Inter, system-ui, sans-serif"
@@ -914,6 +904,7 @@ export function CourseCloudMap({
                       x={node.titleX}
                       y={node.titleY}
                       textAnchor="middle"
+                      dominantBaseline="central"
                       fill={textColor}
                       fontSize={titleFont}
                       fontWeight={800}

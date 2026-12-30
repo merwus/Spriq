@@ -19,7 +19,9 @@ import {
   MessageSquare,
   Play,
   Plus,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Star,
   Terminal,
   Trash2,
@@ -198,6 +200,7 @@ export function CustomCoursesPage({
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [stepTypeFilter, setStepTypeFilter] = useState<CustomStepType | 'ALL'>('ALL');
   const [showCloudMap, setShowCloudMap] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
   const [serverDemand, setServerDemand] = useState<ServerDemandPayload | null>(null);
 
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
@@ -1393,6 +1396,12 @@ export function CustomCoursesPage({
     );
   }
 
+  const activeFilterCount =
+    (catFilter !== 'Все' ? 1 : 0) +
+    (levelFilter !== 'ALL' ? 1 : 0) +
+    (stepTypeFilter !== 'ALL' ? 1 : 0) +
+    (selectedKeyword || selectedSubId ? 1 : 0);
+
   return (
     <div>
       <div className="page-header">
@@ -1423,9 +1432,9 @@ export function CustomCoursesPage({
 
       {(tab === 'catalog' || tab === 'my') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Панель поиска + дополнительные фильтры + переключатель карты */}
+          {/* Компактная строка поиска + раскрываемые по кнопке фильтры */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 360 }}>
+            <div style={{ position: 'relative', flex: '1 1 260px' }}>
               <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 className="input"
@@ -1435,28 +1444,23 @@ export function CustomCoursesPage({
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <select
-              className="input"
-              style={{ width: 155 }}
-              value={levelFilter}
-              onChange={(e) => setLevelFilter(e.target.value)}
+
+            <button
+              type="button"
+              className={`btn btn-sm ${showFilters || activeFilterCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
             >
-              <option value="ALL">Все уровни</option>
-              <option value="Базовый">Базовый</option>
-              <option value="Средний">Средний</option>
-              <option value="Продвинутый">Продвинутый</option>
-            </select>
-            <select
-              className="input"
-              style={{ width: 190 }}
-              value={stepTypeFilter}
-              onChange={(e) => setStepTypeFilter(e.target.value as CustomStepType | 'ALL')}
-            >
-              <option value="ALL">Все форматы шагов</option>
-              {(Object.keys(STEP_TYPE_META) as CustomStepType[]).map((t) => (
-                <option key={t} value={t}>{STEP_TYPE_META[t].label}</option>
-              ))}
-            </select>
+              <SlidersHorizontal size={14} />
+              Фильтры{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </button>
+
+            {(activeFilterCount > 0 || search.trim()) && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={resetAllFilters}>
+                <RotateCcw size={13} /> Сбросить
+              </button>
+            )}
+
             {tab === 'catalog' && (
               <button
                 type="button"
@@ -1468,7 +1472,90 @@ export function CustomCoursesPage({
             )}
           </div>
 
-          {/* Интерактивная карта эллипсов-облаков востребованности за 3 месяца */}
+          {/* Панель фильтров — скрыта по умолчанию, открывается по кнопке «Фильтры» */}
+          {showFilters && (
+            <div
+              className="card"
+              style={{
+                padding: '12px 14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  className="input"
+                  style={{ width: 165 }}
+                  value={levelFilter}
+                  onChange={(e) => setLevelFilter(e.target.value)}
+                >
+                  <option value="ALL">Все уровни</option>
+                  <option value="Базовый">Базовый</option>
+                  <option value="Средний">Средний</option>
+                  <option value="Продвинутый">Продвинутый</option>
+                </select>
+                <select
+                  className="input"
+                  style={{ width: 200 }}
+                  value={stepTypeFilter}
+                  onChange={(e) => setStepTypeFilter(e.target.value as CustomStepType | 'ALL')}
+                >
+                  <option value="ALL">Все форматы шагов</option>
+                  {(Object.keys(STEP_TYPE_META) as CustomStepType[]).map((t) => (
+                    <option key={t} value={t}>{STEP_TYPE_META[t].label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {availableCats.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`}
+                    onClick={() => {
+                      setCatFilter(cat);
+                      setSelectedSubId(null);
+                      setSelectedKeyword(null);
+                    }}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                {popularKeywords.slice(0, 10).map((kw) => {
+                  const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+                  return (
+                    <button
+                      key={kw}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
+                      style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--border)' }}
+                      onClick={() => handleSelectKeyword(active ? null : kw)}
+                    >
+                      #{kw}
+                    </button>
+                  );
+                })}
+                {selectedKeyword && !popularKeywords.slice(0, 10).some((k) => k.toLowerCase() === selectedKeyword.toLowerCase()) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
+                    onClick={() => handleSelectKeyword(null)}
+                  >
+                    #{selectedKeyword} ×
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Интерактивная карта облаков востребованности */}
           {tab === 'catalog' && showCloudMap && (
             <CourseCloudMap
               courses={courses}
@@ -1491,54 +1578,6 @@ export function CustomCoursesPage({
               onSelectKeyword={handleSelectKeyword}
               onResetFilters={resetAllFilters}
             />
-          )}
-
-          {/* Категории */}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {availableCats.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`}
-                onClick={() => {
-                  setCatFilter(cat);
-                  setSelectedSubId(null);
-                  setSelectedKeyword(null);
-                }}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          {/* Компактная строка популярных тегов */}
-          {(selectedKeyword || popularKeywords.length > 0) && (
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-              {popularKeywords.slice(0, 8).map((kw) => {
-                const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-                return (
-                  <button
-                    key={kw}
-                    type="button"
-                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--border)' }}
-                    onClick={() => handleSelectKeyword(active ? null : kw)}
-                  >
-                    #{kw}
-                  </button>
-                );
-              })}
-              {selectedKeyword && !popularKeywords.slice(0, 8).some((k) => k.toLowerCase() === selectedKeyword.toLowerCase()) && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
-                  onClick={() => handleSelectKeyword(null)}
-                >
-                  #{selectedKeyword} ×
-                </button>
-              )}
-            </div>
           )}
 
           <div className="grid-3" style={{ gap: 14 }}>
