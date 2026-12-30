@@ -561,11 +561,11 @@ function findReadableCenterInPolygon(
     ) {
       cFont *= 0.86;
     }
-    if (cFont >= Math.min(minFont, 10.5)) {
+    if (cFont >= 7.2) {
       return {
         x: Number(centroid.x.toFixed(1)),
         y: Number(centroid.y.toFixed(1)),
-        font: Number(Math.max(minFont, Math.min(maxFont, cFont)).toFixed(2)),
+        font: Number(Math.max(8.5, Math.min(maxFont, cFont)).toFixed(2)),
       };
     }
   }
