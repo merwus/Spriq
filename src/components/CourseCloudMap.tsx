@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { LayoutGrid, RotateCcw, Shuffle, Sparkles, TrendingUp } from 'lucide-react';
-import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CLOUD_PATTERNS,
-  getCloudPatternById,
-  type CloudPartCount,
-  type CloudPattern,
-} from '../data/cloudPatterns';
+  CalendarClock,
+  LayoutGrid,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
+import { CLOUD_PATTERNS, type CloudPartCount } from '../data/cloudPatterns';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
+import { getAuthHeaders } from '../services/authApi';
+import { buildCloudMapLayout } from '../services/cloudLayoutEngine';
 
 export interface ServerDemandPayload {
   days: number;
@@ -17,10 +22,25 @@ export interface ServerDemandPayload {
   demandByKeyword: Record<string, number>;
 }
 
+interface CloudMapSnapshot {
+  version: number;
+  builtAt: string;
+  nextRebuildAt: string;
+  triggerSource: 'initial' | 'weekly_auto' | 'admin_manual';
+  triggeredBy?: string | null;
+  intervalDays: number;
+  demandByCategory: Record<string, number>;
+  combinedDemandByCategory?: Record<string, number>;
+  coursesByCategory: Record<string, number>;
+  demandByKeyword: Record<string, number>;
+}
+
 interface CourseCloudMapProps {
   courses: CustomCourse[];
   matchingCourses: CustomCourse[];
   serverDemand: ServerDemandPayload | null;
+  userRole?: string;
+  onToast?: (message: string) => void;
   searchQuery: string;
   selectedCategory: string;
   selectedSubId: string | null;
@@ -34,42 +54,17 @@ interface CourseCloudMapProps {
 }
 
 interface DomainStyle {
-  /** Основной чистый цвет облака (светлая и тёмная тема). */
   fillLight: string;
   fillDark: string;
-  /** Яркий акцентный цвет подсвеченной округлой доли при наведении. */
   highlightLight: string;
   highlightDark: string;
-  /** Цвет толстого плавного внешнего контура и обводки выбранной доли. */
   strokeLight: string;
   strokeDark: string;
-  /** Цвет жёсткой смещённой тени (как на эталонном фото). */
   shadowLight: string;
   shadowDark: string;
-  /** Цвет основного текста и акцента для точек/инспектора. */
   textLight: string;
   textDark: string;
   accent: string;
-}
-
-interface DomainSlot {
-  category: string;
-  shortLabel: string;
-  cx: number;
-  cy: number;
-  zBase: number;
-  defaultPatternId: string;
-  allowedCounts: CloudPartCount[];
-}
-
-interface PuffAssignment {
-  puffIndex: number;
-  kind: 'sub' | 'kw';
-  label: string;
-  fullLabel: string;
-  demand: number;
-  subObj?: CloudSubDomain;
-  keyword?: string;
 }
 
 const DOMAIN_STYLES: Record<string, DomainStyle> = {
@@ -80,8 +75,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#4f8533',
     strokeLight: '#172318',
     strokeDark: '#d9f99d',
-    shadowLight: 'rgba(20, 45, 22, 0.16)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(20, 45, 22, 0.18)',
+    shadowDark: 'rgba(0, 0, 0, 0.54)',
     textLight: '#122014',
     textDark: '#f4fce3',
     accent: '#16a34a',
@@ -93,8 +88,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#3560a3',
     strokeLight: '#132645',
     strokeDark: '#93c5fd',
-    shadowLight: 'rgba(19, 38, 69, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(19, 38, 69, 0.16)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#0f213f',
     textDark: '#eff6ff',
     accent: '#2563eb',
@@ -106,8 +101,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#87621c',
     strokeLight: '#33240a',
     strokeDark: '#fcd34d',
-    shadowLight: 'rgba(66, 44, 10, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(66, 44, 10, 0.16)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#2e1f06',
     textDark: '#fffbeb',
     accent: '#d97706',
@@ -119,8 +114,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#256b91',
     strokeLight: '#0d2b3d',
     strokeDark: '#7dd3fc',
-    shadowLight: 'rgba(13, 43, 61, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(13, 43, 61, 0.16)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#0b2535',
     textDark: '#f0f9ff',
     accent: '#0284c7',
@@ -132,8 +127,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#8c4620',
     strokeLight: '#3a1b0a',
     strokeDark: '#fdba74',
-    shadowLight: 'rgba(58, 27, 10, 0.15)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(58, 27, 10, 0.16)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#361808',
     textDark: '#fff7ed',
     accent: '#ea580c',
@@ -145,8 +140,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#5e3f96',
     strokeLight: '#261742',
     strokeDark: '#c4b5fd',
-    shadowLight: 'rgba(38, 23, 66, 0.14)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(38, 23, 66, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#241540',
     textDark: '#f5f3ff',
     accent: '#7c3aed',
@@ -158,8 +153,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#465878',
     strokeLight: '#1f293b',
     strokeDark: '#cbd5e1',
-    shadowLight: 'rgba(30, 41, 59, 0.14)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(30, 41, 59, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#182130',
     textDark: '#f8fafc',
     accent: '#475569',
@@ -171,8 +166,8 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#853557',
     strokeLight: '#3b1224',
     strokeDark: '#f9a8d4',
-    shadowLight: 'rgba(59, 18, 36, 0.14)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(59, 18, 36, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#360f20',
     textDark: '#fdf2f8',
     accent: '#e11d48',
@@ -184,186 +179,20 @@ const DOMAIN_STYLES: Record<string, DomainStyle> = {
     highlightDark: '#217364',
     strokeLight: '#0c3029',
     strokeDark: '#6ee7b7',
-    shadowLight: 'rgba(12, 48, 41, 0.14)',
-    shadowDark: 'rgba(0, 0, 0, 0.5)',
+    shadowLight: 'rgba(12, 48, 41, 0.15)',
+    shadowDark: 'rgba(0, 0, 0, 0.52)',
     textLight: '#0a2923',
     textDark: '#ecfdf5',
     accent: '#0d9488',
   },
 };
 
-/** Гармоничная панорама неба: крупные направления в центре и среднем плане, компактные по краям. */
-const DOMAIN_SLOTS: DomainSlot[] = [
-  {
-    category: 'Личная эффективность',
-    shortLabel: 'Продуктивность',
-    cx: 452,
-    cy: 112,
-    zBase: 1,
-    defaultPatternId: 'p3_classic_trio',
-    allowedCounts: [2, 3, 4],
-  },
-  {
-    category: 'История и гуманитарные',
-    shortLabel: 'История',
-    cx: 746,
-    cy: 112,
-    zBase: 2,
-    defaultPatternId: 'p4_balanced_arc',
-    allowedCounts: [3, 4, 5],
-  },
-  {
-    category: 'Иностранные языки',
-    shortLabel: 'Языки',
-    cx: 222,
-    cy: 238,
-    zBase: 3,
-    defaultPatternId: 'p4_reference',
-    allowedCounts: [4, 5, 6],
-  },
-  {
-    category: 'Бизнес и финансы',
-    shortLabel: 'Финансы',
-    cx: 966,
-    cy: 238,
-    zBase: 4,
-    defaultPatternId: 'p5_cumulus_wave',
-    allowedCounts: [4, 5, 6],
-  },
-  {
-    category: 'Программирование',
-    shortLabel: 'Программирование',
-    cx: 590,
-    cy: 274,
-    zBase: 5,
-    defaultPatternId: 'p8_billow_crown',
-    allowedCounts: [6, 7, 8],
-  },
-  {
-    category: 'Дизайн и творчество',
-    shortLabel: 'Дизайн',
-    cx: 120,
-    cy: 404,
-    zBase: 6,
-    defaultPatternId: 'p3_wave_right',
-    allowedCounts: [2, 3],
-  },
-  {
-    category: 'Медицина и здоровье',
-    shortLabel: 'Здоровье',
-    cx: 1060,
-    cy: 404,
-    zBase: 6,
-    defaultPatternId: 'p2_high_step',
-    allowedCounts: [2, 3],
-  },
-  {
-    category: 'Математика и наука',
-    shortLabel: 'Математика',
-    cx: 356,
-    cy: 422,
-    zBase: 7,
-    defaultPatternId: 'p4_reference',
-    allowedCounts: [3, 4, 5],
-  },
-  {
-    category: 'Подготовка к экзаменам',
-    shortLabel: 'Экзамены',
-    cx: 824,
-    cy: 422,
-    zBase: 8,
-    defaultPatternId: 'p4_balanced_arc',
-    allowedCounts: [3, 4, 5],
-  },
-];
-
-const SHORT_SUB_LABELS: Record<string, string> = {
-  sub_py_ai: 'Python',
-  sub_js_web: 'JS / Web',
-  sub_sql_data: 'SQL',
-  sub_sys_cs: 'Go / Rust',
-  sub_en_core: 'English',
-  sub_vocab_srs: 'SM-2',
-  sub_personal_fin: 'Бюджет',
-  sub_invest: 'Инвест.',
-  sub_math_an: 'Матан',
-  sub_science: 'Физика',
-  sub_ege: 'ЕГЭ',
-  sub_oge: 'ОГЭ',
-  sub_hist_20: 'XX век',
-  sub_humanities: 'Лит.',
-  sub_habits: 'Привычки',
-  sub_uxui: 'UX / UI',
-  sub_health: 'Сон',
-};
-
-const SHORT_DOMAIN_KW: Record<string, string[]> = {
-  Программирование: ['API', 'TS', 'ML', 'ООП', 'Git', 'React', 'HTTP', 'Тесты'],
-  'Иностранные языки': ['CEFR', 'Слова', 'Речь', 'Аудио', 'B1–B2', 'A0–A2', 'Чтение'],
-  'Бизнес и финансы': ['KPI', 'Акции', 'Налоги', 'Риск', 'Рынок', 'Доход'],
-  'Математика и наука': ['Стат.', 'Логика', 'Химия', 'Био', 'Предел'],
-  'Подготовка к экзаменам': ['ФИПИ', 'Тесты', 'Баллы', 'Эссе', 'Темы'],
-  'История и гуманитарные': ['Даты', 'Культ.', 'СССР', 'Войны', 'Эпохи'],
-  'Личная эффективность': ['Фокус', 'SM-2', 'Цели', 'Ритм', 'План'],
-  'Дизайн и творчество': ['Figma', 'Цвет', 'Сетка', 'Шрифт'],
-  'Медицина и здоровье': ['Сон', 'Питание', 'Био', 'Псих.'],
-};
-
 const PART_COUNT_FILTERS: Array<CloudPartCount | 'ALL'> = ['ALL', 2, 3, 4, 5, 6, 7, 8];
-
-function buildDefaultPatternMap(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const s of DOMAIN_SLOTS) out[s.category] = s.defaultPatternId;
-  return out;
-}
-
-/** Распределяет подразделы и ключевые темы направления по округлым долям облака (самым крупным — главное). */
-function assignPuffs(
-  slot: DomainSlot,
-  pattern: CloudPattern,
-  domainDemand: number,
-): PuffAssignment[] {
-  const dom = CLOUD_DOMAINS.find((d) => d.category === slot.category);
-  const subs = [...(dom?.subdomains ?? [])].sort((a, b) => b.demand3m - a.demand3m);
-
-  const used = new Set<string>(subs.map((s) => (SHORT_SUB_LABELS[s.id] ?? s.label).toLowerCase()));
-  const extras = (SHORT_DOMAIN_KW[slot.category] ?? []).filter((k) => !used.has(k.toLowerCase()));
-
-  const puffOrder = pattern.parts
-    .map((p, idx) => ({ idx, w: p.sizeWeight }))
-    .sort((a, b) => b.w - a.w)
-    .map((x) => x.idx);
-
-  const out: PuffAssignment[] = [];
-  let subIdx = 0;
-  let kwIdx = 0;
-
-  for (const puffIndex of puffOrder) {
-    if (subIdx < subs.length) {
-      const sub = subs[subIdx++];
-      out.push({
-        puffIndex,
-        kind: 'sub',
-        label: SHORT_SUB_LABELS[sub.id] ?? sub.label,
-        fullLabel: sub.label,
-        demand: sub.demand3m,
-        subObj: sub,
-      });
-    } else {
-      const kw = extras[kwIdx++] ?? 'Темы';
-      out.push({
-        puffIndex,
-        kind: 'kw',
-        label: kw,
-        fullLabel: kw,
-        demand: Math.max(120, Math.round((domainDemand / (pattern.partCount + 2)) * (1 - kwIdx * 0.08))),
-        keyword: kw.toLowerCase(),
-      });
-    }
-  }
-
-  return out;
-}
+const TRIGGER_LABELS: Record<CloudMapSnapshot['triggerSource'], string> = {
+  initial: 'первичная сборка',
+  weekly_auto: 'автообновление (7 дн.)',
+  admin_manual: 'обновлено администратором',
+};
 
 function useIsDarkTheme(): boolean {
   const [dark, setDark] = useState(
@@ -382,10 +211,14 @@ function useIsDarkTheme(): boolean {
   return dark;
 }
 
-function ruPartsLabel(n: number): string {
-  if (n === 1) return '1 доля';
-  if (n >= 2 && n <= 4) return `${n} доли`;
-  return `${n} долей`;
+function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) return 'раз в 7 дн.';
+  try {
+    const dt = new Date(iso);
+    return dt.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });
+  } catch {
+    return 'раз в 7 дн.';
+  }
 }
 
 function safeId(input: string): string {
@@ -396,6 +229,8 @@ export function CourseCloudMap({
   courses,
   matchingCourses,
   serverDemand,
+  userRole = 'user',
+  onToast,
   searchQuery,
   selectedCategory,
   selectedSubId,
@@ -408,28 +243,60 @@ export function CourseCloudMap({
   onResetFilters,
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
-  const [patternMap, setPatternMap] = useState<Record<string, string>>(() => buildDefaultPatternMap());
+  const isAdmin = userRole === 'admin';
+
+  const [snapshot, setSnapshot] = useState<CloudMapSnapshot | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  const [patternOverrides, setPatternOverrides] = useState<Record<string, string>>({});
   const [showGallery, setShowGallery] = useState(false);
   const [galleryFilter, setGalleryFilter] = useState<CloudPartCount | 'ALL'>('ALL');
   const [targetDomain, setTargetDomain] = useState<string>('Программирование');
-  const [shuffleSeed, setShuffleSeed] = useState(0);
   const [hoveredThumbId, setHoveredThumbId] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<{ category: string; puffIndex: number } | null>(null);
 
-  const [hovered, setHovered] = useState<
-    | { category: string; puffIndex: number }
-    | null
-  >(null);
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/courses/cloud-map?days=90')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: CloudMapSnapshot | null) => {
+        if (active && data?.demandByCategory) setSnapshot(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAdminRebuild = useCallback(async () => {
+    if (!isAdmin || rebuilding) return;
+    setRebuilding(true);
+    try {
+      const res = await fetch('/api/courses/cloud-map/rebuild?days=90', {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+      });
+      const data = (await res.json().catch(() => ({}))) as CloudMapSnapshot & { detail?: string };
+      if (!res.ok) {
+        onToast?.(data.detail ?? 'Не удалось перестроить карту облаков.');
+        return;
+      }
+      setSnapshot(data);
+      setPatternOverrides({});
+      onToast?.(`Карта облаков перестроена (v${data.version}). Следующее автообновление — через 7 дней.`);
+    } catch {
+      onToast?.('Не удалось связаться с backend для пересборки карты.');
+    } finally {
+      setRebuilding(false);
+    }
+  }, [isAdmin, rebuilding, onToast]);
 
   const activeTargetDomain =
     selectedCategory !== 'Все' && DOMAIN_STYLES[selectedCategory]
       ? selectedCategory
       : targetDomain;
 
-  const hasCustomPatterns = useMemo(
-    () => DOMAIN_SLOTS.some((s) => patternMap[s.category] !== s.defaultPatternId),
-    [patternMap],
-  );
-
+  const hasOverrides = Object.keys(patternOverrides).length > 0;
   const hasActiveFilter = Boolean(
     searchQuery.trim() ||
       selectedCategory !== 'Все' ||
@@ -439,43 +306,36 @@ export function CourseCloudMap({
       selectedStepType !== 'ALL',
   );
 
-  // Реальный + базовый спрос за 3 месяца
+  // Используем стабильный недельный снимок с сервера (при отсутствии сети — локальный расчёт)
   const demandByCat = useMemo(() => {
     const out: Record<string, number> = {};
     for (const dom of CLOUD_DOMAINS) {
-      const serverVal = serverDemand?.demandByCategory[dom.category] ?? 0;
+      if (snapshot?.combinedDemandByCategory?.[dom.category] !== undefined) {
+        out[dom.category] = snapshot.combinedDemandByCategory[dom.category];
+        continue;
+      }
+      const serverVal =
+        snapshot?.demandByCategory?.[dom.category] ??
+        serverDemand?.demandByCategory[dom.category] ??
+        0;
       const localVal = courses
         .filter((c) => c.category === dom.category)
         .reduce((s, c) => s + Math.min(250, c.learnersCount), 0);
       out[dom.category] = dom.demand3m + serverVal + Math.round(localVal * 0.25);
     }
     return out;
-  }, [courses, serverDemand]);
+  }, [snapshot, courses, serverDemand]);
 
-  const totalDemand = useMemo(
-    () => Object.values(demandByCat).reduce((s, v) => s + v, 0),
-    [demandByCat],
+  // Чёткий детерминированный алгоритм плотной упаковки (ноль пустого пространства + детекция перекрытий)
+  const layout = useMemo(
+    () => buildCloudMapLayout(demandByCat, hasOverrides ? patternOverrides : undefined),
+    [demandByCat, hasOverrides, patternOverrides],
   );
 
-  const maxDemand = useMemo(
-    () => Math.max(1, ...Object.values(demandByCat)),
-    [demandByCat],
-  );
+  const totalDemand = layout.totalDemand;
+  const cloudNodes = layout.clouds;
 
-  // Вычисляем масштаб каждого облака пропорционально востребованности
-  const cloudNodes = useMemo(() => {
-    return DOMAIN_SLOTS.map((slot) => {
-      const demand = demandByCat[slot.category] ?? 1000;
-      const ratio = demand / maxDemand;
-      const scale = Number(Math.max(0.92, Math.min(2.14, 2.08 * Math.pow(ratio, 0.40))).toFixed(3));
-      const pattern = getCloudPatternById(patternMap[slot.category] ?? slot.defaultPatternId);
-      const style = DOMAIN_STYLES[slot.category];
-      const assignments = assignPuffs(slot, pattern, demand);
-      return { slot, demand, scale, pattern, style, assignments };
-    });
-  }, [demandByCat, maxDemand, patternMap]);
-
-  // Какие облака и конкретные доли сейчас подсвечены (при наведении ИЛИ фильтре)
+  // Какие облака и неперекрытые доли сейчас подсвечены
   const { brightCats, activeSelectedPuffByCat } = useMemo(() => {
     const cats = new Set<string>();
     const selPuff = new Map<string, number>();
@@ -487,7 +347,7 @@ export function CourseCloudMap({
     }
 
     if (!hasActiveFilter) {
-      for (const s of DOMAIN_SLOTS) cats.add(s.category);
+      for (const c of cloudNodes) cats.add(c.category);
       return { brightCats: cats, activeSelectedPuffByCat: selPuff };
     }
 
@@ -497,7 +357,7 @@ export function CourseCloudMap({
     const levelOrTypeActive = selectedLevel !== 'ALL' || selectedStepType !== 'ALL';
 
     for (const node of cloudNodes) {
-      const dom = CLOUD_DOMAINS.find((d) => d.category === node.slot.category);
+      const dom = CLOUD_DOMAINS.find((d) => d.category === node.category);
       if (!dom) continue;
 
       const ownsSelectedSub = Boolean(
@@ -552,32 +412,12 @@ export function CourseCloudMap({
 
   const anyDimActive = hovered !== null || hasActiveFilter;
 
-  // Наведённое или выбранное облако всегда всплывает поверх остальных
-  const orderedNodes = useMemo(() => {
-    const focusCat = hovered?.category ?? (selectedCategory !== 'Все' ? selectedCategory : null);
-    return [...cloudNodes].sort((a, b) => {
-      const aTop = a.slot.category === focusCat ? 1 : 0;
-      const bTop = b.slot.category === focusCat ? 1 : 0;
-      if (aTop !== bTop) return aTop - bTop;
-      return a.slot.zBase - b.slot.zBase;
-    });
-  }, [cloudNodes, hovered, selectedCategory]);
-
-  function handleShuffleLayout() {
-    const nextSeed = shuffleSeed + 1;
-    setShuffleSeed(nextSeed);
-    const nextMap: Record<string, string> = {};
-    DOMAIN_SLOTS.forEach((slot, idx) => {
-      const candidates = CLOUD_PATTERNS.filter((p) => slot.allowedCounts.includes(p.partCount));
-      const pick = candidates[(nextSeed * 3 + idx * 5) % candidates.length];
-      nextMap[slot.category] = pick?.id ?? slot.defaultPatternId;
-    });
-    setPatternMap(nextMap);
-  }
-
-  function handleApplyPattern(patternId: string) {
-    setPatternMap((prev) => ({ ...prev, [activeTargetDomain]: patternId }));
-  }
+  // Строгий zOrder: при покое — крупные востребованные облака впереди, перекрывая задние края соседей.
+  // При наведении на конкретное облако оно временно всплывает поверх, только если не перекрывает саму долю.
+  const orderedNodes = useMemo(
+    () => [...cloudNodes].sort((a, b) => a.zOrder - b.zOrder),
+    [cloudNodes],
+  );
 
   const filteredGalleryPatterns = useMemo(
     () =>
@@ -587,14 +427,14 @@ export function CourseCloudMap({
     [galleryFilter],
   );
 
-  // Нижний инспектор подробностей
   const inspector = useMemo(() => {
     const focusCat = hovered?.category ?? (selectedCategory !== 'Все' ? selectedCategory : null);
     if (!focusCat) return null;
-    const node = cloudNodes.find((n) => n.slot.category === focusCat);
+    const node = cloudNodes.find((n) => n.category === focusCat);
     const dom = CLOUD_DOMAINS.find((d) => d.category === focusCat);
     if (!node || !dom) return null;
 
+    const style = DOMAIN_STYLES[node.category] ?? DOMAIN_STYLES.Программирование;
     const courseCount = courses.filter((c) => c.category === dom.category).length;
     const focusedPuffIdx = activeSelectedPuffByCat.get(focusCat);
 
@@ -602,11 +442,11 @@ export function CourseCloudMap({
       const asgn = node.assignments.find((a) => a.puffIndex === focusedPuffIdx);
       if (asgn) {
         return {
-          title: `${node.slot.shortLabel} › ${asgn.fullLabel}`,
-          patternLabel: `${node.pattern.name} (${ruPartsLabel(node.pattern.partCount)})`,
+          title: `${node.shortLabel} › ${asgn.fullLabel}`,
+          meta: `Ранг #${node.rank + 1} · ${node.pattern.name} (видимых: ${node.visibleCount}${node.occludedCount > 0 ? `, перекрыто: ${node.occludedCount}` : ''})`,
           demand: asgn.demand,
           share: totalDemand > 0 ? Math.round((asgn.demand / totalDemand) * 100) : 0,
-          color: node.style.accent,
+          color: style.accent,
           keywords: asgn.subObj?.keywords ?? dom.keywords.slice(0, 7),
           courseCount,
         };
@@ -615,16 +455,22 @@ export function CourseCloudMap({
 
     return {
       title: dom.category,
-      patternLabel: `${node.pattern.name} (${ruPartsLabel(node.pattern.partCount)})`,
+      meta: `Ранг #${node.rank + 1} · ${node.pattern.name} (видимых: ${node.visibleCount}${node.occludedCount > 0 ? `, перекрыто: ${node.occludedCount}` : ''})`,
       demand: node.demand,
       share: totalDemand > 0 ? Math.round((node.demand / totalDemand) * 100) : 0,
-      color: node.style.accent,
+      color: style.accent,
       keywords: dom.keywords.slice(0, 7),
       courseCount,
     };
   }, [hovered, selectedCategory, cloudNodes, activeSelectedPuffByCat, courses, totalDemand]);
 
   const activeTargetStyle = DOMAIN_STYLES[activeTargetDomain] ?? DOMAIN_STYLES.Программирование;
+  const activeTargetNode = cloudNodes.find((c) => c.category === activeTargetDomain);
+  const { x: vbX, y: vbY, width: vbW, height: vbH } = layout.viewBox;
+
+  const scheduleTooltip = snapshot
+    ? `Версия v${snapshot.version} · ${TRIGGER_LABELS[snapshot.triggerSource]}${snapshot.triggeredBy ? ` (${snapshot.triggeredBy})` : ''} · собрано: ${formatShortDate(snapshot.builtAt)}`
+    : 'Автоматическое обновление выполняется раз в 7 дней на сервере Spriq';
 
   return (
     <div
@@ -656,12 +502,19 @@ export function CourseCloudMap({
             <span className="badge badge-accent mono" style={{ fontSize: 10.5 }}>
               {totalDemand.toLocaleString('ru-RU')} уч. / 3 мес.
             </span>
-            <span className="badge mono" style={{ fontSize: 10.5 }}>
-              {CLOUD_PATTERNS.length} форм · 2–8 долей
+            <span
+              className="badge"
+              title={scheduleTooltip}
+              style={{ fontSize: 10.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <CalendarClock size={11} />
+              {snapshot
+                ? `v${snapshot.version} · раз в неделю · след. ${formatShortDate(snapshot.nextRebuildAt)}`
+                : 'Автообновление: раз в неделю'}
             </span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            По умолчанию видно только направление. Наведите на округлую долю облака — она подсветится, остальное затенится.
+            Плотная упаковка по рангу спроса без зазоров. Перекрытые округлые доли автоматически пустые и некликабельные.
           </div>
         </div>
 
@@ -671,26 +524,33 @@ export function CourseCloudMap({
             className={`btn btn-sm ${showGallery ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setShowGallery((v) => !v)}
           >
-            <LayoutGrid size={13} /> Формы облаков ({CLOUD_PATTERNS.length})
+            <LayoutGrid size={13} /> Формы ({CLOUD_PATTERNS.length})
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleShuffleLayout}
-            title="Подобрать новую гармоничную композицию из 14 форм облаков"
-          >
-            <Shuffle size={13} /> Перемешать
-          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => void handleAdminRebuild()}
+              disabled={rebuilding}
+              title="Принудительно пересчитать карту облаков по актуальному спросу (доступно только администратору)"
+            >
+              {rebuilding ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
+              Перестроить карту
+            </button>
+          )}
+
           <span className="badge mono" style={{ fontSize: 11 }}>
             Программ: {matchingCourses.length}
           </span>
-          {(hasActiveFilter || hasCustomPatterns) && (
+
+          {(hasActiveFilter || hasOverrides) && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => {
                 if (hasActiveFilter) onResetFilters();
-                if (hasCustomPatterns) setPatternMap(buildDefaultPatternMap());
+                if (hasOverrides) setPatternOverrides({});
               }}
             >
               <RotateCcw size={13} /> Сбросить
@@ -699,7 +559,7 @@ export function CourseCloudMap({
         </div>
       </div>
 
-      {/* Галерея 14 пышных форм облаков (2–8 округлых частей) */}
+      {/* Галерея 14 пышных форм облаков (2–8 долей) */}
       {showGallery && (
         <div
           style={{
@@ -755,9 +615,9 @@ export function CourseCloudMap({
                   color: 'var(--text)',
                 }}
               >
-                {DOMAIN_SLOTS.map((s) => (
-                  <option key={s.category} value={s.category}>
-                    {s.category}
+                {cloudNodes.map((c) => (
+                  <option key={c.category} value={c.category}>
+                    #{c.rank + 1} {c.category}
                   </option>
                 ))}
               </select>
@@ -775,7 +635,7 @@ export function CourseCloudMap({
             }}
           >
             {filteredGalleryPatterns.map((pat) => {
-              const isApplied = patternMap[activeTargetDomain] === pat.id;
+              const isApplied = activeTargetNode?.pattern.id === pat.id;
               const isThumbHovered = hoveredThumbId === pat.id;
               const fill = isDark ? activeTargetStyle.fillDark : activeTargetStyle.fillLight;
               const hi = isDark ? activeTargetStyle.highlightDark : activeTargetStyle.highlightLight;
@@ -789,7 +649,9 @@ export function CourseCloudMap({
                   type="button"
                   onMouseEnter={() => setHoveredThumbId(pat.id)}
                   onMouseLeave={() => setHoveredThumbId(null)}
-                  onClick={() => handleApplyPattern(pat.id)}
+                  onClick={() =>
+                    setPatternOverrides((prev) => ({ ...prev, [activeTargetDomain]: pat.id }))
+                  }
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -807,7 +669,6 @@ export function CourseCloudMap({
                         : '#ffffff'
                       : 'var(--surface)',
                     boxShadow: isApplied ? 'var(--shadow-sm)' : 'none',
-                    transition: 'border-color 140ms ease',
                   }}
                 >
                   <svg viewBox="0 0 200 116" width="100%" style={{ display: 'block', height: 60 }}>
@@ -818,13 +679,11 @@ export function CourseCloudMap({
                         ))}
                       </clipPath>
                     </defs>
-                    {/* Жёсткая смещённая тень */}
                     <g transform="translate(3.5 6)">
                       {pat.parts.map((p) => (
                         <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={shadow} />
                       ))}
                     </g>
-                    {/* Бесшовный внешний контур объединения (2 прохода) */}
                     <g>
                       {pat.parts.map((p) => (
                         <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx + 3.2} ry={p.ry + 3.2} fill={stroke} />
@@ -835,7 +694,6 @@ export function CourseCloudMap({
                         <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={fill} />
                       ))}
                     </g>
-                    {/* При наведении на миниатюру показываем пример разбиения на округлые доли */}
                     {isThumbHovered && (
                       <g clipPath={`url(#${clipId})`}>
                         {pat.parts.map((p, idx) => (
@@ -854,15 +712,7 @@ export function CourseCloudMap({
                       </g>
                     )}
                   </svg>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 4,
-                      width: '100%',
-                    }}
-                  >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                     <span
                       style={{
                         fontSize: 11,
@@ -894,28 +744,28 @@ export function CourseCloudMap({
         </div>
       )}
 
-      {/* Главная гармоничная панорама из пышных облаков */}
+      {/* Плотный непрерывный массив соприкасающихся облаков (строгий zOrder: лидер спроса впереди!) */}
       <div
         style={{
           background: isDark
             ? 'radial-gradient(ellipse 84% 78% at 50% 50%, rgba(20,184,166,0.08) 0%, #0b1017 88%)'
-            : 'radial-gradient(ellipse 86% 78% at 50% 44%, #ffffff 0%, #eff4f9 100%)',
+            : 'radial-gradient(ellipse 86% 78% at 50% 44%, #ffffff 0%, #eef3f8 100%)',
         }}
       >
         <svg
-          viewBox="0 0 1180 540"
+          viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
           width="100%"
           role="img"
-          aria-label="Карта облаков востребованных направлений (14 пышных форм, 2–8 округлых долей)"
+          aria-label="Плотная карта соприкасающихся облаков востребованных направлений"
           style={{ display: 'block', maxHeight: 540, userSelect: 'none' }}
         >
           <defs>
             {cloudNodes.map((node) => (
               <clipPath
-                key={node.slot.category}
-                id={`puffUnionClip_${safeId(node.slot.category)}_${node.pattern.id}`}
+                key={node.category}
+                id={`puffPackClip_${safeId(node.category)}_${node.pattern.id}`}
               >
-                {node.pattern.parts.map((p) => (
+                {node.puffs.map((p) => (
                   <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} />
                 ))}
               </clipPath>
@@ -923,9 +773,9 @@ export function CourseCloudMap({
           </defs>
 
           {orderedNodes.map((node) => {
-            const { slot, scale, pattern, style, assignments } = node;
-            const isCatBright = !anyDimActive || brightCats.has(slot.category);
-            const focusedPuffIndex = activeSelectedPuffByCat.get(slot.category);
+            const style = DOMAIN_STYLES[node.category] ?? DOMAIN_STYLES.Программирование;
+            const isCatBright = !anyDimActive || brightCats.has(node.category);
+            const focusedPuffIndex = activeSelectedPuffByCat.get(node.category);
             const isCloudRevealed = focusedPuffIndex !== undefined;
 
             const fill = isDark ? style.fillDark : style.fillLight;
@@ -934,49 +784,49 @@ export function CourseCloudMap({
             const shadow = isDark ? style.shadowDark : style.shadowLight;
             const textColor = isDark ? style.textDark : style.textLight;
 
-            const clipId = `puffUnionClip_${safeId(slot.category)}_${pattern.id}`;
-            const tx = slot.cx - 100 * scale;
-            const ty = slot.cy - 60 * scale;
-
-            // Толщина контура остаётся одинаково элегантной на крупных и компактных облаках
-            const contourExpand = Number((3.4 / Math.pow(scale, 0.55)).toFixed(2));
+            const clipId = `puffPackClip_${safeId(node.category)}_${node.pattern.id}`;
+            const tx = node.worldCx - 100 * node.scale;
+            const ty = node.worldCy - 60 * node.scale;
+            const contourExpand = Number((3.4 / Math.pow(node.scale, 0.52)).toFixed(2));
             const titleFont = Number(
               Math.min(
                 14.5,
-                Math.max(8.5, (pattern.titleMaxW / Math.max(4, slot.shortLabel.length)) * 1.48),
+                Math.max(8.2, (node.titleMaxW / Math.max(4, node.shortLabel.length)) * 1.44),
               ).toFixed(2),
             );
 
             const focusedPuff =
-              focusedPuffIndex !== undefined ? pattern.parts[focusedPuffIndex] : null;
+              focusedPuffIndex !== undefined
+                ? node.puffs.find((p) => p.puffIndex === focusedPuffIndex && !p.occluded) ?? null
+                : null;
             const focusedAsgn =
               focusedPuffIndex !== undefined
-                ? assignments.find((a) => a.puffIndex === focusedPuffIndex) ?? null
+                ? node.assignments.find((a) => a.puffIndex === focusedPuffIndex) ?? null
                 : null;
 
             return (
               <g
-                key={slot.category}
+                key={node.category}
                 style={{
-                  opacity: isCatBright ? 1 : 0.16,
-                  filter: isCatBright ? 'none' : 'grayscale(0.7)',
-                  transition: 'opacity 220ms ease, filter 220ms ease',
+                  opacity: isCatBright ? 1 : 0.18,
+                  filter: isCatBright ? 'none' : 'grayscale(0.72)',
+                  transition: 'opacity 200ms ease, filter 200ms ease',
                 }}
                 onMouseLeave={() => {
-                  setHovered((cur) => (cur?.category === slot.category ? null : cur));
+                  setHovered((cur) => (cur?.category === node.category ? null : cur));
                 }}
               >
-                <g transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${scale})`}>
-                  {/* 1. Объёмная смещённая тень облака (как на эталонном фото) */}
+                <g transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${node.scale})`}>
+                  {/* 1. Объёмная смещённая тень (ложится естественно на задние облака!) */}
                   <g transform="translate(3.5 6.5)" style={{ pointerEvents: 'none' }}>
-                    {pattern.parts.map((p) => (
+                    {node.puffs.map((p) => (
                       <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={shadow} />
                     ))}
                   </g>
 
-                  {/* 2. Единый гладкий внешний контур объединения (без единой внутренней линии!) */}
+                  {/* 2. Единый гладкий внешний контур объединения всех долей */}
                   <g style={{ pointerEvents: 'none' }}>
-                    {pattern.parts.map((p) => (
+                    {node.puffs.map((p) => (
                       <ellipse
                         key={p.id}
                         cx={p.cx}
@@ -988,17 +838,16 @@ export function CourseCloudMap({
                     ))}
                   </g>
 
-                  {/* 3. Чистая заливка всего облака (абсолютно бесшовная по умолчанию!) */}
+                  {/* 3. Чистая бесшовная заливка облака */}
                   <g style={{ pointerEvents: 'none' }}>
-                    {pattern.parts.map((p) => (
+                    {node.puffs.map((p) => (
                       <ellipse key={p.id} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={fill} />
                     ))}
                   </g>
 
-                  {/* 4. Режим наведения / выбора конкретной округлой доли (как на фото 2–5!) */}
+                  {/* 4. При наведении на НЕперекрытую округлую долю: она светится в овальной рамке, остальное затеняется */}
                   {isCloudRevealed && focusedPuff && focusedAsgn && (
                     <g clipPath={`url(#${clipId})`} style={{ pointerEvents: 'none' }}>
-                      {/* Затенение остальной части того же облака */}
                       <rect
                         x="0"
                         y="0"
@@ -1007,12 +856,13 @@ export function CourseCloudMap({
                         fill={isDark ? 'rgba(2, 6, 23, 0.56)' : 'rgba(15, 23, 42, 0.24)'}
                       />
 
-                      {/* Деликатные ориентиры соседних округлых долей, чтобы легко переводить мышь */}
-                      {assignments.map((asgn) => {
+                      {/* Ориентиры только для ВИДИМЫХ неперекрытых соседних долей (перекрытые остаются пустыми!) */}
+                      {node.assignments.map((asgn) => {
                         if (asgn.puffIndex === focusedPuffIndex) return null;
-                        const p = pattern.parts[asgn.puffIndex];
+                        const p = node.puffs.find((x) => x.puffIndex === asgn.puffIndex);
+                        if (!p || p.occluded) return null;
                         const sibFont = Number(
-                          Math.min(7.2, Math.max(4.6, ((p.rx * 1.38) / Math.max(3, asgn.label.length)) * 1.35)).toFixed(2),
+                          Math.min(7.0, Math.max(4.4, ((p.rx * 1.32) / Math.max(3, asgn.label.length)) * 1.3)).toFixed(2),
                         );
                         return (
                           <g key={p.id}>
@@ -1023,7 +873,7 @@ export function CourseCloudMap({
                               ry={p.ry}
                               fill="none"
                               stroke={stroke}
-                              strokeWidth={1.1}
+                              strokeWidth={1.05}
                               strokeDasharray="3 2.5"
                               vectorEffect="non-scaling-stroke"
                               opacity={0.32}
@@ -1036,7 +886,7 @@ export function CourseCloudMap({
                               fontSize={sibFont}
                               fontWeight={650}
                               fontFamily="Inter, system-ui, sans-serif"
-                              opacity={0.56}
+                              opacity={0.58}
                             >
                               {asgn.label}
                             </text>
@@ -1044,7 +894,7 @@ export function CourseCloudMap({
                         );
                       })}
 
-                      {/* Яркая подсвеченная округлая доля с полным плавным внутренним контуром! */}
+                      {/* Подсвеченная округлая доля с плавным внутренним контуром */}
                       <ellipse
                         cx={focusedPuff.cx}
                         cy={focusedPuff.cy}
@@ -1062,8 +912,8 @@ export function CourseCloudMap({
                         fill={textColor}
                         fontSize={Number(
                           Math.min(
-                            10.6,
-                            Math.max(5.8, ((focusedPuff.rx * 1.58) / Math.max(3, focusedAsgn.label.length)) * 1.42),
+                            10.4,
+                            Math.max(5.6, ((focusedPuff.rx * 1.52) / Math.max(3, focusedAsgn.label.length)) * 1.38),
                           ).toFixed(2),
                         )}
                         fontWeight={800}
@@ -1075,11 +925,11 @@ export function CourseCloudMap({
                     </g>
                   )}
 
-                  {/* По умолчанию видно ТОЛЬКО название направления! */}
+                  {/* По умолчанию видно ТОЛЬКО название направления (центрировано по открытой области!) */}
                   {!isCloudRevealed && (
                     <text
-                      x={pattern.titleX}
-                      y={pattern.titleY}
+                      x={node.titleX}
+                      y={node.titleY}
                       textAnchor="middle"
                       fill={textColor}
                       fontSize={titleFont}
@@ -1088,13 +938,15 @@ export function CourseCloudMap({
                       fontFamily="Inter, system-ui, sans-serif"
                       style={{ pointerEvents: 'none' }}
                     >
-                      {slot.shortLabel}
+                      {node.shortLabel}
                     </text>
                   )}
 
-                  {/* Невидимые интерактивные области для каждой округлой доли (0 мёртвых зон!) */}
-                  {assignments.map((asgn) => {
-                    const p = pattern.parts[asgn.puffIndex];
+                  {/* Кликабельные зоны СТРОГО только для неперекрытых округлых долей!
+                      Перекрытые доли не имеют ни текста, ни обработчика — они пустые и некликабельные. */}
+                  {node.assignments.map((asgn) => {
+                    const p = node.puffs.find((x) => x.puffIndex === asgn.puffIndex);
+                    if (!p || p.occluded) return null;
                     return (
                       <ellipse
                         key={`hit_${p.id}`}
@@ -1105,33 +957,27 @@ export function CourseCloudMap({
                         fill="transparent"
                         style={{ cursor: 'pointer' }}
                         onMouseEnter={() => {
-                          setHovered({ category: slot.category, puffIndex: asgn.puffIndex });
+                          setHovered({ category: node.category, puffIndex: asgn.puffIndex });
                         }}
                         onClick={() => {
-                          setTargetDomain(slot.category);
+                          setTargetDomain(node.category);
                           if (asgn.kind === 'sub' && asgn.subObj) {
                             onSelectSubDomain(
-                              slot.category,
+                              node.category,
                               selectedSubId === asgn.subObj.id ? null : asgn.subObj,
                             );
                           } else if (asgn.kind === 'kw' && asgn.keyword) {
                             const already =
                               selectedKeyword?.toLowerCase() === asgn.keyword.toLowerCase();
-                            if (!already && selectedCategory !== slot.category) {
-                              onSelectCategory(slot.category);
+                            if (!already && selectedCategory !== node.category) {
+                              onSelectCategory(node.category);
                             }
                             onSelectKeyword(already ? null : asgn.keyword);
-                          } else {
-                            onSelectCategory(
-                              selectedCategory === slot.category && !selectedSubId
-                                ? 'Все'
-                                : slot.category,
-                            );
                           }
                         }}
                       >
                         <title>
-                          {`${slot.shortLabel} › ${asgn.fullLabel} — ${asgn.demand.toLocaleString('ru-RU')} уч.`}
+                          {`${node.shortLabel} › ${asgn.fullLabel} — ${asgn.demand.toLocaleString('ru-RU')} уч.`}
                         </title>
                       </ellipse>
                     );
@@ -1174,7 +1020,7 @@ export function CourseCloudMap({
                 {inspector.demand.toLocaleString('ru-RU')} уч. ({inspector.share}%)
               </span>
               <span className="badge" style={{ fontSize: 10.5 }}>
-                {inspector.patternLabel}
+                {inspector.meta}
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 курсов: {inspector.courseCount}
@@ -1209,8 +1055,10 @@ export function CourseCloudMap({
             }}
           >
             <Sparkles size={13} color="var(--accent)" />
-            Наведите на любую часть облака, чтобы раскрыть и подсветить его округлый раздел.
-            В меню «Формы облаков (14)» можно примерить любую форму от 2 до 8 долей.
+            Компоновка строится автоматически по золотой спирали от самого востребованного направления (в центре и впереди).
+            {isAdmin
+              ? ' Как администратор, вы можете перестроить карту кнопкой «Перестроить карту».'
+              : ' Обновление выполняется автоматически раз в 7 дней.'}
           </div>
         )}
       </div>

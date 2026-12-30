@@ -11,8 +11,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ege_parser import sync_subject_sources
+from courses_db import get_cloud_map_snapshot
 
 SYNC_INTERVAL_SECONDS = 12 * 3600  # 12 часов
+CLOUD_CHECK_INTERVAL_SECONDS = 3600  # ежечасная проверка недельного срока обновления карты облаков
 
 _lock = threading.Lock()
 _started = False
@@ -60,6 +62,16 @@ def _loop() -> None:
             pass
 
 
+def _cloud_map_weekly_loop() -> None:
+    while True:
+        try:
+            # get_cloud_map_snapshot сам перестраивает снимок ровно раз в 7 дней при наступлении срока.
+            get_cloud_map_snapshot(days=90)
+        except Exception:
+            pass
+        time.sleep(CLOUD_CHECK_INTERVAL_SECONDS)
+
+
 def start_background_scheduler() -> None:
     global _started
     with _lock:
@@ -71,3 +83,5 @@ def start_background_scheduler() -> None:
 
     t = threading.Thread(target=_loop, daemon=True, name="spriq-exam-sync-12h")
     t.start()
+    t_cloud = threading.Thread(target=_cloud_map_weekly_loop, daemon=True, name="spriq-cloud-map-weekly")
+    t_cloud.start()

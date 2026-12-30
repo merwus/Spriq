@@ -54,11 +54,13 @@ from auth_db import (
 from courses_db import (
     add_comment,
     delete_course,
+    get_cloud_map_snapshot,
     get_demand_map,
     init_courses_db,
     list_comments,
     list_courses,
     rate_course,
+    rebuild_cloud_map_snapshot,
     upsert_course,
 )
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
@@ -311,6 +313,26 @@ def courses_list(q: str | None = None) -> dict:
 @app.get("/api/courses/demand-map")
 def courses_demand_map(days: int = 90) -> dict:
     return get_demand_map(days=days)
+
+
+@app.get("/api/courses/cloud-map")
+def courses_cloud_map_get(days: int = 90) -> dict:
+    return get_cloud_map_snapshot(days=days)
+
+
+@app.post("/api/courses/cloud-map/rebuild")
+def courses_cloud_map_rebuild(request: Request, days: int = 90) -> dict:
+    user = require_current_user(request)
+    if str(user.get("role", "user")) != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Перестраивать карту облаков вручную может только администратор проекта.",
+        )
+    return rebuild_cloud_map_snapshot(
+        trigger_source="admin_manual",
+        triggered_by=str(user.get("username") or "admin"),
+        days=days,
+    )
 
 
 @app.post("/api/courses")

@@ -13,7 +13,7 @@ export interface AuthUser {
 
 const TOKEN_KEY = 'spriq_auth_token_hint_v1';
 
-function getAuthHeaders(): Record<string, string> {
+export function getAuthHeaders(): Record<string, string> {
   try {
     const token = window.sessionStorage.getItem(TOKEN_KEY);
     if (token) return { Authorization: `Bearer ${token}` };

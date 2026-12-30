@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -74,6 +74,16 @@ def init_courses_db() -> None:
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (course_id, user_id),
                 FOREIGN KEY (course_id) REFERENCES custom_courses(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS cloud_map_snapshots (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                version INTEGER NOT NULL,
+                built_at TEXT NOT NULL,
+                next_rebuild_at TEXT NOT NULL,
+                trigger_source TEXT NOT NULL,
+                triggered_by TEXT,
+                snapshot_json TEXT NOT NULL
             );
             """
         )
@@ -180,6 +190,119 @@ def get_demand_map(days: int = 90) -> dict[str, Any]:
         "demandByCategory": by_category,
         "coursesByCategory": course_counts,
         "demandByKeyword": by_keyword,
+    }
+
+
+CLOUD_MAP_INTERVAL_DAYS = 7
+
+# Базовый ориентир спроса для 9 направлений Spriq (дополняется реальными данными курсов за 90 дней).
+CLOUD_BASE_DEMAND: dict[str, int] = {
+    "Программирование": 6840,
+    "Иностранные языки": 4120,
+    "Бизнес и финансы": 3480,
+    "Математика и наука": 3190,
+    "Подготовка к экзаменам": 2890,
+    "История и гуманитарные": 1920,
+    "Личная эффективность": 1460,
+    "Дизайн и творчество": 1180,
+    "Медицина и здоровье": 1090,
+}
+
+
+def _build_snapshot_payload(days: int = 90) -> dict[str, Any]:
+    demand = get_demand_map(days=days)
+    combined: dict[str, int] = {}
+    for cat, base in CLOUD_BASE_DEMAND.items():
+        combined[cat] = base + int(demand["demandByCategory"].get(cat, 0))
+    for cat, val in demand["demandByCategory"].items():
+        if cat not in combined:
+            combined[cat] = int(val)
+
+    ranked = sorted(combined.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {
+        "days": days,
+        "cutoff": demand["cutoff"],
+        "intervalDays": CLOUD_MAP_INTERVAL_DAYS,
+        "demandByCategory": demand["demandByCategory"],
+        "combinedDemandByCategory": combined,
+        "coursesByCategory": demand["coursesByCategory"],
+        "demandByKeyword": demand["demandByKeyword"],
+        "rankedCategories": [
+            {"rank": i + 1, "category": cat, "demand": val}
+            for i, (cat, val) in enumerate(ranked)
+        ],
+    }
+
+
+def rebuild_cloud_map_snapshot(
+    trigger_source: str = "weekly_auto",
+    triggered_by: str | None = None,
+    days: int = 90,
+) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    nxt = now + timedelta(days=CLOUD_MAP_INTERVAL_DAYS)
+    payload = _build_snapshot_payload(days=days)
+    payload_json = json.dumps(payload, ensure_ascii=False)
+
+    with get_courses_conn() as conn:
+        prev = conn.execute("SELECT version FROM cloud_map_snapshots WHERE id = 1").fetchone()
+        version = (int(prev["version"]) + 1) if prev else 1
+        conn.execute(
+            """
+            INSERT INTO cloud_map_snapshots
+                (id, version, built_at, next_rebuild_at, trigger_source, triggered_by, snapshot_json)
+            VALUES (1, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                version = excluded.version,
+                built_at = excluded.built_at,
+                next_rebuild_at = excluded.next_rebuild_at,
+                trigger_source = excluded.trigger_source,
+                triggered_by = excluded.triggered_by,
+                snapshot_json = excluded.snapshot_json
+            """,
+            (version, now.isoformat(), nxt.isoformat(), trigger_source, triggered_by, payload_json),
+        )
+
+    return {
+        "version": version,
+        "builtAt": now.isoformat(),
+        "nextRebuildAt": nxt.isoformat(),
+        "triggerSource": trigger_source,
+        "triggeredBy": triggered_by,
+        **payload,
+    }
+
+
+def get_cloud_map_snapshot(days: int = 90) -> dict[str, Any]:
+    with get_courses_conn() as conn:
+        row = conn.execute("SELECT * FROM cloud_map_snapshots WHERE id = 1").fetchone()
+
+    if row is None:
+        return rebuild_cloud_map_snapshot(trigger_source="initial", triggered_by="system", days=days)
+
+    now = datetime.now(timezone.utc)
+    try:
+        next_dt = datetime.fromisoformat(str(row["next_rebuild_at"]))
+        if next_dt.tzinfo is None:
+            next_dt = next_dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        next_dt = now
+
+    if now >= next_dt:
+        return rebuild_cloud_map_snapshot(trigger_source="weekly_auto", triggered_by="system", days=days)
+
+    try:
+        payload = json.loads(str(row["snapshot_json"]))
+    except Exception:
+        return rebuild_cloud_map_snapshot(trigger_source="initial", triggered_by="system", days=days)
+
+    return {
+        "version": int(row["version"]),
+        "builtAt": str(row["built_at"]),
+        "nextRebuildAt": str(row["next_rebuild_at"]),
+        "triggerSource": str(row["trigger_source"]),
+        "triggeredBy": row["triggered_by"],
+        **payload,
     }
 
 

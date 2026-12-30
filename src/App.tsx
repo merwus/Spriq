@@ -563,6 +563,7 @@ export function App() {
             {route === 'custom_courses' && (
               <CustomCoursesPage
                 username={data.username || 'Студент'}
+                userRole={authUser?.role ?? 'user'}
                 onStepSolved={handleCodeSolve}
                 onToast={showToast}
               />

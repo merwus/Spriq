@@ -57,6 +57,7 @@ import { saveLastLearningSpot } from '../services/resumeTracker';
 
 interface CustomCoursesPageProps {
   username: string;
+  userRole?: string;
   onStepSolved: (stepId: string) => void;
   onToast: (message: string) => void;
 }
@@ -181,6 +182,7 @@ function createEmptyStep(type: CustomStepType): CustomCourseStep {
 
 export function CustomCoursesPage({
   username,
+  userRole = 'user',
   onStepSolved,
   onToast,
 }: CustomCoursesPageProps) {
@@ -1463,6 +1465,8 @@ export function CustomCoursesPage({
               courses={courses}
               matchingCourses={filteredCatalog}
               serverDemand={serverDemand}
+              userRole={userRole}
+              onToast={onToast}
               searchQuery={search}
               selectedCategory={catFilter}
               selectedSubId={selectedSubId}
