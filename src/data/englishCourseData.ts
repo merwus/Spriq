@@ -1,10 +1,26 @@
+import {
+  ENGLISH_EXTRA_GRAMMAR,
+  ENGLISH_SPEAKING_LESSONS,
+} from './languages/englishExtraContent';
 import type { CefrLevel, EnglishUnit, EnglishVocabItem, PlacementQuestion } from './englishTypes';
 import { ENGLISH_UNITS_A } from './englishUnitsA';
 import { ENGLISH_UNITS_BC } from './englishUnitsBC';
 
 export * from './englishTypes';
 
-export const ENGLISH_UNITS: EnglishUnit[] = [...ENGLISH_UNITS_A, ...ENGLISH_UNITS_BC];
+// Обогащаем каждую ступень английского курса дополнительными правилами (+28 → 49 правил)
+// и обязательными уроками говорения (speak) (+7 уроков → 36 уроков!).
+export const ENGLISH_UNITS: EnglishUnit[] = [...ENGLISH_UNITS_A, ...ENGLISH_UNITS_BC].map((unit) => {
+  const extraRules = ENGLISH_EXTRA_GRAMMAR[unit.cefr] ?? [];
+  const extraLessons = ENGLISH_SPEAKING_LESSONS
+    .filter((entry) => entry.cefr === unit.cefr)
+    .map((entry) => entry.lesson);
+  return {
+    ...unit,
+    grammarGuide: [...unit.grammarGuide, ...extraRules],
+    lessons: [...unit.lessons, ...extraLessons],
+  };
+});
 
 export const ALL_ENGLISH_VOCAB: EnglishVocabItem[] = ENGLISH_UNITS.flatMap((u) => u.vocab);
 

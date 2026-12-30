@@ -1,0 +1,1208 @@
+[
+  {
+    "id": "de_1",
+    "level": "A0",
+    "word": "Hallo",
+    "pos": "interj.",
+    "ru": "привет",
+    "example": "Hallo, wie geht es dir?",
+    "exampleRu": "Привет, как дела?"
+  },
+  {
+    "id": "de_2",
+    "level": "A0",
+    "word": "Guten Morgen",
+    "pos": "phr.",
+    "ru": "доброе утро",
+    "example": "Guten Morgen, Frau Müller!",
+    "exampleRu": "Доброе утро, госпожа Мюллер!"
+  },
+  {
+    "id": "de_3",
+    "level": "A0",
+    "word": "Danke",
+    "pos": "interj.",
+    "ru": "спасибо",
+    "example": "Vielen Dank für Ihre Hilfe!",
+    "exampleRu": "Большое спасибо за помощь!"
+  },
+  {
+    "id": "de_4",
+    "level": "A0",
+    "word": "Entschuldigung",
+    "pos": "n.",
+    "ru": "извинение / простите",
+    "example": "Entschuldigung, wo ist der Bahnhof?",
+    "exampleRu": "Извините, где вокзал?",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_5",
+    "level": "A0",
+    "word": "Wasser",
+    "pos": "n.",
+    "ru": "вода",
+    "example": "Ich trinke gern stilles Wasser.",
+    "exampleRu": "Я люблю воду без газа.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_6",
+    "level": "A0",
+    "word": "Brot",
+    "pos": "n.",
+    "ru": "хлеб",
+    "example": "Das Brot ist noch warm.",
+    "exampleRu": "Хлеб ещё тёплый.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_7",
+    "level": "A0",
+    "word": "Haus",
+    "pos": "n.",
+    "ru": "дом",
+    "example": "Unser Haus liegt am Park.",
+    "exampleRu": "Наш дом стоит у парка.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_8",
+    "level": "A0",
+    "word": "Buch",
+    "pos": "n.",
+    "ru": "книга",
+    "example": "Ich lese ein interessantes Buch.",
+    "exampleRu": "Я читаю интересную книгу.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_9",
+    "level": "A1",
+    "word": "Zeit",
+    "pos": "n.",
+    "ru": "время",
+    "example": "Ich habe heute keine Zeit.",
+    "exampleRu": "У меня сегодня нет времени.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_10",
+    "level": "A1",
+    "word": "Kaffee",
+    "pos": "n.",
+    "ru": "кофе",
+    "example": "Er trinkt einen schwarzen Kaffee.",
+    "exampleRu": "Он пьёт чёрный кофе.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_11",
+    "level": "A1",
+    "word": "Bahnhof",
+    "pos": "n.",
+    "ru": "вокзал",
+    "example": "Der Zug hält am Hauptbahnhof.",
+    "exampleRu": "Поезд останавливается на главном вокзале.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_12",
+    "level": "A1",
+    "word": "Tisch",
+    "pos": "n.",
+    "ru": "стол",
+    "example": "Die Lampe steht auf dem Tisch.",
+    "exampleRu": "Лампа стоит на столе.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_13",
+    "level": "A1",
+    "word": "Schule",
+    "pos": "n.",
+    "ru": "школа",
+    "example": "Die Schule beginnt um acht Uhr.",
+    "exampleRu": "Школа начинается в восемь.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_14",
+    "level": "A1",
+    "word": "Freund",
+    "pos": "n.",
+    "ru": "друг",
+    "example": "Mein Freund wohnt in Hamburg.",
+    "exampleRu": "Мой друг живёт в Гамбурге.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_15",
+    "level": "A1",
+    "word": "Arbeit",
+    "pos": "n.",
+    "ru": "работа",
+    "example": "Die Arbeit macht mir Spaß.",
+    "exampleRu": "Работа приносит мне удовольствие.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_16",
+    "level": "A1",
+    "word": "Stadt",
+    "pos": "n.",
+    "ru": "город",
+    "example": "Berlin ist eine große Stadt.",
+    "exampleRu": "Берлин — большой город.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_17",
+    "level": "A1",
+    "word": "Mädchen",
+    "pos": "n.",
+    "ru": "девочка",
+    "example": "Das Mädchen spielt Klavier.",
+    "exampleRu": "Девочка играет на пианино.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_18",
+    "level": "A1",
+    "word": "kaufen",
+    "pos": "v.",
+    "ru": "покупать",
+    "example": "Wir kaufen frisches Obst.",
+    "exampleRu": "Мы покупаем свежие фрукты."
+  },
+  {
+    "id": "de_19",
+    "level": "A1",
+    "word": "lernen",
+    "pos": "v.",
+    "ru": "учиться / учить",
+    "example": "Sie lernt jeden Tag Deutsch.",
+    "exampleRu": "Она учит немецкий каждый день."
+  },
+  {
+    "id": "de_20",
+    "level": "A1",
+    "word": "wohnen",
+    "pos": "v.",
+    "ru": "проживать",
+    "example": "Wo wohnen Sie jetzt?",
+    "exampleRu": "Где вы сейчас живёте?"
+  },
+  {
+    "id": "de_21",
+    "level": "A2",
+    "word": "Zeitung",
+    "pos": "n.",
+    "ru": "газета",
+    "example": "Morgens lese ich die Zeitung.",
+    "exampleRu": "Утром я читаю газету.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_22",
+    "level": "A2",
+    "word": "Flughafen",
+    "pos": "n.",
+    "ru": "аэропорт",
+    "example": "Der Bus fährt zum Flughafen.",
+    "exampleRu": "Автобус едет в аэропорт.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_23",
+    "level": "A2",
+    "word": "Termin",
+    "pos": "n.",
+    "ru": "запись / встреча",
+    "example": "Ich habe morgen einen Termin.",
+    "exampleRu": "У меня завтра встреча.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_24",
+    "level": "A2",
+    "word": "Erfahrung",
+    "pos": "n.",
+    "ru": "опыт",
+    "example": "Sie hat viel Erfahrung im Design.",
+    "exampleRu": "У неё большой опыт в дизайне.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_25",
+    "level": "A2",
+    "word": "Urlaub",
+    "pos": "n.",
+    "ru": "отпуск",
+    "example": "Im Juli fahren wir in den Urlaub.",
+    "exampleRu": "В июле мы едем в отпуск.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_26",
+    "level": "A2",
+    "word": "aufstehen",
+    "pos": "v.",
+    "ru": "вставать",
+    "example": "Ich stehe früh auf.",
+    "exampleRu": "Я рано встаю."
+  },
+  {
+    "id": "de_27",
+    "level": "A2",
+    "word": "einkaufen",
+    "pos": "v.",
+    "ru": "делать покупки",
+    "example": "Samstags kaufen wir zusammen ein.",
+    "exampleRu": "По субботам мы закупаемся вместе."
+  },
+  {
+    "id": "de_28",
+    "level": "A2",
+    "word": "fahren",
+    "pos": "v.",
+    "ru": "ехать",
+    "example": "Er ist mit dem Zug gefahren.",
+    "exampleRu": "Он поехал на поезде.",
+    "verbForms": "fuhr / ist gefahren"
+  },
+  {
+    "id": "de_29",
+    "level": "A2",
+    "word": "Gesundheit",
+    "pos": "n.",
+    "ru": "здоровье",
+    "example": "Gesundheit ist am wichtigsten.",
+    "exampleRu": "Здоровье важнее всего.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_30",
+    "level": "A2",
+    "word": "Rechnung",
+    "pos": "n.",
+    "ru": "счёт",
+    "example": "Die Rechnung, bitte!",
+    "exampleRu": "Счёт, пожалуйста!",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_31",
+    "level": "B1",
+    "word": "Meinung",
+    "pos": "n.",
+    "ru": "мнение",
+    "example": "Meiner Meinung nach ist das richtig.",
+    "exampleRu": "По моему мнению, это верно.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_32",
+    "level": "B1",
+    "word": "Umwelt",
+    "pos": "n.",
+    "ru": "окружающая среда",
+    "example": "Wir müssen die Umwelt schützen.",
+    "exampleRu": "Мы должны защищать природу.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_33",
+    "level": "B1",
+    "word": "Vorteil",
+    "pos": "n.",
+    "ru": "преимущество",
+    "example": "Das hat einen klaren Vorteil.",
+    "exampleRu": "У этого есть явное преимущество.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_34",
+    "level": "B1",
+    "word": "Entscheidung",
+    "pos": "n.",
+    "ru": "решение",
+    "example": "Das war eine gute Entscheidung.",
+    "exampleRu": "Это было хорошее решение.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_35",
+    "level": "B1",
+    "word": "verschieben",
+    "pos": "v.",
+    "ru": "переносить (срок)",
+    "example": "Können wir den Termin verschieben?",
+    "exampleRu": "Можем перенести встречу?"
+  },
+  {
+    "id": "de_36",
+    "level": "B1",
+    "word": "obwohl",
+    "pos": "conj.",
+    "ru": "хотя",
+    "example": "Obwohl es kalt ist, laufen wir.",
+    "exampleRu": "Хотя холодно, мы бегаем."
+  },
+  {
+    "id": "de_37",
+    "level": "B1",
+    "word": "zuverlässig",
+    "pos": "adj.",
+    "ru": "надёжный",
+    "example": "Der Service ist sehr zuverlässig.",
+    "exampleRu": "Сервис очень надёжный."
+  },
+  {
+    "id": "de_38",
+    "level": "B1",
+    "word": "Miete",
+    "pos": "n.",
+    "ru": "арендная плата",
+    "example": "Die Miete steigt jedes Jahr.",
+    "exampleRu": "Аренда растёт каждый год.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_39",
+    "level": "B2",
+    "word": "Verantwortung",
+    "pos": "n.",
+    "ru": "ответственность",
+    "example": "Er übernimmt die Verantwortung.",
+    "exampleRu": "Он берёт на себя ответственность.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_40",
+    "level": "B2",
+    "word": "Voraussetzung",
+    "pos": "n.",
+    "ru": "предпосылка / условие",
+    "example": "Das ist eine wichtige Voraussetzung.",
+    "exampleRu": "Это важное условие.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_41",
+    "level": "B2",
+    "word": "beeinflussen",
+    "pos": "v.",
+    "ru": "влиять",
+    "example": "Schlaf beeinflusst die Konzentration.",
+    "exampleRu": "Сон влияет на концентрацию."
+  },
+  {
+    "id": "de_42",
+    "level": "B2",
+    "word": "Wirtschaft",
+    "pos": "n.",
+    "ru": "экономика",
+    "example": "Die Wirtschaft wächst langsam.",
+    "exampleRu": "Экономика растёт медленно.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_43",
+    "level": "B2",
+    "word": "allerdings",
+    "pos": "adv.",
+    "ru": "однако / впрочем",
+    "example": "Es ist schön, allerdings teuer.",
+    "exampleRu": "Красиво, впрочем дорого."
+  },
+  {
+    "id": "de_44",
+    "level": "B2",
+    "word": "Wettbewerb",
+    "pos": "n.",
+    "ru": "конкуренция / конкурс",
+    "example": "Der Wettbewerb wird stärker.",
+    "exampleRu": "Конкуренция усиливается.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_45",
+    "level": "C1",
+    "word": "Auseinandersetzung",
+    "pos": "n.",
+    "ru": "разбор / полемика",
+    "example": "Eine sachliche Auseinandersetzung hilft.",
+    "exampleRu": "Деловой разбор помогает.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_46",
+    "level": "C1",
+    "word": "Nachhaltigkeit",
+    "pos": "n.",
+    "ru": "устойчивость",
+    "example": "Nachhaltigkeit steht im Fokus.",
+    "exampleRu": "Устойчивость в центре внимания.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_47",
+    "level": "C1",
+    "word": "bedürfen",
+    "pos": "v.",
+    "ru": "требовать / нуждаться в (Gen.)",
+    "example": "Das bedarf einer Prüfung.",
+    "exampleRu": "Это требует проверки."
+  },
+  {
+    "id": "de_48",
+    "level": "C1",
+    "word": "unabdingbar",
+    "pos": "adj.",
+    "ru": "неотъемлемый / обязательный",
+    "example": "Transparenz ist unabdingbar.",
+    "exampleRu": "Прозрачность обязательна."
+  },
+  {
+    "id": "de_49",
+    "level": "A0",
+    "word": "ja",
+    "pos": "part.",
+    "ru": "да",
+    "example": "Ja, ich verstehe.",
+    "exampleRu": "Да, я понимаю."
+  },
+  {
+    "id": "de_50",
+    "level": "A0",
+    "word": "nein",
+    "pos": "part.",
+    "ru": "нет",
+    "example": "Nein, danke.",
+    "exampleRu": "Нет, спасибо."
+  },
+  {
+    "id": "de_51",
+    "level": "A0",
+    "word": "bitte",
+    "pos": "part.",
+    "ru": "пожалуйста",
+    "example": "Einen Tee, bitte.",
+    "exampleRu": "Чай, пожалуйста."
+  },
+  {
+    "id": "de_52",
+    "level": "A0",
+    "word": "Mutter",
+    "pos": "n.",
+    "ru": "мама",
+    "example": "Meine Mutter ist Ärztin.",
+    "exampleRu": "Моя мама врач.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_53",
+    "level": "A0",
+    "word": "Vater",
+    "pos": "n.",
+    "ru": "папа",
+    "example": "Mein Vater kocht gern.",
+    "exampleRu": "Мой папа любит готовить.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_54",
+    "level": "A0",
+    "word": "Name",
+    "pos": "n.",
+    "ru": "имя / фамилия",
+    "example": "Wie ist Ihr Name?",
+    "exampleRu": "Как ваше имя?",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_55",
+    "level": "A0",
+    "word": "Tag",
+    "pos": "n.",
+    "ru": "день",
+    "example": "Guten Tag!",
+    "exampleRu": "Добрый день!",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_56",
+    "level": "A0",
+    "word": "Nacht",
+    "pos": "n.",
+    "ru": "ночь",
+    "example": "Gute Nacht!",
+    "exampleRu": "Спокойной ночи!",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_57",
+    "level": "A0",
+    "word": "Jahr",
+    "pos": "n.",
+    "ru": "год",
+    "example": "Dieses Jahr reise ich viel.",
+    "exampleRu": "В этом году я много путешествую.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_58",
+    "level": "A0",
+    "word": "gut",
+    "pos": "adj.",
+    "ru": "хороший",
+    "example": "Das ist eine gute Idee.",
+    "exampleRu": "Это хорошая идея."
+  },
+  {
+    "id": "de_59",
+    "level": "A0",
+    "word": "klein",
+    "pos": "adj.",
+    "ru": "маленький",
+    "example": "Das Zimmer ist klein.",
+    "exampleRu": "Комната маленькая."
+  },
+  {
+    "id": "de_60",
+    "level": "A0",
+    "word": "groß",
+    "pos": "adj.",
+    "ru": "большой",
+    "example": "Die Wohnung ist groß.",
+    "exampleRu": "Квартира большая."
+  },
+  {
+    "id": "de_61",
+    "level": "A1",
+    "word": "Apfel",
+    "pos": "n.",
+    "ru": "яблоко",
+    "example": "Der Apfel ist frisch.",
+    "exampleRu": "Яблоко свежее.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_62",
+    "level": "A1",
+    "word": "Milch",
+    "pos": "n.",
+    "ru": "молоко",
+    "example": "Ich kaufe Milch im Laden.",
+    "exampleRu": "Я покупаю молоко в магазине.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_63",
+    "level": "A1",
+    "word": "Tee",
+    "pos": "n.",
+    "ru": "чай",
+    "example": "Möchtest du heißen Tee?",
+    "exampleRu": "Хочешь горячего чая?",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_64",
+    "level": "A1",
+    "word": "Zug",
+    "pos": "n.",
+    "ru": "поезд",
+    "example": "Der Zug kommt pünktlich.",
+    "exampleRu": "Поезд приходит вовремя.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_65",
+    "level": "A1",
+    "word": "Straße",
+    "pos": "n.",
+    "ru": "улица",
+    "example": "Wo ist diese Straße?",
+    "exampleRu": "Где эта улица?",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_66",
+    "level": "A1",
+    "word": "Zimmer",
+    "pos": "n.",
+    "ru": "комната",
+    "example": "Mein Zimmer ist hell.",
+    "exampleRu": "Моя комната светлая.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_67",
+    "level": "A1",
+    "word": "Woche",
+    "pos": "n.",
+    "ru": "неделя",
+    "example": "Nächste Woche habe ich frei.",
+    "exampleRu": "На следующей неделе я свободен.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_68",
+    "level": "A1",
+    "word": "Stunde",
+    "pos": "n.",
+    "ru": "час",
+    "example": "Der Kurs dauert eine Stunde.",
+    "exampleRu": "Занятие длится час.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_69",
+    "level": "A1",
+    "word": "Geld",
+    "pos": "n.",
+    "ru": "деньги",
+    "example": "Ich habe kein Geld dabei.",
+    "exampleRu": "У меня с собой нет денег.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_70",
+    "level": "A1",
+    "word": "sprechen",
+    "pos": "v.",
+    "ru": "говорить",
+    "example": "Wir sprechen Deutsch.",
+    "exampleRu": "Мы говорим по-немецки."
+  },
+  {
+    "id": "de_71",
+    "level": "A1",
+    "word": "lesen",
+    "pos": "v.",
+    "ru": "читать",
+    "example": "Er liest jeden Abend.",
+    "exampleRu": "Он читает каждый вечер."
+  },
+  {
+    "id": "de_72",
+    "level": "A1",
+    "word": "schreiben",
+    "pos": "v.",
+    "ru": "писать",
+    "example": "Ich schreibe eine E-Mail.",
+    "exampleRu": "Я пишу письмо."
+  },
+  {
+    "id": "de_73",
+    "level": "A1",
+    "word": "verstehen",
+    "pos": "v.",
+    "ru": "понимать",
+    "example": "Verstehen Sie die Frage?",
+    "exampleRu": "Вы понимаете вопрос?"
+  },
+  {
+    "id": "de_74",
+    "level": "A1",
+    "word": "machen",
+    "pos": "v.",
+    "ru": "делать",
+    "example": "Was machst du heute?",
+    "exampleRu": "Что ты делаешь сегодня?"
+  },
+  {
+    "id": "de_75",
+    "level": "A1",
+    "word": "helfen",
+    "pos": "v.",
+    "ru": "помогать",
+    "example": "Kannst du mir helfen?",
+    "exampleRu": "Можешь мне помочь?"
+  },
+  {
+    "id": "de_76",
+    "level": "A1",
+    "word": "trinken",
+    "pos": "v.",
+    "ru": "пить",
+    "example": "Sie trinkt gern Wasser.",
+    "exampleRu": "Она любит пить воду."
+  },
+  {
+    "id": "de_77",
+    "level": "A1",
+    "word": "essen",
+    "pos": "v.",
+    "ru": "есть",
+    "example": "Wir essen zusammen.",
+    "exampleRu": "Мы едим вместе."
+  },
+  {
+    "id": "de_78",
+    "level": "A1",
+    "word": "suchen",
+    "pos": "v.",
+    "ru": "искать",
+    "example": "Ich suche meinen Schlüssel.",
+    "exampleRu": "Я ищу свой ключ."
+  },
+  {
+    "id": "de_79",
+    "level": "A1",
+    "word": "finden",
+    "pos": "v.",
+    "ru": "находить",
+    "example": "Ich finde das wichtig.",
+    "exampleRu": "Я считаю это важным."
+  },
+  {
+    "id": "de_80",
+    "level": "A1",
+    "word": "schön",
+    "pos": "adj.",
+    "ru": "красивый",
+    "example": "Ein schöner Tag!",
+    "exampleRu": "Прекрасный день!"
+  },
+  {
+    "id": "de_81",
+    "level": "A1",
+    "word": "schnell",
+    "pos": "adj.",
+    "ru": "быстрый",
+    "example": "Der Bus ist schnell.",
+    "exampleRu": "Автобус быстрый."
+  },
+  {
+    "id": "de_82",
+    "level": "A2",
+    "word": "Wetter",
+    "pos": "n.",
+    "ru": "погода",
+    "example": "Das Wetter wird besser.",
+    "exampleRu": "Погода улучшается.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_83",
+    "level": "A2",
+    "word": "Reise",
+    "pos": "n.",
+    "ru": "поездка",
+    "example": "Gute Reise!",
+    "exampleRu": "Хорошей поездки!",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_84",
+    "level": "A2",
+    "word": "Koffer",
+    "pos": "n.",
+    "ru": "чемодан",
+    "example": "Mein Koffer ist schwer.",
+    "exampleRu": "Мой чемодан тяжёлый.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_85",
+    "level": "A2",
+    "word": "Ticket",
+    "pos": "n.",
+    "ru": "билет",
+    "example": "Wo kaufe ich das Ticket?",
+    "exampleRu": "Где купить билет?",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_86",
+    "level": "A2",
+    "word": "Arzt",
+    "pos": "n.",
+    "ru": "врач",
+    "example": "Ich gehe zum Arzt.",
+    "exampleRu": "Я иду к врачу.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_87",
+    "level": "A2",
+    "word": "Sprache",
+    "pos": "n.",
+    "ru": "язык",
+    "example": "Jede Sprache öffnet Türen.",
+    "exampleRu": "Каждый язык открывает двери.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_88",
+    "level": "A2",
+    "word": "Frage",
+    "pos": "n.",
+    "ru": "вопрос",
+    "example": "Darf ich eine Frage stellen?",
+    "exampleRu": "Можно задать вопрос?",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_89",
+    "level": "A2",
+    "word": "Antwort",
+    "pos": "n.",
+    "ru": "ответ",
+    "example": "Danke für die Antwort.",
+    "exampleRu": "Спасибо за ответ.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_90",
+    "level": "A2",
+    "word": "anrufen",
+    "pos": "v.",
+    "ru": "звонить",
+    "example": "Ich rufe dich morgen an.",
+    "exampleRu": "Я позвоню тебе завтра."
+  },
+  {
+    "id": "de_91",
+    "level": "A2",
+    "word": "vergessen",
+    "pos": "v.",
+    "ru": "забывать",
+    "example": "Vergiss deinen Pass nicht!",
+    "exampleRu": "Не забудь паспорт!"
+  },
+  {
+    "id": "de_92",
+    "level": "A2",
+    "word": "erklären",
+    "pos": "v.",
+    "ru": "объяснять",
+    "example": "Können Sie das erklären?",
+    "exampleRu": "Можете это объяснить?"
+  },
+  {
+    "id": "de_93",
+    "level": "A2",
+    "word": "wichtig",
+    "pos": "adj.",
+    "ru": "важный",
+    "example": "Schlaf ist sehr wichtig.",
+    "exampleRu": "Сон очень важен."
+  },
+  {
+    "id": "de_94",
+    "level": "A2",
+    "word": "einfach",
+    "pos": "adj.",
+    "ru": "простой",
+    "example": "Die Aufgabe ist einfach.",
+    "exampleRu": "Задание простое."
+  },
+  {
+    "id": "de_95",
+    "level": "A2",
+    "word": "teuer",
+    "pos": "adj.",
+    "ru": "дорогой",
+    "example": "Das Hotel ist zu teuer.",
+    "exampleRu": "Отель слишком дорогой."
+  },
+  {
+    "id": "de_96",
+    "level": "A2",
+    "word": "billig",
+    "pos": "adj.",
+    "ru": "дешёвый",
+    "example": "Die Fahrkarte ist billig.",
+    "exampleRu": "Билет недорогой."
+  },
+  {
+    "id": "de_97",
+    "level": "B1",
+    "word": "Beispiel",
+    "pos": "n.",
+    "ru": "пример",
+    "example": "Zum Beispiel hier.",
+    "exampleRu": "Например, здесь.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_98",
+    "level": "B1",
+    "word": "Zukunft",
+    "pos": "n.",
+    "ru": "будущее",
+    "example": "Ich plane meine Zukunft.",
+    "exampleRu": "Я планирую будущее.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_99",
+    "level": "B1",
+    "word": "Erfolg",
+    "pos": "n.",
+    "ru": "успех",
+    "example": "Viel Erfolg bei der Prüfung!",
+    "exampleRu": "Успехов на экзамене!",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_100",
+    "level": "B1",
+    "word": "Problem",
+    "pos": "n.",
+    "ru": "проблема",
+    "example": "Wir lösen das Problem.",
+    "exampleRu": "Мы решим проблему.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_101",
+    "level": "B1",
+    "word": "Möglichkeit",
+    "pos": "n.",
+    "ru": "возможность",
+    "example": "Das ist eine gute Möglichkeit.",
+    "exampleRu": "Это хорошая возможность.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_102",
+    "level": "B1",
+    "word": "Gefühl",
+    "pos": "n.",
+    "ru": "чувство",
+    "example": "Ich habe ein gutes Gefühl.",
+    "exampleRu": "У меня хорошее предчувствие.",
+    "article": "das",
+    "gender": "n"
+  },
+  {
+    "id": "de_103",
+    "level": "B1",
+    "word": "erreichen",
+    "pos": "v.",
+    "ru": "достигать",
+    "example": "Wir erreichen unser Ziel.",
+    "exampleRu": "Мы достигнем цели."
+  },
+  {
+    "id": "de_104",
+    "level": "B1",
+    "word": "verbessern",
+    "pos": "v.",
+    "ru": "улучшать",
+    "example": "Ich möchte mein Deutsch verbessern.",
+    "exampleRu": "Хочу улучшить немецкий."
+  },
+  {
+    "id": "de_105",
+    "level": "B1",
+    "word": "entscheiden",
+    "pos": "v.",
+    "ru": "решать",
+    "example": "Entscheide ruhig.",
+    "exampleRu": "Решай спокойно."
+  },
+  {
+    "id": "de_106",
+    "level": "B1",
+    "word": "entwickeln",
+    "pos": "v.",
+    "ru": "развивать / разрабатывать",
+    "example": "Wir entwickeln eine App.",
+    "exampleRu": "Мы разрабатываем приложение."
+  },
+  {
+    "id": "de_107",
+    "level": "B1",
+    "word": "sicher",
+    "pos": "adj.",
+    "ru": "уверенный / безопасный",
+    "example": "Bist du dir sicher?",
+    "exampleRu": "Ты уверен?"
+  },
+  {
+    "id": "de_108",
+    "level": "B1",
+    "word": "notwendig",
+    "pos": "adj.",
+    "ru": "необходимый",
+    "example": "Eine Pause ist notwendig.",
+    "exampleRu": "Перерыв необходим."
+  },
+  {
+    "id": "de_109",
+    "level": "B2",
+    "word": "Zusammenhang",
+    "pos": "n.",
+    "ru": "связь / контекст",
+    "example": "Im Zusammenhang damit…",
+    "exampleRu": "В связи с этим…",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_110",
+    "level": "B2",
+    "word": "Forschung",
+    "pos": "n.",
+    "ru": "исследование",
+    "example": "Die Forschung bestätigt das.",
+    "exampleRu": "Исследование это подтверждает.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_111",
+    "level": "B2",
+    "word": "Fortschritt",
+    "pos": "n.",
+    "ru": "прогресс",
+    "example": "Ein sichtbarer Fortschritt.",
+    "exampleRu": "Заметный прогресс.",
+    "article": "der",
+    "gender": "m"
+  },
+  {
+    "id": "de_112",
+    "level": "B2",
+    "word": "Herausforderung",
+    "pos": "n.",
+    "ru": "вызов",
+    "example": "Eine spannende Herausforderung.",
+    "exampleRu": "Интересный вызов.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_113",
+    "level": "B2",
+    "word": "berücksichtigen",
+    "pos": "v.",
+    "ru": "учитывать",
+    "example": "Wir berücksichtigen alle Risiken.",
+    "exampleRu": "Мы учитываем все риски."
+  },
+  {
+    "id": "de_114",
+    "level": "B2",
+    "word": "überzeugen",
+    "pos": "v.",
+    "ru": "убеждать",
+    "example": "Die Argumente überzeugen mich.",
+    "exampleRu": "Аргументы меня убеждают."
+  },
+  {
+    "id": "de_115",
+    "level": "B2",
+    "word": "effizient",
+    "pos": "adj.",
+    "ru": "эффективный",
+    "example": "Ein effizientes Team.",
+    "exampleRu": "Эффективная команда."
+  },
+  {
+    "id": "de_116",
+    "level": "C1",
+    "word": "Erkenntnis",
+    "pos": "n.",
+    "ru": "вывод / инсайт",
+    "example": "Eine wertvolle Erkenntnis.",
+    "exampleRu": "Ценный вывод.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_117",
+    "level": "C1",
+    "word": "Maßnahme",
+    "pos": "n.",
+    "ru": "мера",
+    "example": "Gezielte Maßnahmen ergreifen.",
+    "exampleRu": "Принять целевые меры.",
+    "article": "die",
+    "gender": "f"
+  },
+  {
+    "id": "de_118",
+    "level": "C1",
+    "word": "differenziert",
+    "pos": "adj.",
+    "ru": "взвешенный / тонкий",
+    "example": "Eine differenzierte Analyse.",
+    "exampleRu": "Взвешенный анализ."
+  },
+  {
+    "id": "de_119",
+    "level": "C1",
+    "word": "gewährleisten",
+    "pos": "v.",
+    "ru": "гарантировать / обеспечивать",
+    "example": "Qualität gewährleisten.",
+    "exampleRu": "Обеспечивать качество."
+  }
+]

@@ -1,0 +1,1081 @@
+[
+  {
+    "id": "fr_1",
+    "level": "A0",
+    "word": "Bonjour",
+    "pos": "interj.",
+    "ru": "здравствуйте",
+    "example": "Bonjour, comment allez-vous ?",
+    "exampleRu": "Здравствуйте, как ваши дела?"
+  },
+  {
+    "id": "fr_2",
+    "level": "A0",
+    "word": "Merci",
+    "pos": "interj.",
+    "ru": "спасибо",
+    "example": "Merci pour votre aide !",
+    "exampleRu": "Спасибо за вашу помощь!"
+  },
+  {
+    "id": "fr_3",
+    "level": "A0",
+    "word": "eau",
+    "pos": "n.",
+    "ru": "вода",
+    "example": "Un verre d’eau, s’il vous plaît.",
+    "exampleRu": "Стакан воды, пожалуйста.",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_4",
+    "level": "A0",
+    "word": "pain",
+    "pos": "n.",
+    "ru": "хлеб",
+    "example": "Le pain français est délicieux.",
+    "exampleRu": "Французский хлеб вкусный.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_5",
+    "level": "A0",
+    "word": "livre",
+    "pos": "n.",
+    "ru": "книга",
+    "example": "Ce livre est facile à lire.",
+    "exampleRu": "Эта книга легко читается.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_6",
+    "level": "A0",
+    "word": "maison",
+    "pos": "n.",
+    "ru": "дом",
+    "example": "Nous habitons une petite maison.",
+    "exampleRu": "Мы живём в маленьком доме.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_7",
+    "level": "A0",
+    "word": "chat",
+    "pos": "n.",
+    "ru": "кот",
+    "example": "Le chat dort sur le canapé.",
+    "exampleRu": "Кот спит на диване.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_8",
+    "level": "A0",
+    "word": "ville",
+    "pos": "n.",
+    "ru": "город",
+    "example": "Lyon est une belle ville.",
+    "exampleRu": "Лион — красивый город.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_9",
+    "level": "A1",
+    "word": "temps",
+    "pos": "n.",
+    "ru": "время / погода",
+    "example": "Je n’ai pas le temps.",
+    "exampleRu": "У меня нет времени.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_10",
+    "level": "A1",
+    "word": "café",
+    "pos": "n.",
+    "ru": "кофе / кафе",
+    "example": "Je prends un café noir.",
+    "exampleRu": "Я беру чёрный кофе.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_11",
+    "level": "A1",
+    "word": "gare",
+    "pos": "n.",
+    "ru": "вокзал",
+    "example": "La gare est près d’ici.",
+    "exampleRu": "Вокзал рядом отсюда.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_12",
+    "level": "A1",
+    "word": "travail",
+    "pos": "n.",
+    "ru": "работа",
+    "example": "Mon travail est intéressant.",
+    "exampleRu": "Моя работа интересная.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_13",
+    "level": "A1",
+    "word": "ami",
+    "pos": "n.",
+    "ru": "друг",
+    "example": "C’est un ami fidèle.",
+    "exampleRu": "Это верный друг.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_14",
+    "level": "A1",
+    "word": "parler",
+    "pos": "v.",
+    "ru": "говорить",
+    "example": "Je parle un peu français.",
+    "exampleRu": "Я немного говорю по-французски."
+  },
+  {
+    "id": "fr_15",
+    "level": "A1",
+    "word": "manger",
+    "pos": "v.",
+    "ru": "есть",
+    "example": "Nous mangeons ensemble.",
+    "exampleRu": "Мы едим вместе."
+  },
+  {
+    "id": "fr_16",
+    "level": "A1",
+    "word": "apprendre",
+    "pos": "v.",
+    "ru": "учить",
+    "example": "J’apprends vite cette leçon.",
+    "exampleRu": "Я быстро усваиваю этот урок."
+  },
+  {
+    "id": "fr_17",
+    "level": "A1",
+    "word": "voiture",
+    "pos": "n.",
+    "ru": "машина",
+    "example": "La voiture est devant l’école.",
+    "exampleRu": "Машина стоит перед школой.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_18",
+    "level": "A1",
+    "word": "bureau",
+    "pos": "n.",
+    "ru": "офис / письменный стол",
+    "example": "Je travaille au bureau le mardi.",
+    "exampleRu": "Я работаю в офисе по вторникам.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_19",
+    "level": "A2",
+    "word": "voyage",
+    "pos": "n.",
+    "ru": "путешествие",
+    "example": "Bon voyage à tous !",
+    "exampleRu": "Счастливого пути всем!",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_20",
+    "level": "A2",
+    "word": "billet",
+    "pos": "n.",
+    "ru": "билет",
+    "example": "J’ai réservé mon billet en ligne.",
+    "exampleRu": "Я забронировал билет онлайн.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_21",
+    "level": "A2",
+    "word": "semaine",
+    "pos": "n.",
+    "ru": "неделя",
+    "example": "La semaine prochaine je pars.",
+    "exampleRu": "На следующей неделе я уезжаю.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_22",
+    "level": "A2",
+    "word": "partir",
+    "pos": "v.",
+    "ru": "уезжать",
+    "example": "Il est parti hier matin.",
+    "exampleRu": "Он уехал вчера утром."
+  },
+  {
+    "id": "fr_23",
+    "level": "A2",
+    "word": "arriver",
+    "pos": "v.",
+    "ru": "прибывать",
+    "example": "Le train arrive à midi.",
+    "exampleRu": "Поезд прибывает в полдень."
+  },
+  {
+    "id": "fr_24",
+    "level": "A2",
+    "word": "santé",
+    "pos": "n.",
+    "ru": "здоровье",
+    "example": "La santé passe avant tout.",
+    "exampleRu": "Здоровье превыше всего.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_25",
+    "level": "A2",
+    "word": "problème",
+    "pos": "n.",
+    "ru": "проблема",
+    "example": "Il n’y a aucun problème.",
+    "exampleRu": "Нет никакой проблемы.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_26",
+    "level": "A2",
+    "word": "chambre",
+    "pos": "n.",
+    "ru": "комната",
+    "example": "La chambre est lumineuse.",
+    "exampleRu": "Комната светлая.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_27",
+    "level": "B1",
+    "word": "avis",
+    "pos": "n.",
+    "ru": "мнение",
+    "example": "À mon avis, c’est une bonne idée.",
+    "exampleRu": "На мой взгляд, это хорошая идея.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_28",
+    "level": "B1",
+    "word": "solution",
+    "pos": "n.",
+    "ru": "решение",
+    "example": "Cherchons une solution simple.",
+    "exampleRu": "Поищем простое решение.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_29",
+    "level": "B1",
+    "word": "environnement",
+    "pos": "n.",
+    "ru": "окружающая среда",
+    "example": "Protéger l’environnement est vital.",
+    "exampleRu": "Защищать природу жизненно важно.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_30",
+    "level": "B1",
+    "word": "cependant",
+    "pos": "adv.",
+    "ru": "однако",
+    "example": "Le plan est clair, cependant risqué.",
+    "exampleRu": "План ясен, однако рискован."
+  },
+  {
+    "id": "fr_31",
+    "level": "B1",
+    "word": "réussir",
+    "pos": "v.",
+    "ru": "преуспеть / сдать",
+    "example": "Elle a réussi son examen.",
+    "exampleRu": "Она успешно сдала экзамен."
+  },
+  {
+    "id": "fr_32",
+    "level": "B1",
+    "word": "liberté",
+    "pos": "n.",
+    "ru": "свобода",
+    "example": "La liberté d’expression compte.",
+    "exampleRu": "Свобода слова важна.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_33",
+    "level": "B2",
+    "word": "défi",
+    "pos": "n.",
+    "ru": "вызов / задача",
+    "example": "C’est un défi passionnant.",
+    "exampleRu": "Это увлекательный вызов.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_34",
+    "level": "B2",
+    "word": "enjeu",
+    "pos": "n.",
+    "ru": "ставка / ключевой вопрос",
+    "example": "Les enjeux sont considérables.",
+    "exampleRu": "Ставки весьма высоки.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_35",
+    "level": "B2",
+    "word": "néanmoins",
+    "pos": "adv.",
+    "ru": "тем не менее",
+    "example": "Néanmoins, nous devons agir vite.",
+    "exampleRu": "Тем не менее нужно действовать быстро."
+  },
+  {
+    "id": "fr_36",
+    "level": "B2",
+    "word": "fiable",
+    "pos": "adj.",
+    "ru": "надёжный",
+    "example": "Cette source est très fiable.",
+    "exampleRu": "Этот источник очень надёжен."
+  },
+  {
+    "id": "fr_37",
+    "level": "C1",
+    "word": "nuance",
+    "pos": "n.",
+    "ru": "оттенок / нюанс",
+    "example": "Saisissez la nuance de ce mot.",
+    "exampleRu": "Уловите нюанс этого слова.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_38",
+    "level": "C1",
+    "word": "incontournable",
+    "pos": "adj.",
+    "ru": "незаменимый / обязательный",
+    "example": "C’est un ouvrage incontournable.",
+    "exampleRu": "Это обязательный труд."
+  },
+  {
+    "id": "fr_39",
+    "level": "C1",
+    "word": "en revanche",
+    "pos": "phr.",
+    "ru": "зато / напротив",
+    "example": "En revanche, le coût baisse.",
+    "exampleRu": "Зато стоимость снижается."
+  },
+  {
+    "id": "fr_40",
+    "level": "C1",
+    "word": "pertinent",
+    "pos": "adj.",
+    "ru": "уместный / релевантный",
+    "example": "Votre remarque est pertinente.",
+    "exampleRu": "Ваше замечание уместно."
+  },
+  {
+    "id": "fr_41",
+    "level": "A0",
+    "word": "oui",
+    "pos": "part.",
+    "ru": "да",
+    "example": "Oui, bien sûr.",
+    "exampleRu": "Да, конечно."
+  },
+  {
+    "id": "fr_42",
+    "level": "A0",
+    "word": "non",
+    "pos": "part.",
+    "ru": "нет",
+    "example": "Non, pas maintenant.",
+    "exampleRu": "Нет, не сейчас."
+  },
+  {
+    "id": "fr_43",
+    "level": "A0",
+    "word": "bonsoir",
+    "pos": "interj.",
+    "ru": "добрый вечер",
+    "example": "Bonsoir à tous.",
+    "exampleRu": "Добрый вечер всем."
+  },
+  {
+    "id": "fr_44",
+    "level": "A0",
+    "word": "famille",
+    "pos": "n.",
+    "ru": "семья",
+    "example": "Ma famille vit à Nice.",
+    "exampleRu": "Моя семья живёт в Ницце.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_45",
+    "level": "A0",
+    "word": "jour",
+    "pos": "n.",
+    "ru": "день",
+    "example": "Chaque jour compte.",
+    "exampleRu": "Каждый день важен.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_46",
+    "level": "A0",
+    "word": "nuit",
+    "pos": "n.",
+    "ru": "ночь",
+    "example": "Bonne nuit !",
+    "exampleRu": "Спокойной ночи!",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_47",
+    "level": "A0",
+    "word": "an",
+    "pos": "n.",
+    "ru": "год",
+    "example": "J’ai vingt ans.",
+    "exampleRu": "Мне двадцать лет.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_48",
+    "level": "A0",
+    "word": "petit",
+    "pos": "adj.",
+    "ru": "маленький",
+    "example": "Un petit café.",
+    "exampleRu": "Маленький кофе."
+  },
+  {
+    "id": "fr_49",
+    "level": "A0",
+    "word": "grand",
+    "pos": "adj.",
+    "ru": "большой",
+    "example": "Une grande salle.",
+    "exampleRu": "Большой зал."
+  },
+  {
+    "id": "fr_50",
+    "level": "A0",
+    "word": "bon",
+    "pos": "adj.",
+    "ru": "хороший",
+    "example": "C’est très bon.",
+    "exampleRu": "Это очень вкусно / хорошо."
+  },
+  {
+    "id": "fr_51",
+    "level": "A1",
+    "word": "lait",
+    "pos": "n.",
+    "ru": "молоко",
+    "example": "Du lait chaud, merci.",
+    "exampleRu": "Тёплое молоко, спасибо.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_52",
+    "level": "A1",
+    "word": "thé",
+    "pos": "n.",
+    "ru": "чай",
+    "example": "Un thé vert.",
+    "exampleRu": "Зелёный чай.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_53",
+    "level": "A1",
+    "word": "fromage",
+    "pos": "n.",
+    "ru": "сыр",
+    "example": "Ce fromage est local.",
+    "exampleRu": "Этот сыр местный.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_54",
+    "level": "A1",
+    "word": "rue",
+    "pos": "n.",
+    "ru": "улица",
+    "example": "La rue est calme.",
+    "exampleRu": "Улица спокойная.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_55",
+    "level": "A1",
+    "word": "train",
+    "pos": "n.",
+    "ru": "поезд",
+    "example": "Le train part à dix heures.",
+    "exampleRu": "Поезд уходит в десять.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_56",
+    "level": "A1",
+    "word": "heure",
+    "pos": "n.",
+    "ru": "час",
+    "example": "Quelle heure est-il ?",
+    "exampleRu": "Который час?",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_57",
+    "level": "A1",
+    "word": "argent",
+    "pos": "n.",
+    "ru": "деньги",
+    "example": "Je paie en argent liquide.",
+    "exampleRu": "Я плачу наличными.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_58",
+    "level": "A1",
+    "word": "école",
+    "pos": "n.",
+    "ru": "школа",
+    "example": "L’école ouvre à huit heures.",
+    "exampleRu": "Школа открывается в восемь.",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_59",
+    "level": "A1",
+    "word": "question",
+    "pos": "n.",
+    "ru": "вопрос",
+    "example": "Bonne question !",
+    "exampleRu": "Хороший вопрос!",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_60",
+    "level": "A1",
+    "word": "réponse",
+    "pos": "n.",
+    "ru": "ответ",
+    "example": "J’attends ta réponse.",
+    "exampleRu": "Жду твоего ответа.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_61",
+    "level": "A1",
+    "word": "être",
+    "pos": "v.",
+    "ru": "быть",
+    "example": "Je suis prêt.",
+    "exampleRu": "Я готов."
+  },
+  {
+    "id": "fr_62",
+    "level": "A1",
+    "word": "avoir",
+    "pos": "v.",
+    "ru": "иметь",
+    "example": "Nous avons du temps.",
+    "exampleRu": "У нас есть время."
+  },
+  {
+    "id": "fr_63",
+    "level": "A1",
+    "word": "faire",
+    "pos": "v.",
+    "ru": "делать",
+    "example": "Que faites-vous ?",
+    "exampleRu": "Чем вы занимаетесь?"
+  },
+  {
+    "id": "fr_64",
+    "level": "A1",
+    "word": "aller",
+    "pos": "v.",
+    "ru": "идти / ехать",
+    "example": "Je vais à la gare.",
+    "exampleRu": "Я иду на вокзал."
+  },
+  {
+    "id": "fr_65",
+    "level": "A1",
+    "word": "lire",
+    "pos": "v.",
+    "ru": "читать",
+    "example": "Elle lit un roman.",
+    "exampleRu": "Она читает роман."
+  },
+  {
+    "id": "fr_66",
+    "level": "A1",
+    "word": "écrire",
+    "pos": "v.",
+    "ru": "писать",
+    "example": "J’écris une lettre.",
+    "exampleRu": "Я пишу письмо."
+  },
+  {
+    "id": "fr_67",
+    "level": "A1",
+    "word": "écouter",
+    "pos": "v.",
+    "ru": "слушать",
+    "example": "Écoutez ce dialogue.",
+    "exampleRu": "Послушайте этот диалог."
+  },
+  {
+    "id": "fr_68",
+    "level": "A1",
+    "word": "comprendre",
+    "pos": "v.",
+    "ru": "понимать",
+    "example": "Je comprends presque tout.",
+    "exampleRu": "Я понимаю почти всё."
+  },
+  {
+    "id": "fr_69",
+    "level": "A1",
+    "word": "vouloir",
+    "pos": "v.",
+    "ru": "хотеть",
+    "example": "Je voudrais un verre d’eau.",
+    "exampleRu": "Я хотел бы стакан воды."
+  },
+  {
+    "id": "fr_70",
+    "level": "A1",
+    "word": "pouvoir",
+    "pos": "v.",
+    "ru": "мочь",
+    "example": "Pouvez-vous répéter ?",
+    "exampleRu": "Можете повторить?"
+  },
+  {
+    "id": "fr_71",
+    "level": "A1",
+    "word": "vite",
+    "pos": "adv.",
+    "ru": "быстро",
+    "example": "Ne parlez pas trop vite.",
+    "exampleRu": "Не говорите слишком быстро."
+  },
+  {
+    "id": "fr_72",
+    "level": "A1",
+    "word": "beau",
+    "pos": "adj.",
+    "ru": "красивый",
+    "example": "Il fait beau aujourd’hui.",
+    "exampleRu": "Сегодня хорошая погода."
+  },
+  {
+    "id": "fr_73",
+    "level": "A2",
+    "word": "météo",
+    "pos": "n.",
+    "ru": "погода",
+    "example": "Regarde la météo.",
+    "exampleRu": "Посмотри прогноз погоды.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_74",
+    "level": "A2",
+    "word": "aéroport",
+    "pos": "n.",
+    "ru": "аэропорт",
+    "example": "L’aéroport est loin.",
+    "exampleRu": "Аэропорт далеко.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_75",
+    "level": "A2",
+    "word": "valise",
+    "pos": "n.",
+    "ru": "чемодан",
+    "example": "Ma valise est prête.",
+    "exampleRu": "Мой чемодан готов.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_76",
+    "level": "A2",
+    "word": "médecin",
+    "pos": "n.",
+    "ru": "врач",
+    "example": "Je dois voir un médecin.",
+    "exampleRu": "Мне нужно к врачу.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_77",
+    "level": "A2",
+    "word": "langue",
+    "pos": "n.",
+    "ru": "язык",
+    "example": "J’adore cette langue.",
+    "exampleRu": "Обожаю этот язык.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_78",
+    "level": "A2",
+    "word": "souvenir",
+    "pos": "n.",
+    "ru": "воспоминание / сувенир",
+    "example": "Un beau souvenir.",
+    "exampleRu": "Прекрасное воспоминание.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_79",
+    "level": "A2",
+    "word": "oublier",
+    "pos": "v.",
+    "ru": "забывать",
+    "example": "N’oublie pas ton passeport.",
+    "exampleRu": "Не забудь паспорт."
+  },
+  {
+    "id": "fr_80",
+    "level": "A2",
+    "word": "choisir",
+    "pos": "v.",
+    "ru": "выбирать",
+    "example": "Choisissez la bonne option.",
+    "exampleRu": "Выберите верный вариант."
+  },
+  {
+    "id": "fr_81",
+    "level": "A2",
+    "word": "expliquer",
+    "pos": "v.",
+    "ru": "объяснять",
+    "example": "Pouvez-vous m’expliquer ?",
+    "exampleRu": "Можете мне объяснить?"
+  },
+  {
+    "id": "fr_82",
+    "level": "A2",
+    "word": "important",
+    "pos": "adj.",
+    "ru": "важный",
+    "example": "C’est un point important.",
+    "exampleRu": "Это важный пункт."
+  },
+  {
+    "id": "fr_83",
+    "level": "A2",
+    "word": "simple",
+    "pos": "adj.",
+    "ru": "простой",
+    "example": "Une règle simple.",
+    "exampleRu": "Простое правило."
+  },
+  {
+    "id": "fr_84",
+    "level": "A2",
+    "word": "cher",
+    "pos": "adj.",
+    "ru": "дорогой",
+    "example": "Ce restaurant est cher.",
+    "exampleRu": "Этот ресторан дорогой."
+  },
+  {
+    "id": "fr_85",
+    "level": "A2",
+    "word": "ensemble",
+    "pos": "adv.",
+    "ru": "вместе",
+    "example": "Nous travaillons ensemble.",
+    "exampleRu": "Мы работаем вместе."
+  },
+  {
+    "id": "fr_86",
+    "level": "B1",
+    "word": "exemple",
+    "pos": "n.",
+    "ru": "пример",
+    "example": "Par exemple, ici.",
+    "exampleRu": "Например, здесь.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_87",
+    "level": "B1",
+    "word": "avenir",
+    "pos": "n.",
+    "ru": "будущее",
+    "example": "Je pense à l’avenir.",
+    "exampleRu": "Я думаю о будущем.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_88",
+    "level": "B1",
+    "word": "succès",
+    "pos": "n.",
+    "ru": "успех",
+    "example": "C’est un grand succès.",
+    "exampleRu": "Это большой успех.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_89",
+    "level": "B1",
+    "word": "idée",
+    "pos": "n.",
+    "ru": "идея",
+    "example": "Excellente idée !",
+    "exampleRu": "Отличная идея!",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_90",
+    "level": "B1",
+    "word": "habitude",
+    "pos": "n.",
+    "ru": "привычка",
+    "example": "Une bonne habitude.",
+    "exampleRu": "Хорошая привычка.",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_91",
+    "level": "B1",
+    "word": "expérience",
+    "pos": "n.",
+    "ru": "опыт",
+    "example": "Une expérience utile.",
+    "exampleRu": "Полезный опыт.",
+    "article": "l’",
+    "gender": "f"
+  },
+  {
+    "id": "fr_92",
+    "level": "B1",
+    "word": "améliorer",
+    "pos": "v.",
+    "ru": "улучшать",
+    "example": "J’améliore mon accent.",
+    "exampleRu": "Я улучшаю свой акцент."
+  },
+  {
+    "id": "fr_93",
+    "level": "B1",
+    "word": "décider",
+    "pos": "v.",
+    "ru": "решать",
+    "example": "Nous avons décidé d’attendre.",
+    "exampleRu": "Мы решили подождать."
+  },
+  {
+    "id": "fr_94",
+    "level": "B1",
+    "word": "développer",
+    "pos": "v.",
+    "ru": "развивать",
+    "example": "Développer un projet.",
+    "exampleRu": "Развивать проект."
+  },
+  {
+    "id": "fr_95",
+    "level": "B1",
+    "word": "atteindre",
+    "pos": "v.",
+    "ru": "достигать",
+    "example": "Atteindre son objectif.",
+    "exampleRu": "Достичь цели."
+  },
+  {
+    "id": "fr_96",
+    "level": "B1",
+    "word": "nécessaire",
+    "pos": "adj.",
+    "ru": "необходимый",
+    "example": "Le repos est nécessaire.",
+    "exampleRu": "Отдых необходим."
+  },
+  {
+    "id": "fr_97",
+    "level": "B2",
+    "word": "contexte",
+    "pos": "n.",
+    "ru": "контекст",
+    "example": "Dans ce contexte…",
+    "exampleRu": "В этом контексте…",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_98",
+    "level": "B2",
+    "word": "recherche",
+    "pos": "n.",
+    "ru": "исследование",
+    "example": "La recherche avance.",
+    "exampleRu": "Исследование продвигается.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_99",
+    "level": "B2",
+    "word": "progrès",
+    "pos": "n.",
+    "ru": "прогресс",
+    "example": "Un net progrès.",
+    "exampleRu": "Заметный прогресс.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_100",
+    "level": "B2",
+    "word": "avantage",
+    "pos": "n.",
+    "ru": "преимущество",
+    "example": "Un avantage réel.",
+    "exampleRu": "Реальное преимущество.",
+    "article": "l’",
+    "gender": "m"
+  },
+  {
+    "id": "fr_101",
+    "level": "B2",
+    "word": "considérer",
+    "pos": "v.",
+    "ru": "считать / рассматривать",
+    "example": "Je considère cette option.",
+    "exampleRu": "Я рассматриваю этот вариант."
+  },
+  {
+    "id": "fr_102",
+    "level": "B2",
+    "word": "convaincre",
+    "pos": "v.",
+    "ru": "убеждать",
+    "example": "Ses preuves convainquent.",
+    "exampleRu": "Его доводы убеждают."
+  },
+  {
+    "id": "fr_103",
+    "level": "B2",
+    "word": "efficace",
+    "pos": "adj.",
+    "ru": "эффективный",
+    "example": "Une méthode efficace.",
+    "exampleRu": "Эффективный метод."
+  },
+  {
+    "id": "fr_104",
+    "level": "C1",
+    "word": "constat",
+    "pos": "n.",
+    "ru": "наблюдение / вывод",
+    "example": "Un constat lucide.",
+    "exampleRu": "Трезвый вывод.",
+    "article": "le",
+    "gender": "m"
+  },
+  {
+    "id": "fr_105",
+    "level": "C1",
+    "word": "mesure",
+    "pos": "n.",
+    "ru": "мера",
+    "example": "Prendre des mesures.",
+    "exampleRu": "Принять меры.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "fr_106",
+    "level": "C1",
+    "word": "garantir",
+    "pos": "v.",
+    "ru": "гарантировать",
+    "example": "Garantir la qualité.",
+    "exampleRu": "Гарантировать качество."
+  },
+  {
+    "id": "fr_107",
+    "level": "C1",
+    "word": "durable",
+    "pos": "adj.",
+    "ru": "устойчивый / долговечный",
+    "example": "Un modèle durable.",
+    "exampleRu": "Устойчивая модель."
+  }
+]

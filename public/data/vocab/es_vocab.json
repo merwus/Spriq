@@ -1,0 +1,1020 @@
+[
+  {
+    "id": "es_1",
+    "level": "A0",
+    "word": "¡Hola!",
+    "pos": "interj.",
+    "ru": "привет",
+    "example": "¡Hola! ¿Cómo estás?",
+    "exampleRu": "Привет! Как дела?"
+  },
+  {
+    "id": "es_2",
+    "level": "A0",
+    "word": "gracias",
+    "pos": "interj.",
+    "ru": "спасибо",
+    "example": "¡Muchas gracias por todo!",
+    "exampleRu": "Большое спасибо за всё!"
+  },
+  {
+    "id": "es_3",
+    "level": "A0",
+    "word": "agua",
+    "pos": "n.",
+    "ru": "вода",
+    "example": "Necesito agua fría.",
+    "exampleRu": "Мне нужна холодная вода.",
+    "article": "el",
+    "gender": "f"
+  },
+  {
+    "id": "es_4",
+    "level": "A0",
+    "word": "casa",
+    "pos": "n.",
+    "ru": "дом",
+    "example": "La casa está cerca del mar.",
+    "exampleRu": "Дом находится у моря.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_5",
+    "level": "A0",
+    "word": "libro",
+    "pos": "n.",
+    "ru": "книга",
+    "example": "Este libro es muy útil.",
+    "exampleRu": "Эта книга очень полезная.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_6",
+    "level": "A0",
+    "word": "pan",
+    "pos": "n.",
+    "ru": "хлеб",
+    "example": "Compramos pan fresco.",
+    "exampleRu": "Мы покупаем свежий хлеб.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_7",
+    "level": "A0",
+    "word": "ciudad",
+    "pos": "n.",
+    "ru": "город",
+    "example": "La ciudad es tranquila.",
+    "exampleRu": "Город спокойный.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_8",
+    "level": "A0",
+    "word": "problema",
+    "pos": "n.",
+    "ru": "проблема",
+    "example": "El problema tiene solución.",
+    "exampleRu": "У проблемы есть решение.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_9",
+    "level": "A1",
+    "word": "tiempo",
+    "pos": "n.",
+    "ru": "время / погода",
+    "example": "No tengo tiempo ahora.",
+    "exampleRu": "У меня сейчас нет времени.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_10",
+    "level": "A1",
+    "word": "amigo",
+    "pos": "n.",
+    "ru": "друг",
+    "example": "Mi amigo vive en Valencia.",
+    "exampleRu": "Мой друг живёт в Валенсии.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_11",
+    "level": "A1",
+    "word": "trabajo",
+    "pos": "n.",
+    "ru": "работа",
+    "example": "Empiezo el trabajo a las nueve.",
+    "exampleRu": "Я начинаю работу в девять.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_12",
+    "level": "A1",
+    "word": "estación",
+    "pos": "n.",
+    "ru": "вокзал / станция",
+    "example": "La estación está a la izquierda.",
+    "exampleRu": "Вокзал находится слева.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_13",
+    "level": "A1",
+    "word": "hablar",
+    "pos": "v.",
+    "ru": "говорить",
+    "example": "Quiero hablar español con fluidez.",
+    "exampleRu": "Я хочу свободно говорить по-испански."
+  },
+  {
+    "id": "es_14",
+    "level": "A1",
+    "word": "vivir",
+    "pos": "v.",
+    "ru": "жить",
+    "example": "Vivimos en un barrio bonito.",
+    "exampleRu": "Мы живём в красивом районе."
+  },
+  {
+    "id": "es_15",
+    "level": "A1",
+    "word": "comer",
+    "pos": "v.",
+    "ru": "есть",
+    "example": "Comemos a las dos.",
+    "exampleRu": "Мы обедаем в два."
+  },
+  {
+    "id": "es_16",
+    "level": "A1",
+    "word": "idioma",
+    "pos": "n.",
+    "ru": "язык",
+    "example": "El español es un idioma hermoso.",
+    "exampleRu": "Испанский — красивый язык.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_17",
+    "level": "A2",
+    "word": "viaje",
+    "pos": "n.",
+    "ru": "путешествие",
+    "example": "El viaje duró tres horas.",
+    "exampleRu": "Поездка длилась три часа.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_18",
+    "level": "A2",
+    "word": "cuenta",
+    "pos": "n.",
+    "ru": "счёт",
+    "example": "La cuenta, por favor.",
+    "exampleRu": "Счёт, пожалуйста.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_19",
+    "level": "A2",
+    "word": "ayer",
+    "pos": "adv.",
+    "ru": "вчера",
+    "example": "Ayer fui al teatro.",
+    "exampleRu": "Вчера я ходил в театр."
+  },
+  {
+    "id": "es_20",
+    "level": "A2",
+    "word": "salud",
+    "pos": "n.",
+    "ru": "здоровье",
+    "example": "La salud es lo primero.",
+    "exampleRu": "Здоровье — прежде всего.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_21",
+    "level": "A2",
+    "word": "mañana",
+    "pos": "adv.",
+    "ru": "завтра / утро",
+    "example": "Nos vemos mañana por la mañana.",
+    "exampleRu": "Увидимся завтра утром."
+  },
+  {
+    "id": "es_22",
+    "level": "A2",
+    "word": "descubrir",
+    "pos": "v.",
+    "ru": "открывать / узнавать",
+    "example": "Descubrimos un lugar nuevo.",
+    "exampleRu": "Мы открыли новое место."
+  },
+  {
+    "id": "es_23",
+    "level": "B1",
+    "word": "opinión",
+    "pos": "n.",
+    "ru": "мнение",
+    "example": "En mi opinión, vale la pena.",
+    "exampleRu": "По-моему, это стоит того.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_24",
+    "level": "B1",
+    "word": "ventaja",
+    "pos": "n.",
+    "ru": "преимущество",
+    "example": "Es una gran ventaja.",
+    "exampleRu": "Это большое преимущество.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_25",
+    "level": "B1",
+    "word": "lograr",
+    "pos": "v.",
+    "ru": "достигать",
+    "example": "Logramos terminar a tiempo.",
+    "exampleRu": "Нам удалось закончить вовремя."
+  },
+  {
+    "id": "es_26",
+    "level": "B1",
+    "word": "sin embargo",
+    "pos": "phr.",
+    "ru": "однако",
+    "example": "Sin embargo, el riesgo sigue ahí.",
+    "exampleRu": "Однако риск всё ещё есть."
+  },
+  {
+    "id": "es_27",
+    "level": "B1",
+    "word": "medio ambiente",
+    "pos": "n.",
+    "ru": "окружающая среда",
+    "example": "Cuidamos el medio ambiente.",
+    "exampleRu": "Мы бережём окружающую среду.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_28",
+    "level": "B1",
+    "word": "costumbre",
+    "pos": "n.",
+    "ru": "привычка / обычай",
+    "example": "Es una costumbre local.",
+    "exampleRu": "Это местный обычай.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_29",
+    "level": "B2",
+    "word": "desafío",
+    "pos": "n.",
+    "ru": "вызов",
+    "example": "Afrontamos un nuevo desafío.",
+    "exampleRu": "Мы стоим перед новым вызовом.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_30",
+    "level": "B2",
+    "word": "imprescindible",
+    "pos": "adj.",
+    "ru": "незаменимый / необходимый",
+    "example": "El descanso es imprescindible.",
+    "exampleRu": "Отдых необходим."
+  },
+  {
+    "id": "es_31",
+    "level": "B2",
+    "word": "aprovechar",
+    "pos": "v.",
+    "ru": "воспользоваться",
+    "example": "Aprovecha esta oportunidad.",
+    "exampleRu": "Воспользуйся этой возможностью."
+  },
+  {
+    "id": "es_32",
+    "level": "B2",
+    "word": "no obstante",
+    "pos": "phr.",
+    "ru": "тем не менее",
+    "example": "No obstante, seguimos avanzando.",
+    "exampleRu": "Тем не менее мы продолжаем двигаться."
+  },
+  {
+    "id": "es_33",
+    "level": "C1",
+    "word": "matiz",
+    "pos": "n.",
+    "ru": "нюанс / оттенок",
+    "example": "Cada palabra guarda un matiz.",
+    "exampleRu": "Каждое слово хранит оттенок.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_34",
+    "level": "C1",
+    "word": "sostenible",
+    "pos": "adj.",
+    "ru": "устойчивый",
+    "example": "Buscamos un modelo sostenible.",
+    "exampleRu": "Мы ищем устойчивую модель."
+  },
+  {
+    "id": "es_35",
+    "level": "C1",
+    "word": "conviene",
+    "pos": "v.",
+    "ru": "следует / целесообразно",
+    "example": "Conviene revisar los datos.",
+    "exampleRu": "Целесообразно перепроверить данные."
+  },
+  {
+    "id": "es_36",
+    "level": "C1",
+    "word": "enfoque",
+    "pos": "n.",
+    "ru": "подход / фокус",
+    "example": "Este enfoque resulta eficaz.",
+    "exampleRu": "Этот подход оказывается эффективным.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_37",
+    "level": "A0",
+    "word": "sí",
+    "pos": "part.",
+    "ru": "да",
+    "example": "Sí, claro.",
+    "exampleRu": "Да, конечно."
+  },
+  {
+    "id": "es_38",
+    "level": "A0",
+    "word": "no",
+    "pos": "part.",
+    "ru": "нет",
+    "example": "No, gracias.",
+    "exampleRu": "Нет, спасибо."
+  },
+  {
+    "id": "es_39",
+    "level": "A0",
+    "word": "por favor",
+    "pos": "phr.",
+    "ru": "пожалуйста",
+    "example": "Un café, por favor.",
+    "exampleRu": "Кофе, пожалуйста."
+  },
+  {
+    "id": "es_40",
+    "level": "A0",
+    "word": "familia",
+    "pos": "n.",
+    "ru": "семья",
+    "example": "Mi familia vive en Sevilla.",
+    "exampleRu": "Моя семья живёт в Севилье.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_41",
+    "level": "A0",
+    "word": "día",
+    "pos": "n.",
+    "ru": "день",
+    "example": "¡Buenos días!",
+    "exampleRu": "Доброе утро!",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_42",
+    "level": "A0",
+    "word": "noche",
+    "pos": "n.",
+    "ru": "ночь",
+    "example": "¡Buenas noches!",
+    "exampleRu": "Спокойной ночи!",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_43",
+    "level": "A0",
+    "word": "año",
+    "pos": "n.",
+    "ru": "год",
+    "example": "Este año aprendo español.",
+    "exampleRu": "В этом году я учу испанский.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_44",
+    "level": "A0",
+    "word": "bueno",
+    "pos": "adj.",
+    "ru": "хороший",
+    "example": "Un buen libro.",
+    "exampleRu": "Хорошая книга."
+  },
+  {
+    "id": "es_45",
+    "level": "A0",
+    "word": "grande",
+    "pos": "adj.",
+    "ru": "большой",
+    "example": "Una ciudad grande.",
+    "exampleRu": "Большой город."
+  },
+  {
+    "id": "es_46",
+    "level": "A0",
+    "word": "pequeño",
+    "pos": "adj.",
+    "ru": "маленький",
+    "example": "Un pueblo pequeño.",
+    "exampleRu": "Маленький городок."
+  },
+  {
+    "id": "es_47",
+    "level": "A1",
+    "word": "leche",
+    "pos": "n.",
+    "ru": "молоко",
+    "example": "Café con leche.",
+    "exampleRu": "Кофе с молоком.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_48",
+    "level": "A1",
+    "word": "té",
+    "pos": "n.",
+    "ru": "чай",
+    "example": "Quiero un té caliente.",
+    "exampleRu": "Я хочу горячий чай.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_49",
+    "level": "A1",
+    "word": "calle",
+    "pos": "n.",
+    "ru": "улица",
+    "example": "La calle es larga.",
+    "exampleRu": "Улица длинная.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_50",
+    "level": "A1",
+    "word": "tren",
+    "pos": "n.",
+    "ru": "поезд",
+    "example": "El tren sale puntual.",
+    "exampleRu": "Поезд уходит вовремя.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_51",
+    "level": "A1",
+    "word": "hora",
+    "pos": "n.",
+    "ru": "час",
+    "example": "¿Qué hora es?",
+    "exampleRu": "Который час?",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_52",
+    "level": "A1",
+    "word": "dinero",
+    "pos": "n.",
+    "ru": "деньги",
+    "example": "No llevo dinero.",
+    "exampleRu": "У меня нет с собой денег.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_53",
+    "level": "A1",
+    "word": "escuela",
+    "pos": "n.",
+    "ru": "школа",
+    "example": "La escuela está cerca.",
+    "exampleRu": "Школа рядом.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_54",
+    "level": "A1",
+    "word": "pregunta",
+    "pos": "n.",
+    "ru": "вопрос",
+    "example": "Tengo una pregunta.",
+    "exampleRu": "У меня есть вопрос.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_55",
+    "level": "A1",
+    "word": "respuesta",
+    "pos": "n.",
+    "ru": "ответ",
+    "example": "Una respuesta clara.",
+    "exampleRu": "Ясный ответ.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_56",
+    "level": "A1",
+    "word": "ser",
+    "pos": "v.",
+    "ru": "быть (сущность)",
+    "example": "Soy estudiante.",
+    "exampleRu": "Я студент."
+  },
+  {
+    "id": "es_57",
+    "level": "A1",
+    "word": "estar",
+    "pos": "v.",
+    "ru": "быть (место/состояние)",
+    "example": "Estoy listo.",
+    "exampleRu": "Я готов."
+  },
+  {
+    "id": "es_58",
+    "level": "A1",
+    "word": "tener",
+    "pos": "v.",
+    "ru": "иметь",
+    "example": "Tenemos tiempo.",
+    "exampleRu": "У нас есть время."
+  },
+  {
+    "id": "es_59",
+    "level": "A1",
+    "word": "hacer",
+    "pos": "v.",
+    "ru": "делать",
+    "example": "¿Qué haces hoy?",
+    "exampleRu": "Что делаешь сегодня?"
+  },
+  {
+    "id": "es_60",
+    "level": "A1",
+    "word": "ir",
+    "pos": "v.",
+    "ru": "идти / ехать",
+    "example": "Voy al centro.",
+    "exampleRu": "Я иду в центр."
+  },
+  {
+    "id": "es_61",
+    "level": "A1",
+    "word": "leer",
+    "pos": "v.",
+    "ru": "читать",
+    "example": "Me gusta leer.",
+    "exampleRu": "Мне нравится читать."
+  },
+  {
+    "id": "es_62",
+    "level": "A1",
+    "word": "escribir",
+    "pos": "v.",
+    "ru": "писать",
+    "example": "Escribo un correo.",
+    "exampleRu": "Я пишу письмо."
+  },
+  {
+    "id": "es_63",
+    "level": "A1",
+    "word": "escuchar",
+    "pos": "v.",
+    "ru": "слушать",
+    "example": "Escucha la música.",
+    "exampleRu": "Послушай музыку."
+  },
+  {
+    "id": "es_64",
+    "level": "A1",
+    "word": "entender",
+    "pos": "v.",
+    "ru": "понимать",
+    "example": "¿Entiendes la frase?",
+    "exampleRu": "Ты понимаешь фразу?"
+  },
+  {
+    "id": "es_65",
+    "level": "A1",
+    "word": "querer",
+    "pos": "v.",
+    "ru": "хотеть",
+    "example": "Quiero practicar.",
+    "exampleRu": "Я хочу практиковаться."
+  },
+  {
+    "id": "es_66",
+    "level": "A1",
+    "word": "poder",
+    "pos": "v.",
+    "ru": "мочь",
+    "example": "¿Puedes ayudarme?",
+    "exampleRu": "Можешь помочь?"
+  },
+  {
+    "id": "es_67",
+    "level": "A1",
+    "word": "rápido",
+    "pos": "adv.",
+    "ru": "быстро",
+    "example": "Hablas muy rápido.",
+    "exampleRu": "Ты говоришь очень быстро."
+  },
+  {
+    "id": "es_68",
+    "level": "A1",
+    "word": "bonito",
+    "pos": "adj.",
+    "ru": "красивый",
+    "example": "¡Qué bonito lugar!",
+    "exampleRu": "Какое красивое место!"
+  },
+  {
+    "id": "es_69",
+    "level": "A2",
+    "word": "clima",
+    "pos": "n.",
+    "ru": "климат / погода",
+    "example": "El clima es agradable.",
+    "exampleRu": "Погода приятная.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_70",
+    "level": "A2",
+    "word": "aeropuerto",
+    "pos": "n.",
+    "ru": "аэропорт",
+    "example": "Llegamos al aeropuerto.",
+    "exampleRu": "Мы прибыли в аэропорт.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_71",
+    "level": "A2",
+    "word": "maleta",
+    "pos": "n.",
+    "ru": "чемодан",
+    "example": "Mi maleta es azul.",
+    "exampleRu": "Мой чемодан синий.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_72",
+    "level": "A2",
+    "word": "billete",
+    "pos": "n.",
+    "ru": "билет",
+    "example": "Compré un billete.",
+    "exampleRu": "Я купил билет.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_73",
+    "level": "A2",
+    "word": "médico",
+    "pos": "n.",
+    "ru": "врач",
+    "example": "Necesito un médico.",
+    "exampleRu": "Мне нужен врач.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_74",
+    "level": "A2",
+    "word": "olvidar",
+    "pos": "v.",
+    "ru": "забывать",
+    "example": "No olvides tu pasaporte.",
+    "exampleRu": "Не забудь паспорт."
+  },
+  {
+    "id": "es_75",
+    "level": "A2",
+    "word": "elegir",
+    "pos": "v.",
+    "ru": "выбирать",
+    "example": "Elige una opción.",
+    "exampleRu": "Выбери вариант."
+  },
+  {
+    "id": "es_76",
+    "level": "A2",
+    "word": "explicar",
+    "pos": "v.",
+    "ru": "объяснять",
+    "example": "¿Me puedes explicar?",
+    "exampleRu": "Можешь объяснить?"
+  },
+  {
+    "id": "es_77",
+    "level": "A2",
+    "word": "importante",
+    "pos": "adj.",
+    "ru": "важный",
+    "example": "Es muy importante.",
+    "exampleRu": "Это очень важно."
+  },
+  {
+    "id": "es_78",
+    "level": "A2",
+    "word": "fácil",
+    "pos": "adj.",
+    "ru": "лёгкий",
+    "example": "El ejercicio es fácil.",
+    "exampleRu": "Упражнение лёгкое."
+  },
+  {
+    "id": "es_79",
+    "level": "A2",
+    "word": "difícil",
+    "pos": "adj.",
+    "ru": "трудный",
+    "example": "Al principio es difícil.",
+    "exampleRu": "Сначала трудно."
+  },
+  {
+    "id": "es_80",
+    "level": "A2",
+    "word": "caro",
+    "pos": "adj.",
+    "ru": "дорогой",
+    "example": "Es demasiado caro.",
+    "exampleRu": "Это слишком дорого."
+  },
+  {
+    "id": "es_81",
+    "level": "A2",
+    "word": "juntos",
+    "pos": "adv.",
+    "ru": "вместе",
+    "example": "Aprendemos juntos.",
+    "exampleRu": "Мы учимся вместе."
+  },
+  {
+    "id": "es_82",
+    "level": "B1",
+    "word": "ejemplo",
+    "pos": "n.",
+    "ru": "пример",
+    "example": "Por ejemplo, aquí.",
+    "exampleRu": "Например, здесь.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_83",
+    "level": "B1",
+    "word": "futuro",
+    "pos": "n.",
+    "ru": "будущее",
+    "example": "Pienso en el futuro.",
+    "exampleRu": "Я думаю о будущем.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_84",
+    "level": "B1",
+    "word": "éxito",
+    "pos": "n.",
+    "ru": "успех",
+    "example": "¡Mucho éxito!",
+    "exampleRu": "Больших успехов!",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_85",
+    "level": "B1",
+    "word": "idea",
+    "pos": "n.",
+    "ru": "идея",
+    "example": "Buena idea.",
+    "exampleRu": "Хорошая идея.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_86",
+    "level": "B1",
+    "word": "experiencia",
+    "pos": "n.",
+    "ru": "опыт",
+    "example": "Tengo experiencia.",
+    "exampleRu": "У меня есть опыт.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_87",
+    "level": "B1",
+    "word": "mejorar",
+    "pos": "v.",
+    "ru": "улучшать",
+    "example": "Quiero mejorar mi nivel.",
+    "exampleRu": "Хочу улучшить уровень."
+  },
+  {
+    "id": "es_88",
+    "level": "B1",
+    "word": "decidir",
+    "pos": "v.",
+    "ru": "решать",
+    "example": "Decidimos empezar hoy.",
+    "exampleRu": "Мы решили начать сегодня."
+  },
+  {
+    "id": "es_89",
+    "level": "B1",
+    "word": "desarrollar",
+    "pos": "v.",
+    "ru": "развивать / создавать",
+    "example": "Desarrollar habilidades.",
+    "exampleRu": "Развивать навыки."
+  },
+  {
+    "id": "es_90",
+    "level": "B1",
+    "word": "alcanzar",
+    "pos": "v.",
+    "ru": "достигать",
+    "example": "Alcanzar una meta.",
+    "exampleRu": "Достичь цели."
+  },
+  {
+    "id": "es_91",
+    "level": "B1",
+    "word": "seguro",
+    "pos": "adj.",
+    "ru": "уверенный / безопасный",
+    "example": "Estoy seguro.",
+    "exampleRu": "Я уверен."
+  },
+  {
+    "id": "es_92",
+    "level": "B1",
+    "word": "necesario",
+    "pos": "adj.",
+    "ru": "необходимый",
+    "example": "Es necesario revisar.",
+    "exampleRu": "Нужно перепроверить."
+  },
+  {
+    "id": "es_93",
+    "level": "B2",
+    "word": "contexto",
+    "pos": "n.",
+    "ru": "контекст",
+    "example": "En este contexto…",
+    "exampleRu": "В этом контексте…",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_94",
+    "level": "B2",
+    "word": "investigación",
+    "pos": "n.",
+    "ru": "исследование",
+    "example": "Una investigación seria.",
+    "exampleRu": "Серьёзное исследование.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_95",
+    "level": "B2",
+    "word": "progreso",
+    "pos": "n.",
+    "ru": "прогресс",
+    "example": "Un progreso constante.",
+    "exampleRu": "Постоянный прогресс.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_96",
+    "level": "B2",
+    "word": "desarrollo",
+    "pos": "n.",
+    "ru": "развитие",
+    "example": "El desarrollo personal.",
+    "exampleRu": "Личное развитие.",
+    "article": "el",
+    "gender": "m"
+  },
+  {
+    "id": "es_97",
+    "level": "B2",
+    "word": "considerar",
+    "pos": "v.",
+    "ru": "считать / рассматривать",
+    "example": "Considero útil este plan.",
+    "exampleRu": "Считаю этот план полезным."
+  },
+  {
+    "id": "es_98",
+    "level": "B2",
+    "word": "convencer",
+    "pos": "v.",
+    "ru": "убеждать",
+    "example": "Me convence tu idea.",
+    "exampleRu": "Твоя идея меня убеждает."
+  },
+  {
+    "id": "es_99",
+    "level": "B2",
+    "word": "eficaz",
+    "pos": "adj.",
+    "ru": "эффективный",
+    "example": "Un método eficaz.",
+    "exampleRu": "Эффективный метод."
+  },
+  {
+    "id": "es_100",
+    "level": "C1",
+    "word": "conclusión",
+    "pos": "n.",
+    "ru": "вывод",
+    "example": "En conclusión…",
+    "exampleRu": "В заключение…",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_101",
+    "level": "C1",
+    "word": "medida",
+    "pos": "n.",
+    "ru": "мера",
+    "example": "Tomar medidas.",
+    "exampleRu": "Принять меры.",
+    "article": "la",
+    "gender": "f"
+  },
+  {
+    "id": "es_102",
+    "level": "C1",
+    "word": "garantizar",
+    "pos": "v.",
+    "ru": "гарантировать",
+    "example": "Garantizar la calidad.",
+    "exampleRu": "Гарантировать качество."
+  }
+]

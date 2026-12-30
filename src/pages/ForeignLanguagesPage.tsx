@@ -7,9 +7,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Compass,
-  Flame,
-  Globe,
-  Headphones,
   Heart,
   HelpCircle,
   Lock,
@@ -17,6 +14,7 @@ import {
   MicOff,
   RotateCcw,
   Search,
+  Settings2,
   Sparkles,
   Star,
   Volume2,
@@ -26,6 +24,17 @@ import {
 } from 'lucide-react';
 import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
 import { EnglishVocabLab } from '../components/EnglishVocabLab';
+import { GenericLanguagePage } from '../components/languages/GenericLanguagePage';
+import { LanguageHub } from '../components/languages/LanguageHub';
+import { LanguageReadingLab } from '../components/languages/LanguageReadingLab';
+import { LanguageWritingLab } from '../components/languages/LanguageWritingLab';
+import { CHINESE_PACK } from '../data/languages/chinesePack';
+import { ENGLISH_READINGS, ENGLISH_WRITINGS } from '../data/languages/englishExtraContent';
+import { FRENCH_PACK } from '../data/languages/frenchPack';
+import { GERMAN_PACK } from '../data/languages/germanPack';
+import { SPANISH_PACK } from '../data/languages/spanishPack';
+import type { WorldLangId, WorldLanguagePack } from '../data/languages/types';
+import { loadWorldLangProgress } from '../services/multiLangSrs';
 import {
   CEFR_ORDER,
   ENGLISH_UNITS,
@@ -72,6 +81,14 @@ import { saveLastLearningSpot } from '../services/resumeTracker';
 import type { ReviewQuality } from '../types';
 
 type InnerTab = 'path' | 'vocab' | 'dialogues' | 'grammar' | 'placement';
+type EnPracticeSub = 'dialogues' | 'reading' | 'writing';
+
+const OTHER_PACKS: Record<Exclude<WorldLangId, 'en'>, WorldLanguagePack> = {
+  de: GERMAN_PACK,
+  fr: FRENCH_PACK,
+  es: SPANISH_PACK,
+  zh: CHINESE_PACK,
+};
 
 const SELECTED_LANG_KEY = 'spriq_lang_selected_v1';
 
@@ -101,14 +118,35 @@ export function ForeignLanguagesPage({
   onLessonSolved,
   onToast,
 }: ForeignLanguagesPageProps) {
-  const [selectedLang, setSelectedLang] = useState<'en' | null>(() => {
+  const [selectedLang, setSelectedLang] = useState<WorldLangId | null>(() => {
     try {
-      return window.localStorage.getItem(SELECTED_LANG_KEY) === 'en' ? 'en' : null;
+      const v = window.localStorage.getItem(SELECTED_LANG_KEY);
+      if (v === 'en' || v === 'de' || v === 'fr' || v === 'es' || v === 'zh') return v;
+      return null;
     } catch {
       return null;
     }
   });
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
+  const [enPracticeSub, setEnPracticeSub] = useState<EnPracticeSub>('dialogues');
+  const [enSettingsOpen, setEnSettingsOpen] = useState(false);
+  const [showEnSkills, setShowEnSkills] = useState(false);
+  const [enCompletedReadings, setEnCompletedReadings] = useState<string[]>(() => {
+    try {
+      const r = window.localStorage.getItem('spriq_en_readings_v1');
+      return r ? (JSON.parse(r) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [enCompletedWritings, setEnCompletedWritings] = useState<string[]>(() => {
+    try {
+      const r = window.localStorage.getItem('spriq_en_writings_v1');
+      return r ? (JSON.parse(r) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [progress, setProgress] = useState<EnglishProgressState>(() =>
     loadEnglishProgress(),
   );
@@ -299,7 +337,6 @@ export function ForeignLanguagesPage({
   }
 
   const completedCount = Object.keys(progress.completedLessons).length;
-  const overallPct = Math.round((completedCount / TOTAL_ENGLISH_LESSONS) * 100);
   const currentLevelIdx = Math.min(ENGLISH_UNITS.length - 1, Math.max(0, progress.unlockedUnitIndex));
   const currentLevelUnit = ENGLISH_UNITS[currentLevelIdx] ?? ENGLISH_UNITS[0];
   const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap), [srsMap]);
@@ -500,104 +537,50 @@ export function ForeignLanguagesPage({
       .filter((entry) => entry.rules.length > 0);
   }, [grammarFilter, grammarQuery]);
 
-  // ========== 1. Экран выбора языка ==========
+  // ========== 1. Экран выбора из 5 языков ==========
   if (!selectedLang) {
+    const otherStats = (['de', 'fr', 'es', 'zh'] as const).reduce(
+      (acc, id) => {
+        const pack = OTHER_PACKS[id];
+        const prog = loadWorldLangProgress(id, pack.meta.accents[0].code);
+        const total = pack.units.reduce((s, u) => s + u.lessons.length, 0);
+        acc[id] = { done: Object.keys(prog.completedLessons).length, total };
+        return acc;
+      },
+      {} as Record<Exclude<WorldLangId, 'en'>, { done: number; total: number }>,
+    );
+
     return (
-      <div>
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">Языки</h1>
-            <p className="page-subtitle">
-              Комплексное обучение с нуля до свободного владения: частотный словарь на 8 501 слово,
-              интервальное повторение SM-2, 4-навыковые спринты, диалоги и справочник грамматики.
-            </p>
-          </div>
-        </div>
+      <LanguageHub
+        enLessonsDone={completedCount}
+        enLessonsTotal={TOTAL_ENGLISH_LESSONS}
+        otherStats={otherStats}
+        onSelect={(langId) => {
+          setSelectedLang(langId);
+          const name = langId === 'en' ? 'Английский язык' : OTHER_PACKS[langId].meta.name;
+          saveLastLearningSpot({
+            route: 'learning',
+            learningSection: 'languages',
+            label: name,
+            subtitle:
+              langId === 'en'
+                ? `Уровень ${currentLevelUnit.cefr} • ${completedCount}/${TOTAL_ENGLISH_LESSONS} уроков`
+                : `${OTHER_PACKS[langId].meta.frameworkLabel}`,
+          });
+        }}
+      />
+    );
+  }
 
-        <div className="grid-2" style={{ gap: 16 }}>
-          <button
-            type="button"
-            className="card card-interactive"
-            onClick={() => {
-              setSelectedLang('en');
-              saveLastLearningSpot({
-                route: 'learning',
-                learningSection: 'languages',
-                label: 'Английский язык',
-                subtitle: `Уровень ${currentLevelUnit.cefr} • ${completedCount}/${TOTAL_ENGLISH_LESSONS} уроков`,
-              });
-            }}
-            style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 14,
-                  background: 'var(--accent-soft)',
-                  border: '1px solid var(--accent-border)',
-                  color: 'var(--accent)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: 16,
-                }}
-              >
-                EN
-              </div>
-              <span className="badge badge-accent mono">A0 → C2 • {manifest.total.toLocaleString('ru-RU')} слов</span>
-            </div>
-
-            <div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Английский язык</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                По 1 020–1 450 слов на каждой ступени CEFR, адаптивные сессии SM-2, аудирование,
-                теневое повторение диалогов с микрофоном, {TOTAL_ENGLISH_LESSONS} структурных уроков
-                и тест уровня.
-              </div>
-            </div>
-
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
-                <span>Курс: {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков</span>
-                <span className="mono">{overallPct}% • {progress.xp} XP</span>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${overallPct}%` }} />
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-              <span>Открыть курс (уровень {currentLevelUnit.cefr})</span>
-              <ChevronRight size={16} />
-            </div>
-          </button>
-
-          <div
-            className="card"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              alignItems: 'flex-start',
-              gap: 10,
-              borderStyle: 'dashed',
-              opacity: 0.78,
-            }}
-          >
-            <div className="icon-box">
-              <Globe size={20} />
-            </div>
-            <div style={{ fontSize: 17, fontWeight: 700 }}>Другие языки — скоро</div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Архитектура ленивых CEFR-словарей, SM-2 движка и диалогов готова к добавлению
-              испанского, немецкого, французского и китайского курсов.
-            </div>
-          </div>
-        </div>
-      </div>
+  // ========== 1b. Немецкий, французский, испанский, китайский ==========
+  if (selectedLang !== 'en') {
+    return (
+      <GenericLanguagePage
+        pack={OTHER_PACKS[selectedLang]}
+        onBack={() => setSelectedLang(null)}
+        onLessonSolved={onLessonSolved}
+        onToast={onToast}
+      />
     );
   }
 
@@ -1239,120 +1222,165 @@ export function ForeignLanguagesPage({
   ];
   const maxSkillVal = Math.max(20, ...skillEntries.map((s) => s.value));
 
+  const nextEnLesson = (() => {
+    for (const u of ENGLISH_UNITS) {
+      for (const l of u.lessons) {
+        if (progress.completedLessons[l.id] === undefined) return { unit: u, lesson: l };
+      }
+    }
+    return { unit: currentLevelUnit, lesson: currentLevelUnit.lessons[0] };
+  })();
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Шапка */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      {/* Спокойная 1-строчная шапка + 1 кнопка «Параметры» */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedLang(null)}>
             <ArrowLeft size={14} /> Все языки
           </button>
           <div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Английский язык</h1>
+            <h1 style={{ margin: 0, fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>Английский язык</h1>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              A0 → C2 • {manifest.total.toLocaleString('ru-RU')} слов • {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков
+              {currentLevelUnit.cefr} • {progress.streakDays} дн. • {completedCount}/{TOTAL_ENGLISH_LESSONS} уроков • {manifest.total.toLocaleString('ru-RU')} слов
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="badge badge-accent mono"><Sparkles size={12} /> {currentLevelUnit.cefr}</span>
-          <span className="badge badge-warning tabular"><Flame size={12} /> {progress.streakDays} дн.</span>
-          <span className="badge tabular">{progress.dailyXp}/{progress.dailyGoal} XP</span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm mono"
-            onClick={() =>
-              updateProgress((prev) => ({ ...prev, softHearts: !prev.softHearts }))
-            }
-            title="Режим без потери сердечек"
-          >
-            <Heart size={13} /> {progress.softHearts ? 'Без штрафов' : 'Сердечки'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm mono"
-            onClick={() =>
-              updateProgress((prev) => ({
-                ...prev,
-                accent: prev.accent === 'en-US' ? 'en-GB' : 'en-US',
-              }))
-            }
-          >
-            <Volume2 size={13} /> {progress.accent === 'en-US' ? 'US' : 'UK'}
-          </button>
-        </div>
-      </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setEnSettingsOpen((v) => !v)}
+          aria-expanded={enSettingsOpen}
+        >
+          <Settings2 size={14} /> Параметры
+        </button>
 
-      {/* Дневная цель + навыки + 3 умных запуска */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap' }}>Цель дня</span>
-          <div className="progress-track" style={{ flex: 1 }}>
-            <div className="progress-fill" style={{ width: `${dailyPct}%` }} />
-          </div>
-          <span className="badge mono">{dailyPct}%</span>
-        </div>
-
-        <div className="grid-4" style={{ gap: 10 }}>
-          {skillEntries.map((s) => (
-            <div key={s.label}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3 }}>
-                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{s.label}</span>
-                <span className="mono" style={{ color: 'var(--text-muted)' }}>{s.value}</span>
-              </div>
-              <div className="progress-track" style={{ height: 5 }}>
-                <div style={{ height: '100%', borderRadius: 999, width: `${Math.max(4, (s.value / maxSkillVal) * 100)}%`, background: s.color }} />
+        {enSettingsOpen && (
+          <div
+            className="card"
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: 'calc(100% + 6px)',
+              zIndex: 40,
+              width: 264,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              boxShadow: 'var(--shadow-md)',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>Акцент озвучки</div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {(['en-US', 'en-GB'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`btn btn-sm ${progress.accent === code ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => updateProgress((prev) => ({ ...prev, accent: code }))}
+                  >
+                    {code === 'en-US' ? 'US' : 'UK'}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-primary' : 'btn-secondary'}`}
-            style={srsSummary.due === 0 ? { opacity: 0.72 } : undefined}
-            disabled={launchingDynamic}
-            onClick={() => void launchDynamicSession('srs_review', currentLevelUnit.cefr)}
-          >
-            <Zap size={14} /> Умное повторение SRS ({srsSummary.due} к повтору)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-secondary' : 'btn-primary'}`}
-            disabled={launchingDynamic}
-            onClick={() => void launchDynamicSession('new_words', currentLevelUnit.cefr)}
-          >
-            <Sparkles size={14} /> Новые слова ({currentLevelUnit.cefr})
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={launchingDynamic}
-            onClick={() => void launchDynamicSession('level_sprint', currentLevelUnit.cefr)}
-          >
-            <Headphones size={14} /> 4-навыковый спринт ({currentLevelUnit.cefr})
-          </button>
-        </div>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
+              <span>Режим без потери сердечек</span>
+              <input
+                type="checkbox"
+                checked={progress.softHearts}
+                onChange={() => updateProgress((prev) => ({ ...prev, softHearts: !prev.softHearts }))}
+              />
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
+              <span>Показать шкалы навыков</span>
+              <input
+                type="checkbox"
+                checked={showEnSkills}
+                onChange={(e) => setShowEnSkills(e.target.checked)}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setEnSettingsOpen(false);
+                setInnerTab('placement');
+              }}
+            >
+              Пройти тест уровня
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Вкладки */}
+      {/* Спокойная карточка дня: 1 шкала + 1 главное действие */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 240px', minWidth: 200 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+              <span style={{ fontWeight: 700 }}>Цель дня: {progress.dailyXp} / {progress.dailyGoal} XP</span>
+              <span className="mono" style={{ color: 'var(--text-muted)' }}>{dailyPct}%</span>
+            </div>
+            <div className="progress-track" style={{ height: 6 }}>
+              <div className="progress-fill" style={{ width: `${dailyPct}%` }} />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={launchingDynamic}
+            onClick={() =>
+              srsSummary.due > 0
+                ? void launchDynamicSession('srs_review', currentLevelUnit.cefr)
+                : startLesson(nextEnLesson.unit, nextEnLesson.lesson)
+            }
+          >
+            {srsSummary.due > 0 ? (
+              <>
+                <Zap size={15} /> Повторить ({srsSummary.due})
+              </>
+            ) : (
+              <>
+                <Sparkles size={15} /> Продолжить: {nextEnLesson.lesson.title}
+              </>
+            )}
+          </button>
+        </div>
+
+        {showEnSkills && (
+          <div className="grid-4" style={{ gap: 10, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+            {skillEntries.map((s) => (
+              <div key={s.label}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3 }}>
+                  <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{s.label}</span>
+                  <span className="mono" style={{ color: 'var(--text-muted)' }}>{s.value}</span>
+                </div>
+                <div className="progress-track" style={{ height: 5 }}>
+                  <div style={{ height: '100%', borderRadius: 999, width: `${Math.max(4, (s.value / maxSkillVal) * 100)}%`, background: s.color }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Ровно 4 чистые вкладки */}
       <div className="segmented" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
         <button type="button" className={`segmented-btn ${innerTab === 'path' ? 'active' : ''}`} onClick={() => setInnerTab('path')}>
-          Путь обучения
+          Путь
         </button>
         <button type="button" className={`segmented-btn ${innerTab === 'vocab' ? 'active' : ''}`} onClick={() => setInnerTab('vocab')}>
           Словарь ({manifest.total.toLocaleString('ru-RU')})
         </button>
         <button type="button" className={`segmented-btn ${innerTab === 'dialogues' ? 'active' : ''}`} onClick={() => setInnerTab('dialogues')}>
-          Диалоги и речь
+          Практика
         </button>
         <button type="button" className={`segmented-btn ${innerTab === 'grammar' ? 'active' : ''}`} onClick={() => setInnerTab('grammar')}>
-          Справочник
-        </button>
-        <button type="button" className={`segmented-btn ${innerTab === 'placement' ? 'active' : ''}`} onClick={() => setInnerTab('placement')}>
-          Тест уровня
+          Грамматика
         </button>
       </div>
 
@@ -1395,18 +1423,7 @@ export function ForeignLanguagesPage({
                     <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>{unit.subtitle}</p>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {unitUnlocked && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ background: unit.color, borderColor: unit.color }}
-                        disabled={launchingDynamic}
-                        onClick={() => void launchDynamicSession('level_sprint', unit.cefr)}
-                      >
-                        <Zap size={13} /> Тренировать лексику
-                      </button>
-                    )}
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {!unitUnlocked && (
                       <button
                         type="button"
@@ -1419,11 +1436,11 @@ export function ForeignLanguagesPage({
                           onToast?.(`Ступень ${unit.cefr} открыта!`);
                         }}
                       >
-                        Открыть досрочно
+                        Открыть
                       </button>
                     )}
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGuideModalUnit(unit)}>
-                      <BookOpen size={14} /> Грамматика
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGuideModalUnit(unit)}>
+                      <BookOpen size={14} /> Правила
                     </button>
                   </div>
                 </div>
@@ -1507,21 +1524,94 @@ export function ForeignLanguagesPage({
         />
       )}
 
-      {/* ДИАЛОГИ И ТЕНЕВОЕ ПОВТОРЕНИЕ */}
+      {/* ПРАКТИКА: диалоги, чтение, письмо */}
       {innerTab === 'dialogues' && (
-        <EnglishDialoguesLab
-          accent={progress.accent}
-          onSpeakingReward={(xp) =>
-            updateProgress((prev) => ({
-              ...prev,
-              xp: prev.xp + xp,
-              dailyXp: prev.dailyXp + xp,
-              skillXp: { ...prev.skillXp, speaking: prev.skillXp.speaking + xp },
-              ...recordEnglishStudyStreak(prev),
-            }))
-          }
-          onToast={onToast}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${enPracticeSub === 'dialogues' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setEnPracticeSub('dialogues')}
+            >
+              Диалоги и речь (10)
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${enPracticeSub === 'reading' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setEnPracticeSub('reading')}
+            >
+              Чтение ({ENGLISH_READINGS.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${enPracticeSub === 'writing' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setEnPracticeSub('writing')}
+            >
+              Письмо ({ENGLISH_WRITINGS.length})
+            </button>
+          </div>
+
+          {enPracticeSub === 'dialogues' && (
+            <EnglishDialoguesLab
+              accent={progress.accent}
+              onSpeakingReward={(xp) =>
+                updateProgress((prev) => ({
+                  ...prev,
+                  xp: prev.xp + xp,
+                  dailyXp: prev.dailyXp + xp,
+                  skillXp: { ...prev.skillXp, speaking: prev.skillXp.speaking + xp },
+                  ...recordEnglishStudyStreak(prev),
+                }))
+              }
+              onToast={onToast}
+            />
+          )}
+
+          {enPracticeSub === 'reading' && (
+            <LanguageReadingLab
+              passages={ENGLISH_READINGS}
+              accentCode={progress.accent}
+              showReading={false}
+              completedIds={enCompletedReadings}
+              accentColor="#0b5d6b"
+              onComplete={(id) => {
+                setEnCompletedReadings((prev) => {
+                  const next = prev.includes(id) ? prev : [...prev, id];
+                  try { window.localStorage.setItem('spriq_en_readings_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  return next;
+                });
+                updateProgress((prev) => ({
+                  ...prev,
+                  xp: prev.xp + 25,
+                  dailyXp: prev.dailyXp + 25,
+                  ...recordEnglishStudyStreak(prev),
+                }));
+              }}
+            />
+          )}
+
+          {enPracticeSub === 'writing' && (
+            <LanguageWritingLab
+              prompts={ENGLISH_WRITINGS}
+              accentCode={progress.accent}
+              completedIds={enCompletedWritings}
+              accentColor="#0b5d6b"
+              onComplete={(id) => {
+                setEnCompletedWritings((prev) => {
+                  const next = prev.includes(id) ? prev : [...prev, id];
+                  try { window.localStorage.setItem('spriq_en_writings_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  return next;
+                });
+                updateProgress((prev) => ({
+                  ...prev,
+                  xp: prev.xp + 30,
+                  dailyXp: prev.dailyXp + 30,
+                  ...recordEnglishStudyStreak(prev),
+                }));
+              }}
+            />
+          )}
+        </div>
       )}
 
       {/* СПРАВОЧНИК ГРАММАТИКИ */}

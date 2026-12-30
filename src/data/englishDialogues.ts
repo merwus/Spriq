@@ -1,4 +1,5 @@
 import type { CefrLevel } from './englishTypes';
+import { ENGLISH_EXTRA_DIALOGUES } from './languages/englishExtraContent';
 
 export interface DialogueLine {
   speaker: 'A' | 'B';
@@ -145,4 +146,12 @@ export const ENGLISH_DIALOGUES: EnglishDialogue[] = [
       { speaker: 'B', name: 'Guest', en: 'Much as I admire their ambition, the salient lesson is pragmatic restraint: automate only what withstands scrutiny.', ru: 'Как бы я ни уважал их амбиции, главный урок — прагматичная сдержанность: автоматизировать лишь то, что выдерживает проверку.' },
     ],
   },
+  ...ENGLISH_EXTRA_DIALOGUES.map((d) => ({
+    id: d.id,
+    cefr: d.level as CefrLevel,
+    title: d.title,
+    situation: d.situation,
+    keyPhrases: d.keyPhrases.map((k) => ({ en: k.text, ru: k.ru })),
+    lines: d.lines.map((l) => ({ speaker: l.speaker, name: l.name, en: l.text, ru: l.ru })),
+  })),
 ];
