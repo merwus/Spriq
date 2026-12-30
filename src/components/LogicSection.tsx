@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CheckCircle2, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import {
   LOGIC_QUIZ_BANK,
   LOGIC_TYPE_META,
-  VERIFIED_SUDOKU_LIST,
   type LogicDifficulty,
   type LogicTaskType,
   type SudokuPuzzle,
 } from '../data/logicBank';
+import { generateSudoku9x9 } from '../services/sudokuGenerator';
 
 interface LogicSectionProps {
   onResult: (correct: boolean) => void;
@@ -65,9 +65,11 @@ function MatchStickChar({ ch }: { ch: string }) {
 function SudokuWidget({
   puzzle,
   onSolved,
+  onNewPuzzle,
 }: {
   puzzle: SudokuPuzzle;
   onSolved: (ok: boolean) => void;
+  onNewPuzzle: () => void;
 }) {
   const [board, setBoard] = useState<number[][]>(() => puzzle.initial.map((r) => [...r]));
   const [checked, setChecked] = useState<'idle' | 'ok' | 'err'>('idle');
@@ -81,23 +83,58 @@ function SudokuWidget({
     setChecked('idle');
   }
 
-  function getBoxDims(size: number): [number, number] {
-    if (size === 4) return [2, 2];
-    if (size === 6) return [2, 3];
-    return [3, 3];
-  }
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        if (!activeCell) return;
+        e.preventDefault();
+        const [r, c] = activeCell;
+        if (puzzle.initial[r][c] !== 0) return;
+        const n = Number(e.key);
+        setBoard((prev) =>
+          prev.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? n : v)) : row)),
+        );
+        setChecked('idle');
+      } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+        if (!activeCell) return;
+        const [r, c] = activeCell;
+        if (puzzle.initial[r][c] !== 0) return;
+        e.preventDefault();
+        setBoard((prev) =>
+          prev.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? 0 : v)) : row)),
+        );
+        setChecked('idle');
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setActiveCell((prev) => {
+          const [r, c] = prev ?? [0, 0];
+          if (e.key === 'ArrowUp') return [(r + 8) % 9, c];
+          if (e.key === 'ArrowDown') return [(r + 1) % 9, c];
+          if (e.key === 'ArrowLeft') return [r, (c + 8) % 9];
+          return [r, (c + 1) % 9];
+        });
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeCell, puzzle.initial]);
 
   function hasConflict(r: number, c: number, val: number): boolean {
     if (val === 0) return false;
-    for (let i = 0; i < puzzle.size; i++) {
+    for (let i = 0; i < 9; i++) {
       if (i !== c && board[r][i] === val) return true;
       if (i !== r && board[i][c] === val) return true;
     }
-    const [boxRows, boxCols] = getBoxDims(puzzle.size);
-    const startR = Math.floor(r / boxRows) * boxRows;
-    const startC = Math.floor(c / boxCols) * boxCols;
-    for (let rr = startR; rr < startR + boxRows; rr++) {
-      for (let cc = startC; cc < startC + boxCols; cc++) {
+    const startR = Math.floor(r / 3) * 3;
+    const startC = Math.floor(c / 3) * 3;
+    for (let rr = startR; rr < startR + 3; rr++) {
+      for (let cc = startC; cc < startC + 3; cc++) {
         if ((rr !== r || cc !== c) && board[rr][cc] === val) return true;
       }
     }
@@ -105,10 +142,10 @@ function SudokuWidget({
   }
 
   function checkBoard() {
-    for (let r = 0; r < puzzle.size; r++) {
-      for (let c = 0; c < puzzle.size; c++) {
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
         const val = board[r][c];
-        if (val === 0 || hasConflict(r, c, val)) {
+        if (val === 0 || hasConflict(r, c, val) || val !== puzzle.solution[r][c]) {
           setChecked('err');
           onSolved(false);
           return;
@@ -119,42 +156,63 @@ function SudokuWidget({
     onSolved(true);
   }
 
-  const [boxRows, boxCols] = getBoxDims(puzzle.size);
+  const emptyCount = board.flat().filter((v) => v === 0).length;
+  const activeVal = activeCell ? board[activeCell[0]][activeCell[1]] : 0;
+  const activeBoxR = activeCell ? Math.floor(activeCell[0] / 3) : -1;
+  const activeBoxC = activeCell ? Math.floor(activeCell[1] / 3) : -1;
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-        <div>
-          <span className="badge badge-accent" style={{ marginRight: 8 }}>Судоку</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="badge badge-accent">Судоку 9×9</span>
           <strong>{puzzle.title}</strong>
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          onClick={() => {
-            setBoard(puzzle.initial.map((r) => [...r]));
-            setChecked('idle');
-            setActiveCell(null);
-          }}
-        >
-          <RotateCcw size={13} /> Сбросить
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onNewPuzzle}
+          >
+            <RefreshCw size={13} /> Новое поле
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setBoard(puzzle.initial.map((r) => [...r]));
+              setChecked('idle');
+              setActiveCell(null);
+            }}
+          >
+            <RotateCcw size={13} /> Сбросить
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span className="badge mono">Дано чисел: {puzzle.cluesCount}</span>
+        <span className="badge mono">Пустых: {emptyCount}</span>
+        <span className="badge">{puzzle.solverNote}</span>
       </div>
 
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-        Заполните пустые клетки цифрами от 1 до {puzzle.size} без повторов в строках, столбцах и
-        блоках {boxRows}×{boxCols}.
+        Заполните пустые клетки цифрами от 1 до 9 без повторов в строках, столбцах и блоках 3×3.
+        Можно использовать клавиши 1–9, стрелки и Backspace.
       </p>
 
       <div
+        role="grid"
+        aria-label={puzzle.title}
         style={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${puzzle.size}, minmax(0, 1fr))`,
+          gridTemplateColumns: 'repeat(9, minmax(0, 1fr))',
           gap: 1,
           background: 'var(--border-strong)',
-          padding: 2,
+          border: '2px solid var(--text-muted)',
           borderRadius: 'var(--radius-sm)',
-          maxWidth: puzzle.size === 9 ? 430 : 320,
+          overflow: 'hidden',
+          maxWidth: 448,
           margin: '0 auto 14px',
         }}
       >
@@ -162,38 +220,50 @@ function SudokuWidget({
           row.map((val, c) => {
             const locked = puzzle.initial[r][c] !== 0;
             const selected = activeCell?.[0] === r && activeCell?.[1] === c;
+            const inSameUnit =
+              activeCell !== null &&
+              (activeCell[0] === r ||
+                activeCell[1] === c ||
+                (Math.floor(r / 3) === activeBoxR && Math.floor(c / 3) === activeBoxC));
+            const sameDigit = activeVal !== 0 && val === activeVal && !selected;
             const conflict = !locked && hasConflict(r, c, val);
+            const wrongAfterCheck = checked === 'err' && !locked && val !== 0 && val !== puzzle.solution[r][c];
             const borderBottom =
-              (r + 1) % boxRows === 0 && r !== puzzle.size - 1
-                ? '2px solid var(--text-muted)'
-                : 'none';
+              (r + 1) % 3 === 0 && r !== 8 ? '2px solid var(--text-muted)' : 'none';
             const borderRight =
-              (c + 1) % boxCols === 0 && c !== puzzle.size - 1
-                ? '2px solid var(--text-muted)'
-                : 'none';
+              (c + 1) % 3 === 0 && c !== 8 ? '2px solid var(--text-muted)' : 'none';
+            const bg = conflict || wrongAfterCheck
+              ? 'var(--danger-soft)'
+              : selected
+                ? 'var(--accent-soft)'
+                : sameDigit
+                  ? 'var(--info-soft)'
+                  : inSameUnit
+                    ? 'var(--surface-hover)'
+                    : locked
+                      ? 'var(--surface-subtle)'
+                      : 'var(--surface)';
+
             return (
               <button
                 key={`${r}_${c}`}
                 type="button"
-                onClick={() => !locked && setActiveCell([r, c])}
+                aria-label={`Строка ${r + 1}, столбец ${c + 1}${locked ? `, дано ${val}` : val ? `, введено ${val}` : ', пусто'}`}
+                onClick={() => setActiveCell([r, c])}
                 className="mono"
                 style={{
                   aspectRatio: '1',
-                  border: selected ? '2px solid var(--accent)' : 'none',
-                  borderBottom: selected ? '2px solid var(--accent)' : borderBottom,
-                  borderRight: selected ? '2px solid var(--accent)' : borderRight,
-                  background: conflict
-                    ? 'var(--danger-soft)'
-                    : selected
-                      ? 'var(--accent-soft)'
-                      : locked
-                        ? 'var(--surface-subtle)'
-                        : 'var(--surface)',
-                  color: conflict ? 'var(--danger)' : locked ? 'var(--text)' : 'var(--accent)',
+                  border: 'none',
+                  borderBottom,
+                  borderRight,
+                  boxShadow: selected ? 'inset 0 0 0 2px var(--accent)' : 'none',
+                  background: bg,
+                  color: conflict || wrongAfterCheck ? 'var(--danger)' : locked ? 'var(--text)' : 'var(--accent)',
                   fontWeight: locked ? 800 : 600,
-                  fontSize: puzzle.size === 9 ? 14 : 18,
-                  cursor: locked ? 'default' : 'pointer',
+                  fontSize: 15,
+                  cursor: 'pointer',
                   padding: 0,
+                  transition: 'background-color 100ms ease',
                 }}
               >
                 {val === 0 ? '' : val}
@@ -204,8 +274,14 @@ function SudokuWidget({
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-        {Array.from({ length: puzzle.size }, (_, i) => i + 1).map((n) => (
-          <button key={n} type="button" className="btn btn-secondary btn-sm mono" onClick={() => setValue(n)}>
+        {Array.from({ length: 9 }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            className="btn btn-secondary btn-sm mono"
+            style={{ minWidth: 36 }}
+            onClick={() => setValue(n)}
+          >
             {n}
           </button>
         ))}
@@ -223,13 +299,13 @@ function SudokuWidget({
       {checked === 'ok' && (
         <div className="card-subtle" style={{ marginTop: 12, background: 'var(--success-soft)', borderColor: 'var(--success-border)', fontSize: 13.5 }}>
           <CheckCircle2 size={16} color="var(--success)" style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Отлично! Поле заполнено без конфликтов.
+          Отлично! Поле 9×9 решено верно и полностью совпадает с единственным решением.
         </div>
       )}
       {checked === 'err' && (
         <div className="card-subtle" style={{ marginTop: 12, background: 'var(--danger-soft)', borderColor: 'var(--danger-border)', fontSize: 13.5 }}>
           <XCircle size={16} color="var(--danger)" style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Есть пустые клетки или повторы в строке/столбце.
+          Есть пустые клетки, повторы или цифры, не совпадающие с единственным решением (подсвечены красным).
         </div>
       )}
     </div>
@@ -239,13 +315,14 @@ function SudokuWidget({
 export function LogicSection({ onResult }: LogicSectionProps) {
   const [difficulty, setDifficulty] = useState<LogicDifficulty>('easy');
   const [taskType, setTaskType] = useState<LogicTaskType | null>(null);
+  const [sudokuSeed, setSudokuSeed] = useState(0);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
 
-  const sudokuForDiff = useMemo(
-    () => VERIFIED_SUDOKU_LIST.find((p) => p.difficulty === difficulty) ?? VERIFIED_SUDOKU_LIST[0],
-    [difficulty],
-  );
+  const sudokuForDiff = useMemo(() => {
+    void sudokuSeed;
+    return generateSudoku9x9(difficulty);
+  }, [difficulty, sudokuSeed]);
 
   const quizItems = useMemo(() => {
     return LOGIC_QUIZ_BANK.filter(
@@ -308,9 +385,14 @@ export function LogicSection({ onResult }: LogicSectionProps) {
         </div>
       )}
 
-      {/* Интерактивный Судоку */}
+      {/* Интерактивный Судоку 9×9 */}
       {taskType === 'sudoku' && (
-        <SudokuWidget key={sudokuForDiff.id} puzzle={sudokuForDiff} onSolved={onResult} />
+        <SudokuWidget
+          key={sudokuForDiff.id}
+          puzzle={sudokuForDiff}
+          onSolved={onResult}
+          onNewPuzzle={() => setSudokuSeed((s) => s + 1)}
+        />
       )}
 
       {/* Остальные 9 видов задач */}

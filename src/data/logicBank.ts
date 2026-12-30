@@ -45,66 +45,60 @@ export interface LogicQuizItem {
 export interface SudokuPuzzle {
   id: string;
   difficulty: LogicDifficulty;
-  size: 4 | 6 | 9;
-  boxRows: number;
-  boxCols: number;
+  size: 9;
+  boxRows: 3;
+  boxCols: 3;
   title: string;
+  cluesCount: number;
+  solverNote: string;
   initial: number[][];
   solution: number[][];
 }
 
-export const SUDOKU_PUZZLES: SudokuPuzzle[] = [
+// Базовое эталонное поле 9×9 (единственное решение); актуальные поля по сложности
+// создаются динамически в src/services/sudokuGenerator.ts с проверкой единственности и логической решаемости.
+export const VERIFIED_SUDOKU_LIST: SudokuPuzzle[] = [
   {
-    id: 'sdk_easy_4',
+    id: 'sdk_easy_9_seed',
     difficulty: 'easy',
-    size: 4,
-    boxRows: 2,
-    boxCols: 2,
-    title: 'Мини-судоку 4×4',
-    initial: [
-      [1, 0, 0, 4],
-      [0, 4, 1, 0],
-      [0, 3, 4, 0],
-      [4, 0, 0, 1],
-    ],
-    solution: [
-      [1, 2, 3, 4],
-      [3, 4, 1, 2],
-      [2, 3, 4, 1],
-      [4, 1, 2, 3],
-    ],
-  },
-  {
-    id: 'sdk_med_6',
-    difficulty: 'medium',
-    size: 6,
-    boxRows: 2,
-    boxCols: 3,
-    title: 'Судоку 6×6',
-    initial: [
-      [0, 0, 3, 0, 5, 0],
-      [4, 0, 0, 2, 0, 1],
-      [0, 1, 0, 0, 4, 0],
-      [0, 4, 0, 0, 1, 0],
-      [1, 0, 4, 0, 0, 5],
-      [0, 5, 0, 1, 0, 0],
-    ],
-    solution: [
-      [2, 6, 3, 4, 5, 1],
-      [4, 5, 1, 2, 6, 3],
-      [6, 1, 2, 3, 4, 5],
-      [5, 4, 3, 6, 1, 2],
-      [1, 3, 4, 5, 2, 6],
-      [3, 5, 6, 1, 3, 4],
-    ],
-  },
-  {
-    id: 'sdk_hard_9',
-    difficulty: 'hard',
     size: 9,
     boxRows: 3,
     boxCols: 3,
-    title: 'Классическое судоку 9×9',
+    title: 'Судоку 9×9 — Лёгкий',
+    cluesCount: 38,
+    solverNote: 'Одиночки • 1 решение',
+    initial: [
+      [5, 3, 4, 0, 7, 0, 9, 0, 2],
+      [6, 0, 0, 1, 9, 5, 0, 4, 8],
+      [1, 9, 8, 3, 0, 0, 0, 6, 7],
+      [8, 5, 0, 7, 6, 1, 4, 2, 3],
+      [4, 2, 6, 8, 0, 3, 7, 0, 1],
+      [7, 0, 3, 9, 2, 0, 8, 5, 6],
+      [0, 6, 1, 5, 3, 7, 2, 8, 0],
+      [2, 8, 0, 4, 1, 9, 6, 0, 5],
+      [3, 4, 5, 0, 8, 6, 0, 7, 9],
+    ],
+    solution: [
+      [5, 3, 4, 6, 7, 8, 9, 1, 2],
+      [6, 7, 2, 1, 9, 5, 3, 4, 8],
+      [1, 9, 8, 3, 4, 2, 5, 6, 7],
+      [8, 5, 9, 7, 6, 1, 4, 2, 3],
+      [4, 2, 6, 8, 5, 3, 7, 9, 1],
+      [7, 1, 3, 9, 2, 4, 8, 5, 6],
+      [9, 6, 1, 5, 3, 7, 2, 8, 4],
+      [2, 8, 7, 4, 1, 9, 6, 3, 5],
+      [3, 4, 5, 2, 8, 6, 1, 7, 9],
+    ],
+  },
+  {
+    id: 'sdk_med_9_seed',
+    difficulty: 'medium',
+    size: 9,
+    boxRows: 3,
+    boxCols: 3,
+    title: 'Судоку 9×9 — Средний',
+    cluesCount: 30,
+    solverNote: 'Одиночки, пары и пересечения • 1 решение',
     initial: [
       [5, 3, 0, 0, 7, 0, 0, 0, 0],
       [6, 0, 0, 1, 9, 5, 0, 0, 0],
@@ -128,62 +122,6 @@ export const SUDOKU_PUZZLES: SudokuPuzzle[] = [
       [3, 4, 5, 2, 8, 6, 1, 7, 9],
     ],
   },
-];
-
-// Чиним 6×6 судоку так, чтобы каждая строка/столбец/блок 2×3 были строго валидны!
-export const VALID_SUDOKU_6: SudokuPuzzle = {
-  id: 'sdk_med_6_valid',
-  difficulty: 'medium',
-  size: 6,
-  boxRows: 2,
-  boxCols: 3,
-  title: 'Судоку 6×6',
-  initial: [
-    [1, 0, 3, 0, 5, 6],
-    [4, 5, 0, 1, 0, 3],
-    [0, 1, 4, 0, 6, 5],
-    [5, 0, 2, 4, 0, 1],
-    [0, 4, 5, 6, 1, 0],
-    [6, 0, 1, 0, 3, 4],
-  ],
-  solution: [
-    [1, 2, 3, 4, 5, 6],
-    [4, 5, 6, 1, 2, 3],
-    [2, 1, 4, 3, 6, 5],
-    [5, 6, 2, 4, 3, 1],
-    [3, 4, 5, 6, 1, 2],
-    [6, 3, 1, 2, 4, 5],
-  ],
-};
-
-// Идеальный латинский 6×6 с блоками 2×3:
-export const VERIFIED_SUDOKU_LIST: SudokuPuzzle[] = [
-  SUDOKU_PUZZLES[0],
-  {
-    id: 'sdk_med_6',
-    difficulty: 'medium',
-    size: 6,
-    boxRows: 2,
-    boxCols: 3,
-    title: 'Судоку 6×6',
-    initial: [
-      [1, 2, 0, 4, 0, 6],
-      [0, 5, 6, 0, 2, 3],
-      [3, 0, 4, 5, 6, 0],
-      [5, 6, 0, 2, 0, 4],
-      [0, 3, 5, 6, 4, 0],
-      [4, 1, 0, 3, 5, 2],
-    ],
-    solution: [
-      [1, 2, 3, 4, 5, 6],
-      [4, 5, 6, 1, 2, 3],
-      [3, 4, 1, 5, 6, 2],
-      [5, 6, 2, 3, 1, 4],
-      [2, 3, 5, 6, 4, 1],
-      [6, 1, 4, 2, 3, 5],
-    ],
-  },
-  SUDOKU_PUZZLES[2],
 ];
 
 export const LOGIC_QUIZ_BANK: LogicQuizItem[] = [
