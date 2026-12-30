@@ -27,7 +27,6 @@ import {
   Trash2,
   Type,
   Upload,
-  Users,
   XCircle,
 } from 'lucide-react';
 import { CodeEditor } from '../components/CodeEditor';
@@ -767,17 +766,34 @@ export function CustomCoursesPage({
           </div>
         </div>
 
-        {/* Лента шагов */}
-        <div className="card" style={{ padding: '14px 16px', borderTop: `3px solid ${activeCourse.accent}` }}>
-          <div style={{ marginBottom: 10 }}>
-            <strong style={{ fontSize: 17 }}>{activeCourse.title}</strong>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {activeStep.moduleTitle} • автор @{activeCourse.author}
-              {activeStep.moduleGoal ? ` • Цель: ${activeStep.moduleGoal}` : ''}
-            </div>
-          </div>
+        {/* Лента шагов с описанием выбранного курса и каймой прогресса */}
+        {(() => {
+          const coursePct = total > 0 ? Math.round((doneInCourse / total) * 100) : 0;
+          return (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div
+                aria-label={`Прогресс: ${coursePct}%`}
+                style={{ height: 4, width: '100%', background: '#8b95a5' }}
+              >
+                {coursePct > 0 && (
+                  <div style={{ height: '100%', width: `${coursePct}%`, background: activeCourse.accent, transition: 'width 260ms ease' }} />
+                )}
+              </div>
+              <div style={{ padding: '14px 16px' }}>
+                <div style={{ marginBottom: 10 }}>
+                  <strong style={{ fontSize: 17 }}>{activeCourse.title}</strong>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    {activeStep.moduleTitle} • автор @{activeCourse.author}
+                    {activeStep.moduleGoal ? ` • Цель: ${activeStep.moduleGoal}` : ''}
+                  </div>
+                  {activeCourse.description && (
+                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '8px 0 0' }}>
+                      {activeCourse.description}
+                    </p>
+                  )}
+                </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {flatSteps.map((s, idx) => {
               const isCurrent = s.id === activeStep.id;
               const isDone = doneSteps.includes(s.id);
@@ -808,8 +824,11 @@ export function CustomCoursesPage({
                 </button>
               );
             })}
-          </div>
-        </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Активный шаг (поддержка всех 9 форматов) */}
         <div className="card" style={{ maxWidth: 940 }}>
@@ -1654,75 +1673,116 @@ export function CustomCoursesPage({
               {filteredCatalog.map((course) => {
                 const totalSteps = countCourseSteps(course);
                 const done = course.modules.flatMap((m) => m.steps).filter((s) => doneSteps.includes(s.id)).length;
-                const enrolled = enrolledIds.includes(course.id);
+                const progressPct = totalSteps > 0 ? Math.round((done / totalSteps) * 100) : 0;
                 const isFav = favoriteIds.includes(course.id);
 
                 return (
-                  <div key={course.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `3px solid ${course.accent}` }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="badge badge-info">{course.category}</span>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <span className="badge">{course.level}</span>
+                  <div
+                    key={course.id}
+                    className="card"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openCourse(course)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openCourse(course);
+                      }
+                    }}
+                    style={{
+                      padding: 0,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {/* Верхняя кайма прогресса: чисто серая при 0%, заполняется цветом курса по мере прохождения */}
+                    <div
+                      title={progressPct > 0 ? `Пройдено: ${progressPct}%` : 'Курс ещё не начат (0%)'}
+                      style={{ height: 4, width: '100%', background: '#8b95a5', flexShrink: 0 }}
+                    >
+                      {progressPct > 0 && (
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${progressPct}%`,
+                            background: course.accent,
+                            transition: 'width 260ms ease',
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    <div style={{ padding: '14px 16px 15px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.3 }}>{course.title}</div>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ padding: 4, color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
+                          style={{ padding: 4, flexShrink: 0, color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
                           title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                           aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
-                          onClick={() => setFavoriteIds(toggleFavoriteCourse(course.id))}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFavoriteIds(toggleFavoriteCourse(course.id));
+                          }}
                         >
-                          <Star size={15} fill={isFav ? '#f59e0b' : 'none'} />
+                          <Star size={16} fill={isFav ? '#f59e0b' : 'none'} />
                         </button>
                       </div>
-                    </div>
-                  <div>
-                    <div style={{ fontSize: 16.5, fontWeight: 700, marginBottom: 4 }}>{course.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
-                      @{course.author} • {course.modules.length} мод. • {totalSteps} шагов
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{course.description}</div>
-                  </div>
-                  {(course.keywords ?? []).length > 0 && (
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      {(course.keywords ?? []).slice(0, 5).map((kw) => {
-                        const kwActive = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-                        return (
+
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                        @{course.author}
+                      </div>
+
+                      {(course.keywords ?? []).length > 0 && (
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 2 }}>
+                          {(course.keywords ?? []).slice(0, 5).map((kw) => {
+                            const kwActive = selectedKeyword?.toLowerCase() === kw.toLowerCase();
+                            return (
+                              <button
+                                key={kw}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectKeyword(kwActive ? null : kw);
+                                }}
+                                style={{
+                                  fontSize: 10.5,
+                                  padding: '1px 7px',
+                                  borderRadius: 999,
+                                  border: `1px solid ${kwActive ? 'var(--accent)' : 'var(--border)'}`,
+                                  background: kwActive ? 'var(--accent-soft)' : 'var(--surface-subtle)',
+                                  color: kwActive ? 'var(--accent)' : 'var(--text-secondary)',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                #{kw}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {course.isUserCreated && (
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', paddingTop: 4 }}>
                           <button
-                            key={kw}
                             type="button"
-                            onClick={() => setSelectedKeyword(kwActive ? null : kw)}
-                            style={{
-                              fontSize: 10.5,
-                              padding: '1px 6px',
-                              borderRadius: 999,
-                              border: `1px solid ${kwActive ? 'var(--accent)' : 'var(--border)'}`,
-                              background: kwActive ? 'var(--accent-soft)' : 'var(--surface-subtle)',
-                              color: kwActive ? 'var(--accent)' : 'var(--text-secondary)',
-                              cursor: 'pointer',
+                            className="btn btn-ghost btn-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startEditCourse(course);
                             }}
                           >
-                            #{kw}
+                            Изм.
                           </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="progress-track" style={{ marginTop: 'auto' }}>
-                    <div className="progress-fill" style={{ width: `${totalSteps > 0 ? Math.round((done / totalSteps) * 100) : 0}%`, background: course.accent }} />
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Users size={12} /> {course.learnersCount}
-                    </span>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {course.isUserCreated && (
-                        <>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEditCourse(course)}>Изм.</button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             style={{ color: 'var(--danger)', padding: '4px 6px' }}
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               deleteUserCourse(course.id);
                               void fetch(`/api/courses/${encodeURIComponent(course.id)}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
                               setCourses(getAllCustomCourses());
@@ -1731,17 +1791,8 @@ export function CustomCoursesPage({
                           >
                             <Trash2 size={14} />
                           </button>
-                        </>
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ background: course.accent, borderColor: course.accent }}
-                        onClick={() => openCourse(course)}
-                      >
-                        {enrolled ? 'Продолжить' : 'Открыть'} <ArrowRight size={13} />
-                      </button>
-                    </div>
                     </div>
                   </div>
                 );
