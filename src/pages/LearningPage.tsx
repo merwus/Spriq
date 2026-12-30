@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Code2, GraduationCap, Languages, Loader2 } from 'lucide-react';
 import { Breadcrumbs } from '../components/Breadcrumbs';
-import { LearningPathDemo } from '../components/SectionAmbientDemos';
+import { LearningPeopleShowcase } from '../components/LearningPeopleShowcase';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import {
   loadLearningSection,
@@ -95,7 +95,7 @@ export function LearningPage({
           </div>
         </div>
 
-        <LearningPathDemo />
+        <LearningPeopleShowcase />
 
         <div className="grid-2" style={{ gap: 16 }}>
           <button

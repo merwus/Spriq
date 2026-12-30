@@ -476,11 +476,16 @@ function insetConvexPolygon(poly: Point2D[], inset: number): Point2D[] {
   return res;
 }
 
-/** Превращает выпуклый полигон в плавный облачно-округлый замкнутый SVG path (квадратичные углы). */
-function polygonToSoftCloudPath(poly: Point2D[], maxRadius = 22): string {
+/** Превращает выпуклый полигон в плавный облачно-округлый замкнутый SVG path с мягким колыханием мембраны пузырька. */
+function polygonToSoftCloudPath(
+  poly: Point2D[],
+  maxRadius = 22,
+  bubbleWobble?: { amp: number; time: number; phase: number; width: number; height: number },
+): string {
   const n = poly.length;
   if (n < 3) return '';
-  const segs: string[] = [];
+  const { centroid } = bubbleWobble ? polygonAreaAndCentroid(poly) : { centroid: { x: 0, y: 0 } };
+  const corners: Array<{ sx: number; sy: number; cx: number; cy: number; ex: number; ey: number }> = [];
 
   for (let i = 0; i < n; i++) {
     const prev = poly[(i - 1 + n) % n];
@@ -496,14 +501,61 @@ function polygonToSoftCloudPath(poly: Point2D[], maxRadius = 22): string {
 
     if (lp < 0.4 || ln < 0.4) continue;
     const r = Math.min(maxRadius, lp * 0.42, ln * 0.42);
-    const sx = cur.x + (vpx / lp) * r;
-    const sy = cur.y + (vpy / lp) * r;
-    const ex = cur.x + (vnx / ln) * r;
-    const ey = cur.y + (vny / ln) * r;
+    corners.push({
+      sx: cur.x + (vpx / lp) * r,
+      sy: cur.y + (vpy / lp) * r,
+      cx: cur.x,
+      cy: cur.y,
+      ex: cur.x + (vnx / ln) * r,
+      ey: cur.y + (vny / ln) * r,
+    });
+  }
 
-    if (segs.length === 0) segs.push(`M ${sx.toFixed(1)} ${sy.toFixed(1)}`);
-    else segs.push(`L ${sx.toFixed(1)} ${sy.toFixed(1)}`);
-    segs.push(`Q ${cur.x.toFixed(1)} ${cur.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+  if (corners.length < 3) {
+    return (
+      poly
+        .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ') + ' Z'
+    );
+  }
+  const segs: string[] = [];
+  const first = corners[0];
+  segs.push(`M ${first.sx.toFixed(1)} ${first.sy.toFixed(1)}`);
+
+  for (let i = 0; i < corners.length; i++) {
+    const c = corners[i];
+    const nxt = corners[(i + 1) % corners.length];
+    segs.push(`Q ${c.cx.toFixed(1)} ${c.cy.toFixed(1)} ${c.ex.toFixed(1)} ${c.ey.toFixed(1)}`);
+
+    if (bubbleWobble && bubbleWobble.amp > 0.08) {
+      const mx = (c.ex + nxt.sx) * 0.5;
+      const my = (c.ey + nxt.sy) * 0.5;
+      const edgeDx = nxt.sx - c.ex;
+      const edgeDy = nxt.sy - c.ey;
+      const edgeLen = Math.hypot(edgeDx, edgeDy);
+      const nearOuter =
+        mx < 8 || mx > bubbleWobble.width - 8 || my < 8 || my > bubbleWobble.height - 8;
+
+      if (edgeLen > 12 && !nearOuter) {
+        let nx = -edgeDy / edgeLen;
+        let ny = edgeDx / edgeLen;
+        if ((mx - centroid.x) * nx + (my - centroid.y) * ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const wave =
+          Math.sin(bubbleWobble.time * 6.4 + bubbleWobble.phase + i * 1.85) * 0.65 +
+          Math.sin(bubbleWobble.time * 3.8 - bubbleWobble.phase * 1.3 + i * 0.9) * 0.35;
+        const bulge = Math.max(-7.5, Math.min(7.5, wave * bubbleWobble.amp * Math.min(1, edgeLen / 72)));
+        segs.push(`Q ${(mx + nx * bulge).toFixed(1)} ${(my + ny * bulge).toFixed(1)} ${nxt.sx.toFixed(1)} ${nxt.sy.toFixed(1)}`);
+        continue;
+      }
+    }
+    if (i < corners.length - 1) {
+      segs.push(`L ${nxt.sx.toFixed(1)} ${nxt.sy.toFixed(1)}`);
+    } else {
+      segs.push(`L ${first.sx.toFixed(1)} ${first.sy.toFixed(1)}`);
+    }
   }
 
   segs.push('Z');
@@ -1069,6 +1121,8 @@ export interface FluidSiteNode {
   wakeY: number;
   wakeVx: number;
   wakeVy: number;
+  bubbleAmp: number;
+  bubbleVel: number;
   phase: number;
 }
 
@@ -1127,6 +1181,8 @@ export function createFluidVoronoiState(
       wakeY: 0,
       wakeVx: 0,
       wakeVy: 0,
+      bubbleAmp: 0,
+      bubbleVel: 0,
       phase: rank * 1.37 + 0.4,
     };
   });
@@ -1151,25 +1207,27 @@ export function applyWaterImpulse(
   cursorVx: number,
   cursorVy: number,
 ): void {
-  const sigma = state.orientation === 'portrait' ? 128 : 200;
+  const sigma = state.orientation === 'portrait' ? 145 : 230;
   const invTwoSigSq = 1 / (2 * sigma * sigma);
   const speed = Math.hypot(cursorVx, cursorVy);
-  const pushScale = Math.min(1.6, 0.35 + speed / 26);
+  const pushScale = Math.min(2.1, 0.55 + speed / 22);
 
   for (const node of state.nodes) {
     const dx = node.x + node.wakeX - cursorX;
     const dy = node.y + node.wakeY - cursorY;
     const distSq = dx * dx + dy * dy;
     const falloff = Math.exp(-distSq * invTwoSigSq);
-    if (falloff < 0.04) continue;
+    if (falloff < 0.05) continue;
 
-    const dist = Math.max(22, Math.sqrt(distSq));
-    // Мягкий радиальный отток + лёгкий след за направлением курсора
-    const ix = (dx / dist) * 14 * pushScale * falloff + cursorVx * 0.22 * falloff;
-    const iy = (dy / dist) * 14 * pushScale * falloff + cursorVy * 0.22 * falloff;
+    const dist = Math.max(20, Math.sqrt(distSq));
+    // Упругий радиальный импульс + след за курсором + лёгкое «вздрагивание» мембраны пузырька
+    const ix = (dx / dist) * 26 * pushScale * falloff + cursorVx * 0.34 * falloff;
+    const iy = (dy / dist) * 26 * pushScale * falloff + cursorVy * 0.34 * falloff;
 
-    node.wakeVx = Math.max(-58, Math.min(58, node.wakeVx + ix));
-    node.wakeVy = Math.max(-58, Math.min(58, node.wakeVy + iy));
+    node.wakeVx = Math.max(-78, Math.min(78, node.wakeVx + ix));
+    node.wakeVy = Math.max(-78, Math.min(78, node.wakeVy + iy));
+    node.bubbleVel = Math.min(24, node.bubbleVel + 10.5 * pushScale * falloff);
+    node.bubbleAmp = Math.min(7.2, node.bubbleAmp + 2.4 * pushScale * falloff);
   }
 }
 
@@ -1269,24 +1327,32 @@ export function stepFluidVoronoi(
       n.wakeY = 0;
       n.wakeVx = 0;
       n.wakeVy = 0;
+      n.bubbleAmp = 0;
+      n.bubbleVel = 0;
       n.share = targetShares[i];
     } else {
-      const k = 102;
-      const c = 14.8;
+      const k = 74;
+      const c = 11.4;
       n.vx += ((tx - n.x) * k - n.vx * c) * dt;
       n.vy += ((ty - n.y) * k - n.vy * c) * dt;
       n.x += n.vx * dt;
       n.y += n.vy * dt;
 
-      const wk = 48;
-      const wc = 5.8;
+      // Более живой и упругий «пузырьковый» отклик воды
+      const wk = 38;
+      const wc = 4.4;
       n.wakeVx += (-n.wakeX * wk - n.wakeVx * wc) * dt;
       n.wakeVy += (-n.wakeY * wk - n.wakeVy * wc) * dt;
-      n.wakeX = Math.max(-20, Math.min(20, n.wakeX + n.wakeVx * dt));
-      n.wakeY = Math.max(-16, Math.min(16, n.wakeY + n.wakeVy * dt));
+      n.wakeX = Math.max(-28, Math.min(28, n.wakeX + n.wakeVx * dt));
+      n.wakeY = Math.max(-22, Math.min(22, n.wakeY + n.wakeVy * dt));
+
+      // Плавное экспоненциальное затухание «пузырькового» дрожания мембран
+      n.bubbleAmp = n.bubbleAmp * Math.exp(-dt * 2.35);
+      if (n.bubbleAmp < 0.02) n.bubbleAmp = 0;
+      n.bubbleVel = 0;
 
       const shareDelta = targetShares[i] - n.share;
-      n.share += shareDelta * Math.min(1, dt * 8.0);
+      n.share += shareDelta * Math.min(1, dt * 6.8);
 
       energy +=
         Math.abs(n.vx) +
@@ -1295,6 +1361,8 @@ export function stepFluidVoronoi(
         Math.abs(n.wakeVy) +
         Math.abs(n.wakeX) +
         Math.abs(n.wakeY) +
+        Math.abs(n.bubbleAmp) * 14 +
+        Math.abs(n.bubbleVel) * 4 +
         Math.abs(shareDelta) * 180;
     }
   }
@@ -1384,11 +1452,24 @@ export function stepFluidVoronoi(
 
   for (let i = 0; i < nodes.length; i++) nodes[i].w = liveSites[i].w;
 
-  // 4. Сборка скруглённых полигонов и вложенных разделов (только внутри раскрытой наведённой ячейки!)
+  // 4. Сборка скруглённых полигонов с мягким «пузырьковым» колыханием мембран
   const cells: VoronoiDomainCell[] = nodes.map((n, idx) => {
     const poly = polygons[idx];
     const insetPoly = insetConvexPolygon(poly, isPortrait ? 3.0 : 2.8);
-    const softPath = polygonToSoftCloudPath(insetPoly, isPortrait ? 16 : 14);
+    const ambientAmp = reduceMotion ? 0 : 1.15;
+    const softPath = polygonToSoftCloudPath(
+      insetPoly,
+      isPortrait ? 16 : 14,
+      reduceMotion
+        ? undefined
+        : {
+            amp: ambientAmp + n.bubbleAmp,
+            time: timeSec,
+            phase: n.phase,
+            width,
+            height,
+          },
+    );
     const { centroid, area } = polygonAreaAndCentroid(poly);
     const titleBox = findReadableCenterInPolygon(
       insetPoly,

@@ -388,11 +388,18 @@ export function CourseCloudMap({
       const dt = Math.min(0.032, Math.max(0.004, (ts - lastTs) / 1000));
       const isFocused = focusedCatRef.current !== null;
       const hasWake = state.nodes.some(
-        (n) => Math.abs(n.wakeVx) + Math.abs(n.wakeVy) + Math.abs(n.wakeX) + Math.abs(n.wakeY) > 0.25,
+        (n) =>
+          Math.abs(n.wakeVx) +
+            Math.abs(n.wakeVy) +
+            Math.abs(n.wakeX) +
+            Math.abs(n.wakeY) +
+            Math.abs(n.bubbleAmp) +
+            Math.abs(n.bubbleVel) >
+          0.18,
       );
 
-      // Когда карта в покое — лёгкое дыхание воды ~22 FPS (бережем CPU), при движении/наведении — 60 FPS!
-      if (!isFocused && !hasWake && !reduceMotion && ts - lastIdlePaint < 44) {
+      // Когда карта в покое — лёгкое дыхание пузырьков ~30 FPS, при движении/наведении — 60 FPS!
+      if (!isFocused && !hasWake && !reduceMotion && ts - lastIdlePaint < 30) {
         rafId = window.requestAnimationFrame(tick);
         return;
       }
