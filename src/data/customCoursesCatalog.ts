@@ -72,6 +72,7 @@ export interface CustomCourseStep {
   lang?: SandboxLang;
   starterCode?: string;
   expectedOutput?: string;
+  sqlSolution?: string;
 }
 
 export interface CustomCourseModule {
@@ -293,10 +294,11 @@ export const STARTER_CUSTOM_COURSES: CustomCourse[] = [
             id: 'cc_sql_s1',
             title: 'Практика: подсчёт попыток по модулям',
             type: 'code',
-            body: 'Выведите module и COUNT(*) AS cnt из таблицы attempts (ожидается строка sql в терминале).',
+            body: 'Для каждого модуля выведите его название и количество попыток. Сортируйте по убыванию количества, при равенстве — по алфавиту.',
             lang: 'sql',
-            starterCode: `SELECT module, COUNT(*) AS cnt\nFROM attempts\nGROUP BY module\nORDER BY cnt DESC;`,
-            expectedOutput: 'sql',
+            starterCode: `SELECT module, COUNT(*) AS cnt\nFROM attempts\n-- Добавьте группировку и сортировку\n;`,
+            expectedOutput: 'math | 4\nsql | 4\nege | 3',
+            sqlSolution: 'SELECT module, COUNT(*) AS cnt FROM attempts GROUP BY module ORDER BY cnt DESC, module ASC',
             hint: 'Проверьте GROUP BY module.',
           },
         ],

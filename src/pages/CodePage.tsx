@@ -32,6 +32,9 @@ import { Breadcrumbs, type BreadcrumbItem } from '../components/Breadcrumbs';
 import { CodeDiagnosticModal } from '../components/code/CodeDiagnosticModal';
 import { CodeHubMenu } from '../components/code/CodeHubMenu';
 import { CodePracticeModeBar } from '../components/code/CodePracticeModeBar';
+import { ApplicationCasePanel, ExternalReviewPanel, LessonWorkshopPanel } from '../components/code/LessonWorkshopPanel';
+import { ADDON_LABS, ADDON_CASES } from '../data/programming-workshops/addons';
+import { CORE_WORKSHOPS, MASTERY_CASES } from '../data/programming-workshops/index';
 import { CodeEditor } from '../components/CodeEditor';
 import { CsHubSection } from '../components/CsHubSection';
 import { PetProjectChatModal } from '../components/PetProjectChatModal';
@@ -519,6 +522,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setRunning(true);
     setSqlResult(null);
 
+    if (activeTopicAddon) {
+      const patternsPresent = Boolean(code.trim()) && topic.requiredPatterns.every(rx => rx.test(code));
+      setRunning(false);
+      setLastEngine('Статическая сверка');
+      setStatus('fail');
+      setFeedback(patternsPresent ? 'В коде найдены ожидаемые конструкции, но интеграция не запускалась. Проверьте код в своей учебной среде и отметьте результат вручную.' : 'Сверьте условие, используемые API и эталон. Среда внешнего фреймворка в браузере недоступна.');
+      return;
+    }
+
     if (language.id === 'sql') {
       const sqlRes = await runSqlTask(code, topic.solutionCode);
       setSqlResult(sqlRes);
@@ -543,7 +555,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
       return;
     }
 
-    const res = await checkCodeWithAi(language.id, code, topic);
+    const res = await checkCodeWithAi(language.id, code, topic, { testCode: topic.testCode });
     let sandboxRes: SandboxRunResult | null = null;
     if (language.id === 'python' || language.id === 'typescript') {
       sandboxRes = await runSandboxCode(language.id, code);
@@ -581,6 +593,10 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     : 0;
   const topicIndex =
     language && topic ? language.topics.findIndex((t) => t.id === topic.id) : -1;
+  const workshop = topic ? CORE_WORKSHOPS[topic.id] : undefined;
+  const masteryCase = topic ? MASTERY_CASES[topic.id] : undefined;
+  const addonLab = topic ? ADDON_LABS[topic.id] : undefined;
+  const addonCase = topic ? ADDON_CASES[topic.id] : undefined;
   const expandedTheory =
     language && topic
       ? getExpandedTheory(
@@ -2010,6 +2026,19 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 {expandedTheory.intro}
               </p>
 
+              {workshop && <LessonWorkshopPanel key={topic.id} item={workshop} lang={language.id} />}
+              {masteryCase && <ApplicationCasePanel key={topic.id} item={masteryCase} heading="Инженерный сценарий: проверьте себя" />}
+              {addonLab && <ApplicationCasePanel key={topic.id} item={addonLab} heading="Задача интеграции и эталонный разбор" />}
+              {addonCase && <>
+                <section className="card-subtle" style={{ marginBottom: 14, minWidth: 0 }}>
+                  <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Механизм и применение</h3>
+                  <p style={{ lineHeight: 1.7 }}>{topic.theory}</p>
+                  <pre className="mono" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: '#111315', color: '#f3f4f6', padding: 14, borderRadius: 'var(--radius-md)' }}>{topic.example}</pre>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>Ожидаемый результат: {topic.expectedSummary}. Используйте официальную документацию для настройки учебной среды.</p>
+                </section>
+                <ApplicationCasePanel key={topic.id} item={addonCase} heading="Проверка интеграции на реальном сценарии" />
+              </>}
+              {(!workshop && !addonLab && !addonCase || topic.deepDive) && <>
               {/* 1. Суть и ментальная модель */}
               <div
                 className="card-subtle"
@@ -2240,6 +2269,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
               )}
 
+              </>}
               {/* Чек-лист */}
               <div className="card-subtle" style={{ marginBottom: 14 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
@@ -2254,7 +2284,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  {expandedTheory.checklist.map((item, i) => (
+                  {(workshop || addonLab || addonCase ? ['Могу объяснить механизм на конкретном примере.', 'Предсказываю результат, затем сверяю объяснение.', 'Решаю дополнительную задачу до раскрытия решения.', 'Могу устранить указанную типичную ошибку.'] : expandedTheory.checklist).map((item, i) => (
                     <li key={i}>{item}</li>
                   ))}
                 </ul>
@@ -2325,7 +2355,12 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           )}
 
-          {topicTab === 'practice' && (
+          {topicTab === 'practice' && addonLab && <ExternalReviewPanel key={topic.id} item={addonLab} complete={solvedIds.includes(topic.id)} onComplete={() => {
+            gradeCodeTopicSrs(language.id, topic.id, 3, false);
+            setSrsVersion(v => v + 1);
+            onSolve(topic.id);
+          }} />}
+          {topicTab === 'practice' && !addonLab && (
             <div
               className="card"
               style={{
@@ -2667,8 +2702,17 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   disabled={running}
                 >
                   {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                  Проверить
+                  {activeTopicAddon ? 'Сверить конструкции' : 'Проверить'}
                 </button>
+                {activeTopicAddon && <button type="button" className="btn btn-secondary" disabled={!code.trim()} onClick={() => {
+                  if (!window.confirm('Подтверждаете, что проверили решение в отдельной учебной среде и оно демонстрирует ожидаемый результат? Spriq не выполнял этот код.')) return;
+                  saveProjectFile(language, topic, Math.max(0, topicIndex), code);
+                  gradeCodeTopicSrs(language.id, topic.id, 3, false);
+                  setSrsVersion(v => v + 1);
+                  onSolve(topic.id);
+                  setStatus('pass');
+                  setFeedback('Отмечено по вашей самостоятельной проверке, без автоматического выполнения.');
+                }}>Я проверил локально</button>}
               </div>
 
               {hintNote && (
@@ -2834,13 +2878,10 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           langId={baseLanguage.id}
           langName={baseLanguage.name}
           onClose={() => setShowDiagnostic(false)}
-          onApplySkip={(skipCount, levelLabel) => {
-            const toMark = baseLanguage.topics.slice(0, skipCount);
-            toMark.forEach((t) => {
-              if (!solvedIds.includes(t.id)) onSolve(t.id);
-            });
+          onApplySkip={(skipCount) => {
+            const recommended = baseLanguage.topics[Math.min(skipCount, baseLanguage.topics.length - 1)];
             setShowDiagnostic(false);
-            setFeedback(`Уровень «${levelLabel}»: отмечены ${toMark.length} базовых тем.`);
+            if (recommended) openTopic(recommended.id);
           }}
         />
       )}

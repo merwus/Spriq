@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Loader2, Lock, Mail, User, X } from 'lucide-react';
+import { useDialogFocus } from './useDialogFocus';
 import { BrandMark } from './BrandMark';
 import { loginUser, registerUser, type AuthUser } from '../services/authApi';
 
@@ -35,6 +36,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const panel = useDialogFocus(open, () => { if (!loading) onClose(); });
   if (!open) return null;
 
   const strength = passwordStrength(password);
@@ -71,10 +73,12 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
 
   return (
     <div
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Вход и регистрация"
-      onClick={onClose}
+      onClick={loading ? undefined : onClose}
       style={{
         position: 'fixed',
         inset: 0,
@@ -99,7 +103,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
               {mode === 'login' ? 'Вход в Spriq' : 'Регистрация'}
             </strong>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Закрыть">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={loading} aria-label="Закрыть">
             <X size={16} />
           </button>
         </div>
@@ -195,7 +199,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
                 minLength={mode === 'register' ? 8 : 1}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Минимум 8 символов"
+                placeholder={mode === 'login' ? 'Введите пароль' : 'Минимум 8 символов'}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
             </div>
@@ -250,7 +254,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
           )}
 
           {error && (
-            <div
+            <div role="alert"
               style={{
                 padding: '9px 12px',
                 borderRadius: 'var(--radius-sm)',
@@ -270,8 +274,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
           </button>
 
           <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
-            Пароли хешируются через <span className="mono">scrypt</span> с уникальной солью, сессии
-            хранятся в виде SHA-256 хешей в HttpOnly cookie. Вход защищён лимитом попыток.
+            Аккаунт синхронизирует учебную статистику. Без входа можно заниматься в локальном режиме. Для входа нужен работающий сервер Spriq.
           </p>
         </form>
       </div>

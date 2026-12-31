@@ -1,38 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  FileCheck2,
-  Filter,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  XCircle,
-} from 'lucide-react';
-import type { EgeFullTask } from '../data/egeCatalog';
-import {
-  buildFullVariantTasks,
-  EXAM_RUBRICS,
-  getSubjectsForExam,
-  getVariantSummaries,
-  type ExamKind,
-  type VariantDifficulty,
-  type VariantSummary,
-} from '../data/examCatalog';
-import {
-  checkExtendedAnswer,
-  checkShortAnswer,
-  syncEgeSources,
-  type ExtendedCheckResponse,
-  type ShortCheckResponse,
-  type SyncReport,
-} from '../services/egeApi';
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, ExternalLink, RotateCcw } from 'lucide-react';
+import { buildFullVariantTasks, getSubjectsForExam, getVariantSummaries, type ExamKind } from '../data/examCatalog';
 import { loadExamNav, saveExamNav, saveLastLearningSpot } from '../services/resumeTracker';
+
+import { getExamTopics, topicAnswerMatches, EXAM_STUDY_SOURCES, type ExamTopic } from '../data/examTopics';
 
 interface ExamPageProps {
   exam: ExamKind;
@@ -41,1073 +12,257 @@ interface ExamPageProps {
   onAnswer: (correct: boolean) => void;
 }
 
-type ExamMode = 'variants' | 'number' | 'criteria';
-type VariantSort = 'number' | 'newest' | 'source' | 'difficulty';
-type PartFilter = 'all' | '1' | '2';
-type StatusFilter = 'all' | 'unsolved' | 'wrong' | 'solved';
+type Mode = 'topics' | 'variants' | 'number' | 'criteria';
+type Filter = 'all' | 'unseen' | 'mistakes';
+interface Attempt { input?: string; correct?: boolean; reviewed?: boolean; }
+type Attempts = Record<string, Attempt>;
+const ATTEMPTS = 'spriq_authored_exam_attempts_v2';
+const TIMER = 25 * 60;
 
-interface TaskAttempt {
-  shortInput?: string;
-  shortResult?: ShortCheckResponse;
-  extSolution?: string;
-  extNumeric?: string;
-  extResult?: ExtendedCheckResponse;
+function loadAttempts(): Attempts {
+  try {
+    const raw:unknown=JSON.parse(localStorage.getItem(ATTEMPTS) ?? '{}');
+    if(!raw || typeof raw!=='object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter(([,v])=>v && typeof v==='object' &&
+      (v.input===undefined||typeof v.input==='string') && (v.correct===undefined||typeof v.correct==='boolean') &&
+      (v.reviewed===undefined||typeof v.reviewed==='boolean')));
+  } catch { return {}; }
 }
 
-export function ExamPage({ exam, totalSolved, totalCorrect, onAnswer }: ExamPageProps) {
-  const examLabel = exam === 'ege' ? 'ЕГЭ' : 'ОГЭ';
-  const subjects = useMemo(() => getSubjectsForExam(exam), [exam]);
 
-  const [subjectId, setSubjectId] = useState<string | null>(null);
-  const [mode, setMode] = useState<ExamMode>('variants');
-
-  // Фильтры списка из 100 вариантов
-  const [sourceFilter, setSourceFilter] = useState<string>('all');
-  const [yearFilter, setYearFilter] = useState<string>('all');
-  const [diffFilter, setDiffFilter] = useState<'all' | VariantDifficulty>('all');
-  const [variantSort, setVariantSort] = useState<VariantSort>('number');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showAllVariants, setShowAllVariants] = useState(false);
-
-  // Выбранный вариант (полный список заданий №1…№N)
-  const [activeVariant, setActiveVariant] = useState<VariantSummary | null>(null);
-  const [partFilter, setPartFilter] = useState<PartFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-
-  // Нарешивание конкретного номера
-  const [selectedNumber, setSelectedNumber] = useState<number>(1);
-  const [drillVariantIdx, setDrillVariantIdx] = useState<number>(0);
-
-  // Сохранённые ответы по задачам (персистируются в localStorage!)
-  const [attempts, setAttempts] = useState<Record<string, TaskAttempt>>(() => {
-    try {
-      const raw = window.localStorage.getItem('spriq_exam_attempts_v1');
-      return raw ? (JSON.parse(raw) as Record<string, TaskAttempt>) : {};
-    } catch {
-      return {};
-    }
-  });
-  const [checking, setChecking] = useState(false);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('spriq_exam_attempts_v1', JSON.stringify(attempts));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [attempts]);
-
-  // Таймер реального экзамена (235 мин)
-  const EXAM_TIMER_SEC = 235 * 60;
-  const [timerSec, setTimerSec] = useState(EXAM_TIMER_SEC);
-  const [timerRunning, setTimerRunning] = useState(false);
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      setTimerSec((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [timerRunning]);
-
-  const formatTimer = (sec: number) => {
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
-
-  // Сводка ошибок по номерам заданий для точечной отработки
-  const weakNumbers = useMemo(() => {
-    if (!subjectId) return [] as Array<{ num: number; wrongCount: number }>;
-    const counts = new Map<number, number>();
-    for (const [key, att] of Object.entries(attempts)) {
-      if (!key.startsWith(`${exam}_${subjectId}_`)) continue;
-      if (att.shortResult && !att.shortResult.correct) {
-        const m = key.match(/_t(\d+)$/);
-        const num = m ? Number(m[1]) : 0;
-        if (num > 0) counts.set(num, (counts.get(num) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .map(([num, wrongCount]) => ({ num, wrongCount }))
-      .sort((a, b) => b.wrongCount - a.wrongCount)
-      .slice(0, 6);
-  }, [attempts, exam, subjectId]);
-
-  // Автосинхронизация раз в 12 часов
-  const [syncing, setSyncing] = useState(false);
-  const [syncReports, setSyncReports] = useState<SyncReport[] | null>(null);
-  const [lastSyncText, setLastSyncText] = useState<string>('каждые 12 ч');
-
-  // Восстановление сохранённой позиции при переключении ЕГЭ ↔ ОГЭ (для «Продолжить обучение» и F5)
-  useEffect(() => {
-    const saved = loadExamNav(exam);
-    if (saved && saved.subjectId && subjects.some((s) => s.id === saved.subjectId)) {
-      setSubjectId(saved.subjectId);
-      setMode(saved.mode);
-      setSelectedNumber(saved.selectedNumber || 1);
-      setActiveTaskId(saved.activeTaskId);
-      if (saved.activeVariantNumber !== null) {
-        const list = getVariantSummaries(exam, saved.subjectId, 100);
-        const found = list.find((v) => v.number === saved.activeVariantNumber) ?? null;
-        setActiveVariant(found);
-      } else {
-        setActiveVariant(null);
-      }
-    } else {
-      setSubjectId(null);
-      setActiveVariant(null);
-      setMode('variants');
-      setSelectedNumber(1);
-    }
-    setSourceFilter('all');
-    setYearFilter('all');
-    setDiffFilter('all');
-    setSearchQuery('');
-    setSyncReports(null);
-  }, [exam, subjects]);
-
-  // Автосохранение позиции для кнопки «Продолжить обучение»
-  useEffect(() => {
-    saveExamNav({
-      exam,
-      subjectId,
-      mode,
-      activeVariantNumber: activeVariant?.number ?? null,
-      activeTaskId,
-      selectedNumber,
+const COURSE_NAV='spriq_exam_topic_nav_v1';
+interface CourseNav { subjectId: string; topicId: string | null; }
+function loadCourseNav(exam:ExamKind):CourseNav|null{
+  try {
+    const nav=JSON.parse(localStorage.getItem(COURSE_NAV+'_'+exam)??'null');
+    return nav&&typeof nav.subjectId==='string'&&(nav.topicId===null||typeof nav.topicId==='string')?nav:null;
+  }catch{return null;}
+}
+function topicKey(exam:ExamKind,subjectId:string,topic:ExamTopic,index:number){
+  return `topic:${exam}:${subjectId}:${topic.id}:${index+1}`;
+}
+function topicStatus(exam:ExamKind,subjectId:string,topic:ExamTopic,attempts:Attempts){
+  const done=topic.exercises.map((_,i)=>attempts[topicKey(exam,subjectId,topic,i)]);
+  return {answered:done.filter(a=>a?.reviewed||typeof a?.correct==='boolean').length, mistakes:done.some(a=>a?.correct===false)};
+}
+function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,onAnswer}:{
+  exam:ExamKind;subjectId:string;topics:ExamTopic[];topicId:string|null;onTopic:(id:string|null)=>void;
+  attempts:Attempts;onPatch:(id:string,data:Attempt)=>void;onAnswer:(correct:boolean)=>void;
+}){
+  const [query,setQuery]=useState('');
+  const [filter,setFilter]=useState<'all'|'todo'|'mistakes'>('all');
+  const current=topics.find(t=>t.id===topicId);
+  const stack={display:'grid',gap:12,minWidth:0};
+  const flex={display:'flex',gap:8,flexWrap:'wrap' as const,alignItems:'center'};
+  const complete=topics.filter(t=>topicStatus(exam,subjectId,t,attempts).answered===t.exercises.length).length;
+  function showTopic(id:string|null){onTopic(id);}
+  if(!current){
+    const visible=topics.filter(t=>{
+      const s=topicStatus(exam,subjectId,t,attempts);
+      return t.title.toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru').trim())&&
+        (filter==='all'||(filter==='todo'&&s.answered<t.exercises.length)||(filter==='mistakes'&&s.mistakes));
     });
-    if (subjectId) {
-      const subjMeta = subjects.find((s) => s.id === subjectId);
-      const taskLabel = activeTaskId ? activeTaskId.split('_').pop() : null;
-      saveLastLearningSpot({
-        route: 'learning',
-        learningSection: exam,
-        label: `${examLabel} • ${subjMeta?.name ?? subjectId}`,
-        subtitle: activeVariant
-          ? `Вариант №${activeVariant.number}${taskLabel ? `, задание ${taskLabel}` : ''}`
-          : mode === 'number'
-            ? `Нарешивание номера №${selectedNumber}`
-            : 'Выбор варианта',
-      });
-    }
-  }, [exam, examLabel, subjects, subjectId, mode, activeVariant, activeTaskId, selectedNumber]);
-
-  useEffect(() => {
-    let active = true;
-    void fetch('/api/exam/sync-status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { lastSyncAt?: string | null; intervalHours?: number } | null) => {
-        if (!active || !data) return;
-        if (data.lastSyncAt) {
-          const dt = new Date(data.lastSyncAt).toLocaleTimeString('ru-RU', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setLastSyncText(`обновлено в ${dt} • раз в ${data.intervalHours ?? 12} ч`);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const meta = useMemo(
-    () => subjects.find((s) => s.id === subjectId) ?? subjects[0],
-    [subjects, subjectId],
-  );
-
-  // 100 вариантов для текущего предмета
-  const allVariants = useMemo(
-    () => getVariantSummaries(exam, meta.id, 100),
-    [exam, meta.id],
-  );
-
-  const filteredVariants = useMemo(() => {
-    let list = [...allVariants];
-    if (sourceFilter !== 'all') list = list.filter((v) => v.sourceName === sourceFilter);
-    if (yearFilter !== 'all') list = list.filter((v) => String(v.year) === yearFilter);
-    if (diffFilter !== 'all') list = list.filter((v) => v.difficulty === diffFilter);
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      list = list.filter(
-        (v) =>
-          v.title.toLowerCase().includes(q) ||
-          v.sourceName.toLowerCase().includes(q) ||
-          String(v.number).includes(q),
-      );
-    }
-
-    const diffRank: Record<VariantDifficulty, number> = {
-      Базовый: 1,
-      Средний: 2,
-      Повышенный: 3,
-    };
-
-    list.sort((a, b) => {
-      if (variantSort === 'newest') {
-        return b.year !== a.year ? b.year - a.year : a.number - b.number;
-      }
-      if (variantSort === 'source') {
-        const cmp = a.sourceName.localeCompare(b.sourceName, 'ru');
-        return cmp !== 0 ? cmp : a.number - b.number;
-      }
-      if (variantSort === 'difficulty') {
-        return diffRank[b.difficulty] !== diffRank[a.difficulty]
-          ? diffRank[b.difficulty] - diffRank[a.difficulty]
-          : a.number - b.number;
-      }
-      return a.number - b.number;
-    });
-    return list;
-  }, [allVariants, sourceFilter, yearFilter, diffFilter, searchQuery, variantSort]);
-
-  const visibleVariants = showAllVariants ? filteredVariants : filteredVariants.slice(0, 18);
-
-  // Все задания открытого варианта (№1 … №totalTasks)
-  const variantTasks = useMemo(() => {
-    if (mode === 'number') {
-      const v = allVariants[drillVariantIdx % allVariants.length];
-      return buildFullVariantTasks(exam, meta.id, v).filter(
-        (t) => t.taskNumber === selectedNumber,
-      );
-    }
-    if (!activeVariant) return [];
-    return buildFullVariantTasks(exam, meta.id, activeVariant);
-  }, [activeVariant, allVariants, drillVariantIdx, exam, meta.id, mode, selectedNumber]);
-
-  function getTaskStatus(taskId: string): 'unsolved' | 'correct' | 'wrong' {
-    const a = attempts[taskId];
-    if (a?.shortResult) return a.shortResult.correct ? 'correct' : 'wrong';
-    if (a?.extResult) {
-      const ok =
-        a.extResult.maxScore > 0 &&
-        a.extResult.totalScore >= Math.ceil(a.extResult.maxScore * 0.6);
-      return ok ? 'correct' : 'wrong';
-    }
-    return 'unsolved';
+    const first=topics.find(t=>topicStatus(exam,subjectId,t,attempts).answered<t.exercises.length);
+    return <section style={stack} aria-label="Тематическая программа">
+      <article className="card" style={stack}>
+        <div style={{...flex,justifyContent:'space-between'}}><h2 className="section-title" style={{margin:0}}>Программа обучения</h2><span className="badge badge-accent">{complete} из {topics.length} тем пройдено</span></div>
+        <progress max={topics.length||1} value={complete} aria-label="Прогресс по темам" style={{width:'100%'}}/>
+        <p style={{margin:0}}>Изучите теорию и разобранный пример, затем решите задачи трёх уровней. После разбора ошибочных ответов повторите их без подсказки на следующий день и через неделю.</p>
+        <button type="button" className="btn btn-primary" style={{justifySelf:'start'}} onClick={()=>showTopic((first??topics[0])?.id??null)} disabled={!topics.length}>{complete===0?'Начать обучение':first?'Продолжить обучение':'Повторить программу'} <ArrowRight size={14}/></button>
+      </article>
+      <label style={{...stack,gap:4}}>Найти тему<input className="input" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название темы"/></label>
+      <div style={flex} aria-label="Фильтр тем">{([['all','Все'],['todo','Не пройдены'],['mistakes','Есть ошибки']] as const).map(([v,text])=><button type="button" key={v} className={`btn btn-sm ${filter===v?'btn-primary':'btn-secondary'}`} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{text}</button>)}</div>
+      <div className="grid-2">{visible.map(t=>{
+        const s=topicStatus(exam,subjectId,t,attempts);
+        return <button type="button" key={t.id} className="card card-interactive" style={{...stack,textAlign:'left'}} onClick={()=>showTopic(t.id)}>
+          <div style={flex}><span className="badge">Тема {topics.indexOf(t)+1}</span><span className="badge">{s.answered}/{t.exercises.length} заданий</span>{s.mistakes&&<span className="badge">Есть ошибка</span>}</div>
+          <strong style={{fontSize:16}}>{t.title}</strong><span style={{color:'var(--text-secondary)'}}>Теория · разобранный пример · самостоятельная практика</span>
+        </button>;
+      })}</div>
+      {!visible.length&&<p role="status">Нет тем по выбранному фильтру. <button type="button" className="btn btn-sm btn-secondary" onClick={()=>{setFilter('all');setQuery('');}}>Показать все</button></p>}
+    </section>;
   }
-
-  const displayedTasks = useMemo(() => {
-    let list = [...variantTasks];
-    if (mode === 'variants') {
-      if (partFilter !== 'all') list = list.filter((t) => String(t.part) === partFilter);
-      if (statusFilter !== 'all') {
-        list = list.filter((t) => {
-          const st = getTaskStatus(t.id);
-          if (statusFilter === 'unsolved') return st === 'unsolved';
-          if (statusFilter === 'wrong') return st === 'wrong';
-          return st === 'correct';
-        });
-      }
-    }
-    return list;
-  }, [variantTasks, mode, partFilter, statusFilter, attempts]);
-
-  const current: EgeFullTask | null =
-    displayedTasks.find((t) => t.id === activeTaskId) ?? displayedTasks[0] ?? null;
-  const currentIdx = current ? displayedTasks.findIndex((t) => t.id === current.id) : -1;
-  const currentAttempt: TaskAttempt = current ? attempts[current.id] ?? {} : {};
-
-  const shortInput = currentAttempt.shortInput ?? '';
-  const shortResult = currentAttempt.shortResult ?? null;
-  const extSolution = currentAttempt.extSolution ?? '';
-  const extNumeric = currentAttempt.extNumeric ?? '';
-  const extResult = currentAttempt.extResult ?? null;
-  const wordCount = extSolution.trim() ? extSolution.trim().split(/\s+/).length : 0;
-
-  const variantStats = useMemo(() => {
-    let solved = 0;
-    let earned = 0;
-    let maxTotal = 0;
-    for (const t of variantTasks) {
-      maxTotal += t.maxPoints;
-      const a = attempts[t.id];
-      if (a?.shortResult) {
-        solved += 1;
-        earned += a.shortResult.points;
-      } else if (a?.extResult) {
-        solved += 1;
-        earned += a.extResult.totalScore;
-      }
-    }
-    return { solved, earned, maxTotal };
-  }, [variantTasks, attempts]);
-
-  function updateAttempt(taskId: string, patch: Partial<TaskAttempt>) {
-    setAttempts((prev) => ({
-      ...prev,
-      [taskId]: { ...(prev[taskId] ?? {}), ...patch },
-    }));
+  const index=topics.indexOf(current);
+  const status=topicStatus(exam,subjectId,current,attempts);
+  function check(id:string,input:string,answer:string,choice=false){
+    if(!input.trim()||typeof attempts[id]?.correct==='boolean')return;
+    const correct=topicAnswerMatches(input,answer,choice);
+    onPatch(id,{input,correct});onAnswer(correct);
   }
-
-  async function handleCheckShort(forcedAnswer?: string) {
-    if (!current) return;
-    const ans = forcedAnswer ?? shortInput;
-    if (!ans.trim()) return;
-    setChecking(true);
-    const res = await checkShortAnswer(current, ans);
-    updateAttempt(current.id, { shortInput: ans, shortResult: res });
-    setChecking(false);
-    onAnswer(res.correct);
-  }
-
-  async function handleCheckExtended() {
-    if (!current) return;
-    if (extSolution.trim().length < 5) return;
-    setChecking(true);
-    const res = await checkExtendedAnswer(current, extSolution, extNumeric);
-    updateAttempt(current.id, { extResult: res });
-    setChecking(false);
-    onAnswer(res.maxScore > 0 && res.totalScore >= Math.ceil(res.maxScore * 0.6));
-  }
-
-  async function handleSync() {
-    setSyncing(true);
-    const res = await syncEgeSources(meta.id as never);
-    setSyncReports(res.reports);
-    setSyncing(false);
-  }
-
-  function resetCurrentVariant() {
-    setAttempts((prev) => {
-      const next = { ...prev };
-      for (const t of variantTasks) delete next[t.id];
-      return next;
-    });
-  }
-
-  const acc = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
-  const rubric =
-    EXAM_RUBRICS[current?.criteriaKey ?? meta.rubricKey] ?? EXAM_RUBRICS.general_extended;
-  const sourceNames = meta.sources.map((s) => s.name);
-
-  return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{examLabel}</h1>
-          <p className="page-subtitle">
-            {subjects.length} предметов • по 100 полных вариантов на каждый предмет (все официальные
-            номера заданий). Проверенные источники: ФИПИ, РЕШУ {examLabel}, Школково, NeoFamily,
-            Яндекс Учебник{exam === 'ege' ? ', сайт А. Кабанова' : ''}.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="badge badge-info">
-            <Clock size={12} /> Автообновление: {lastSyncText}
-          </span>
-          <span className="badge tabular">
-            Решено: {totalSolved} • {acc}%
-          </span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => void handleSync()}
-            disabled={syncing}
-          >
-            {syncing ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
-            Обновить сейчас
-          </button>
-        </div>
-      </div>
-
-      {/* Выбор предмета */}
-      {!subjectId && (
-        <div className="grid-3">
-          {subjects.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="card card-interactive"
-              onClick={() => {
-                setSubjectId(s.id);
-                setActiveVariant(null);
-                setActiveTaskId(null);
-                setSelectedNumber(1);
-                setSyncReports(null);
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <strong style={{ fontSize: 16 }}>{s.shortName}</strong>
-                <span className="badge badge-accent">100 вар.</span>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                {s.totalTasks} заданий • макс. {s.maxPrimary} б.
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {subjectId && (
-        <>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={() => {
-                setSubjectId(null);
-                setActiveVariant(null);
-              }}
-            >
-              ← Все предметы
-            </button>
-            {subjects.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setSubjectId(s.id);
-                  setActiveVariant(null);
-                  setActiveTaskId(null);
-                  setSelectedNumber(1);
-                  setSyncReports(null);
-                }}
-                className={`btn btn-sm ${s.id === meta.id ? 'btn-ink' : 'btn-secondary'}`}
-              >
-                {s.shortName}
-              </button>
-            ))}
-          </div>
-
-      {/* Источники + честная пометка о режиме банка + таймер и разбор ошибок */}
-      <div className="card-subtle" style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-          <strong style={{ fontSize: 13.5 }}>
-            {meta.name} — {meta.totalTasks} заданий в каждом варианте (макс. {meta.maxPrimary} б.)
-          </strong>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className="badge mono tabular" title="Таймер пробного экзамена">
-              <Clock size={11} /> {formatTimer(timerSec)}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ padding: '3px 9px', fontSize: 11.5 }}
-              onClick={() => setTimerRunning((r) => !r)}
-            >
-              {timerRunning ? 'Пауза' : 'Таймер'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '3px 7px', fontSize: 11.5 }}
-              onClick={() => {
-                setTimerRunning(false);
-                setTimerSec(EXAM_TIMER_SEC);
-              }}
-              aria-label="Сбросить таймер"
-            >
-              <RotateCcw size={12} />
-            </button>
-            {meta.sources.map((src) => (
-              <a
-                key={src.id}
-                href={src.url}
-                target="_blank"
-                rel="noreferrer"
-                className="badge badge-info"
-                style={{ textDecoration: 'none' }}
-              >
-                {src.name} <ExternalLink size={10} />
-              </a>
-            ))}
-          </div>
-        </div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{meta.notes2026}</div>
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
-          Режим банка: проверенные открытые задания + тренажёрные варианты. Проверка части 2 без загруженной нейросети выполняется по локальным правилам критериев.
-        </div>
-        {weakNumbers.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--danger)' }}>
-              Западающие номера:
-            </span>
-            {weakNumbers.map((w) => (
-              <button
-                key={w.num}
-                type="button"
-                className="badge badge-warning"
-                style={{ cursor: 'pointer', border: '1px solid var(--warning-border)' }}
-                onClick={() => {
-                  setMode('number');
-                  setSelectedNumber(w.num);
-                  setActiveVariant(null);
-                  setActiveTaskId(null);
-                }}
-              >
-                №{w.num} ({w.wrongCount} ош.)
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Отчёт синхронизации */}
-      {syncReports && (
-        <div className="card" style={{ marginBottom: 14, padding: '12px 16px' }}>
-          <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
-            Результат проверки источников
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {syncReports.map((r) => (
-              <div key={r.source} style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className={`badge ${r.status === 'ok' ? 'badge-success' : r.status === 'reference' ? 'badge-info' : 'badge-warning'}`}>
-                  {r.source}
-                </span>
-                <span style={{ color: 'var(--text-secondary)' }}>{r.message}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Переключатель режима */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div className="segmented">
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'variants' ? 'active' : ''}`}
-            onClick={() => setMode('variants')}
-          >
-            Варианты (100)
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'number' ? 'active' : ''}`}
-            onClick={() => setMode('number')}
-          >
-            По номеру задания
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'criteria' ? 'active' : ''}`}
-            onClick={() => setMode('criteria')}
-          >
-            <FileCheck2 size={13} /> Критерии ФИПИ
-          </button>
-        </div>
-
-        {mode === 'variants' && activeVariant && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setActiveVariant(null)}
-          >
-            <ArrowLeft size={14} /> К списку вариантов
-          </button>
-        )}
-      </div>
-
-      {/* Вкладка критериев ФИПИ */}
-      {mode === 'criteria' && (
-        <div className="card">
-          <h2 className="section-title">Актуальные критерии оценивания ФИПИ: {meta.name}</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {rubric.map((c) => (
-              <div key={c.code} className="card-subtle">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <strong>
-                    {c.code}. {c.name}
-                  </strong>
-                  <span className="badge badge-accent tabular">макс. {c.max} б.</span>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{c.desc}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Каталог из 100 вариантов с фильтрами и сортировкой */}
-      {mode === 'variants' && !activeVariant && (
-        <div>
-          <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <Filter size={14} /> Выбор варианта ({filteredVariants.length} из 100)
-              </span>
-              <div className="segmented">
-                {(
-                  [
-                    ['number', 'По номеру'],
-                    ['newest', 'Сначала новые'],
-                    ['source', 'По источнику'],
-                    ['difficulty', 'По сложности'],
-                  ] as Array<[VariantSort, string]>
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`segmented-btn ${variantSort === id ? 'active' : ''}`}
-                    onClick={() => setVariantSort(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid-4" style={{ gap: 10 }}>
-              <input
-                className="input"
-                placeholder="Поиск по № или названию…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <select className="select" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
-                <option value="all">Источник: все</option>
-                {sourceNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select className="select" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
-                <option value="all">Год: все</option>
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
-              </select>
-              <select
-                className="select"
-                value={diffFilter}
-                onChange={(e) => setDiffFilter(e.target.value as 'all' | VariantDifficulty)}
-              >
-                <option value="all">Сложность: все</option>
-                <option value="Базовый">Базовый</option>
-                <option value="Средний">Средний</option>
-                <option value="Повышенный">Повышенный</option>
-              </select>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {visibleVariants.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                className="card card-interactive"
-                style={{ padding: 14 }}
-                onClick={() => {
-                  setActiveVariant(v);
-                  setActiveTaskId(`${exam}_${meta.id}_v${v.number}_t1`);
-                  setPartFilter('all');
-                  setStatusFilter('all');
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong style={{ fontSize: 14 }}>{v.title}</strong>
-                  <span className="badge mono">{v.year}</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-                  {v.sourceName}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <span className="badge badge-accent">{v.totalTasks} заданий</span>
-                  <span className="badge">{v.difficulty}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {!showAllVariants && filteredVariants.length > 18 && (
-            <div style={{ textAlign: 'center', marginTop: 14 }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowAllVariants(true)}
-              >
-                Показать все {filteredVariants.length} вариантов
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Выбор номера задания в режиме «По номеру» */}
-      {mode === 'number' && (
-        <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>Выберите номер задания (1–{meta.totalTasks}):</strong>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setDrillVariantIdx((i) => (i + 1) % allVariants.length)}
-            >
-              <RefreshCw size={13} /> Другой вариант (#{((drillVariantIdx + 1) % allVariants.length) + 1})
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {Array.from({ length: meta.totalTasks }, (_, i) => i + 1).map((num) => (
-              <button
-                key={num}
-                type="button"
-                className={`btn btn-sm mono ${selectedNumber === num ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ minWidth: 44, padding: '6px 8px' }}
-                onClick={() => setSelectedNumber(num)}
-              >
-                №{num}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Внутри полного варианта: полный список ВСЕХ заданий */}
-      {mode === 'variants' && activeVariant && (
-        <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-            <div>
-              <strong style={{ fontSize: 15 }}>
-                {activeVariant.title} • {meta.name}
-              </strong>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Источник: {activeVariant.sourceName} ({activeVariant.year}) • {activeVariant.difficulty}
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="badge badge-accent tabular">
-                {variantStats.solved}/{variantTasks.length} • {variantStats.earned}/{variantStats.maxTotal} б.
-              </span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={resetCurrentVariant}>
-                <RotateCcw size={13} /> Сбросить
-              </button>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <select
-              className="select"
-              style={{ width: 190 }}
-              value={partFilter}
-              onChange={(e) => setPartFilter(e.target.value as PartFilter)}
-            >
-              <option value="all">Все части ({variantTasks.length})</option>
-              <option value="1">Часть 1 (краткий)</option>
-              <option value="2">Часть 2 (развёрнутый)</option>
-            </select>
-            <select
-              className="select"
-              style={{ width: 200 }}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            >
-              <option value="all">Статус: все</option>
-              <option value="unsolved">Нерешённые</option>
-              <option value="wrong">С ошибкой</option>
-              <option value="solved">Верно</option>
-            </select>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))',
-              gap: 6,
-            }}
-          >
-            {displayedTasks.map((t) => {
-              const isSelected = current?.id === t.id;
-              const st = getTaskStatus(t.id);
-              const bg = isSelected
-                ? 'var(--accent)'
-                : st === 'correct'
-                  ? 'var(--success-soft)'
-                  : st === 'wrong'
-                    ? 'var(--danger-soft)'
-                    : 'var(--surface-subtle)';
-              const color = isSelected
-                ? '#ffffff'
-                : st === 'correct'
-                  ? 'var(--success)'
-                  : st === 'wrong'
-                    ? 'var(--danger)'
-                    : 'var(--text)';
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTaskId(t.id)}
-                  title={`№${t.taskNumber} — ${t.topic} (${t.maxPoints} б.)`}
-                  className="mono"
-                  style={{
-                    padding: '8px 4px',
-                    borderRadius: 8,
-                    border: `1.5px solid ${
-                      isSelected
-                        ? 'var(--accent)'
-                        : st === 'correct'
-                          ? 'var(--success-border)'
-                          : st === 'wrong'
-                            ? 'var(--danger-border)'
-                            : 'var(--border)'
-                    }`,
-                    background: bg,
-                    color,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {t.taskNumber}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Карточка выбранного задания */}
-      {mode !== 'criteria' && current && (mode === 'number' || activeVariant) && (
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span className="badge badge-accent mono">№{current.taskNumber}</span>
-              <span className={`badge ${current.part === 2 ? 'badge-warning' : 'badge-info'}`}>
-                {current.part === 1 ? 'Часть 1 • краткий ответ' : `Часть 2 • ИИ + критерии (${current.maxPoints} б.)`}
-              </span>
-              <span className="badge">{current.topic}</span>
-              <a
-                href={current.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="badge"
-                style={{ textDecoration: 'none' }}
-              >
-                {current.sourceName} ({current.year}) <ExternalLink size={10} />
-              </a>
-            </div>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {currentIdx + 1} / {displayedTasks.length}
-            </span>
-          </div>
-
-          <h2 style={{ fontSize: 18, fontWeight: 600, margin: '0 0 18px', lineHeight: 1.5 }}>
-            {current.prompt}
-          </h2>
-
-          {/* Часть 1 — варианты */}
-          {current.part === 1 && current.options && current.options.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {current.options.map((opt, idx) => {
-                const answered = shortResult !== null;
-                let borderColor = 'var(--border)';
-                let bg = 'var(--surface)';
-                if (answered) {
-                  if (opt === shortResult.expectedAnswer) {
-                    borderColor = 'var(--success)';
-                    bg = 'var(--success-soft)';
-                  } else if (opt === shortInput) {
-                    borderColor = 'var(--danger)';
-                    bg = 'var(--danger-soft)';
-                  }
-                }
-                return (
-                  <button
-                    key={`${current.id}_${idx}`}
-                    type="button"
-                    disabled={answered || checking}
-                    onClick={() => void handleCheckShort(opt)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      textAlign: 'left',
-                      padding: '13px 16px',
-                      borderRadius: 'var(--radius-md)',
-                      border: `1.5px solid ${borderColor}`,
-                      background: bg,
-                      fontSize: 15,
-                      cursor: answered ? 'default' : 'pointer',
-                    }}
-                  >
-                    <span>{opt}</span>
-                    {answered && opt === shortResult.expectedAnswer && <CheckCircle2 size={18} color="var(--success)" />}
-                    {answered && opt === shortInput && opt !== shortResult.expectedAnswer && <XCircle size={18} color="var(--danger)" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Часть 1 — ввод ответа */}
-          {current.part === 1 && (!current.options || current.options.length === 0) && (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <input
-                className="input mono"
-                style={{ maxWidth: 260 }}
-                value={shortInput}
-                onChange={(e) => updateAttempt(current.id, { shortInput: e.target.value })}
-                onKeyDown={(e) => e.key === 'Enter' && !shortResult && void handleCheckShort()}
-                placeholder="Введите ответ…"
-                disabled={shortResult !== null}
-              />
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={shortResult !== null || checking || !shortInput.trim()}
-                onClick={() => void handleCheckShort()}
-              >
-                {checking ? <Loader2 size={14} className="spin" /> : null}
-                Проверить
-              </button>
-            </div>
-          )}
-
-          {current.part === 1 && shortResult && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: '14px 16px',
-                borderRadius: 'var(--radius-md)',
-                background: shortResult.correct ? 'var(--success-soft)' : 'var(--danger-soft)',
-                border: `1px solid ${shortResult.correct ? 'var(--success-border)' : 'var(--danger-border)'}`,
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: 14, color: shortResult.correct ? 'var(--success)' : 'var(--danger)', marginBottom: 4 }}>
-                {shortResult.correct
-                  ? `Верно (+${shortResult.points} б.)`
-                  : `Неверно. Правильный ответ: ${shortResult.expectedAnswer}`}
-              </div>
-              <div style={{ fontSize: 13.5, lineHeight: 1.5, marginBottom: 12 }}>
-                {shortResult.explanation}
-              </div>
-              {displayedTasks.length > 1 && (
-                <button
-                  type="button"
-                  className="btn btn-ink btn-sm"
-                  onClick={() => setActiveTaskId(displayedTasks[(currentIdx + 1) % displayedTasks.length].id)}
-                >
-                  Следующее задание <ArrowRight size={14} />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Часть 2 — гибридная проверка */}
-          {current.part === 2 && (
-            <div>
-              {current.numericAnswer !== null && current.numericAnswer !== undefined && (
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Итоговый числовой ответ
-                  </label>
-                  <input
-                    className="input mono"
-                    style={{ maxWidth: 240 }}
-                    value={extNumeric}
-                    onChange={(e) => updateAttempt(current.id, { extNumeric: e.target.value })}
-                    placeholder="Введите число…"
-                  />
-                </div>
-              )}
-
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                Развёрнутое решение, план или сочинение ({wordCount} слов)
-              </label>
-              <textarea
-                className="textarea"
-                style={{ minHeight: 180 }}
-                value={extSolution}
-                onChange={(e) => updateAttempt(current.id, { extSolution: e.target.value })}
-                placeholder="Запишите ход решения, формулы, обоснование или полный текст сочинения…"
-              />
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 10, flexWrap: 'wrap' }}>
-                <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  Слов: {wordCount} • Критерии: {current.criteriaKey ?? 'общие'}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={checking || extSolution.trim().length < 5}
-                  onClick={() => void handleCheckExtended()}
-                >
-                  {checking ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-                  Проверить
-                </button>
-              </div>
-
-              {extResult && (
-                <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div className="card-subtle" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 16 }}>
-                        Итого: {extResult.totalScore} / {extResult.maxScore} первичных баллов
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        {extResult.model}
-                      </div>
-                    </div>
-                    {extResult.numericMatch !== null && (
-                      <span className={`badge ${extResult.numericMatch ? 'badge-success' : 'badge-danger'}`}>
-                        Итоговый ответ: {extResult.numericMatch ? 'совпал' : `ожидалось ${extResult.expectedNumeric}`}
-                      </span>
-                    )}
-                  </div>
-
-                  {extResult.warnings.length > 0 && (
-                    <div
-                      style={{
-                        padding: '12px 14px',
-                        borderRadius: 'var(--radius-md)',
-                        background: 'var(--warning-soft)',
-                        border: '1px solid var(--warning-border)',
-                        fontSize: 13,
-                      }}
-                    >
-                      {extResult.warnings.map((w, i) => (
-                        <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: i === extResult.warnings.length - 1 ? 0 : 4 }}>
-                          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                          <span>{w}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {extResult.criteria.map((c) => (
-                      <div key={c.code} className="card-subtle" style={{ padding: '10px 12px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <strong style={{ fontSize: 13 }}>
-                            {c.code}. {c.name}
-                          </strong>
-                          <span className={`badge ${c.score === c.max ? 'badge-success' : c.score === 0 ? 'badge-danger' : 'badge-warning'} tabular`}>
-                            {c.score} / {c.max}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {c.comment}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="card-subtle" style={{ fontSize: 13, lineHeight: 1.55 }}>
-                    <strong>Комментарий:</strong> {extResult.summary}
-                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                      <strong>Эталон / ориентир:</strong> {extResult.referenceSolution}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-        </>
-      )}
+  return <section style={stack} aria-label="Урок">
+    <div style={{...flex,justifyContent:'space-between'}}>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={()=>showTopic(null)}><ArrowLeft size={14}/> Все темы</button>
+      <span className="badge badge-accent">Тема {index+1} из {topics.length} · {status.answered}/{current.exercises.length}</span>
     </div>
-  );
+    <article className="card" style={stack}>
+      <h2 className="section-title">{current.title}</h2>
+      <h3 style={{fontSize:16,margin:0}}>Теория</h3>
+      <p style={{whiteSpace:'pre-wrap',margin:0,lineHeight:1.75,overflowWrap:'anywhere'}}>{current.theory}</p>
+      <div className="card-subtle" style={stack}>
+        <strong>Разобранный пример</strong><p style={{margin:0}}>{current.example.prompt}</p>
+        <details><summary style={{cursor:'pointer'}}>Показать ход решения</summary><p style={{whiteSpace:'pre-wrap',lineHeight:1.65,overflowWrap:'anywhere'}}>{current.example.solution}</p></details>
+      </div>
+    </article>
+    <h3 className="section-title" style={{marginBottom:0}}>Самостоятельная практика</h3>
+    {current.exercises.map((q,i)=>{
+      const id=topicKey(exam,subjectId,current,i);
+      const a=attempts[id]??{};
+      const checked=typeof a.correct==='boolean';
+      return <article className="card" key={id} style={stack}>
+        <div style={flex}><span className="badge badge-accent">{i+1} · {q.level}</span><span className="badge">{q.answer===null?'Самопроверка':'Краткий ответ'}</span></div>
+        <strong style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{q.prompt}</strong>
+        {q.answer!==null?<>
+          {q.alternatives?<div style={stack}>{q.alternatives.map(option=><button key={option} type="button" className="btn btn-secondary" disabled={checked} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start',overflowWrap:'anywhere'}} onClick={()=>check(id,option,q.answer!,true)}>{option}{checked&&topicAnswerMatches(option,q.answer!,true)?' ✓':''}</button>)}</div>
+          :<form onSubmit={e=>{e.preventDefault();check(id,a.input??'',q.answer!);}} style={stack}><label style={{...stack,gap:4}}>Ваш ответ<input className="input" value={a.input??''} disabled={checked} onChange={e=>onPatch(id,{input:e.target.value})}/></label>
+            <button type="submit" className="btn btn-primary" style={{justifySelf:'start'}} disabled={checked||!a.input?.trim()}>Проверить</button></form>}
+          {checked&&<div role="status" className="card-subtle" style={{overflowWrap:'anywhere'}}><strong>{a.correct?'Верно.':`Пока неверно. Ответ: ${q.answer}.`}</strong><p>{q.explanation}</p>{!a.correct&&<p>Ваш ответ: {a.input}</p>}<button type="button" className="btn btn-sm btn-secondary" onClick={()=>onPatch(id,{input:'',correct:undefined,reviewed:false})}>Повторить задание</button></div>}
+        </>:<>
+          <label style={{...stack,gap:4}}>Ваше решение<textarea className="textarea" value={a.input??''} rows={5} onChange={e=>onPatch(id,{input:e.target.value,reviewed:false})} placeholder="Ответьте и объясните ход рассуждения."/></label>
+          {!a.reviewed?<button type="button" className="btn btn-primary" style={{justifySelf:'start'}} disabled={!a.input?.trim()} onClick={()=>onPatch(id,{reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle" style={{overflowWrap:'anywhere'}}><strong>Разбор для самопроверки</strong><p style={{whiteSpace:'pre-wrap'}}>{q.explanation}</p><small>Проверьте факты, полноту и ход рассуждения. Самопроверка не пересчитывается в официальные баллы.</small></div>}
+        </>}
+      </article>;
+    })}
+    {status.answered===current.exercises.length&&<div className="card-subtle" role="status">{status.mistakes?'Урок пройден. Вернитесь к заданиям с ошибкой и попробуйте ещё раз.':'Все задания урока пройдены. Запланируйте повтор без подсказки.'}</div>}
+    <div style={{...flex,justifyContent:'space-between'}}><button type="button" className="btn btn-secondary btn-sm" disabled={index===0} onClick={()=>showTopic(topics[index-1].id)}><ArrowLeft size={14}/> Предыдущая тема</button>
+      {index<topics.length-1?<button type="button" className="btn btn-primary btn-sm" onClick={()=>showTopic(topics[index+1].id)}>Следующая тема <ArrowRight size={14}/></button>:<button type="button" className="btn btn-secondary btn-sm" onClick={()=>showTopic(null)}>К программе <CheckCircle2 size={14}/></button>}</div>
+  </section>;
+}
+
+function sameAnswer(input:string,answer:string){
+  const normalize=(s:string)=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const a=normalize(input), b=normalize(answer);
+  const decimal=/^[+-]?\d+(?:[.,]\d+)?$/;
+  return decimal.test(a)&&decimal.test(b) ? Number(a.replace(',','.'))===Number(b.replace(',','.')) : a===b;
+}
+
+export function ExamPage(props:ExamPageProps){
+  return <ExamPractice key={props.exam} {...props}/>;
+}
+
+function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
+  const label=exam==='ege'?'ЕГЭ':'ОГЭ';
+  const subjects=useMemo(()=>getSubjectsForExam(exam),[exam]);
+  const [saved]=useState(()=>loadExamNav(exam));
+  const [courseNav]=useState(()=>loadCourseNav(exam));
+  const [subjectId,setSubjectId]=useState<string|null>(()=>subjects.find(s=>s.id===(courseNav?.subjectId??saved?.subjectId))?.id??null);
+  const [mode,setMode]=useState<Mode>(()=>courseNav?'topics':saved?.mode??'topics');
+  const [topicId,setTopicId]=useState<string|null>(()=>courseNav?.topicId??null);
+  const [number,setNumber]=useState<number|null>(()=>subjectId===saved?.subjectId?saved?.activeVariantNumber??null:null);
+  const [selected,setSelected]=useState(()=>saved?.activeTaskId?.includes('_practice2_')?Number(saved.activeTaskId.match(/_t(\d+)$/)?.[1]??1):1);
+  const [filter,setFilter]=useState<Filter>('all');
+  const [subjectQuery,setSubjectQuery]=useState('');
+  const [attempts,setAttempts]=useState<Attempts>(loadAttempts);
+  const [storageError,setStorageError]=useState(false);
+  const [seconds,setSeconds]=useState(TIMER);
+  const [end,setEnd]=useState<number|null>(null);
+  const subject=subjects.find(s=>s.id===subjectId);
+  const topics=useMemo(()=>subject?getExamTopics(exam,subject.id):[],[exam,subject]);
+  const currentTopic=topics.find(t=>t.id===topicId);
+  const sets=useMemo(()=>subject?getVariantSummaries(exam,subject.id):[],[exam,subject]);
+  const variant=sets.find(v=>v.number===number) ?? (mode==='number'?sets[0]:null);
+  const tasks=useMemo(()=>variant&&subject?buildFullVariantTasks(exam,subject.id,variant):[],[exam,subject,variant]);
+  const shown=tasks.filter(t=>filter==='all'||(filter==='mistakes'?attempts[t.id]?.correct===false:attempts[t.id]?.correct===undefined&&!attempts[t.id]?.reviewed));
+  const current=(mode==='number'?tasks:shown).find(t=>t.taskNumber===selected) ?? (mode==='number'?tasks[0]:shown[0]);
+  const attempt=current?attempts[current.id]??{}:{};
+  const shownTasks=mode==='number'?tasks:shown;
+  const currentIndex=current?shownTasks.findIndex(t=>t.id===current.id):-1;
+  const reviewed=tasks.filter(t=>attempts[t.id]?.reviewed||typeof attempts[t.id]?.correct==='boolean').length;
+  const earned=tasks.filter(t=>attempts[t.id]?.correct===true).length;
+  const accuracy=totalSolved?Math.round(totalCorrect*100/totalSolved):0;
+
+  function persist(next:Attempts){
+    setAttempts(next);
+    try{localStorage.setItem(ATTEMPTS,JSON.stringify(next));setStorageError(false);}catch{setStorageError(true);}
+  }
+  useEffect(()=>{
+    try{
+      if(mode==='topics'&&subjectId)localStorage.setItem(COURSE_NAV+'_'+exam,JSON.stringify({subjectId,topicId:currentTopic?.id??null}));
+      else localStorage.removeItem(COURSE_NAV+'_'+exam);
+    }catch{/* Состояние курса остаётся доступным в текущем сеансе. */}
+    if(mode!=='topics'||!subjectId)saveExamNav({exam,subjectId,mode:mode==='topics'?'variants':mode,activeVariantNumber:variant?.number??null,activeTaskId:current?.id??null,selectedNumber:current?.taskNumber??1});
+    if(subject)saveLastLearningSpot({route:'learning',learningSection:exam,label:`${label} · ${subject.shortName}`,subtitle:mode==='topics'?currentTopic?.title??'Программа обучения':variant&&current?`Тренировка ${variant.number}, задание ${current.taskNumber}`:subject.name});
+  },[exam,label,mode,subjectId,subject,variant,current,currentTopic]);
+  useEffect(()=>{
+    if(end===null)return;
+    const id=window.setInterval(()=>{
+      const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+      setSeconds(left);
+      if(!left)setEnd(null);
+    },250);
+    return ()=>window.clearInterval(id);
+  },[end]);
+  function patch(data:Attempt){if(current)persist({...attempts,[current.id]:{...attempts[current.id],...data}});}
+  function chooseSubject(id:string|null){setSubjectId(id);setNumber(null);setSelected(1);setFilter('all');setTopicId(null);setMode('topics');}
+  function chooseVariant(n:number){setNumber(n);setSelected(1);setFilter('all');}
+  function check(input:string){
+    if(!current||current.part!==1||!input.trim()||typeof attempt.correct==='boolean')return;
+    const correct=sameAnswer(input,current.correctAnswer??'');
+    patch({input,correct});onAnswer(correct);
+  }
+  function changeMode(next:Mode){setMode(next);setFilter('all');if(next==='number'&&!variant)setNumber(1);}
+  function reset(){
+    if(!variant||!window.confirm('Очистить ответы и черновики только этой тренировки? Общая статистика попыток сохранится.'))return;
+    persist(Object.fromEntries(Object.entries(attempts).filter(([id])=>!tasks.some(t=>t.id===id))));
+    setFilter('all');setSelected(1);
+  }
+  const flex={display:'flex',gap:8,flexWrap:'wrap' as const,alignItems:'center'};
+  const stack={display:'grid',gap:12,minWidth:0};
+
+  return <div style={{...stack,gap:16}}>
+    <header className="page-header" style={{margin:0}}>
+      <div><h1 className="page-title">{label}: подготовка по темам</h1>
+        <p className="page-subtitle">Авторская программа Spriq: уроки, теория, примеры и практика. Не официальные КИМ, демоверсии или прогноз баллов экзамена.</p></div>
+      <span className="badge tabular">Проверенных попыток: {totalSolved}{totalSolved>0?` · верно ${accuracy}%`:''}</span>
+    </header>
+    {storageError&&<p role="alert" className="card-subtle">Браузер не смог сохранить ответы. Оставьте страницу открытой и скопируйте важный черновик.</p>}
+    {!subject?<>
+      <label style={{...stack,gap:4}}>Найти предмет<input className="input" type="search" value={subjectQuery} onChange={e=>setSubjectQuery(e.target.value)} placeholder="Например, математика"/></label>
+      <div className="grid-3">{subjects.filter(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase())).map(s=>{
+        const catalog=getVariantSummaries(exam,s.id);
+        const subjectTopics=getExamTopics(exam,s.id);
+        return <button key={s.id} type="button" className="card card-interactive" style={{...stack,textAlign:'left'}} onClick={()=>chooseSubject(s.id)}>
+          <strong style={{fontSize:16}}>{s.shortName}</strong><span style={{color:'var(--text-secondary)'}}>{subjectTopics.slice(0,3).map(t=>t.title).join(' · ')}</span>
+          <span className="badge badge-accent" style={{justifySelf:'start'}}>Тем: {subjectTopics.length} · подборок: {catalog.length}</span></button>;})}</div>
+      {!subjects.some(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase()))&&<p role="status">Такого предмета нет. Попробуйте другое название.</p>}
+    </>:<>
+      <div style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseSubject(null)}><ArrowLeft size={14}/> Все предметы</button><strong>{subject.name}</strong></div>
+      <div className="card-subtle" style={{...flex,justifyContent:'space-between'}}>
+        <span><Clock size={14}/> Учебный таймер · <strong className="mono">{String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}</strong></span>
+        <div style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>{if(end!==null){setSeconds(Math.max(0,Math.ceil((end-Date.now())/1000)));setEnd(null);}else{const s=seconds||TIMER;setSeconds(s);setEnd(Date.now()+s*1000);}}}>{end!==null?'Пауза':seconds===TIMER?'Начать 25 минут':'Продолжить'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" aria-label="Сбросить учебный таймер" onClick={()=>{setSeconds(TIMER);setEnd(null);}}><RotateCcw size={14}/></button></div>
+        {seconds===0&&<span role="status">Время вышло. Можно продолжить в своём темпе.</span>}
+      </div>
+      <div style={flex} aria-label="Режим тренировки">{([['topics','Учебные темы'],['variants','Подборки'],['number','По номеру'],['criteria','Как проверяется']] as const).map(([v,text])=><button type="button" key={v} className={`btn btn-sm ${mode===v?'btn-primary':'btn-secondary'}`} aria-pressed={mode===v} onClick={()=>changeMode(v)}>{text}</button>)}</div>
+      {mode==='topics'&&subjectId?<ExamTopicStudy key={`${exam}:${subjectId}`} exam={exam} subjectId={subjectId} topics={topics} topicId={topicId} onTopic={setTopicId} attempts={attempts} onPatch={(id,data)=>persist({...attempts,[id]:{...attempts[id],...data}})} onAnswer={onAnswer}/>
+      : mode==='criteria'?<article className="card" style={stack}><h2 className="section-title">Как проверяется ответ</h2><p>Краткий ответ сравнивается с ключом задания. Для десятичной дроби подойдут точка и запятая: 0,50 и 0.5 равнозначны. Развёрнутое решение можно сверить с образцом; оно не получает автоматический балл за длину или ключевые слова.</p><p>Номер обозначает место в этой тренировке, а не номер в официальной работе. Внешние материалы ниже доступны для отдельного изучения и не являются источником авторских вопросов.</p></article>
+      : mode==='variants'&&!variant?<section style={stack}><h2 className="section-title">Выберите тренировку</h2><div className="grid-2">{sets.map(v=><button type="button" key={v.id} className="card card-interactive" onClick={()=>chooseVariant(v.number)} style={{...stack,textAlign:'left'}}>
+        <strong>{v.title}</strong><span style={{color:'var(--text-secondary)'}}>3 коротких задания и 1 разбор{sets.length>1?' · свой набор чисел':''}</span></button>)}</div></section>
+      : variant?<section style={stack}>
+        <div style={{...flex,justifyContent:'space-between'}}><h2 className="section-title" style={{margin:0}}>{variant.title}</h2>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{setNumber(null);setMode('variants');setFilter('all');}}>К подборкам</button></div>
+        <div style={flex}><span className="badge badge-accent">Пройдено: {reviewed} / {tasks.length}</span><span className="badge">Верных кратких ответов: {earned} / {variant.maxPrimary}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>Сбросить эту тренировку</button></div>
+        {mode==='number'&&sets.length>1&&<label>Вариант чисел <select aria-label="Вариант чисел" className="select" value={variant.number} onChange={e=>setNumber(Number(e.target.value))}>{sets.map(v=><option key={v.id} value={v.number}>{v.number}</option>)}</select></label>}
+        {mode==='variants'&&<label>Показать <select className="select" aria-label="Фильтр заданий" value={filter} onChange={e=>setFilter(e.target.value as Filter)}><option value="all">Все задания</option><option value="unseen">Непройденные</option><option value="mistakes">С ошибкой</option></select></label>}
+        <div style={flex}>{shownTasks.map(t=><button key={t.id} type="button" className={`btn btn-sm ${current?.id===t.id?'btn-primary':'btn-secondary'}`} aria-pressed={current?.id===t.id} aria-label={`Задание ${t.taskNumber}: ${t.topic}`} onClick={()=>setSelected(t.taskNumber)}>№{t.taskNumber}{attempts[t.id]?.correct===true?' ✓':attempts[t.id]?.correct===false?' ×':attempts[t.id]?.reviewed?' ·':''}</button>)}</div>
+        {!current?<div className="card-subtle" role="status">Нет заданий с таким статусом. <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setFilter('all')}>Показать все</button></div>
+        :<article className="card" style={stack} key={current.id}>
+          <div style={flex}><span className="badge badge-accent">№{current.taskNumber} · {current.topic}</span><span className="badge">{current.part===1?'Краткий ответ':'Самопроверка'}</span></div>
+          <h3 style={{fontSize:18,lineHeight:1.55,margin:0}}>{current.prompt}</h3>
+          {current.part===1?<>{current.options?<div style={stack}>{current.options.map(o=><button key={o} type="button" disabled={typeof attempt.correct==='boolean'} className="btn btn-secondary" style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start'}} onClick={()=>check(o)}>{o}{attempt.correct!==undefined&&o===current.correctAnswer?' ✓':''}</button>)}</div>
+          :<form onSubmit={e=>{e.preventDefault();check(attempt.input??'');}} style={flex}><label>Ваш ответ <input className="input" value={attempt.input??''} disabled={typeof attempt.correct==='boolean'} onChange={e=>patch({input:e.target.value})}/></label>
+            <button type="submit" className="btn btn-primary" disabled={typeof attempt.correct==='boolean'||!attempt.input?.trim()}>Проверить</button></form>}
+          {typeof attempt.correct==='boolean'&&<div role="status" className="card-subtle"><strong>{attempt.correct?'Верно.':`Пока неверно. Ответ: ${current.correctAnswer}.`}</strong> {current.solutionText}
+            {!attempt.correct&&<p style={{marginBottom:0}}>Ваш ответ: {attempt.input}</p>}</div>}</>
+          :<><label style={{...stack,gap:6}}>Ваше рассуждение<textarea className="textarea" rows={5} value={attempt.input??''} onChange={e=>patch({input:e.target.value,reviewed:false})} placeholder="Сформулируйте ответ и объясните ход мысли."/></label>
+            {!attempt.reviewed?<button type="button" style={{justifySelf:'start'}} className="btn btn-primary" disabled={!attempt.input?.trim()} onClick={()=>patch({reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle"><strong>Один из возможных разборов</strong><p>{current.solutionText}</p><small>Проверьте, совпадает ли логика рассуждения, а не дословная формулировка. Этот ответ не включается в процент верных.</small></div>}</>}
+          <div style={{...flex,justifyContent:'space-between'}}><button type="button" className="btn btn-secondary btn-sm" disabled={currentIndex<1} onClick={()=>setSelected(shownTasks[currentIndex-1].taskNumber)}><ArrowLeft size={14}/> Назад</button>
+            {currentIndex<shownTasks.length-1?<button type="button" className="btn btn-secondary btn-sm" onClick={()=>setSelected(shownTasks[currentIndex+1].taskNumber)}>Следующее <ArrowRight size={14}/></button>:<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{setNumber(null);setMode('variants');setFilter('all');}}><CheckCircle2 size={14}/> К подборкам</button>}</div>
+        </article>}
+      </section>:null}
+      <details className="card-subtle"><summary>Внешние материалы по предмету</summary><p>Официальная структура и требования: документы ФИПИ 2027 года. Учебные вопросы здесь оригинальные, не скопированы из официальной или сторонней базы. Программа использует чередование разобранных примеров и самостоятельной практики с обратной связью.</p>
+        <div style={flex}><a href={EXAM_STUDY_SOURCES[exam].documents} target="_blank" rel="noreferrer" className="badge badge-info">ФИПИ: документы 2027 <ExternalLink size={11}/></a><a href={EXAM_STUDY_SOURCES[exam].navigator} target="_blank" rel="noreferrer" className="badge badge-info">ФИПИ: навигатор подготовки <ExternalLink size={11}/></a><a href={EXAM_STUDY_SOURCES.methods} target="_blank" rel="noreferrer" className="badge badge-info">WWC: методика обучения <ExternalLink size={11}/></a></div>
+        <div style={flex}>{subject.sources.map(s=><a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="badge badge-info">{s.name} <ExternalLink size={11}/></a>)}</div></details>
+    </>}
+  </div>;
 }

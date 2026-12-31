@@ -11,6 +11,8 @@ import {
   Layers,
   XCircle,
 } from 'lucide-react';
+import { acceptsCsAnswer } from '../data/cs/csEnrich';
+import { courseGuides } from '../data/cs/courseGuides';
 import { getHubMeta, getLessonsForSection } from '../data/cs/csHubCatalog';
 import type { ProgrammingHubTab } from '../data/cs/csTypes';
 import { AlgoVisualizer } from './AlgoVisualizer';
@@ -37,6 +39,8 @@ export function CsHubSection({
   const lessons = useMemo(() => getLessonsForSection(section), [section]);
   const [search, setSearch] = useState('');
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [written, setWritten] = useState<Record<string, string>>({});
+  const [rubrics, setRubrics] = useState<Record<string, boolean>>({});
   const [checkedQuiz, setCheckedQuiz] = useState<Record<string, boolean>>({});
 
   const activeLesson = useMemo(
@@ -65,7 +69,8 @@ export function CsHubSection({
     const allRight = lesson.quiz.every(
       (q, i) => answers[`${lessonId}_${i}`] === q.correctIndex,
     );
-    if (allRight) {
+    if (allRight && acceptsCsAnswer(lesson.workshop.drill, written[lessonId] ?? '') &&
+      (!lesson.project || lesson.project.rubric.every((_, i) => rubrics[lessonId + ':' + i])) && !solvedIds.includes(lessonId)) {
       onSolve(lessonId);
     }
   }
@@ -74,12 +79,18 @@ export function CsHubSection({
     const idx = lessons.findIndex((l) => l.id === activeLesson.id);
     const isSolved = solvedIds.includes(activeLesson.id);
     const isChecked = Boolean(checkedQuiz[activeLesson.id]);
-    const allRight = activeLesson.quiz.every(
+    const { workshop, project } = activeLesson;
+    const input = written[activeLesson.id] ?? '';
+    const correctDrill = acceptsCsAnswer(workshop.drill, input);
+    const rubricDone = !project || project.rubric.every((_, i) => rubrics[activeLesson.id + ':' + i]);
+    const answered = activeLesson.quiz.filter((_, i) => answers[activeLesson.id + '_' + i] !== undefined).length;
+    const ready = Boolean(input.trim()) && answered === activeLesson.quiz.length && rubricDone;
+    const allRight = correctDrill && rubricDone && activeLesson.quiz.every(
       (q, i) => answers[`${activeLesson.id}_${i}`] === q.correctIndex,
     );
 
     return (
-      <div style={{ maxWidth: 880, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div key={activeLesson.id} style={{ width: '100%', maxWidth: 880, minWidth: 0, overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -107,9 +118,11 @@ export function CsHubSection({
             {activeLesson.summary}
           </p>
 
+          <p style={{ lineHeight: 1.6 }}><strong>После главы вы сможете:</strong> {workshop.goal}</p>
+
           <div className="card-subtle" style={{ marginBottom: 16, background: meta.softBg, borderColor: meta.border }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: meta.color, marginBottom: 8 }}>
-              <BookOpen size={13} /> 1. Глубокая теория
+              <BookOpen size={13} /> 1. Основная идея
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {activeLesson.theory.map((p, i) => (
@@ -136,7 +149,7 @@ export function CsHubSection({
             </div>
           )}
 
-          <div style={{ marginBottom: 16 }}>
+          {!project && <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>
               3. Ключевые правила
             </div>
@@ -145,7 +158,7 @@ export function CsHubSection({
                 <li key={i}>{r}</li>
               ))}
             </ul>
-          </div>
+          </div>}
 
           {activeLesson.badCode && activeLesson.goodCode && (
             <div className="grid-2" style={{ gap: 10, marginBottom: 16 }}>
@@ -187,7 +200,7 @@ export function CsHubSection({
             </pre>
           )}
 
-          <div className="card-subtle" style={{ marginBottom: 16, borderColor: 'var(--warning-border)', background: 'var(--warning-soft)' }}>
+          {activeLesson.pitfalls.length > 0 && <div className="card-subtle" style={{ marginBottom: 16, borderColor: 'var(--warning-border)', background: 'var(--warning-soft)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
               <AlertCircle size={14} /> Частые ошибки и ловушки
             </div>
@@ -196,9 +209,9 @@ export function CsHubSection({
                 <li key={i}>{p}</li>
               ))}
             </ul>
-          </div>
+          </div>}
 
-          <div className="card-subtle" style={{ marginBottom: 18 }}>
+          {activeLesson.realWorldCases.length > 0 && <div className="card-subtle" style={{ marginBottom: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: meta.color, marginBottom: 6 }}>
               <Layers size={14} /> Где применяется в продакшене
             </div>
@@ -207,12 +220,54 @@ export function CsHubSection({
                 <li key={i}>{c}</li>
               ))}
             </ul>
-          </div>
+          </div>}
+
+          <section className="card-subtle" style={{ marginBottom: 16, lineHeight: 1.65 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Разбор на примере</h3>
+            <p>{workshop.scenario}</p><p style={{ marginBottom: 0 }}>{workshop.walkthrough}</p>
+          </section>
+
+          <section className="card-subtle" style={{ lineHeight: 1.65, marginBottom: 16 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Проверьте себя на другом случае</h3>
+            <p>{activeLesson.extension.prompt}</p>
+            <details><summary style={{ cursor: 'pointer' }}>Сверить ход рассуждений</summary><p>{activeLesson.extension.solution}</p></details>
+          </section>
+
+          {project && <section className="card-subtle" style={{ lineHeight: 1.6, marginBottom: 16 }}>
+            <h3 style={{ marginTop: 0 }}>Проектная работа</h3>
+            <p>{project.brief}</p>
+            <p><strong>Критерии самопроверки.</strong> Подготовьте решение в своих заметках и отметьте критерии, которые оно выполняет. Само решение не отправляется и не оценивается автоматически.</p>
+            {project.rubric.map((criterion, i) => {
+              const key = activeLesson.id + ':' + i;
+              return <label key={key} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 0' }}>
+                <input type="checkbox" checked={Boolean(rubrics[key])} onChange={e => {
+                  const value = e.currentTarget.checked;
+                  setRubrics(prev => ({ ...prev, [key]: value }));
+                  setCheckedQuiz(prev => ({ ...prev, [activeLesson.id]: false }));
+                }} />{criterion}
+              </label>;
+            })}
+            <details style={{ marginTop: 12 }}><summary style={{ cursor: 'pointer' }}>Сверить своё решение с разбором</summary><p>{project.example}</p></details>
+          </section>}
 
           {/* Практическая проверка понимания */}
           <div className="card-subtle" style={{ marginBottom: 16, borderColor: meta.border }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: meta.color, marginBottom: 10 }}>
-              <HelpCircle size={14} /> Проверка понимания ({activeLesson.quiz.length})
+              <HelpCircle size={14} /> Проверка понимания: короткий ответ и выбор вариантов
+            </div>
+
+            <div style={{ lineHeight: 1.6, marginBottom: 16 }}>
+              <label htmlFor="cs-drill"><strong>Самостоятельно.</strong> {workshop.drill.prompt}</label>
+              <input id="cs-drill" autoComplete="off" className="input" style={{ display: 'block', maxWidth: 360, margin: '7px 0' }} value={input} onChange={e => {
+                const value = e.currentTarget.value;
+                setWritten(prev => ({ ...prev, [activeLesson.id]: value }));
+                setCheckedQuiz(prev => ({ ...prev, [activeLesson.id]: false }));
+              }} />
+              <details><summary style={{ cursor: 'pointer' }}>Подсказка</summary><div>{workshop.drill.hint}</div></details>
+              {isChecked && <div role="status" style={{ marginTop: 6 }}>
+                <strong>{correctDrill ? 'Короткий ответ верен. ' : 'Короткий ответ пока неверен. '}</strong>{correctDrill ? workshop.drill.solution : workshop.drill.hint}
+                {!correctDrill && <details><summary style={{ cursor: 'pointer' }}>Открыть решение</summary>{workshop.drill.solution}</details>}
+              </div>}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -220,8 +275,8 @@ export function CsHubSection({
                 const key = `${activeLesson.id}_${qIdx}`;
                 const picked = answers[key];
                 return (
-                  <div key={key}>
-                    <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>
+                  <div key={key} role="group" aria-labelledby={key}>
+                    <div id={key} style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>
                       {qIdx + 1}. {q.prompt}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -231,6 +286,7 @@ export function CsHubSection({
                         return (
                           <button
                             key={optIdx}
+                            aria-pressed={isPicked}
                             type="button"
                             onClick={() => {
                               setAnswers((prev) => ({ ...prev, [key]: optIdx }));
@@ -272,7 +328,7 @@ export function CsHubSection({
                     {isChecked && (
                       <div style={{ marginTop: 6, fontSize: 12.5, color: picked === q.correctIndex ? 'var(--success)' : 'var(--danger)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                         {picked === q.correctIndex ? <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} /> : <XCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />}
-                        <span>{q.explanation}</span>
+                        <span><strong>{picked === q.correctIndex ? 'Верно. ' : 'Пока неверно. '}</strong>{q.explanation}</span>
                       </div>
                     )}
                   </div>
@@ -285,10 +341,13 @@ export function CsHubSection({
                 type="button"
                 className="btn btn-primary"
                 style={{ background: meta.color, borderColor: meta.color }}
+                disabled={!ready}
                 onClick={() => checkQuiz(activeLesson.id)}
               >
                 Проверить ответы
               </button>
+              {!ready && <small>Заполните короткий ответ и все вопросы ({answered}/{activeLesson.quiz.length}){project ? ', отметьте критерии проекта' : ''}.</small>}
+              {isChecked && !allRight && <span role="status">Посмотрите пояснения и повторите проверку.</span>}
               {isChecked && allRight && (
                 <span className="badge badge-success">
                   <CheckCircle2 size={13} /> Глава засчитана как освоенная!
@@ -298,7 +357,7 @@ export function CsHubSection({
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {activeLesson.references.map((ref) => (
                 <a
                   key={ref.url}
@@ -306,7 +365,7 @@ export function CsHubSection({
                   target="_blank"
                   rel="noreferrer"
                   className="badge badge-info"
-                  style={{ textDecoration: 'none' }}
+                  style={{ textDecoration: 'none', whiteSpace: 'normal', maxWidth: '100%', overflowWrap: 'anywhere' }}
                 >
                   {ref.name} <ExternalLink size={10} />
                 </a>
@@ -343,6 +402,11 @@ export function CsHubSection({
         <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0 }}>{meta.description}</p>
       </div>
 
+      <section className="card-subtle" style={{ lineHeight: 1.65 }}>
+        <strong>Перед началом:</strong> {courseGuides[section].before}
+        <p><strong>Как заниматься:</strong> {courseGuides[section].method}</p>
+        <a href={courseGuides[section].url} target="_blank" rel="noreferrer">{courseGuides[section].source}</a>
+      </section>
       {section === 'algorithms' && <AlgoVisualizer />}
       {section === 'system_design' && <SystemDesignCalculator />}
 
@@ -352,6 +416,7 @@ export function CsHubSection({
           <input
             className="input"
             style={{ maxWidth: 260 }}
+            aria-label="Поиск глав в разделе"
             placeholder="Поиск темы, уровня…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -359,6 +424,7 @@ export function CsHubSection({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filtered.length === 0 && <p role="status">Таких глав нет. <button className="btn btn-secondary btn-sm" onClick={() => setSearch('')}>Сбросить поиск</button></p>}
           {filtered.map((lesson) => {
             const globalIdx = lessons.findIndex((x) => x.id === lesson.id) + 1;
             const isSolved = solvedIds.includes(lesson.id);

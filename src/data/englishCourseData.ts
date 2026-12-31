@@ -1,24 +1,27 @@
+import { scenarioMaterials } from './englishScenarios.ts';
+import { sourceLesson } from './englishSourceWorkshops.ts';
+import { englishRoleDrills } from './englishSpeechStudio.ts';
+import { englishTransfer } from './englishTransfer.ts';
 import {
   ENGLISH_EXTRA_GRAMMAR,
   ENGLISH_SPEAKING_LESSONS,
-} from './languages/englishExtraContent';
-import type { CefrLevel, EnglishUnit, EnglishVocabItem, PlacementQuestion } from './englishTypes';
-import { ENGLISH_UNITS_A } from './englishUnitsA';
-import { ENGLISH_UNITS_BC } from './englishUnitsBC';
+} from './languages/englishExtraContent.ts';
+import type { CefrLevel, EnglishUnit, EnglishVocabItem, PlacementQuestion } from './englishTypes.ts';
+import { ENGLISH_UNITS_A } from './englishUnitsA.ts';
+import { ENGLISH_UNITS_BC } from './englishUnitsBC.ts';
 
-export * from './englishTypes';
+export * from './englishTypes.ts';
 
-// Обогащаем каждую ступень английского курса дополнительными правилами (+28 → 49 правил)
-// и обязательными уроками говорения (speak) (+7 уроков → 36 уроков!).
+// Append rather than replace existing lessons: saved progress continues to use the original IDs.
 export const ENGLISH_UNITS: EnglishUnit[] = [...ENGLISH_UNITS_A, ...ENGLISH_UNITS_BC].map((unit) => {
-  const extraRules = ENGLISH_EXTRA_GRAMMAR[unit.cefr] ?? [];
-  const extraLessons = ENGLISH_SPEAKING_LESSONS
-    .filter((entry) => entry.cefr === unit.cefr)
-    .map((entry) => entry.lesson);
+  const studio = scenarioMaterials(unit.cefr);
+  const speaking = ENGLISH_SPEAKING_LESSONS.filter(e => e.cefr === unit.cefr)
+    .map(({lesson}) => ({...lesson, exercises:[...lesson.exercises, ...englishRoleDrills(unit.cefr), studio.spoken]}));
   return {
     ...unit,
-    grammarGuide: [...unit.grammarGuide, ...extraRules],
-    lessons: [...unit.lessons, ...extraLessons],
+    vocab: [...unit.vocab, ...studio.vocab],
+    grammarGuide: [...unit.grammarGuide, ...(ENGLISH_EXTRA_GRAMMAR[unit.cefr] ?? []), studio.grammar],
+    lessons: [...unit.lessons.map(l => ({...l, exercises:[...l.exercises, ...englishTransfer(l.id)]})), ...speaking, studio.lesson, sourceLesson(unit.cefr)],
   };
 });
 
@@ -28,7 +31,7 @@ export const CEFR_ORDER: CefrLevel[] = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'
 
 export const TOTAL_ENGLISH_LESSONS = ENGLISH_UNITS.reduce((s, u) => s + u.lessons.length, 0);
 
-export const PLACEMENT_TEST_QUESTIONS: PlacementQuestion[] = [
+const placementItems: PlacementQuestion[] = [
   {
     id: 'pl_1',
     cefr: 'A0',
@@ -157,6 +160,16 @@ export const PLACEMENT_TEST_QUESTIONS: PlacementQuestion[] = [
     explanation: 'Tacit approval — негласное одобрение.',
   },
 ];
+
+// Preserve question and answer identities while avoiding the old “always choose the second option” cue.
+const placementOrder = [2,0,3,1,2,3,0,2,1,3,0,1,3,2];
+export const PLACEMENT_TEST_QUESTIONS = placementItems.map((item,i) => {
+  const options = [...item.options];
+  const [answer] = options.splice(item.correctIndex,1);
+  const correctIndex = placementOrder[i % placementOrder.length];
+  options.splice(correctIndex,0,answer);
+  return {...item, options, correctIndex};
+});
 
 /** Определяет рекомендуемый стартовый индекс модуля по результатам теста. */
 export function evaluatePlacementLevel(scoreByCefr: Record<CefrLevel, number>): {

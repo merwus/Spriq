@@ -33,7 +33,7 @@ export const ENGLISH_UNITS_A: EnglishUnit[] = [
           'Выбор между a и an зависит от звука, а не от буквы: an hour (читается /aʊə/, первый звук гласный), a university (/juː/, первый звук согласный /j/). Множественное число для this/that — these/those.',
         examples: [
           { en: 'This is an apple.', ru: 'Это яблоко.', highlight: 'an' },
-          { en: 'That is a book.', ru: 'То книга.', highlight: 'a' },
+          { en: 'That is a book.', ru: 'Вон то — книга.', highlight: 'a' },
           { en: 'These keys are mine.', ru: 'Эти ключи мои.', highlight: 'These' },
         ],
         commonMistake: {
@@ -46,7 +46,7 @@ export const ENGLISH_UNITS_A: EnglishUnit[] = [
         title: 'Ключевые сочетания букв для чтения',
         formula: 'th → /θ/ или /ð/ • sh → /ʃ/ • ch → /tʃ/ • ph → /f/',
         explanation:
-          'Звук /θ/ (think, three) произносится с кончиком языка между зубами без голоса; /ð/ (this, mother) — так же, но с голосом. Немое e на конце удлиняет гласную в корне: hat (/æ/) → hate (/eɪ/).',
+          'Звук /θ/ (think, three) произносится с кончиком языка между зубами без голоса; /ð/ (this, mother) — так же, но с голосом. Во многих коротких словах конечное немое e меняет звучание предшествующей гласной: hat (/æ/) → hate (/eɪ/). Это не универсальное правило: сравните have (/hæv/).',
         examples: [
           { en: 'Three thanks for this tea.', ru: 'Тройное спасибо за этот чай.' },
           { en: 'Check the phone on the shelf.', ru: 'Проверь телефон на полке.' },

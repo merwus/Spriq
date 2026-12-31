@@ -1,8 +1,10 @@
-import { WORLD_LANGS_META, type WorldLanguagePack } from './types';
+import { withFieldwork } from './fieldwork.ts';
+import { cases } from './esFieldwork.ts';
+import { WORLD_LANGS_META, type WorldLanguagePack } from './types.ts';
 
 const meta = WORLD_LANGS_META.find((m) => m.id === 'es')!;
 
-export const SPANISH_PACK: WorldLanguagePack = {
+export const SPANISH_PACK: WorldLanguagePack = withFieldwork({
   meta,
   vocabUrl: '/data/vocab/es_vocab.json',
   units: [
@@ -244,4 +246,4 @@ export const SPANISH_PACK: WorldLanguagePack = {
     { id: 'es_s5', prompt: 'por или para?', word: 'Trabajo ___ aprender.', ru: 'Я работаю, чтобы учиться (цель).', options: ['por', 'para'], correctIndex: 1, explanation: 'Цель — para + инфинитив.' },
     { id: 'es_s6', prompt: 'por или para?', word: 'La tarea es ___ mañana.', ru: 'Задание к завтрашнему дню.', options: ['por', 'para'], correctIndex: 1, explanation: 'Срок (дедлайн) — para.' },
   ],
-};
+}, cases);

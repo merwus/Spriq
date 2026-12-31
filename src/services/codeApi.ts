@@ -204,7 +204,7 @@ export async function checkCodeWithAi(
       !run.testResults || run.testResults.length === 0 || run.testResults.every((t) => t.passed);
 
     if (run.engine.includes('Pyodide WASM') || lang === 'typescript' || lang === 'javascript' || lang === 'sql') {
-      if (!run.ok || run.exitCode !== 0 || !testsAllOk) {
+      if (!run.ok || run.exitCode !== 0 || !testsAllOk || run.passedTest === false) {
         return {
           passed: false,
           engine: run.engine,
@@ -219,7 +219,7 @@ export async function checkCodeWithAi(
         };
       }
 
-      if (patternMatch || exactMatch || (opts?.testCode && testsAllOk)) {
+      if (patternMatch || exactMatch || (opts?.testCode && run.testResults?.length && testsAllOk)) {
         return {
           passed: true,
           engine: run.engine,
@@ -242,6 +242,9 @@ export async function checkCodeWithAi(
     }
   }
 
+  if (opts?.testCode || opts?.expectedOutput) {
+    return { passed: false, engine: 'structural-check', feedback: 'Для этой задачи необходим реальный запуск автотестов. Рантайм недоступен; решение не зачтено.' };
+  }
   // Fallback: структурный контракт (Go, Rust, C++, Java или Python в офлайне)
   if (patternMatch || exactMatch) {
     return {

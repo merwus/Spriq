@@ -72,8 +72,6 @@ export function EnglishVocabLab({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
     loadVocabLevel(level)
       .then((data) => {
         if (!active) return;
@@ -94,7 +92,7 @@ export function EnglishVocabLab({
   }, [level]);
 
   const learnedSet = useMemo(() => new Set(learnedIds), [learnedIds]);
-  const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap), [srsMap]);
+  const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap, level), [srsMap, level]);
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
@@ -174,7 +172,7 @@ export function EnglishVocabLab({
             type="button"
             className={`btn btn-sm ${srsSummary.due > 0 ? 'btn-primary' : 'btn-secondary'}`}
             style={srsSummary.due === 0 ? { opacity: 0.72 } : undefined}
-            disabled={loading || items.length === 0}
+            disabled={loading || items.length === 0 || !srsSummary.due}
             onClick={() => onStartDynamicSession('srs_review', level, items)}
             title={
               srsSummary.due > 0
@@ -194,7 +192,7 @@ export function EnglishVocabLab({
             key={lvl}
             type="button"
             className={`btn btn-sm mono ${level === lvl ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setLevel(lvl)}
+            onClick={() => { if (lvl !== level) { setLoading(true); setLoadError(null); setLevel(lvl); } }}
           >
             {lvl} <span style={{ opacity: 0.78, fontSize: 11 }}>{manifest.levels[lvl]?.count ?? 0}</span>
           </button>
@@ -374,7 +372,7 @@ export function EnglishVocabLab({
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 8 }}>
             <span>
-              Уровень <strong>{level}</strong>: показано {pageItems.length} из {filtered.length} (с примерами: {levelMeta?.withExamples ?? 0})
+              Уровень <strong>{level}</strong>: показано {pageItems.length} из {filtered.length} (с примерами в выборке: {filtered.filter(item => item.example).length})
             </span>
             <span>Страница {safePage + 1} / {totalPages}</span>
           </div>

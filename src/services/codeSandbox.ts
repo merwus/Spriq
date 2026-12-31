@@ -142,7 +142,7 @@ export async function runSandboxCode(
   lang: SandboxLang,
   code: string,
   expectedOutput?: string,
-  opts?: { testCode?: string; files?: Array<{ path: string; code: string }>; entryPath?: string },
+  opts?: { testCode?: string; sqlSolution?: string; files?: Array<{ path: string; code: string }>; entryPath?: string },
 ): Promise<SandboxRunResult> {
   const expectedNorm = (expectedOutput ?? '').trim();
 
@@ -174,7 +174,7 @@ export async function runSandboxCode(
 
   if (lang === 'sql') {
     const t0 = performance.now();
-    const sqlRes = await runSqlTask(code, code);
+    const sqlRes = await runSqlTask(code, opts?.sqlSolution, Boolean(opts?.sqlSolution));
     const dur = Math.round(performance.now() - t0);
     if (!sqlRes.ok) {
       return {
@@ -189,9 +189,8 @@ export async function runSandboxCode(
       };
     }
     const table = formatSqlTable(sqlRes.columns, sqlRes.rows);
-    const passedTest = expectedNorm
-      ? table.toLowerCase().includes(expectedNorm.toLowerCase())
-      : true;
+    const passedTest = opts?.sqlSolution ? sqlRes.matchesExpected === true
+      : expectedNorm ? table.trim() === expectedNorm || sqlRes.rows.map(row => row.map(v => v ?? 'NULL').join(' | ')).join('\n') === expectedNorm : undefined;
     return {
       ok: true,
       stdout: table,
@@ -200,11 +199,9 @@ export async function runSandboxCode(
       durationMs: dur,
       engine: 'SQLite WASM',
       passedTest,
-      testNote: expectedNorm
-        ? passedTest
-          ? `Результат содержит ожидаемый фрагмент «${expectedNorm}».`
-          : `В выводе не найден ожидаемый фрагмент «${expectedNorm}».`
-        : `Выполнено успешно (${sqlRes.rows.length} строк).`,
+      testNote: passedTest === undefined ? `Запрос выполнен без оценки (${sqlRes.rows.length} строк).`
+        : passedTest ? 'Строки, значения и порядок совпали с эталоном.'
+        : 'Результат отличается от эталона. Проверьте столбцы, агрегаты и порядок строк.',
     };
   }
 
@@ -220,10 +217,10 @@ export async function runSandboxCode(
     const actual = pyRes.stdout.trim();
     const testsAllPassed =
       !pyRes.testResults || pyRes.testResults.length === 0
-        ? true
+        ? !opts?.testCode?.trim()
         : pyRes.testResults.every((t) => t.passed);
     const hasExpect = expectedNorm.length > 0;
-    const outputMatch = hasExpect ? actual === expectedNorm || actual.includes(expectedNorm) : true;
+    const outputMatch = !hasExpect || actual === expectedNorm;
     const passedTest = pyRes.exitCode === 0 && testsAllPassed && outputMatch;
 
     return {

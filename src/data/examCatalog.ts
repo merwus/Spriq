@@ -4,7 +4,7 @@ import {
   type CriterionItem,
   type EgeFullTask,
   type EgeSourceLink,
-} from './egeCatalog';
+} from './egeCatalog.ts';
 
 export type ExamKind = 'ege' | 'oge';
 
@@ -230,479 +230,133 @@ export function getSubjectsForExam(exam: ExamKind): ExamSubjectMeta[] {
   return exam === 'ege' ? ENHANCED_EGE_CATALOG : OGE_SUBJECTS_CATALOG;
 }
 
-// Простой детерминированный генератор (чтобы 100 вариантов были стабильными)
-function seeded(seed: number): number {
-  const x = Math.sin(seed * 9301 + 49297) * 233280;
-  return x - Math.floor(x);
+// Каталог ниже — собственные учебные материалы Spriq, не импорт официальных КИМ.
+type ShortExercise = [topic: string, prompt: string, answer: string, options: string[] | null, solution: string];
+type ExtendedExercise = [topic: string, prompt: string, solution: string];
+interface PracticeSet { title: string; short: ShortExercise[]; extended: ExtendedExercise; }
+
+const AUTHOR = 'Авторские задания Spriq';
+const FIXED_SETS: Record<string, PracticeSet> = {
+  russian: {
+    title: "Редактирование и чтение",
+    short: [
+      ["Правописание","Выберите предложение с верным написанием частицы НЕ.","Я не заметил ошибки.",["Я незаметил ошибки.","Я не заметил ошибки.","Я незаметилошибки."],"Частица «не» с глаголом «заметил» пишется раздельно."],
+      ["Связь предложений","Какое слово показывает противопоставление в тексте: «Было холодно. Однако на поляне уже цвели подснежники»?","Однако",["Было","Уже","Однако"],"«Однако» связывает две мысли, противопоставляя холод и появление цветов."],
+      ["Пунктуация","Где верно расставлены знаки в предложении с обращением?","Маша, передай мне карандаш.",["Маша передай, мне карандаш.","Маша, передай мне карандаш.","Маша передай мне, карандаш."],"Имя того, к кому обращаются, в начале предложения отделяется запятой."],
+    ],
+    extended: ["Интерпретация","Прочитайте авторский текст: «Пока все спорили, кто виноват в опоздании, Лена открыла расписание и нашла другой поезд. Спор утих, когда на столе появился маршрут». Какое качество проявила Лена? Сформулируйте тезис и подкрепите его деталью из текста.","Возможный тезис: Лена умеет сосредоточиться на решении проблемы. Пока другие выясняли, кто виноват, она нашла другой поезд. Появление маршрута изменило ход разговора — группе стало что делать дальше."],
+  },
+  biology: {
+    title: "Наследование и наблюдение",
+    short: [
+      ["Наследование","При скрещивании гороха Aa × aa каждая гамета первого родителя с равной вероятностью содержит A или a, второго — только a. Какая доля потомства имеет генотип aa (в процентах)?","50",null,"Половина сочетаний — Aa, половина — aa. Поэтому доля aa равна 1/2, или 50%."],
+      ["Экология","В цепи «трава → кузнечик → лягушка» какой организм получает органическое вещество непосредственно от продуцента?","Кузнечик",["Лягушка","Кузнечик","Трава"],"Продуцент — трава. Кузнечик питается растением и выступает консументом первого порядка."],
+      ["Клетка","Какая структура зелёной растительной клетки осуществляет фотосинтез?","Хлоропласт",["Митохондрия","Вакуоль","Хлоропласт"],"В хлоропластах световая энергия используется для синтеза органического вещества. Митохондрии участвуют в клеточном дыхании."],
+    ],
+    extended: ["Чтение таблицы","Две одинаковые группы проростков фасоли сначала имели среднюю высоту 5 см. Через неделю на подоконнике средняя высота была 8 см, на полке — 10 см. Можно ли заключить только из этих данных, что растения на полке здоровее? Назовите наблюдение и ограничение вывода.","На полке средний прирост высоты больше: 5 см против 3 см. Высота — только один показатель, из неё нельзя вывести общее здоровье. Для более обоснованного сравнения полезны одинаковые условия, кроме проверяемого фактора, и дополнительные наблюдения за листьями или массой."],
+  },
+  history: {
+    title: "Хронология и чтение источника",
+    short: [
+      ["Хронология","В 1861 году в Российской империи отменили крепостное право. В 1864 году началась земская реформа. Сколько лет разделяют эти даты?","3",null,"1864 − 1861 = 3 года."],
+      ["Письменный источник","Что является первичным источником при изучении того, как участник экспедиции описал её события?","Его путевой дневник, написанный в экспедиции",["Современный учебник с пересказом","Его путевой дневник, написанный в экспедиции","Художественная экранизация спустя сто лет"],"Дневник непосредственно фиксирует свидетельство участника. Это не гарантирует объективности: позицию автора тоже анализируют."],
+      ["Век","К какому веку относится 1701 год? Ответ запишите арабскими цифрами.","18",null,"XVIII век охватывает годы с 1701 по 1800 включительно."],
+    ],
+    extended: ["Факт и вывод","В учебном примере письмо купца 1852 года сообщает: «Путь до пристани после дождя занял у нас три дня». Какой вывод это письмо подтверждает непосредственно, а какой делать рано?","Автор сообщает продолжительность одной поездки после дождя. По одному письму нельзя установить обычную скорость всех перевозок или доказать, что задержку вызвал именно дождь. Для этого нужны независимые сведения о других поездках и состоянии дороги."],
+  },
+  social: {
+    title: "Экономический выбор",
+    short: [
+      ["Альтернативная стоимость","На свободный вечер у Веры два допустимых плана: поработать за 900 ₽ или бесплатно посетить лекцию. Что является упущенным доходом, если она выберет лекцию? Ответ в рублях.","900",null,"Она отказывается от доступной оплачиваемой работы, поэтому упущенный доход по условию — 900 ₽."],
+      ["Общественные блага","В учебной модели уличное освещение доступно всем прохожим, и проход одного не уменьшает освещённость для другого. Какое свойство описывает вторая часть?","Несоперничество в потреблении",["Несоперничество в потреблении","Недоступность блага","Износ каждой лампы одним прохожим"],"Использование света одним прохожим не лишает другого его доли света. Это несоперничество, в отличие от невозможности исключить пользователя."],
+      ["Спрос","Цена товара снизилась, а прочие условия не менялись. Согласно закону спроса, что обычно произойдёт с величиной спроса?","Увеличится",["Увеличится","Станет нулевой","Обязательно уменьшится"],"Речь о движении вдоль неизменной кривой спроса, а не о сдвиге всей кривой."],
+    ],
+    extended: ["Аргумент","Город выбирает между ремонтом читального зала и устройством нового спортивного двора. Денег достаточно на один проект. Объясните, почему это пример ограниченности ресурсов и как можно сравнить альтернативы.","Бюджет не позволяет выполнить оба проекта. Выбор одного означает отказ от результата другого. Сравнить проекты можно по числу жителей, доступности существующих площадок, ожидаемому использованию и стоимости содержания."],
+  },
+  geography: {
+    title: "Масштаб и пространственные данные",
+    short: [
+      ["Масштаб","На карте масштаба 1:100 000 расстояние между двумя пунктами по прямой равно 4 см. Сколько это километров на местности?","4",null,"1 см соответствует 100 000 см, то есть 1 км. Четыре сантиметра соответствуют 4 км."],
+      ["Относительная высота","Основание холма находится на отметке 140 м над уровнем моря, вершина на отметке 235 м. Вычислите относительную высоту, в метрах.","95",null,"Относительная высота — разность отметок: 235 − 140 = 95 м."],
+      ["Направление","Точка B лежит на том же меридиане, что и A, но её северная широта больше. В каком направлении от A находится B?","К северу",["К востоку","К югу","К северу"],"На одном меридиане долгота не меняется. Большая северная широта ближе к Северному полюсу."],
+    ],
+    extended: ["Сравнение территорий","В районе А 40 000 жителей на 200 км², в районе Б 45 000 жителей на 300 км². Где плотность населения выше? Обоснуйте ответ расчётом и объясните, почему сравнения одной численности недостаточно.","В районе А плотность 40 000 / 200 = 200 человек/км²; в районе Б 45 000 / 300 = 150 человек/км². В Б жителей больше по числу, но они распределены по большей площади, поэтому плотность выше в А."],
+  },
+  literature: {
+    title: "Чтение художественного текста",
+    short: [
+      ["Троп","В авторской фразе «Туман укрыл улицу серым одеялом» какое выражение строится на переносе по сходству?","Серым одеялом",["Улицу","Серым одеялом","Туман"],"Слой тумана уподоблен одеялу без прямого «как». Это метафорический образ."],
+      ["Композиция","В начале и в конце рассказа повторяется одна и та же сцена у ворот. Как называется такое построение?","Кольцевая композиция",["Кольцевая композиция","Диалог","Внутренний монолог"],"Повтор начальной сцены в финале создаёт композиционное кольцо."],
+      ["Повествователь","В каком примере повествование ведётся от первого лица?","Я вернулся к воротам до рассвета.",["Он вернулся к воротам до рассвета.","Я вернулся к воротам до рассвета.","Герой вернулся к воротам до рассвета."],"Местоимение «я» и форма глагола показывают, что повествователь сам участвует в событиях."],
+    ],
+    extended: ["Деталь и характер","В авторском миниатюрном рассказе сказано: «Увидев на столе два билета, Миша спрятал один в карман. За дверью раздался кашель брата. Миша вынул билет и положил рядом с первым». Как финальный жест меняет представление о герое?","Сначала действие можно прочитать как желание оставить билет себе. Услышав брата, Миша возвращает билет: этот поступок допускает прочтение как пересмотр решения. Говорить, что герой всё объяснил брату, нельзя: этого в тексте нет."],
+  },
+  english: {
+    title: "Grammar and comprehension",
+    short: [
+      ["Past Simple","Choose the correct form: Yesterday Maya ___ a postcard to her friend.","sent",["sends","has send","sent"],"Yesterday marks a finished past time. The past simple of send is sent."],
+      ["Quantifiers","Choose the correct word: There are only a ___ seats left on the bus.","few",["little","few","much"],"Seats are countable. A few is used with a plural count noun; a little goes with an uncountable noun."],
+      ["Reading","Read: “The workshop begins at ten. Doors open half an hour earlier.” When do the doors open?","09:30",["09:30","10:00","10:30"],"Half an hour before 10:00 is 09:30."],
+    ],
+    extended: ["A short reply","Write a two- or three-sentence reply to a classmate: “Can we practise English on Friday? I am free after 4 pm.” Suggest a time after 4 pm and a place, and ask whether your plan works.","One possible answer: Friday works for me. Shall we meet at the library at 4:30 pm? Let me know if that is convenient for you. Check that you offered both a place and a time after 4 pm, and asked for confirmation."],
+  },
+};
+
+function makePractice(subjectId: string, n: number, exam: ExamKind): PracticeSet {
+  const fixed = FIXED_SETS[subjectId];
+  if (fixed) return fixed;
+  const k = n + (exam === 'ege' ? 3 : 0);
+  const x = 3 + k, b = 2 + k, a = 5 + k;
+  if (subjectId === 'informatics') {
+    const num = 19 + 3 * k, bits = 3 + k, edges = 6 + k;
+    return { title: 'Графы и представление данных', short: [
+      ['Двоичная запись', `Сколько единиц в двоичной записи десятичного числа ${num}?`, String(num.toString(2).split('1').length - 1), null, `Двоичная запись: ${num.toString(2)}. Сосчитайте разряды, в которых записана единица.`],
+      ['Кодирование', `Каждому сообщению отведено ровно ${bits} бит. Сколько различных двоичных цепочек этой длины существует?`, String(2 ** bits), null, `В каждом разряде два варианта; всего 2^${bits} = ${2 ** bits}.`],
+      ['Степени вершин', `Сумма степеней вершин неориентированного графа равна ${2*edges}. Сколько у него рёбер?`, String(edges), null, `Каждое ребро учитывается дважды, значит, ${edges*2} / 2 = ${edges}.`]],
+      extended: ['Инвариант', `Ученица утверждает: существует неориентированный граф, в котором ровно ${2*k+1} вершин нечётной степени, а остальные степени чётные. Объясните, возможно ли это.`, 'Нет. В сумме степеней нечётные слагаемые встречались бы нечётное число раз, значит, сумма была бы нечётной. Но она равна удвоенному числу рёбер и потому чётна.'] };
+  }
+  if (subjectId === 'physics') {
+    const speed = 4+k, time = 3+k, mass = 2+k, force=3*mass, ohms=2+k, volts=3*ohms;
+    return { title:'Механика и электрическая цепь', short:[
+      ['Равномерное движение', `Тележка равномерно движется со скоростью ${speed} м/с в течение ${time} с. Найдите путь в метрах.`, String(speed*time),null,`s = vt = ${speed} × ${time} = ${speed*time} м.`],
+      ['Второй закон Ньютона',`На тело массой ${mass} кг действует равнодействующая ${force} Н. Найдите модуль ускорения в м/с².`,String(force/mass),null,`a = F/m = ${force}/${mass} = 3 м/с².`],
+      ['Закон Ома',`Напряжение на резисторе сопротивлением ${ohms} Ом равно ${volts} В. Найдите силу тока в амперах.`,'3',null,`I = U/R = ${volts}/${ohms} = 3 А.`]],
+      extended:['Средняя скорость',`Пешеход шёл ${k+1} ч со скоростью 4 км/ч, затем ${k+2} ч со скоростью 6 км/ч, без остановок. Как найти среднюю скорость за весь путь? Укажите точную дробь или число.`,`Общий путь равен 4 × ${k+1} + 6 × ${k+2} = ${4*(k+1)+6*(k+2)} км, время — ${2*k+3} ч. Искомая скорость: ${4*(k+1)+6*(k+2)}/${2*k+3} км/ч. Полусумма скоростей неверна, потому что интервалы времени различны.`] };
+  }
+  if (subjectId === 'chemistry') {
+    const total = 100+20*k, salt=total/10;
+    return { title:'Состав и расчёты', short:[
+      ['Массовая доля',`В растворе общей массой ${total} г содержится ${salt} г поваренной соли. Какова массовая доля соли в процентах?`,'10',null,`ω = ${salt} / ${total} × 100% = 10%.`],
+      ['Количество вещества',`Масса образца воды ${18*k} г. Примите молярную массу воды равной 18 г/моль. Сколько молей воды в образце?`,String(k),null,`n = m/M = ${18*k}/18 = ${k} моль.`],
+      ['Формула вещества',`Сколько атомов кислорода содержится в ${k} молекулах CO₂?`,String(2*k),null,`В каждой молекуле два атома кислорода; всего 2 × ${k} = ${2*k}.`]],
+      extended:['Разбавление раствора',`К ${total} г 10%-го водного раствора поваренной соли добавили ${total} г чистой воды. Вещества не терялись. Объясните, как изменились масса соли и её массовая доля.`,`Масса соли осталась ${salt} г, поскольку добавили только воду. Общая масса стала ${2*total} г. Новая массовая доля — ${salt}/${2*total} × 100% = 5%.`] };
+  }
+  if (!['math','math_prof','math_base'].includes(subjectId)) throw new Error('Неизвестный предмет');
+  const area=(4+k)*(3+k), price=(10+k)*100;
+  const set:PracticeSet = {title:'Уравнения, геометрия и проценты', short:[
+    ['Линейное уравнение',`Решите уравнение: ${b}x + ${a} = ${b*x+a}. Запишите x.`,String(x),null,`Переносим ${a} вправо: ${b}x = ${b*x}. Делим на ${b}: x = ${x}.`],
+    ['Площадь',`Основание параллелограмма равно ${4+k} см, высота к этому основанию — ${3+k} см. Найдите площадь в см².`,String(area),null,`S = основание × высота = ${4+k} × ${3+k} = ${area} см².`],
+    ['Процент от числа',`Книга стоила ${price} ₽. Сколько рублей она стоит после скидки 20%?`,String(price*0.8),null,`После скидки остаётся 80% начальной цены: ${price} × 0,8 = ${price*0.8} ₽.`]],
+    extended:['Проверка рассуждения',`Цену покупки ${price} ₽ сначала увеличили на 20%, затем снизили на 20% от новой цены. Вернулась ли исходная цена? Объясните на числах.`,`После повышения цена равна ${price*1.2} ₽, после снижения — ${Math.round(price*.96)} ₽. Множитель 1,2 × 0,8 = 0,96: итог на 4% ниже исходной цены. Проценты взяты от разных оснований.`] };
+  if(subjectId==='math_prof') {
+    set.title='Функции, вероятность и квадратные уравнения';
+    set.short[0]=['Производная',`Найдите значение производной f(x) = x² + ${b}x в точке x = ${x}.`,String(2*x+b),null,`f′(x) = 2x + ${b}; f′(${x}) = ${2*x+b}.`];
+    set.short[1]=['Вероятность',`В коробке ${k} белых и ${3*k} синих шаров. Все шары равновероятны при выборе. Какова вероятность выбрать белый шар? Ответ запишите десятичной дробью.`,'0.25',null,`P = ${k}/${4*k} = 0,25.`];
+    set.extended=['Квадратное уравнение',`Найдите оба корня уравнения x² − ${2*k+2}x + ${k*(k+2)} = 0. Приведите разложение на множители.`,`(x − ${k})(x − ${k+2}) = 0. Произведение равно нулю, когда x = ${k} или x = ${k+2}. Проверка: сумма корней ${2*k+2}, произведение ${k*(k+2)}.`];
+  }
+  return set;
 }
 
-function pick<T>(arr: T[], seed: number): T {
-  return arr[Math.floor(seeded(seed) * arr.length)];
-}
-
-export function getVariantSummaries(
-  exam: ExamKind,
-  subjectId: string,
-  count = 100,
-): VariantSummary[] {
-  const meta =
-    getSubjectsForExam(exam).find((s) => s.id === subjectId) ?? getSubjectsForExam(exam)[0];
-  const years = [2026, 2026, 2025, 2025, 2024];
-  const difficulties: VariantDifficulty[] = ['Базовый', 'Средний', 'Повышенный'];
-
-  return Array.from({ length: count }, (_, idx) => {
-    const num = idx + 1;
-    const src = meta.sources[idx % meta.sources.length];
-    const year = years[idx % years.length];
-    const difficulty = difficulties[idx % difficulties.length];
-    const label =
-      num === 1
-        ? `Вариант #1 — Демо ${year}`
-        : num <= 5
-          ? `Вариант #${num} — Тренировочный`
-          : `Вариант #${num}`;
-    return {
-      id: `${exam}_${subjectId}_v${num}`,
-      exam,
-      subjectId,
-      number: num,
-      title: label,
-      year,
-      sourceName: src.name,
-      sourceUrl: src.url,
-      difficulty,
-      totalTasks: meta.totalTasks,
-      maxPrimary: meta.maxPrimary,
-    };
+export function getVariantSummaries(exam:ExamKind,subjectId:string,count=6):VariantSummary[] {
+  const limit=FIXED_SETS[subjectId]?1:6;
+  return Array.from({length:Math.min(Math.max(0,count),limit)},(_,i)=>{
+    const number=i+1, set=makePractice(subjectId,number,exam);
+    return {id:`${exam}_${subjectId}_practice2_v${number}`,exam,subjectId,number,title:`Тренировка ${number}: ${set.title}`, year:2026,sourceName:AUTHOR,sourceUrl:'',difficulty:'Базовый',totalTasks:set.short.length+1,maxPrimary:set.short.length};
   });
 }
-
-/**
- * Генерирует ВСЕ официальные номера заданий выбранного варианта (№1 … №totalTasks).
- * Расчётные задания имеют детерминированно вычисленный точный ответ, а задания части 2 —
- * привязку к актуальным критериям ФИПИ.
- */
-export function buildFullVariantTasks(
-  exam: ExamKind,
-  subjectId: string,
-  variant: VariantSummary,
-): EgeFullTask[] {
-  const meta =
-    getSubjectsForExam(exam).find((s) => s.id === subjectId) ?? getSubjectsForExam(exam)[0];
-  const tasks: EgeFullTask[] = [];
-  const v = variant.number;
-
-  for (let num = 1; num <= meta.totalTasks; num++) {
-    const part: 1 | 2 = meta.part2Start !== null && num >= meta.part2Start ? 2 : 1;
-    const seed = v * 100 + num;
-    const baseId = `${exam}_${subjectId}_v${v}_t${num}`;
-
-    if (part === 1) {
-      if (['math_prof', 'math_base', 'math'].includes(subjectId)) {
-        const a = 12 + (seed % 37);
-        const b = 3 + (seed % 9);
-        const mode = num % 4;
-        if (mode === 0) {
-          const total = (10 + (seed % 15)) * 2;
-          const fav = 2 + (seed % 5);
-          const ratio = Number((fav / total).toFixed(2));
-          tasks.push({
-            id: baseId,
-            subject: subjectId as EgeFullTask['subject'],
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Теория вероятностей',
-            prompt: `В сборнике ${total} билетов, ${fav} из них по изучаемой теме. Найдите вероятность (с точностью до сотых), что попадётся билет по этой теме.`,
-            options: null,
-            correctAnswer: String(ratio),
-            numericAnswer: String(ratio),
-            solutionText: `P = ${fav} / ${total} ≈ ${ratio}.`,
-            maxPoints: 1,
-            criteriaKey: null,
-          });
-        } else if (mode === 1) {
-          const x = 3 + (seed % 11);
-          const rhs = b * x + a;
-          tasks.push({
-            id: baseId,
-            subject: subjectId as EgeFullTask['subject'],
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Линейное уравнение',
-            prompt: `Решите уравнение: ${b}x + ${a} = ${rhs}. В ответ запишите значение x.`,
-            options: null,
-            correctAnswer: String(x),
-            numericAnswer: String(x),
-            solutionText: `${b}x = ${rhs - a} ⇒ x = ${x}.`,
-            maxPoints: 1,
-            criteriaKey: null,
-          });
-        } else if (mode === 2) {
-          const side = 5 + (seed % 12);
-          const h = 4 + (seed % 8);
-          const area = side * h;
-          tasks.push({
-            id: baseId,
-            subject: subjectId as EgeFullTask['subject'],
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Планиметрия',
-            prompt: `Основание параллелограмма равно ${side}, а высота, проведённая к нему, равна ${h}. Найдите площадь параллелограмма.`,
-            options: null,
-            correctAnswer: String(area),
-            numericAnswer: String(area),
-            solutionText: `S = a · h = ${side} · ${h} = ${area}.`,
-            maxPoints: 1,
-            criteriaKey: null,
-          });
-        } else {
-          const price = (8 + (seed % 12)) * 100;
-          const pct = [10, 20, 25][seed % 3];
-          const finalPrice = price - (price * pct) / 100;
-          tasks.push({
-            id: baseId,
-            subject: subjectId as EgeFullTask['subject'],
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Проценты и вычисления',
-            prompt: `Товар стоил ${price} руб. После снижения цены на ${pct}% сколько рублей он стал стоить?`,
-            options: null,
-            correctAnswer: String(finalPrice),
-            numericAnswer: String(finalPrice),
-            solutionText: `${price} − ${price * (pct / 100)} = ${finalPrice} руб.`,
-            maxPoints: 1,
-            criteriaKey: null,
-          });
-        }
-        continue;
-      }
-
-      if (subjectId === 'informatics') {
-        const mode = num % 3;
-        if (mode === 0) {
-          const edges = 5 + (seed % 10);
-          tasks.push({
-            id: baseId,
-            subject: 'informatics',
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Графы и модели',
-            prompt: `В неориентированном графе сумма степеней всех вершин равна ${edges * 2}. Сколько рёбер содержит граф?`,
-            options: null,
-            correctAnswer: String(edges),
-            numericAnswer: String(edges),
-            solutionText: `По лемме о рукопожатиях число рёбер = ${edges * 2} / 2 = ${edges}.`,
-            maxPoints: num >= 26 ? 2 : 1,
-            criteriaKey: null,
-          });
-        } else if (mode === 1) {
-          const n = 10 + (seed % 45);
-          const ones = n.toString(2).split('').filter((c) => c === '1').length;
-          tasks.push({
-            id: baseId,
-            subject: 'informatics',
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Системы счисления',
-            prompt: `Сколько единиц содержится в двоичной записи десятичного числа ${n}?`,
-            options: null,
-            correctAnswer: String(ones),
-            numericAnswer: String(ones),
-            solutionText: `${n}₁₀ = ${n.toString(2)}₂ ⇒ единиц: ${ones}.`,
-            maxPoints: num >= 26 ? 2 : 1,
-            criteriaKey: null,
-          });
-        } else {
-          const bits = 4 + (seed % 5);
-          const count = 2 ** bits;
-          tasks.push({
-            id: baseId,
-            subject: 'informatics',
-            taskNumber: num,
-            part: 1,
-            year: variant.year,
-            sourceName: variant.sourceName,
-            sourceUrl: variant.sourceUrl,
-            topic: 'Кодирование информации',
-            prompt: `Какое максимальное число различных сообщений можно закодировать с помощью равномерного двоичного кода длиной ${bits} бит?`,
-            options: null,
-            correctAnswer: String(count),
-            numericAnswer: String(count),
-            solutionText: `N = 2^${bits} = ${count}.`,
-            maxPoints: num >= 26 ? 2 : 1,
-            criteriaKey: null,
-          });
-        }
-        continue;
-      }
-
-      if (subjectId === 'physics') {
-        const vel = 4 + (seed % 16);
-        const t = 3 + (seed % 10);
-        const s = vel * t;
-        tasks.push({
-          id: baseId,
-          subject: 'physics',
-          taskNumber: num,
-          part: 1,
-          year: variant.year,
-          sourceName: variant.sourceName,
-          sourceUrl: variant.sourceUrl,
-          topic: num % 2 === 0 ? 'Динамика и законы' : 'Кинематика',
-          prompt: `Тело движется равномерно со скоростью ${vel} м/с. Какой путь (в метрах) оно пройдёт за ${t} с?`,
-          options: null,
-          correctAnswer: String(s),
-          numericAnswer: String(s),
-          solutionText: `s = v · t = ${vel} · ${t} = ${s} м.`,
-          maxPoints: 1,
-          criteriaKey: null,
-        });
-        continue;
-      }
-
-      if (subjectId === 'russian') {
-        const pools = [
-          {
-            topic: 'Орфоэпические нормы',
-            prompt: 'Укажите слово, в котором ВЕРНО выделена буква, обозначающая ударный гласный звук.',
-            options: ['звОнишь', 'красИвее', 'тортЫ', 'средствА'],
-            correct: 'красИвее',
-            sol: 'Норма: красИвее (остальные: звонИшь, тОрты, срЕдства).',
-          },
-          {
-            topic: 'Правописание Н и НН',
-            prompt: 'Укажите слово, в котором пишется НН.',
-            options: ['жаре..ая рыба', 'вяза..ый шарф', 'решё..ая задача', 'лома..ая линия'],
-            correct: 'решё..ая задача',
-            sol: '«Решённая» — причастие от глагола совершенного вида «решить».',
-          },
-          {
-            topic: 'Приставки ПРЕ-/ПРИ-',
-            prompt: 'В каком ряду во всех словах пропущена буква И?',
-            options: ['пр..ехать, пр..школьный', 'пр..красный, пр..мудрый', 'пр..града, пр..ступить закон', 'пр..одолеть, пр..брежный'],
-            correct: 'пр..ехать, пр..школьный',
-            sol: '«Приехать» (приближение), «пришкольный» (близость).',
-          },
-          {
-            topic: 'Паронимы',
-            prompt: 'Выберите предложение с правильным употреблением паронима.',
-            options: ['Он надел тёплый свитер.', 'Он одел тёплый свитер.', 'Выступление произвело эффектное впечатление.', 'Мы оплатили заплату за проезд.'],
-            correct: 'Он надел тёплый свитер.',
-            sol: 'Надевают одежду на себя; одевают кого-то.',
-          },
-        ];
-        const q = pick(pools, seed);
-        tasks.push({
-          id: baseId,
-          subject: 'russian',
-          taskNumber: num,
-          part: 1,
-          year: variant.year,
-          sourceName: variant.sourceName,
-          sourceUrl: variant.sourceUrl,
-          topic: `${q.topic} (№${num})`,
-          prompt: q.prompt,
-          options: q.options,
-          correctAnswer: q.correct,
-          numericAnswer: null,
-          solutionText: q.sol,
-          maxPoints: 1,
-          criteriaKey: null,
-        });
-        continue;
-      }
-
-      if (subjectId === 'chemistry') {
-        const salt = 10 + (seed % 4) * 10;
-        const water = 100 - salt;
-        tasks.push({
-          id: baseId,
-          subject: 'chemistry',
-          taskNumber: num,
-          part: 1,
-          year: variant.year,
-          sourceName: variant.sourceName,
-          sourceUrl: variant.sourceUrl,
-          topic: 'Растворы и массовая доля',
-          prompt: `В ${water} г воды растворили ${salt} г соли. Найдите массовую долю соли в растворе (в %).`,
-          options: null,
-          correctAnswer: String(salt),
-          numericAnswer: String(salt),
-          solutionText: `m(р-ра) = ${water} + ${salt} = 100 г ⇒ ω = ${salt}%.`,
-          maxPoints: 1,
-          criteriaKey: null,
-        });
-        continue;
-      }
-
-      if (subjectId === 'biology') {
-        tasks.push({
-          id: baseId,
-          subject: 'biology',
-          taskNumber: num,
-          part: 1,
-          year: variant.year,
-          sourceName: variant.sourceName,
-          sourceUrl: variant.sourceUrl,
-          topic: 'Генетика и цитология',
-          prompt: 'При скрещивании двух гетерозигот (Aa × Aa) при полном доминировании сколько % потомков имеют рецессивный признак (aa)?',
-          options: null,
-          correctAnswer: '25',
-          numericAnswer: '25',
-          solutionText: 'Расщепление 1 AA : 2 Aa : 1 aa ⇒ 25%.',
-          maxPoints: 1,
-          criteriaKey: null,
-        });
-        continue;
-      }
-
-      if (subjectId === 'history') {
-        const events = [
-          { q: 'В каком году произошла отмена крепостного права в Российской империи?', a: '1861', s: 'Манифест Александра II от 1861 года.' },
-          { q: 'В каком году произошла Куликовская битва?', a: '1380', s: 'Куликовская битва состоялась в 1380 году.' },
-          { q: 'В каком году была принята Конституция РФ?', a: '1993', s: 'Принята всенародным голосованием 12 декабря 1993 года.' },
-        ];
-        const e = pick(events, seed);
-        tasks.push({
-          id: baseId,
-          subject: 'history',
-          taskNumber: num,
-          part: 1,
-          year: variant.year,
-          sourceName: variant.sourceName,
-          sourceUrl: variant.sourceUrl,
-          topic: `Хронология (№${num})`,
-          prompt: e.q,
-          options: null,
-          correctAnswer: e.a,
-          numericAnswer: e.a,
-          solutionText: e.s,
-          maxPoints: 1,
-          criteriaKey: null,
-        });
-        continue;
-      }
-
-      // Остальные предметы (общество, география, литература, английский)
-      const genericPools: Record<string, Array<{ topic: string; prompt: string; options: string[]; correct: string; sol: string }>> = {
-        social: [
-          {
-            topic: 'Экономика',
-            prompt: 'Выберите верное суждение об инфляции.',
-            options: ['Инфляция повышает покупательную способность денег', 'Гиперинфляция разрушает сбережения и доверие к валюте', 'Снижение цен называется инфляцией', 'Инфляция не влияет на ставки банков'],
-            correct: 'Гиперинфляция разрушает сбережения и доверие к валюте',
-            sol: 'Инфляция — устойчивый рост общего уровня цен.',
-          },
-        ],
-        geography: [
-          {
-            topic: 'География России',
-            prompt: 'Какая река является самой длинной в России (без учёта притоков)?',
-            options: ['Волга', 'Обь', 'Лена', 'Амур'],
-            correct: 'Лена',
-            sol: 'Длина реки Лена составляет около 4 400 км.',
-          },
-        ],
-        literature: [
-          {
-            topic: 'Роды и жанры',
-            prompt: 'Какой жанр имеет произведение А.С. Грибоедова «Горе от ума»?',
-            options: ['роман', 'повесть', 'комедия', 'баллада'],
-            correct: 'комедия',
-            sol: '«Горе от ума» — стихотворная комедия.',
-          },
-        ],
-        english: [
-          {
-            topic: 'Grammar & Vocabulary',
-            prompt: 'Choose the correct form: "If it ___ tomorrow, we will stay at home."',
-            options: ['rains', 'will rain', 'rained', 'raining'],
-            correct: 'rains',
-            sol: 'First Conditional: If + Present Simple, will + V1.',
-          },
-        ],
-      };
-      const pool = genericPools[subjectId] ?? genericPools.social;
-      const g = pick(pool, seed);
-      tasks.push({
-        id: baseId,
-        subject: subjectId as EgeFullTask['subject'],
-        taskNumber: num,
-        part: 1,
-        year: variant.year,
-        sourceName: variant.sourceName,
-        sourceUrl: variant.sourceUrl,
-        topic: `${g.topic} (№${num})`,
-        prompt: g.prompt,
-        options: g.options,
-        correctAnswer: g.correct,
-        numericAnswer: null,
-        solutionText: g.sol,
-        maxPoints: 1,
-        criteriaKey: null,
-      });
-    } else {
-      // Часть 2 — развёрнутые задания с проверкой по официальным критериям ФИПИ
-      const rubricKey =
-        exam === 'oge' && subjectId === 'russian' && num === 13
-          ? 'oge_essay_13'
-          : meta.rubricKey;
-      const maxPts =
-        exam === 'ege' && subjectId === 'russian' && num === 27
-          ? 22
-          : exam === 'ege' && subjectId === 'english' && num === 38
-            ? 14
-            : exam === 'ege' && subjectId === 'social' && num === 24
-              ? 4
-              : 2;
-
-      const isNumeric = ['math_prof', 'math', 'physics'].includes(subjectId);
-      const val = isNumeric ? String(10 + (seed % 40)) : null;
-
-      tasks.push({
-        id: baseId,
-        subject: subjectId as EgeFullTask['subject'],
-        taskNumber: num,
-        part: 2,
-        year: variant.year,
-        sourceName: variant.sourceName,
-        sourceUrl: variant.sourceUrl,
-        topic: `Часть 2 — Задание №${num}`,
-        prompt:
-          exam === 'ege' && subjectId === 'russian' && num === 27
-            ? `Вариант #${v}: напишите сочинение-рассуждение (от 150 слов). Сформулируйте позицию автора, приведите 2 примера-иллюстрации с пояснениями и смысловой связью, выразите своё отношение с разрешённым аргументом.`
-            : exam === 'oge' && subjectId === 'russian' && num === 13
-              ? `Вариант #${v}: напишите сочинение-рассуждение (от 70 слов) с тезисом, двумя аргументами и выводом.`
-              : isNumeric
-                ? `Вариант #${v}, задание №${num} (${meta.name}): приведите полное обоснованное решение с записью исходных формул, области допустимых значений и единиц измерения, затем укажите итоговое число.`
-                : `Вариант #${v}, задание №${num} (${meta.name}): дайте развёрнутый ответ по критериям ФИПИ с опорой на термины и аргументы.`,
-        options: null,
-        correctAnswer: val,
-        numericAnswer: val,
-        solutionText: `Проверяется по актуальным критериям ФИПИ (${rubricKey}, макс. ${maxPts} б.).`,
-        maxPoints: maxPts,
-        criteriaKey: rubricKey,
-      });
-    }
-  }
-
-  return tasks;
+export function buildFullVariantTasks(exam:ExamKind,subjectId:string,variant:VariantSummary):EgeFullTask[] {
+  const set=makePractice(subjectId,variant.number,exam);
+  const base={subject:subjectId as EgeFullTask['subject'],year:variant.year,sourceName:AUTHOR,sourceUrl:'',criteriaKey:null};
+  return [...set.short.map(([topic,prompt,answer,options,solution],i):EgeFullTask=>({...base,id:`${variant.id}_t${i+1}`,taskNumber:i+1,part:1,topic,prompt,options,correctAnswer:answer,numericAnswer:options?null:answer,solutionText:solution,maxPoints:1})),
+    {...base,id:`${variant.id}_t${set.short.length+1}`,taskNumber:set.short.length+1,part:2,topic:set.extended[0],prompt:set.extended[1],options:null,correctAnswer:null,numericAnswer:null,solutionText:set.extended[2],maxPoints:0}];
 }

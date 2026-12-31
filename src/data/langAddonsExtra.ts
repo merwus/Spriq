@@ -1,4 +1,5 @@
 import type { ProgTopic } from './programmingCurriculum';
+import { ADDON_LABS } from './programming-workshops/addons';
 
 function exTopic(
   addonId: string,
@@ -192,133 +193,21 @@ const OTHER_ADDONS: AddonSpec[] = [
   { id: 'java_junit', lang: 'java', name: 'JUnit 5', folder: 'junit', ext: 'java' },
 ];
 
-function buildSnippets(spec: AddonSpec) {
-  const cmt = spec.lang === 'python' ? '#' : spec.lang === 'sql' ? '--' : '//';
-  const cfgCode =
-    spec.lang === 'python'
-      ? `def build_config(env: str = "prod") -> dict:\n    return {"service": "${spec.folder}", "timeout_sec": 10, "env": env}`
-      : spec.lang === 'sql'
-        ? `SELECT '${spec.folder}' AS module, COUNT(*) AS total_rows\nFROM attempts\nWHERE score >= 0;`
-        : spec.lang === 'typescript'
-          ? `export interface ModuleConfig { name: string; timeoutMs: number; retries: number; }\nexport const defaultConfig: ModuleConfig = { name: "${spec.folder}", timeoutMs: 5000, retries: 2 };`
-          : spec.lang === 'go'
-            ? `type Config struct { Service string; TimeoutSec int }\nfunc DefaultConfig() Config { return Config{Service: "${spec.folder}", TimeoutSec: 10} }`
-            : spec.lang === 'rust'
-              ? `pub struct Config { pub service: String, pub timeout_sec: u64 }\npub fn default_config() -> Config { Config { service: "${spec.folder}".into(), timeout_sec: 10 } }`
-              : spec.lang === 'cpp'
-                ? `struct Config { const char* service = "${spec.folder}"; int timeout_ms = 5000; };`
-                : `record Config(String service, int timeoutMs) { static Config defaults() { return new Config("${spec.folder}", 5000); } }`;
-
-  const errCode =
-    spec.lang === 'python'
-      ? `def validate_payload(payload: dict) -> dict:\n    if not payload or "id" not in payload:\n        raise ValueError("missing id")\n    return payload`
-      : spec.lang === 'sql'
-        ? `SELECT COALESCE(module, 'unknown') AS module, COUNT(*) AS cnt\nFROM attempts\nGROUP BY 1\nHAVING COUNT(*) > 0;`
-        : spec.lang === 'typescript'
-          ? `export function requireId(obj: { id?: string }): string {\n  if (!obj.id || !obj.id.trim()) throw new Error("Missing id");\n  return obj.id.trim();\n}`
-          : spec.lang === 'go'
-            ? `func ValidateID(id string) (string, error) {\n  if id == "" { return "", fmt.Errorf("empty id") }\n  return id, nil\n}`
-            : spec.lang === 'rust'
-              ? `pub fn validate_id(id: &str) -> Result<&str, &'static str> {\n  if id.trim().is_empty() { Err("empty id") } else { Ok(id.trim()) }\n}`
-              : spec.lang === 'cpp'
-                ? `inline bool is_valid_id(int id) { return id > 0; }`
-                : `static String requireId(String id) { if (id == null || id.isBlank()) throw new IllegalArgumentException("empty id"); return id.trim(); }`;
-
-  const testCode =
-    spec.lang === 'python'
-      ? `def test_${spec.folder}_contract():\n    cfg = build_config("test")\n    assert cfg["timeout_sec"] > 0`
-      : spec.lang === 'sql'
-        ? `SELECT CASE WHEN COUNT(*) >= 0 THEN 'PASS' ELSE 'FAIL' END AS test_status\nFROM attempts;`
-        : spec.lang === 'typescript'
-          ? `const ok = defaultConfig.timeoutMs > 0 && defaultConfig.retries >= 0;\nif (!ok) throw new Error("Invalid config");\nconsole.log("PASS");`
-          : spec.lang === 'go'
-            ? `func TestConfigValid() bool { c := DefaultConfig(); return c.TimeoutSec > 0 }`
-            : spec.lang === 'rust'
-              ? `pub fn check_config() -> bool { default_config().timeout_sec > 0 }`
-              : spec.lang === 'cpp'
-                ? `inline bool check_config() { Config c; return c.timeout_ms > 0; }`
-                : `static boolean checkConfig() { return Config.defaults().timeoutMs() > 0; }`;
-
-  const obsCode =
-    spec.lang === 'python'
-      ? `def format_metric(name: str, ms: float, ok: bool) -> str:\n    return f"${spec.folder}.{name} status={'ok' if ok else 'err'} ms={ms:.1f}"`
-      : spec.lang === 'sql'
-        ? `SELECT module, AVG(score) AS avg_score, MAX(score) AS max_score\nFROM attempts\nGROUP BY module\nORDER BY avg_score DESC;`
-        : spec.lang === 'typescript'
-          ? `export function formatMetric(op: string, ms: number, ok: boolean): string {\n  return \`${spec.folder}.\${op} ok=\${ok} ms=\${ms}\`;\n}`
-          : spec.lang === 'go'
-            ? `func FormatMetric(op string, ms int64, ok bool) string { return fmt.Sprintf("${spec.folder}.%s ok=%v ms=%d", op, ok, ms) }`
-            : spec.lang === 'rust'
-              ? `pub fn format_metric(op: &str, ms: u128, ok: bool) -> String { format!("${spec.folder}.{op} ok={ok} ms={ms}") }`
-              : spec.lang === 'cpp'
-                ? `inline const char* metric_name() { return "${spec.folder}.latency_ms"; }`
-                : `static String formatMetric(String op, long ms, boolean ok) { return "${spec.folder}." + op + " ok=" + ok + " ms=" + ms; }`;
-
-  return { cmt, cfgCode, errCode, testCode, obsCode };
-}
 
 for (const spec of OTHER_ADDONS) {
-  const s = buildSnippets(spec);
-  EXTRA_ADDON_TOPICS[spec.id] = [
-    exTopic(
-      spec.id,
-      'cfg',
-      `${spec.name}: конфигурация и границы модуля`,
-      'Средний',
-      `app/addons/${spec.folder}/config.${spec.ext}`,
-      `Любая промышленная интеграция ${spec.name} начинается с явной конфигурации (таймауты, лимиты повторов, окружение) и отделения параметров от бизнес-логики. Не хардкодьте секреты и URL внутри рабочих функций.`,
-      s.cfgCode,
-      `Опишите минимальную конфигурацию для модуля ${spec.name} с таймаутом и явным именем сервиса.`,
-      `${s.cmt} Опишите конфигурацию ${spec.name} без магических чисел`,
-      s.cfgCode,
-      spec.lang === 'sql' ? [/SELECT/i, /FROM/i] : [new RegExp(spec.folder, 'i')],
-      `Конфигурация ${spec.name} отделена от доменной логики.`,
-      `Какие параметры интеграции ${spec.name} обязательно выносить в конфигурацию?`,
-    ),
-    exTopic(
-      spec.id,
-      'err',
-      `${spec.name}: валидация входов и обработка отказов`,
-      'Средний',
-      `app/addons/${spec.folder}/validation.${spec.ext}`,
-      `Внешние данные, очереди и HTTP-вызовы могут прийти пустыми или повреждёнными. Проверяйте инварианты на границе ${spec.name} и возвращайте структурированную ошибку с контекстом.`,
-      s.errCode,
-      `Добавьте проверку пустого идентификатора / NULL на границе модуля ${spec.name}.`,
-      `${s.cmt} Проверьте граничное условие входа и обработайте отказ`,
-      s.errCode,
-      spec.lang === 'sql' ? [/COALESCE|HAVING|CASE/i] : [/if\b|id/i],
-      `Граничный ввод безопасно отклоняется на входе в ${spec.name}.`,
-      `Почему важно отклонять некорректные данные сразу на границе модуля?`,
-    ),
-    exTopic(
-      spec.id,
-      'test',
-      `${spec.name}: модульные тесты контракта`,
-      'Продвинутый',
-      `app/addons/${spec.folder}/contract_test.${spec.ext}`,
-      `Без автоматических проверок любое обновление ${spec.name} превращается в ручную лотерею. Фиксируйте ключевой контракт и негативные ветки быстрым тестом.`,
-      s.testCode,
-      `Напишите проверку контракта конфигурации ${spec.name} (таймаут больше нуля).`,
-      `${s.cmt} Проверьте ключевой инвариант модуля`,
-      s.testCode,
-      spec.lang === 'sql' ? [/SELECT/i, /CASE|COUNT/i] : [/>\s*0/],
-      `Контракт ${spec.name} зафиксирован автоматической проверкой.`,
-      `Какую минимальную проверку стоит написать до первого деплоя?`,
-    ),
-    exTopic(
-      spec.id,
-      'obs',
-      `${spec.name}: метрики, логи и наблюдаемость`,
-      'Продвинутый',
-      `app/addons/${spec.folder}/telemetry.${spec.ext}`,
-      `В эксплуатации важно видеть latency, долю ошибок и пропускную способность ${spec.name}. Структурированное сообщение с именем операции, статусом и временем ускоряет разбор инцидентов в разы.`,
-      s.obsCode,
-      `Реализуйте форматирование метрики или агрегирующий отчёт для ${spec.name}.`,
-      `${s.cmt} Сформируйте структурированную метрику операции`,
-      s.obsCode,
-      spec.lang === 'sql' ? [/AVG|COUNT|MAX/i] : [/metric|latency|ok/i],
-      `Интеграция ${spec.name} готова к диагностике в продакшене.`,
-      `Какие три метрики (golden signals) нужно собирать для любого модуля?`,
-    ),
-  ];
+  const chapters = [
+    { suffix: 'cfg', level: 'Средний', path: 'config' },
+    { suffix: 'err', level: 'Средний', path: 'validation' },
+    { suffix: 'test', level: 'Продвинутый', path: 'contract_test' },
+    { suffix: 'obs', level: 'Продвинутый', path: 'telemetry' },
+  ] as const;
+  EXTRA_ADDON_TOPICS[spec.id] = chapters.map(({ suffix, level, path }) => {
+    const id = `${spec.id}_ex_${suffix}`;
+    const lab = ADDON_LABS[id];
+    if (!lab) throw new Error(`Missing integration workshop: ${id}`);
+    return exTopic(spec.id, suffix, `${spec.name}: ${lab.title}`, level,
+      `app/addons/${spec.folder}/${path}.${spec.ext}`,
+      lab.challenge, '', lab.challenge, '', '', [],
+      lab.answer, 'Сначала самостоятельно предложите решение и способ проверить его на локальной среде.');
+  });
 }

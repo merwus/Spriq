@@ -32,6 +32,7 @@ export interface WorldVocabItem {
   measureWord?: string; // китайские счётные слова: 个, 本, 杯…
   radical?: string; // ключ иероглифа
   tonePattern?: string; // напр. "1-3"
+  topic?: string;
   pos: string;
   ru: string;
   example: string;
@@ -203,6 +204,7 @@ export interface WorldLanguagePack {
   writings: WorldWritingPrompt[];
   placement: WorldPlacementQuestion[];
   specialDrill?: WorldSpecialDrillItem[];
+  themeVocab?: WorldVocabItem[];
   vocabUrl: string;
 }
 

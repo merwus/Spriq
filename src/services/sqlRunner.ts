@@ -67,21 +67,23 @@ function sameRows(
   return sa.every((val, idx) => val === sb[idx]);
 }
 
-export async function runSqlTask(userSql: string, expectedSql: string): Promise<SqlRunResult> {
+export async function runSqlTask(userSql: string, expectedSql?: string, ordered = false): Promise<SqlRunResult> {
   const SQL = await getSqlEngine();
   const db = new SQL.Database();
   try {
     db.run(SEED_SQL);
 
-    let expected = { columns: [] as string[], rows: [] as Array<Array<string | number | null>> };
-    try {
-      expected = normalizeResult(db.exec(expectedSql));
-    } catch {
-      // Ignore reference failure
-    }
-
     const userRes = normalizeResult(db.exec(userSql));
-    const matchesExpected = sameRows(userRes.rows, expected.rows);
+    if (expectedSql === undefined) return { ok: true, ...userRes };
+    // Execute the reference against its own fixture, never against a database modified by the learner.
+    const reference = new SQL.Database();
+    let expected: ReturnType<typeof normalizeResult>;
+    try {
+      reference.run(SEED_SQL);
+      expected = normalizeResult(reference.exec(expectedSql));
+    } finally { reference.close(); }
+    const matchesExpected = userRes.columns.length === expected.columns.length
+      && (ordered ? JSON.stringify(userRes.rows) === JSON.stringify(expected.rows) : sameRows(userRes.rows, expected.rows));
 
     return {
       ok: true,

@@ -1,3 +1,4 @@
+import { insertGapTopics } from './programming-workshops/gapTopics';
 import { CPP_MASTERY_TOPICS } from './mastery/cppMastery';
 import { GO_MASTERY_TOPICS } from './mastery/goMastery';
 import { JAVA_MASTERY_TOPICS } from './mastery/javaMastery';
@@ -36,6 +37,7 @@ export interface ProgTopic {
   filePath?: string;
   masteryGroup?: string;
   deepDive?: TopicDeepDive;
+  testCode?: string;
 }
 
 export interface CourseSource {
@@ -645,7 +647,7 @@ const MASTERY_EXTRAS: Record<ProgLangId, ProgTopic[]> = {
 export const PROGRAMMING_LANGUAGES: ProgLanguage[] = RAW_PROGRAMMING_LANGUAGES.map(
   (lang) => ({
     ...lang,
-    topics: [...lang.topics, ...(MASTERY_EXTRAS[lang.id] ?? [])],
+    topics: [...insertGapTopics(lang.id, lang.topics), ...(MASTERY_EXTRAS[lang.id] ?? [])],
   }),
 );
 

@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarClock, Flame, Play } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
-import { OverviewPulseDemo } from '../components/SectionAmbientDemos';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
@@ -18,9 +17,11 @@ const CAT_LABELS: Record<ActivityCategory, string> = {
   oge: 'ОГЭ',
   lang: 'Языки кода',
   cs: 'CS и принципы',
-  foreign_lang: 'Языки (англ.)',
+  foreign_lang: 'Иностранные языки',
   custom: 'Пользовательские курсы',
   defense: 'Спринт-защита',
+  notes: 'Конспекты',
+  interview: 'Собеседования',
   spriki: 'Сприки',
   games: 'Мини-игры',
 };
@@ -36,19 +37,31 @@ export function OverviewPage({
   const lastSpot = useMemo(() => getLastLearningSpot(), []);
   const dueReviews = data.hardQuestions.filter(isDueForReview).length;
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
+  const today = todayKey(new Date(now));
+  const [focusedDay, setFocusedDay] = useState(today);
+  const todayActions = data.activityByDay[today] ?? 0;
+  const recentActions = Array.from({ length: 7 }, (_, i) => { const day = new Date(now); day.setDate(day.getDate() - i); return data.activityByDay[todayKey(day)] ?? 0; }).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    const node = calendarRef.current;
+    if (node) node.scrollLeft = node.scrollWidth;
+  }, []);
 
   // Сетка посещаемости и успехов в стиле GitHub: 20 недель × 7 дней = 140 дней
   const { weeks, monthLabels } = useMemo(() => {
-    const today = new Date();
+    const today = new Date(now);
     const cells: Array<{ key: string; count: number; label: string; month: string }> = [];
     const totalDays = 20 * 7;
-    for (let i = totalDays - 1; i >= 0; i--) {
+    const weekday = (today.getDay() + 6) % 7;
+    for (let i = totalDays - 7 + weekday; i >= weekday - 6; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
       const key = todayKey(d);
       cells.push({
         key,
-        count: data.activityByDay[key] ?? 0,
+        count: d > today ? 0 : data.activityByDay[key] ?? 0,
         label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
         month: d.toLocaleDateString('ru-RU', { month: 'short' }),
       });
@@ -64,7 +77,7 @@ export function OverviewPage({
       prevMonth = m;
     }
     return { weeks: cols, monthLabels: mLabels };
-  }, [data.activityByDay]);
+  }, [data.activityByDay, now]);
 
   const totalActionsInWindow = useMemo(
     () => weeks.flat().reduce((sum, d) => sum + d.count, 0),
@@ -98,10 +111,10 @@ export function OverviewPage({
       {/* Минималистичный Hero с акцентом на логотип и название Spriq */}
       <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-          <BrandMark size={56} />
+          <BrandMark size={48} />
           <h1
             style={{
-              fontSize: 48,
+              fontSize: 'clamp(36px, 8vw, 48px)',
               fontWeight: 800,
               letterSpacing: '-0.045em',
               lineHeight: 1,
@@ -124,7 +137,7 @@ export function OverviewPage({
           Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
         </p>
 
-        <OverviewPulseDemo />
+        <div className="overview-metrics" aria-label="Учебная активность"><div><strong>{todayActions}</strong><span>Сегодня</span></div><div><strong>{recentActions}</strong><span>За 7 дней</span></div><div><strong>{dueReviews}</strong><span>К повторению</span></div></div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 2 }}>
           <button
@@ -132,7 +145,7 @@ export function OverviewPage({
             className="btn btn-primary btn-lg"
             onClick={() => onResumeLearning(lastSpot)}
             style={{
-              minWidth: 270,
+              width: 'min(100%, 300px)',
               padding: '13px 26px',
               fontSize: 15.5,
               fontWeight: 700,
@@ -141,12 +154,12 @@ export function OverviewPage({
             }}
           >
             <Play size={18} fill="currentColor" />
-            Продолжить обучение
+            {lastSpot ? 'Продолжить обучение' : 'Начать обучение'}
           </button>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
             {lastSpot
               ? `Вы остановились: ${lastSpot.label} — ${lastSpot.subtitle}`
-              : 'Выберите ЕГЭ, ОГЭ или курс программирования, чтобы сохранить точку прогресса'}
+              : 'Выберите экзамен, программирование или иностранный язык. Spriq сохранит место, на котором вы остановитесь.'}
           </div>
 
           {dueReviews > 0 && (
@@ -177,7 +190,7 @@ export function OverviewPage({
           <div>
             <strong style={{ fontSize: 14.5 }}>Посещаемость и успехи</strong>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {totalActionsInWindow} действий за 20 недель • нажмите на день для подробностей
+              За 20 недель: {totalActionsInWindow} • выберите день для подробностей
             </div>
           </div>
           <span className="badge badge-warning tabular">
@@ -185,7 +198,14 @@ export function OverviewPage({
           </span>
         </div>
 
-        <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
+        <div ref={calendarRef} style={{ overflowX: 'auto', paddingBottom: 4 }} aria-label="Календарь активности; стрелки перемещают между днями" onKeyDown={(e) => {
+          const offsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
+          const offset = offsets[e.key];
+          if (offset === undefined) return;
+          const cells = [...(calendarRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+          const index = cells.indexOf(e.target as HTMLButtonElement);
+          if (index >= 0) { e.preventDefault(); cells[Math.max(0, Math.min(cells.length - 1, index + offset))]?.focus(); }
+        }}>
           <div style={{ width: 'max-content', margin: '0 auto' }}>
             {/* Подписи месяцев */}
             <div style={{ display: 'flex', gap: 4, marginLeft: 24, marginBottom: 4, fontSize: 10, color: 'var(--text-muted)' }}>
@@ -216,13 +236,18 @@ export function OverviewPage({
                           onClick={() => setSelectedDayKey((prev) => (prev === cell.key ? null : cell.key))}
                           title={`${cell.label}: ${cell.count}`}
                           aria-label={`${cell.label}: ${cell.count}`}
+                          disabled={cell.key > today}
+                          tabIndex={cell.key === focusedDay ? 0 : -1}
+                          onFocus={() => setFocusedDay(cell.key)}
+                          aria-current={cell.key === today ? 'date' : undefined}
+                          aria-pressed={active}
                           style={{
                             width: 14,
                             height: 14,
                             padding: 0,
                             borderRadius: 3,
                             background: cellColor(cell.count),
-                            border: active ? '2px solid var(--text)' : '1px solid var(--border)',
+                            border: active || cell.key === today ? '2px solid var(--accent)' : '1px solid var(--border)',
                             cursor: 'pointer',
                           }}
                         />
@@ -239,7 +264,7 @@ export function OverviewPage({
         {selectedCell && (
           <div className="card-subtle" style={{ marginTop: 12, fontSize: 12.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div>
-              <strong>{selectedCell.label}</strong> — {selectedCell.count} действий
+              <strong>{selectedCell.label}</strong> — учебных действий: {selectedCell.count}
               {selectedBreakdown && Object.keys(selectedBreakdown).length > 0 && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                   {(Object.entries(selectedBreakdown) as Array<[ActivityCategory, number]>).map(([k, v]) => (
@@ -285,18 +310,18 @@ export function OverviewPage({
         </div>
       </section>
 
-      <section style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <section aria-label="Быстрый доступ" className="overview-links">
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('learning')}>
-          Обучение <ArrowRight size={13} />
+          <span><strong>Обучение</strong><small>Экзамены, код и языки</small></span><ArrowRight size={16} />
         </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('defense')}>
-          Спринт-защита <ArrowRight size={13} />
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('study_assistant')}>
+          <span><strong>Помощник в учёбе</strong><small>Защита, конспекты и интервью</small></span><ArrowRight size={16} />
         </button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('spriki')}>
-          Сприки и мини-игры <ArrowRight size={13} />
+          <span><strong>Сприки и мини-игры</strong><small>Математика, логика и практика</small></span><ArrowRight size={16} />
         </button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('custom_courses')}>
-          Пользовательские программы <ArrowRight size={13} />
+          <span><strong>Свои программы</strong><small>Создайте учебный маршрут</small></span><ArrowRight size={16} />
         </button>
       </section>
     </div>

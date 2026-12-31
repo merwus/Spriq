@@ -24,7 +24,7 @@ from typing import Literal
 
 import sqlite3
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -50,6 +50,7 @@ from auth_db import (
     record_successful_login,
     revoke_session,
     save_user_progress,
+    ProgressConflict,
     update_user_profile,
     verify_password,
 )
@@ -220,6 +221,8 @@ class ProfileUpdateRequest(BaseModel):
 
 class ProgressSaveRequest(BaseModel):
     state: dict
+    userId: int
+    expectedUpdatedAt: str | None
 
 
 class CustomCourseUpsertRequest(BaseModel):
@@ -243,6 +246,19 @@ class CourseCommentRequest(BaseModel):
 
 class CourseRateRequest(BaseModel):
     rating: int = Field(..., ge=1, le=5)
+
+
+class NoteGenerateRequest(BaseModel):
+    title: str = Field(default="Новый конспект", max_length=160)
+    rawText: str = Field(default="", max_length=120_000)
+    customPrompt: str = Field(default="", max_length=1200)
+    style: Literal["concise", "tickets", "formulas", "qa"] = "concise"
+    sourceKind: Literal["text", "image", "audio", "video", "document"] = "text"
+
+
+class InterviewAnalyzeRequest(BaseModel):
+    title: str = Field(default="", max_length=160)
+    description: str = Field(..., min_length=10, max_length=25_000)
 
 
 @app.post("/api/auth/register")
@@ -317,14 +333,18 @@ def auth_update_profile(req: ProfileUpdateRequest, request: Request) -> dict:
 def user_progress_get(request: Request) -> dict:
     user = require_current_user(request)
     saved = get_user_progress(user["id"])
-    return {"progress": saved}
+    return {"userId": user["id"], "progress": saved}
 
 
 @app.put("/api/user/progress")
 def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
     user = require_current_user(request)
+    if req.userId != user["id"]:
+        raise HTTPException(status_code=409, detail="Сессия аккаунта изменилась.")
     try:
-        updated_at = save_user_progress(user["id"], req.state)
+        updated_at = save_user_progress(user["id"], req.state, req.expectedUpdatedAt)
+    except ProgressConflict as exc:
+        raise HTTPException(status_code=409, detail="Прогресс изменился в другом сеансе.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     return {"ok": True, "updatedAt": updated_at}
@@ -440,7 +460,7 @@ async def upload_defense_file(file: UploadFile = File(...)) -> dict:
     Принимает PDF, DOCX, TXT, MD или исходный код.
     Обрабатывает строго в оперативной памяти — файл не сохраняется на диск (152-ФЗ).
     """
-    raw = await file.read()
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Размер файла превышает 10 МБ")
 
@@ -861,3 +881,265 @@ def ege_sync(req: EgeSyncRequest, request: Request) -> dict:
     if not get_subject_meta(req.subject):
         raise HTTPException(status_code=404, detail="Неизвестный предмет ЕГЭ")
     return sync_subject_sources(req.subject)
+
+
+# --- Помощник в учёбе: Конспекты (текст / фото / аудио / видео) и Анализ вакансий ---
+
+MAX_MEDIA_BYTES = 25 * 1024 * 1024  # 25 МБ (обрабатывается строго в ОЗУ, 152-ФЗ)
+
+
+def _structure_note_markdown(
+    title: str,
+    raw_text: str,
+    custom_prompt: str,
+    style: str,
+    source_kind: str,
+) -> tuple[str, list[dict[str, str]]]:
+    clean_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    formulas: list[str] = []
+    definitions: list[tuple[str, str]] = []
+    bullets: list[str] = []
+
+    for ln in clean_lines:
+        if any(sym in ln for sym in ("=", "≈", "∑", "∫", "→", "≤", "≥")) and len(ln) <= 140:
+            formulas.append(ln)
+        if ("—" in ln or " - " in ln or ": " in ln) and 6 <= len(ln) <= 220:
+            sep = "—" if "—" in ln else (" - " if " - " in ln else ": ")
+            left, right = ln.split(sep, 1)
+            left_c = left.strip(" •-*0123456789.").strip()
+            right_c = right.strip()
+            if 2 <= len(left_c) <= 64 and len(right_c) >= 4:
+                definitions.append((left_c, right_c))
+                continue
+        bullets.append(ln.lstrip("•-* ").strip())
+
+    source_labels = {
+        "image": "фото доски / тетради",
+        "audio": "аудиозапись лекции",
+        "video": "видеозапись лекции",
+        "document": "загруженный документ",
+        "text": "текст лекции",
+    }
+    md: list[str] = [f"# {title}", "", f"> Источник: {source_labels.get(source_kind, 'текст')}"]
+    if custom_prompt.strip():
+        md.append(f"> Уточнение для конспекта: {custom_prompt.strip()}")
+    md.append("")
+
+    if style == "tickets":
+        md.append("## Ответы по билетам / ключевым пунктам")
+        for idx, b in enumerate(bullets[:12] or ["Добавьте ключевые тезисы лекции"], 1):
+            md.append(f"### Билет {idx}")
+            md.append(b)
+            md.append("")
+    elif style == "formulas":
+        md.append("## Ключевые формулы и зависимости")
+        if formulas:
+            for f in formulas[:16]:
+                md.append(f"- `{f}`")
+        else:
+            md.append("- Формулы в тексте не обнаружены — допишите их в этом блоке.")
+        md.append("")
+
+    if definitions:
+        md.append("## Определения и термины")
+        for term, desc in definitions[:18]:
+            md.append(f"- **{term}** — {desc}")
+        md.append("")
+
+    if bullets:
+        md.append("## Основные тезисы")
+        for b in bullets[:22]:
+            md.append(f"- {b}")
+        md.append("")
+
+    if style == "qa" or "вопрос" in custom_prompt.lower():
+        md.append("## Вопросы для самопроверки")
+        if definitions:
+            for term, _ in definitions[:8]:
+                md.append(f"1. Что означает понятие «{term}» и где оно применяется?")
+        else:
+            md.append("1. Какова главная идея разобранной темы?")
+            md.append("2. Какие ограничения и краевые случаи нужно помнить?")
+        md.append("")
+
+    cards: list[dict[str, str]] = []
+    for term, desc in definitions[:14]:
+        cards.append({"front": f"Что такое «{term}»?", "back": desc})
+    if not cards and bullets:
+        for b in bullets[:6]:
+            if len(b) > 18:
+                short = b.split(" ", 4)
+                cards.append({
+                    "front": f"Продолжите тезис: {' '.join(short[:4])}…",
+                    "back": b,
+                })
+    return "\n".join(md).strip(), cards
+
+
+@app.post("/api/notes/generate")
+def notes_generate(req: NoteGenerateRequest, request: Request) -> dict:
+    check_rate_limit(request, "notes_gen", limit=30, window_seconds=300)
+    if not req.rawText.strip():
+        raise HTTPException(status_code=422, detail="Добавьте исходный текст для конспекта.")
+    markdown, cards = _structure_note_markdown(
+        req.title or "Конспект",
+        req.rawText,
+        req.customPrompt,
+        req.style,
+        req.sourceKind,
+    )
+    return {
+        "markdown": markdown,
+        "cards": cards,
+        "engine": "local-rules",
+    }
+
+
+@app.post("/api/notes/from-media")
+async def notes_from_media(
+    request: Request,
+    file: UploadFile = File(...),
+    customPrompt: str = Form(default=""),
+    style: str = Form(default="concise"),
+    transcript: str = Form(default=""),
+) -> dict:
+    check_rate_limit(request, "notes_media", limit=20, window_seconds=300)
+    raw = await file.read(MAX_MEDIA_BYTES + 1)
+    if len(raw) > MAX_MEDIA_BYTES:
+        raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ.")
+
+    filename = file.filename or "material"
+    ext = Path(filename).suffix.lower()
+    size_kb = max(1, len(raw) // 1024)
+    extracted = ""
+    annotation = transcript.strip()
+    source_kind = "document"
+    engine_note = "local-rules"
+    warnings: list[str] = []
+
+    if ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+        source_kind = "image"
+        try:
+            import pytesseract  # type: ignore
+            from PIL import Image  # type: ignore
+
+            img = Image.open(io.BytesIO(raw))
+            ocr_text = pytesseract.image_to_string(img, lang="rus+eng").strip()
+            if ocr_text:
+                extracted = ocr_text
+                engine_note = "ocr-tesseract"
+            else:
+                warnings.append("На изображении не удалось распознать текст автоматически.")
+        except Exception:
+            warnings.append(
+                "Не удалось прочитать изображение через OCR. Вставьте текст или тезисы с фотографии."
+            )
+    elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"} or (ext == ".webm" and not (file.content_type or "").startswith("video/")):
+        source_kind = "audio"
+        if not annotation:
+            warnings.append(
+                "Авторасшифровка аудиофайлов не поддерживается. Вставьте расшифровку или тезисы записи."
+            )
+        else:
+            engine_note = "transcript-guided"
+    elif ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+        source_kind = "video"
+        if not annotation:
+            warnings.append(
+                "Авторасшифровка видеофайлов не поддерживается. Вставьте субтитры или тезисы лекции."
+            )
+        else:
+            engine_note = "transcript-guided"
+    elif ext in {".txt", ".md", ".csv", ".py", ".sql", ".ts", ".js"}:
+        source_kind = "document"
+        extracted = raw.decode("utf-8-sig", errors="replace").strip()
+    elif ext == ".pdf":
+        source_kind = "document"
+        try:
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(io.BytesIO(raw))
+            extracted = "\n".join((p.extract_text() or "") for p in reader.pages).strip()
+        except Exception:
+            warnings.append("Не удалось прочитать текст PDF. Проверьте файл или вставьте текст вручную.")
+    elif ext == ".docx":
+        source_kind = "document"
+        try:
+            import docx  # type: ignore
+
+            d = docx.Document(io.BytesIO(raw))
+            parts = [p.text for p in d.paragraphs if p.text.strip()]
+            for table in d.tables:
+                for row in table.rows:
+                    parts.extend(cell.text for cell in row.cells if cell.text.strip())
+            extracted = "\n".join(parts).strip()
+        except Exception:
+            warnings.append("Не удалось прочитать текст DOCX. Проверьте файл или вставьте текст вручную.")
+
+    if ext == ".pdf" and not extracted and not warnings:
+        warnings.append("В PDF не найден текстовый слой. Вставьте текст со скана вручную.")
+    extracted = "\n".join(part for part in (extracted.strip(), annotation) if part)
+    if not extracted:
+        raise HTTPException(status_code=422, detail="Не удалось извлечь текст из файла. " + " ".join(warnings))
+
+    title = Path(filename).stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Конспект"
+    markdown, cards = _structure_note_markdown(title, extracted, customPrompt, style, source_kind)
+    return {
+        "title": title,
+        "sourceKind": source_kind,
+        "sourceName": filename,
+        "sizeKb": size_kb,
+        "extractedText": extracted[:12000],
+        "markdown": markdown,
+        "cards": cards,
+        "engine": engine_note,
+        "warnings": warnings,
+    }
+
+
+@app.post("/api/interview/analyze")
+def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
+    check_rate_limit(request, "interview_analyze", limit=30, window_seconds=300)
+    txt = f"{req.title} {req.description}".lower()
+    skill_catalog = [
+        ("python", "Python"), ("fastapi", "FastAPI"), ("django", "Django"),
+        ("sql", "SQL"), ("postgresql", "PostgreSQL"), ("docker", "Docker"),
+        ("kubernetes", "Kubernetes"), ("git", "Git"), ("typescript", "TypeScript"),
+        ("javascript", "JavaScript"), ("react", "React"), ("golang", "Go"),
+        ("rust", "Rust"), ("java", "Java"), ("c++", "C++"), ("redis", "Redis"),
+        ("kafka", "Kafka"), ("a/b", "A/B-тестирование"), ("excel", "Excel"),
+        ("figma", "Figma"), ("ux", "UX-исследования"), ("ui", "UI-системы"),
+        ("wcag", "Доступность (WCAG)"), ("agile", "Agile / Scrum"), ("kpi", "KPI и метрики"),
+        ("ltv", "Юнит-экономика (LTV/CAC)"), ("cac", "Юнит-экономика (LTV/CAC)"),
+        ("rest", "REST API"), ("grpc", "gRPC"), ("ci/cd", "CI/CD"),
+        ("linux", "Linux"), ("тест", "Автотестирование"), ("переговор", "Переговоры"),
+        ("финанс", "Финансовый анализ"), ("маркет", "Маркетинг и воронки"),
+    ]
+    found: list[str] = []
+    for needle, label in skill_catalog:
+        matches = bool(re.search(r"(?<![a-z0-9_])" + re.escape(needle) + r"(?![a-z0-9_])", txt)) if needle.isascii() else needle in txt
+        if matches and label not in found:
+            found.append(label)
+
+    if re.search(r"\b(?:lead|staff|principal)\b|тимлид|руководител", txt):
+        seniority = "Lead / Staff"
+    elif re.search(r"\bsenior\b|старший|ведущий", txt):
+        seniority = "Senior"
+    elif re.search(r"\bmiddle\b|мидл", txt):
+        seniority = "Middle"
+    elif re.search(r"\bjunior\b|джуниор|стаж[её]р", txt):
+        seniority = "Junior / Старт"
+    else:
+        seniority = "Не указан в описании"
+
+    checklist = [
+        f"Подготовить 2 конкретных примера из опыта (по методу STAR) под роль «{req.title or 'целевая вакансия'}».",
+        *[f"Повторить практику и типичные вопросы по навыку «{s}»." for s in found[:8]],
+        "Сформулировать 3 осмысленных вопроса команде и руководителю на финал интервью.",
+    ]
+    return {
+        "seniority": seniority,
+        "skills": found,
+        "checklist": checklist,
+        "engine": "local-rules",
+    }

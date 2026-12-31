@@ -3,7 +3,7 @@ import type { ActivityCategory, AppDataState } from '../types';
 const STORAGE_KEY = 'spriq_app_state_v1';
 
 export function todayKey(date = new Date()): string {
-  return date.toISOString().slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 export function getDefaultState(): AppDataState {
@@ -39,10 +39,15 @@ export function getDefaultState(): AppDataState {
  * Мягкая миграция старого состояния: отделяем ID глав CS и шагов пользовательских курсов
  * от массива тем языков программирования, не теряя ни одного решённого задания.
  */
-function migrateState(raw: Partial<AppDataState>): AppDataState {
+export function migrateState(raw: Partial<AppDataState>): AppDataState {
   const merged: AppDataState = {
     ...getDefaultState(),
     ...raw,
+    username: typeof raw.username === 'string' ? raw.username : 'Студент',
+    theme: raw.theme === 'dark' ? 'dark' : 'light',
+    hardQuestions: Array.isArray(raw.hardQuestions) ? raw.hardQuestions.filter(q => q && typeof q.id === 'string' && typeof q.question === 'string' && typeof q.referenceAnswer === 'string') : [],
+    codeSolvedIds: [],
+    activityByDay: raw.activityByDay && typeof raw.activityByDay === 'object' && !Array.isArray(raw.activityByDay) ? raw.activityByDay : {},
     ogeSolved: raw.ogeSolved ?? 0,
     ogeCorrect: raw.ogeCorrect ?? 0,
     csSolvedIds: Array.isArray(raw.csSolvedIds) ? raw.csSolvedIds : [],
@@ -56,6 +61,7 @@ function migrateState(raw: Partial<AppDataState>): AppDataState {
     const csSet = new Set(merged.csSolvedIds);
     const customSet = new Set(merged.customStepSolvedIds);
     for (const id of raw.codeSolvedIds) {
+      if (typeof id !== 'string') continue;
       if (id.startsWith('cs_')) csSet.add(id);
       else if (id.startsWith('cc_') || id.startsWith('step_')) customSet.add(id);
       else langIds.push(id);

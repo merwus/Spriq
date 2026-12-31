@@ -182,7 +182,7 @@ export function PetProjectChatModal({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
             flex: 1,
             minHeight: 0,
             overflow: 'hidden',

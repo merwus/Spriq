@@ -266,6 +266,7 @@ export function evaluateTypedEnglish(
   userInput: string,
   expected: string,
   accept: string[] = [],
+  allowSpellingTolerance = true,
 ): { ok: boolean; almost: boolean; matchedTarget: string } {
   const userNorm = normalizeEnglishAnswer(userInput);
   const candidates = [expected, ...accept].map(normalizeEnglishAnswer).filter(Boolean);
@@ -273,6 +274,7 @@ export function evaluateTypedEnglish(
   if (candidates.includes(userNorm)) {
     return { ok: true, almost: false, matchedTarget: expected };
   }
+  if (!allowSpellingTolerance) return { ok:false, almost:false, matchedTarget:expected };
   for (const cand of candidates) {
     const dist = levenshteinDistance(userNorm, cand);
     const maxTypo = cand.length >= 6 ? 2 : 1;

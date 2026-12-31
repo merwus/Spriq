@@ -9,7 +9,7 @@ import {
   Pin,
   PinOff,
   Search,
-  ShieldCheck,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
@@ -19,9 +19,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { fetchBackendHealth } from './services/api';
 import {
   fetchCurrentUser,
-  fetchServerProgress,
   logoutUser,
-  saveServerProgress,
   updateServerProfile,
   type AuthUser,
 } from './services/authApi';
@@ -30,6 +28,7 @@ import {
   type LastLearningSpot,
   type LearningSectionId,
 } from './services/resumeTracker';
+import { ProgressSession, type SyncStatus } from './services/progressSync';
 import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
@@ -39,10 +38,11 @@ import type {
   DefenseResult,
   ReviewQuality,
   RouteId,
+  StudyAssistantSectionId,
 } from './types';
 
 const LearningPage = lazy(() => import('./pages/LearningPage').then((m) => ({ default: m.LearningPage })));
-const DefensePage = lazy(() => import('./pages/DefensePage').then((m) => ({ default: m.DefensePage })));
+const StudyAssistantPage = lazy(() => import('./pages/StudyAssistantPage').then((m) => ({ default: m.StudyAssistantPage })));
 const MathPage = lazy(() => import('./pages/MathPage').then((m) => ({ default: m.MathPage })));
 const CustomCoursesPage = lazy(() => import('./pages/CustomCoursesPage').then((m) => ({ default: m.CustomCoursesPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
@@ -52,17 +52,28 @@ const SIDEBAR_PIN_KEY = 'spriq_sidebar_pinned_v1';
 const VALID_ROUTES: RouteId[] = [
   'overview',
   'learning',
-  'defense',
+  'study_assistant',
   'spriki',
   'custom_courses',
   'profile',
 ];
 
+function routeFromHash(): RouteId | null {
+  const id = window.location.hash.replace(/^#\/?/, '');
+  return VALID_ROUTES.includes(id as RouteId) ? id as RouteId : null;
+}
+
 function loadLastRoute(): RouteId {
+  const linked = routeFromHash();
+  if (linked) return linked;
   try {
     const raw = window.localStorage.getItem(LAST_ROUTE_KEY);
     if (!raw) return 'overview';
     if (VALID_ROUTES.includes(raw as RouteId)) return raw as RouteId;
+    if (raw === 'defense') {
+      window.localStorage.setItem('spriq_study_assistant_section_v1', 'defense');
+      return 'study_assistant';
+    }
     if (raw === 'ege' || raw === 'oge' || raw === 'code') return 'learning';
     if (raw === 'math' || raw === 'games') return 'spriki';
   } catch {
@@ -80,7 +91,18 @@ function PageLoader() {
 }
 
 export function App() {
-  const [route, setRoute] = useState<RouteId>(() => loadLastRoute());
+  const [route, setCurrentRoute] = useState<RouteId>(() => loadLastRoute());
+  function setRoute(next: RouteId) {
+    if (routeFromHash() !== next) window.history.pushState(null, '', `#/${next}`);
+    setCurrentRoute(next);
+  }
+  useEffect(() => {
+    if (!routeFromHash()) window.history.replaceState(null, '', `#/${loadLastRoute()}`);
+    const restore = () => setCurrentRoute(routeFromHash() ?? 'overview');
+    window.addEventListener('popstate', restore);
+    window.addEventListener('hashchange', restore);
+    return () => { window.removeEventListener('popstate', restore); window.removeEventListener('hashchange', restore); };
+  }, []);
   const [data, setData] = useState<AppDataState>(() => loadState());
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -96,8 +118,29 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [requestedLearningSection, setRequestedLearningSection] =
     useState<LearningSectionId | null>(null);
+  const [requestedAssistantSection, setRequestedAssistantSection] =
+    useState<StudyAssistantSectionId | null>(null);
   const [routeResetSeq, setRouteResetSeq] = useState<Partial<Record<RouteId, number>>>({});
-  const syncTimerRef = useRef<number | null>(null);
+  const progressRef = useRef<ProgressSession | null>(null);
+  const authGeneration = useRef(0);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('loading');
+
+  async function connectAccount(user: AuthUser) {
+    ++authGeneration.current;
+    progressRef.current?.close();
+    const session = new ProgressSession(user, setSyncStatus);
+    progressRef.current = session;
+    const state = await session.read();
+    if (progressRef.current !== session) return;
+    setAuthUser(user);
+    setData(state);
+  }
+  async function refreshProgress() {
+    const session = progressRef.current;
+    if (!session) return;
+    const state = await session.read();
+    if (progressRef.current === session) setData(state);
+  }
 
   useEffect(() => {
     try {
@@ -116,14 +159,8 @@ export function App() {
   }, [sidebarPinned]);
 
   useEffect(() => {
-    saveState(data);
-    // Мягкая фоновая синхронизация с БД при активной авторизации
-    if (authUser) {
-      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = window.setTimeout(() => {
-        void saveServerProgress(data);
-      }, 900);
-    }
+    if (!authUser) saveState(data);
+    else if (progressRef.current?.user.id === authUser.id) progressRef.current.update(data);
   }, [data, authUser]);
 
   useEffect(() => {
@@ -134,7 +171,7 @@ export function App() {
   // Для Learning, Defense и Spriki этот атрибут дополнительно регулируют сами страницы.
   useEffect(() => {
     if (route === 'overview') {
-      document.documentElement.setAttribute('data-no-scroll', '1');
+      document.documentElement.removeAttribute('data-no-scroll');
     } else if (route === 'custom_courses' || route === 'profile') {
       document.documentElement.removeAttribute('data-no-scroll');
     }
@@ -150,19 +187,11 @@ export function App() {
     void fetchBackendHealth().then((health) => {
       if (active) setBackendHealth(health);
     });
+    const generation = authGeneration.current;
     void fetchCurrentUser().then((user) => {
-      if (active && user) {
-        setAuthUser(user);
-        setData((prev) => ({
-          ...prev,
-          username: user.username,
-          avatarColor: user.avatarColor,
-        }));
-      }
+      if (active && user && authGeneration.current === generation) void connectAccount(user);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; progressRef.current?.close(); progressRef.current = null; };
   }, []);
 
   // Глобальный Ctrl+K / Cmd+K для командной палитры
@@ -196,6 +225,13 @@ export function App() {
           // ignore
         }
       }
+      if (targetRoute === 'study_assistant') {
+        try {
+          window.localStorage.removeItem('spriq_study_assistant_section_v1');
+        } catch {
+          // ignore
+        }
+      }
       setRouteResetSeq((prev) => ({
         ...prev,
         [targetRoute]: (prev[targetRoute] ?? 0) + 1,
@@ -211,7 +247,17 @@ export function App() {
       saveLearningSection(target.learningSection);
       setRequestedLearningSection(target.learningSection);
     }
+    if (target.studyAssistantSection) {
+      try {
+        window.localStorage.setItem('spriq_study_assistant_section_v1', target.studyAssistantSection);
+      } catch {
+        // ignore
+      }
+      setRequestedAssistantSection(target.studyAssistantSection);
+    }
     if (target.langId || target.topicId || target.csLessonId) {
+      // CodePage loads its nested navigation from storage on mount.
+      setRouteResetSeq((prev) => ({ ...prev, learning: (prev.learning ?? 0) + 1 }));
       try {
         const navPayload = target.csLessonId
           ? {
@@ -263,31 +309,24 @@ export function App() {
   }
 
   async function handleAuthSuccess(user: AuthUser) {
-    setAuthUser(user);
-    const serverState = await fetchServerProgress();
-    if (serverState) {
-      setData((prev) => ({
-        ...prev,
-        ...serverState,
-        username: user.username,
-        avatarColor: user.avatarColor,
-      }));
-      showToast(`С возвращением, ${user.username}! Прогресс синхронизирован.`);
-    } else {
-      setData((prev) => ({
-        ...prev,
-        username: user.username,
-        avatarColor: user.avatarColor,
-      }));
-      void saveServerProgress({ ...data, username: user.username, avatarColor: user.avatarColor });
-      showToast(`Аккаунт ${user.username} подключён!`);
-    }
+    await connectAccount(user);
+    if (progressRef.current?.user.id === user.id) showToast(`Вы вошли как ${user.username}.`);
   }
 
   async function handleLogout() {
-    await logoutUser();
+    ++authGeneration.current;
+    const session = progressRef.current;
+    // The local journal retains unacknowledged edits even if the network is down.
+    session?.close();
+    progressRef.current = null;
+    if (!(await logoutUser())) {
+      showToast('Сервер не подтвердил выход. Попробуйте ещё раз после восстановления связи.');
+      if (session) await connectAccount(session.user);
+      return;
+    }
     setAuthUser(null);
-    showToast('Вы вышли из аккаунта (локальный режим)');
+    setData(loadState());
+    showToast('Вы вышли. Открыт локальный прогресс устройства.');
   }
 
   function handleCompleteDefense(_res: DefenseResult) {
@@ -414,9 +453,9 @@ export function App() {
     { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
     { id: 'learning', label: 'Обучение', icon: <BookOpen size={19} strokeWidth={1.8} /> },
     {
-      id: 'defense',
-      label: 'Спринт-защита',
-      icon: <ShieldCheck size={19} strokeWidth={1.8} />,
+      id: 'study_assistant',
+      label: 'Помощник в учёбе',
+      icon: <Sparkles size={19} strokeWidth={1.8} />,
       badge: data.hardQuestions.length > 0 ? String(data.hardQuestions.length) : undefined,
     },
     { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
@@ -430,7 +469,7 @@ export function App() {
   const mobileTabs: Array<{ id: RouteId; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={19} strokeWidth={1.8} /> },
     { id: 'learning', label: 'Обучение', icon: <BookOpen size={19} strokeWidth={1.8} /> },
-    { id: 'defense', label: 'Защита', icon: <ShieldCheck size={19} strokeWidth={1.8} /> },
+    { id: 'study_assistant', label: 'Помощник', icon: <Sparkles size={19} strokeWidth={1.8} /> },
     { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
     { id: 'custom_courses', label: 'Курсы', icon: <FolderKanban size={19} strokeWidth={1.8} /> },
   ];
@@ -446,10 +485,7 @@ export function App() {
           className="brand-row"
           title="Перейти во вкладку «Обзор»"
           aria-label="Spriq — перейти во вкладку Обзор"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            handleNavClick('overview');
-          }}
+          onClick={() => handleNavClick('overview')}
         >
           <BrandMark size={34} />
           <div className="sidebar-label">
@@ -464,11 +500,9 @@ export function App() {
               key={item.id}
               type="button"
               title={item.label}
+              aria-current={route === item.id ? 'page' : undefined}
               className={`nav-item ${route === item.id ? 'active' : ''}`}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                handleNavClick(item.id);
-              }}
+              onClick={() => handleNavClick(item.id)}
             >
               {item.icon}
               <span className="sidebar-label">{item.label}</span>
@@ -527,6 +561,7 @@ export function App() {
           <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 6 }} aria-label="Поиск" onClick={() => setPaletteOpen(true)}>
             <Search size={17} />
           </button>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} onClick={() => setData((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }))}>{data.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           <button type="button" className="profile-chip" onClick={() => setRoute('profile')} aria-label="Профиль">
             <span className="profile-avatar" style={{ background: data.avatarColor || '#0f766e' }}>
               {avatarInitials}
@@ -568,7 +603,7 @@ export function App() {
           </div>
         </div>
 
-        <main className="main-content" key={route}>
+        <main className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
           {route === 'overview' && (
             <OverviewPage
               data={data}
@@ -593,18 +628,25 @@ export function App() {
                 onToast={showToast}
                 requestedSection={requestedLearningSection}
                 onClearRequestedSection={() => setRequestedLearningSection(null)}
-                resetSignal={routeResetSeq.learning ?? 0}
               />
             )}
 
-            {route === 'defense' && (
-              <DefensePage
+            {route === 'study_assistant' && (
+              <StudyAssistantPage
                 data={data}
                 onCompleteDefense={handleCompleteDefense}
                 onToggleHard={handleToggleHard}
+                onNotesActivity={() =>
+                  setData((prev) => bumpActivity(prev, 'notes'))
+                }
+                onInterviewComplete={(scorePct, trackTitle) => {
+                  setData((prev) => bumpActivity(prev, 'interview'));
+                  showToast(`Собеседование «${trackTitle}»: ${scorePct}%`);
+                }}
                 onToast={showToast}
                 onOpenPro={() => setRoute('profile')}
-                resetSignal={routeResetSeq.defense ?? 0}
+                requestedSection={requestedAssistantSection}
+                onClearRequestedSection={() => setRequestedAssistantSection(null)}
               />
             )}
 
@@ -619,7 +661,6 @@ export function App() {
                 onGameEnd={handleGameEnd}
                 onAnswer={handleMathAnswer}
                 onToast={showToast}
-                resetSignal={routeResetSeq.spriki ?? 0}
               />
             )}
 
@@ -629,7 +670,6 @@ export function App() {
                 userRole={authUser?.role ?? 'user'}
                 onStepSolved={handleCodeSolve}
                 onToast={showToast}
-                resetSignal={routeResetSeq.custom_courses ?? 0}
               />
             )}
 
@@ -637,6 +677,12 @@ export function App() {
               <ProfilePage
                 data={data}
                 authUser={authUser}
+                syncStatus={syncStatus}
+                onRetrySync={() => void refreshProgress()}
+                onResolveSync={(remote) => {
+                  const session = progressRef.current;
+                  if (session) setData(session.resolve(remote));
+                }}
                 backendHealth={backendHealth}
                 onOpenAuth={() => setAuthOpen(true)}
                 onLogout={() => void handleLogout()}
@@ -688,6 +734,7 @@ export function App() {
           <button
             key={t.id}
             type="button"
+            aria-current={route === t.id ? 'page' : undefined}
             className={`mobile-nav-btn ${route === t.id ? 'active' : ''}`}
             onClick={() => handleNavClick(t.id)}
           >
@@ -697,19 +744,19 @@ export function App() {
         ))}
       </nav>
 
-      <CommandPalette
+      {paletteOpen && <CommandPalette
         open={paletteOpen}
         sidebarPinned={sidebarPinned}
         onClose={() => setPaletteOpen(false)}
         onSelect={handlePaletteSelect}
-      />
+      />}
 
-      <AuthModal
+      {authOpen && <AuthModal
         open={authOpen}
         defaultColor={data.avatarColor}
         onClose={() => setAuthOpen(false)}
         onSuccess={(user) => void handleAuthSuccess(user)}
-      />
+      />}
 
       {toast && (
         <div className="toast" role="status">

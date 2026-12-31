@@ -49,7 +49,7 @@ export const PATTERNS_LESSONS: CsLesson[] = [
     keyRules: [
       'Всегда оборачивайте нестабильные внешние SDK собственным Adapter, чтобы при смене провайдера править один файл.',
     ],
-    exampleCode: `// Декоратор с кэшированием поверх того же интерфейса UserRepo\nclass CachedRepo implements UserRepo {\n  constructor(private inner: UserRepo, private cache: Map<string, User>) {}\n  get(id: string) { return this.cache.get(id) ?? this.inner.get(id); }\n}`,
+    exampleCode: `// Декоратор с кэшированием поверх того же интерфейса UserRepo\nclass CachedRepo implements UserRepo {\n  constructor(private inner: UserRepo, private cache: Map<string, User>) {}\n  get(id: string) {\n    if (this.cache.has(id)) return this.cache.get(id)!;\n    const user = this.inner.get(id);\n    this.cache.set(id, user);\n    return user;\n  }\n}`,
     pitfalls: ['Полагаться на 8 уровней декораторов без трассировки — тяжело отлаживать.'],
     realWorldCases: ['HTTP middleware, кэширующие репозитории, ORM-прокси ленивой загрузки.'],
     quiz: [
@@ -129,7 +129,7 @@ export const PATTERNS_LESSONS: CsLesson[] = [
       'CQRS разделяет команды записи (проверка инвариантов, нормализованная БД) и запросы чтения (плоские денормализованные витрины, Elastic, кэш). Event Sourcing хранит не только текущее состояние, а неизменяемый журнал всех произошедших событий (проводки банка, история изменений).',
       'Transactional Outbox решает проблему двойной записи (БД + Kafka): событие записывается в таблицу outbox В ТОЙ ЖЕ SQL-транзакции, что и доменные данные, а фоновый воркер/CDC (Debezium) надёжно публикует его в брокер.',
     ],
-    internals: 'Потребители событий из Outbox/Kafka обязаны быть ИДЕМПОТЕНТНЫМИ (таблица processed_events), потому что брокер гарантирует at-least-once доставку.',
+    internals: 'Если подтверждение теряется или воркер перезапускается, повторная публикация возможна. Чтобы эффект был однократным в своей БД, потребитель атомарно сохраняет идентификатор события и изменение данных. Для внешнего действия нужна отдельная гарантия на стороне получателя.',
     keyRules: [
       'Event Sourcing нужен там, где критичен полный аудит истории и переигрывание событий (финансы, логи, совместное редактирование).',
     ],

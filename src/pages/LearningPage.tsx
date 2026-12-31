@@ -123,8 +123,7 @@ export function LearningPage({
             </div>
             <div style={{ fontSize: 19, fontWeight: 700 }}>ЕГЭ</div>
             <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              По 100 полных вариантов на каждый предмет (ФИПИ, Кабанов, Школково, NeoFamily,
-              Яндекс Учебник) и проверка по критериям.
+              Тренировочные задания по предметам, ориентиры по формату экзамена, разбор ответов и ссылки на официальные материалы.
             </div>
           </button>
 
@@ -142,8 +141,7 @@ export function LearningPage({
             </div>
             <div style={{ fontSize: 19, fontWeight: 700 }}>ОГЭ</div>
             <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Полные варианты 9 класса с фильтрацией по источникам, новизне и разбором каждого
-              задания.
+              Тренировочные варианты и задания для 9 класса с навигацией по темам и пояснениями к ответам.
             </div>
           </button>
 
@@ -180,8 +178,7 @@ export function LearningPage({
             </div>
             <div style={{ fontSize: 19, fontWeight: 700 }}>Языки</div>
             <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Английский язык с нуля до совершенства: короткие интерактивные уроки, озвучка US/UK,
-              словарь, тест уровня и разбор грамматики.
+              Английский, немецкий, французский, испанский и китайский: уроки, грамматика, словарь, чтение и речевая практика.
             </div>
           </button>
         </div>

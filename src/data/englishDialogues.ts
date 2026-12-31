@@ -1,5 +1,5 @@
 import type { CefrLevel } from './englishTypes';
-import { ENGLISH_EXTRA_DIALOGUES } from './languages/englishExtraContent';
+import { ENGLISH_EXTRA_DIALOGUES } from './languages/englishExtraContent.ts';
 
 export interface DialogueLine {
   speaker: 'A' | 'B';

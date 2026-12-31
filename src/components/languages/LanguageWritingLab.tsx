@@ -28,7 +28,7 @@ export function LanguageWritingLab({
 
   const isCjk = accentCode.startsWith('zh');
   const wordsCount = isCjk
-    ? draft.replace(/\s+/g, '').length
+    ? (draft.match(/\p{Script=Han}/gu) ?? []).length
     : draft.trim()
       ? draft.trim().split(/\s+/).length
       : 0;
@@ -48,7 +48,7 @@ export function LanguageWritingLab({
               key={p.id}
               type="button"
               className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-              style={active ? { background: accentColor, borderColor: accentColor } : undefined}
+              style={{whiteSpace: 'normal', maxWidth: '100%', height: 'auto', textAlign: 'left', ...(active ? {background: accentColor, borderColor: accentColor} : {})}}
               onClick={() => {
                 setSelectedId(p.id);
                 setDraft('');
@@ -69,7 +69,7 @@ export function LanguageWritingLab({
               {prompt.level}
             </span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Минимум: {prompt.minWords} {isCjk ? 'знаков' : 'слов'}
+              Минимум: {prompt.minWords} {isCjk ? 'иероглифов' : 'слов'}
             </span>
           </div>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{prompt.title}</h3>
@@ -91,6 +91,8 @@ export function LanguageWritingLab({
         </div>
 
         <textarea
+          aria-label="Ваш письменный ответ"
+          lang={accentCode}
           className="textarea"
           style={{ minHeight: 130, fontSize: 15, lineHeight: 1.6 }}
           value={draft}
@@ -103,10 +105,10 @@ export function LanguageWritingLab({
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className={`badge mono ${enoughLength ? 'badge-success' : ''}`}>
-            {wordsCount} / {prompt.minWords} {isCjk ? 'знаков' : 'слов'}
+            {wordsCount} / {prompt.minWords} {isCjk ? 'иероглифов' : 'слов'}
           </span>
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -144,8 +146,8 @@ export function LanguageWritingLab({
             <div style={{ fontWeight: 700, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
               <CheckCircle2 size={15} color={passed ? 'var(--success)' : 'var(--warning)'} />
               {passed
-                ? 'Отличная письменная работа! Объём и ключевые конструкции соблюдены.'
-                : 'Нужно немного дополнить текст (объём или опорные маркеры).'}
+                ? 'Проверены длина и опорные слова. Смысл, стиль и точность оцените по критериям ниже.'
+                : 'Не хватает объёма или опорных слов. Автопроверка не оценивает смысл ответа.'}
             </div>
             <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
               {prompt.rubricChecklist.map((r) => (
@@ -158,7 +160,7 @@ export function LanguageWritingLab({
         {showModel && (
           <div className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: 12.5 }}>Эталонный вариант</strong>
+              <strong style={{ fontSize: 12.5 }}>Пример ответа</strong>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"

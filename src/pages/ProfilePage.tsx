@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ALL_CS_LESSONS } from '../data/cs/csHubCatalog';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
+import type { SyncStatus } from '../services/progressSync';
 import type { AuthUser } from '../services/authApi';
 import { clearAllSpriqStorage, downloadFullBackup, restoreFullBackup } from '../services/backup';
 import { daysUntilDefense, formatNextReview, isDueForReview } from '../services/srs';
@@ -24,6 +25,9 @@ import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 interface ProfilePageProps {
   data: AppDataState;
   authUser: AuthUser | null;
+  syncStatus: SyncStatus;
+  onRetrySync: () => void;
+  onResolveSync: (useRemote: boolean) => void;
   backendHealth: BackendHealth | null;
   onOpenAuth: () => void;
   onLogout: () => void;
@@ -42,6 +46,9 @@ const AVATAR_COLORS = ['#0f766e', '#0284c7', '#7c3aed', '#ea580c', '#e11d48', '#
 export function ProfilePage({
   data,
   authUser,
+  syncStatus,
+  onRetrySync,
+  onResolveSync,
   backendHealth,
   onOpenAuth,
   onLogout,
@@ -81,7 +88,8 @@ export function ProfilePage({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const restored = restoreFullBackup(await file.text());
+      if (!window.confirm('Импорт заменит совпадающие локальные записи данными из файла. Продолжить?')) return;
+      const restored = restoreFullBackup(await file.text(), authUser?.id);
       onToast(`Восстановлено ключей: ${restored}. Перезагрузка…`);
       window.setTimeout(() => window.location.reload(), 650);
     } catch (err) {
@@ -92,7 +100,8 @@ export function ProfilePage({
   }
 
   function handleFullWipe() {
-    const deleted = clearAllSpriqStorage();
+    if (!window.confirm('Сбросить весь прогресс Spriq на этом устройстве? Конспекты, карточки и файлы проектов будут удалены. При входе сбросятся также синхронизируемые счётчики аккаунта. Сначала экспортируйте JSON, если нужна копия.')) return;
+    const deleted = clearAllSpriqStorage(authUser?.id);
     onResetProgress();
     onToast(`Полный сброс выполнен (очищено записей: ${deleted})`);
   }
@@ -182,6 +191,22 @@ export function ProfilePage({
         </div>
       </div>
 
+      {authUser && <section className="card" style={{ marginBottom: 16 }} aria-label="Синхронизация статистики">
+        <h2 className="section-title">Синхронизация прогресса</h2>
+        <p role="status">{({
+          loading: 'Проверяем серверную версию…', ready: 'Серверная версия проверена.',
+          pending: 'Изменения ожидают отправки.', offline: 'Сервер не подтвердил синхронизацию. Локальная версия сохранена, если доступно хранилище браузера.',
+          conflict: 'Серверная и локальная версии изменились независимо. Автозапись остановлена: выберите, какую оставить.',
+          'storage-full': 'Не удалось сохранить локальную копию. Экспортируйте важные данные и проверьте свободное место браузера.',
+        })[syncStatus]}</p>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>В аккаунт сохраняются статистика обучения, настройки и сложные вопросы. Конспекты, карточки и файлы проектов остаются в этом браузере. Локальный режим без входа имеет отдельную статистику.</p>
+        {(syncStatus === 'offline' || syncStatus === 'storage-full') && <button className="btn btn-secondary" onClick={onRetrySync}>Повторить синхронизацию</button>}
+        {syncStatus === 'conflict' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить локальную статистику данными аккаунта? Сначала экспортируйте JSON, если нужна локальная копия.')) onResolveSync(true); }}>Загрузить с сервера</button>
+          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить ранее прочитанную серверную версию прогрессом этого устройства?')) onResolveSync(false); }}>Оставить данные устройства</button>
+        </div>}
+      </section>}
+
       {/* Раздельная сводная статистика */}
       <h2 className="section-title">Раздельная статистика</h2>
       <div className="grid-3" style={{ gap: 12, marginBottom: 20 }}>
@@ -243,7 +268,7 @@ export function ProfilePage({
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => {
-                downloadFullBackup();
+                downloadFullBackup(authUser?.id);
                 onToast('Резервная копия Spriq скачана');
               }}
             >

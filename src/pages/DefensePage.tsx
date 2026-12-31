@@ -1,3 +1,4 @@
+import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -248,6 +249,8 @@ export function DefensePage({
           )}
         </div>
       </div>
+
+      {!analyzing && !result && <StudyPlaybook courseId="defense" />}
 
       {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (только показ, без скролла на десктопе) */}
       {!analyzing && !result && (

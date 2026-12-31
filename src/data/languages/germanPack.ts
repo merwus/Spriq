@@ -1,8 +1,10 @@
-import { WORLD_LANGS_META, type WorldLanguagePack } from './types';
+import { withFieldwork } from './fieldwork.ts';
+import { cases } from './deFieldwork.ts';
+import { WORLD_LANGS_META, type WorldLanguagePack } from './types.ts';
 
 const meta = WORLD_LANGS_META.find((m) => m.id === 'de')!;
 
-export const GERMAN_PACK: WorldLanguagePack = {
+export const GERMAN_PACK: WorldLanguagePack = withFieldwork({
   meta,
   vocabUrl: '/data/vocab/de_vocab.json',
   units: [
@@ -312,7 +314,7 @@ export const GERMAN_PACK: WorldLanguagePack = {
       level: 'B1',
       title: 'Письмо с переносом встречи',
       scenario: 'Вежливо перенесите рабочую встречу: объясните причину с weil и предложите новый день.',
-      minWords: 28,
+      minWords: 25,
       targetKeywords: ['weil', 'können', 'leider'],
       rubricChecklist: ['В придаточном с weil глагол в самом конце', 'Вежливое обращение Sie', 'Предложена конкретная альтернатива'],
       modelAnswer: 'Guten Tag Frau Weber, leider muss ich unseren Termin verschieben, weil mein Zug Verspätung hat. Können wir uns stattdessen am Donnerstag um 14 Uhr treffen?',
@@ -337,4 +339,4 @@ export const GERMAN_PACK: WorldLanguagePack = {
     { id: 'de_g7', prompt: 'Выберите род', word: 'Wissenschaft', ru: 'наука', options: ['der', 'die', 'das'], correctIndex: 1, explanation: 'Суффикс -schaft ВСЕГДА женского рода (die).' },
     { id: 'de_g8', prompt: 'Выберите род', word: 'Information', ru: 'информация', options: ['der', 'die', 'das'], correctIndex: 1, explanation: 'Суффикс -ion ВСЕГДА женского рода (die).' },
   ],
-};
+}, cases);

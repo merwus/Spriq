@@ -1,0 +1,2 @@
+# Additional dependency for isolated FastAPI route tests.
+httpx>=0.27,<1

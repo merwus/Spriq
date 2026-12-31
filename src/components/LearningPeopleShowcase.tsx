@@ -491,17 +491,23 @@ function SceneLanguages({ t }: { t: number }) {
 
 export function LearningPeopleShowcase() {
   const [elapsedTotal, setElapsedTotal] = useState(0);
-  const startRef = useState(() => ({ t0: performance.now() }))[0];
+  const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
+    if (paused) return;
     let raf = 0;
+    let last = performance.now();
     function tick(now: number) {
-      setElapsedTotal(Math.max(0, now - startRef.t0));
+      if (now - last >= 33) {
+        const delta = Math.min(now - last, 100);
+        last = now;
+        if (!document.hidden) setElapsedTotal((prev) => prev + delta);
+      }
       raf = window.requestAnimationFrame(tick);
     }
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [startRef]);
+  }, [paused]);
 
   const totalCycle = SCENE_DURATION_MS * SCENES.length;
   const cyclePos = elapsedTotal % totalCycle;
@@ -509,8 +515,7 @@ export function LearningPeopleShowcase() {
   const t = (cyclePos % SCENE_DURATION_MS) / SCENE_DURATION_MS;
 
   function jumpToScene(idx: number) {
-    startRef.t0 = performance.now() - idx * SCENE_DURATION_MS;
-    setElapsedTotal(idx * SCENE_DURATION_MS);
+    setElapsedTotal(idx * SCENE_DURATION_MS + (paused ? SCENE_DURATION_MS * 0.4 : 0));
   }
 
   return (
@@ -522,6 +527,7 @@ export function LearningPeopleShowcase() {
         overflow: 'hidden',
       }}
     >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>Предпросмотр учебных разделов</span><button type="button" className="btn btn-ghost btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>{paused ? 'Воспроизвести' : 'Пауза'}</button></div>
       {/* Все 4 сцены смонтированы одновременно — плавный перекрёстный fade + glide без рывков */}
       <div
         style={{
@@ -575,6 +581,8 @@ export function LearningPeopleShowcase() {
             <button
               key={sc.id}
               type="button"
+              aria-label={`Предпросмотр: ${sc.label}`}
+              aria-pressed={isCur}
               onClick={() => jumpToScene(i)}
               style={{
                 border: 'none',

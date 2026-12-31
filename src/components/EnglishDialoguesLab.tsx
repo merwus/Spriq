@@ -8,7 +8,7 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
-import { ENGLISH_DIALOGUES, type EnglishDialogue } from '../data/englishDialogues';
+import type { EnglishDialogue } from '../data/englishDialogues';
 import {
   isSpeechRecognitionAvailable,
   recognizeEnglishOnce,
@@ -18,17 +18,19 @@ import {
 } from '../data/englishTypes';
 
 interface EnglishDialoguesLabProps {
+  dialogues: EnglishDialogue[];
   accent: 'en-US' | 'en-GB';
   onSpeakingReward: (xp: number) => void;
   onToast?: (msg: string) => void;
 }
 
 export function EnglishDialoguesLab({
+  dialogues,
   accent,
   onSpeakingReward,
   onToast,
 }: EnglishDialoguesLabProps) {
-  const [selectedId, setSelectedId] = useState(ENGLISH_DIALOGUES[0].id);
+  const [selectedId, setSelectedId] = useState(dialogues[0].id);
   const [hideEnglish, setHideEnglish] = useState(false);
   const [hideRu, setHideRu] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -39,7 +41,7 @@ export function EnglishDialoguesLab({
   const stopRecRef = useRef<(() => void) | null>(null);
 
   const dialogue: EnglishDialogue =
-    ENGLISH_DIALOGUES.find((d) => d.id === selectedId) ?? ENGLISH_DIALOGUES[0];
+    dialogues.find((d) => d.id === selectedId) ?? dialogues[0];
 
   useEffect(() => {
     return () => {
@@ -94,9 +96,7 @@ export function EnglishDialoguesLab({
       return;
     }
     if (!isSpeechRecognitionAvailable()) {
-      setShadowScores((prev) => ({ ...prev, [key]: 100 }));
-      onSpeakingReward(3);
-      onToast?.('Повторение вслух засчитано (+3 XP). Распознавание речи не поддерживается браузером.');
+      onToast?.('Распознавание речи в этом браузере недоступно. Прослушайте образец, скройте английский и повторите сами. Оценка не ставится.');
       return;
     }
     stopEnglishSpeech();
@@ -125,7 +125,7 @@ export function EnglishDialoguesLab({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Выбор диалога по уровню CEFR */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {ENGLISH_DIALOGUES.map((d) => (
+        {dialogues.map((d) => (
           <button
             key={d.id}
             type="button"
@@ -134,6 +134,8 @@ export function EnglishDialoguesLab({
               stopSeqRef.current = true;
               stopEnglishSpeech();
               setPlayingLineIdx(null);
+              stopRecRef.current?.();
+              setListeningLineIdx(null);
               setSelectedId(d.id);
             }}
           >

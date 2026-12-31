@@ -22,6 +22,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import { ENGLISH_DIALOGUES } from '../data/englishDialogues';
 import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
 import { EnglishVocabLab } from '../components/EnglishVocabLab';
 import { GenericLanguagePage } from '../components/languages/GenericLanguagePage';
@@ -66,7 +67,7 @@ import {
   type DynamicSessionKind,
 } from '../services/englishSessionGenerator';
 import {
-  getEnglishSrsSummary,
+  nextEnglishReview,
   gradeWordSrs,
   loadEnglishSrsMap,
   saveEnglishSrsMap,
@@ -75,6 +76,7 @@ import {
 import {
   loadVocabLevel,
   loadVocabManifest,
+  ENGLISH_MANIFEST_FALLBACK,
   type VocabManifest,
 } from '../services/englishVocabLoader';
 import { saveLastLearningSpot } from '../services/resumeTracker';
@@ -129,6 +131,10 @@ export function ForeignLanguagesPage({
   });
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
   const [enPracticeSub, setEnPracticeSub] = useState<EnPracticeSub>('dialogues');
+  const [practiceLevel, setPracticeLevel] = useState<CefrLevel | 'all'>('all');
+  const practiceReadings = ENGLISH_READINGS.filter(x => practiceLevel === 'all' || x.level === practiceLevel);
+  const practiceWritings = ENGLISH_WRITINGS.filter(x => practiceLevel === 'all' || x.level === practiceLevel);
+  const practiceDialogues = ENGLISH_DIALOGUES.filter(x => practiceLevel === 'all' || x.cefr === practiceLevel);
   const [enSettingsOpen, setEnSettingsOpen] = useState(false);
   const [showEnSkills, setShowEnSkills] = useState(false);
   const [enCompletedReadings, setEnCompletedReadings] = useState<string[]>(() => {
@@ -151,18 +157,7 @@ export function ForeignLanguagesPage({
     loadEnglishProgress(),
   );
   const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap());
-  const [manifest, setManifest] = useState<VocabManifest>({
-    total: 8501,
-    levels: {
-      A0: { count: 1020, withExamples: 1020, file: '/data/vocab/en_a0.json' },
-      A1: { count: 1100, withExamples: 1100, file: '/data/vocab/en_a1.json' },
-      A2: { count: 1250, withExamples: 1250, file: '/data/vocab/en_a2.json' },
-      B1: { count: 1450, withExamples: 1450, file: '/data/vocab/en_b1.json' },
-      B2: { count: 1431, withExamples: 1431, file: '/data/vocab/en_b2.json' },
-      C1: { count: 1150, withExamples: 1150, file: '/data/vocab/en_c1.json' },
-      C2: { count: 1100, withExamples: 1100, file: '/data/vocab/en_c2.json' },
-    },
-  });
+  const [manifest, setManifest] = useState<VocabManifest>(ENGLISH_MANIFEST_FALLBACK);
 
   const [guideModalUnit, setGuideModalUnit] = useState<EnglishUnit | null>(null);
   const [grammarFilter, setGrammarFilter] = useState<CefrLevel | 'ALL'>('ALL');
@@ -319,6 +314,10 @@ export function ForeignLanguagesPage({
       const unit = ENGLISH_UNITS.find((u) => u.cefr === cefr) ?? ENGLISH_UNITS[0];
       const learnedSet = new Set(progress.learnedWordIds);
       const lesson = buildDynamicVocabSession(kind, cefr, pool, srsMap, learnedSet);
+      if (!lesson.exercises.length) {
+        onToast?.(kind === 'srs_review' ? 'На этой ступени нет слов, которые пора повторить. Для свободной тренировки выберите спринт.' : 'На этой ступени не осталось новых слов. Можно открыть спринт или сменить уровень.');
+        return;
+      }
       startLesson(unit, lesson, true);
     } catch {
       onToast?.('Не удалось загрузить словарь для сессии');
@@ -339,7 +338,8 @@ export function ForeignLanguagesPage({
   const completedCount = Object.keys(progress.completedLessons).length;
   const currentLevelIdx = Math.min(ENGLISH_UNITS.length - 1, Math.max(0, progress.unlockedUnitIndex));
   const currentLevelUnit = ENGLISH_UNITS[currentLevelIdx] ?? ENGLISH_UNITS[0];
-  const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap), [srsMap]);
+  const preferredReviewLevel = currentLevelUnit.cefr;
+  const dueReview = useMemo(() => nextEnglishReview(srsMap, preferredReviewLevel), [srsMap, preferredReviewLevel]);
 
   const currentItem =
     activeSession && !activeSession.finished && activeSession.queue.length > 0
@@ -451,7 +451,7 @@ export function ForeignLanguagesPage({
 
     if (ex.type === 'fill_blank') {
       if (!typedAnswer.trim()) return;
-      const evalRes = evaluateTypedEnglish(typedAnswer, ex.answer, ex.accept);
+      const evalRes = evaluateTypedEnglish(typedAnswer, ex.answer, ex.accept, ex.sentence.trim() === '___');
       submitResult(evalRes.ok, ex.answer, evalRes.almost);
       return;
     }
@@ -615,7 +615,7 @@ export function ForeignLanguagesPage({
               </span>
               <h2 style={{ margin: '6px 0 4px', fontSize: 24 }}>{activeSession.lesson.title}</h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-                Все упражнения пройдены и обновлены в расписании интервального повторения SM-2.
+                Все упражнения этой сессии пройдены. В словарном тренажёре можно отдельно повторить слова по расписанию.
               </p>
             </div>
 
@@ -698,8 +698,7 @@ export function ForeignLanguagesPage({
         return;
       }
       if (!isSpeechRecognitionAvailable()) {
-        submitResult(true, ex.phrase);
-        onToast?.('Микрофон не поддерживается браузером — засчитано самопроверкой');
+        onToast?.('Голосовая проверка в этом браузере недоступна. Повторите образец самостоятельно, затем нажмите «Я повторил(а) — зачесть».');
         return;
       }
       stopEnglishSpeech();
@@ -781,7 +780,7 @@ export function ForeignLanguagesPage({
             <>
               {ex.sentence && (
                 <div className="card-subtle" style={{ fontSize: 17, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <span>{ex.sentence}</span>
+                  <span style={{ whiteSpace:'pre-line' }}>{ex.sentence}</span>
                   {ex.audioText && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => playText(ex.audioText!)}>
                       <Volume2 size={15} />
@@ -1223,7 +1222,9 @@ export function ForeignLanguagesPage({
   const maxSkillVal = Math.max(20, ...skillEntries.map((s) => s.value));
 
   const nextEnLesson = (() => {
-    for (const u of ENGLISH_UNITS) {
+    // Placement and previously unlocked levels take precedence over newly appended earlier practice.
+    const available = [currentLevelUnit, ...ENGLISH_UNITS.slice(0,currentLevelIdx).reverse()];
+    for (const u of available) {
       for (const l of u.lessons) {
         if (progress.completedLessons[l.id] === undefined) return { unit: u, lesson: l };
       }
@@ -1332,16 +1333,17 @@ export function ForeignLanguagesPage({
           <button
             type="button"
             className="btn btn-primary"
+            style={{maxWidth:'100%', whiteSpace:'normal', minWidth:0, overflowWrap:'anywhere'}}
             disabled={launchingDynamic}
             onClick={() =>
-              srsSummary.due > 0
-                ? void launchDynamicSession('srs_review', currentLevelUnit.cefr)
+              dueReview.due > 0
+                ? void launchDynamicSession('srs_review', dueReview.level)
                 : startLesson(nextEnLesson.unit, nextEnLesson.lesson)
             }
           >
-            {srsSummary.due > 0 ? (
+            {dueReview.due > 0 ? (
               <>
-                <Zap size={15} /> Повторить ({srsSummary.due})
+                <Zap size={15} /> Повторить ({dueReview.due})
               </>
             ) : (
               <>
@@ -1452,8 +1454,7 @@ export function ForeignLanguagesPage({
                     const prevDone =
                       lIdx === 0 || progress.completedLessons[unit.lessons[lIdx - 1].id] !== undefined;
                     const canPlay = unitUnlocked && (isDone || prevDone);
-                    const offsets = [0, 38, 0, -38, 0];
-                    const offsetX = offsets[lIdx % offsets.length];
+                    // Keep lesson cards within narrow viewports; indentation is decorative.
 
                     return (
                       <button
@@ -1465,7 +1466,7 @@ export function ForeignLanguagesPage({
                         style={{
                           width: '100%',
                           maxWidth: 460,
-                          transform: `translateX(${offsetX}px)`,
+                          marginInline: 'auto',
                           padding: '14px 18px',
                           display: 'flex',
                           alignItems: 'center',
@@ -1527,32 +1528,40 @@ export function ForeignLanguagesPage({
       {/* ПРАКТИКА: диалоги, чтение, письмо */}
       {innerTab === 'dialogues' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <label style={{display:'flex', alignItems:'center', gap:8, flexWrap:'wrap'}}>
+            Уровень практики
+            <select className="input" style={{width:'auto'}} value={practiceLevel} onChange={event => setPracticeLevel(event.target.value as CefrLevel | 'all')}>
+              <option value="all">Все уровни</option>
+              {CEFR_ORDER.map(level => <option key={level} value={level}>{level === 'A0' ? 'A0 · первые шаги' : level}</option>)}
+            </select>
+          </label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`btn btn-sm ${enPracticeSub === 'dialogues' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setEnPracticeSub('dialogues')}
             >
-              Диалоги и речь (10)
+              Диалоги и речь ({practiceDialogues.length})
             </button>
             <button
               type="button"
               className={`btn btn-sm ${enPracticeSub === 'reading' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setEnPracticeSub('reading')}
             >
-              Чтение ({ENGLISH_READINGS.length})
+              Чтение ({practiceReadings.length})
             </button>
             <button
               type="button"
               className={`btn btn-sm ${enPracticeSub === 'writing' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setEnPracticeSub('writing')}
             >
-              Письмо ({ENGLISH_WRITINGS.length})
+              Письмо ({practiceWritings.length})
             </button>
           </div>
 
           {enPracticeSub === 'dialogues' && (
             <EnglishDialoguesLab
+              key={practiceLevel} dialogues={practiceDialogues}
               accent={progress.accent}
               onSpeakingReward={(xp) =>
                 updateProgress((prev) => ({
@@ -1569,7 +1578,7 @@ export function ForeignLanguagesPage({
 
           {enPracticeSub === 'reading' && (
             <LanguageReadingLab
-              passages={ENGLISH_READINGS}
+              key={practiceLevel} passages={practiceReadings}
               accentCode={progress.accent}
               showReading={false}
               completedIds={enCompletedReadings}
@@ -1592,7 +1601,7 @@ export function ForeignLanguagesPage({
 
           {enPracticeSub === 'writing' && (
             <LanguageWritingLab
-              prompts={ENGLISH_WRITINGS}
+              key={practiceLevel} prompts={practiceWritings}
               accentCode={progress.accent}
               completedIds={enCompletedWritings}
               accentColor="#0b5d6b"
@@ -1672,13 +1681,13 @@ export function ForeignLanguagesPage({
           {plResult ? (
             <div className="card" style={{ textAlign: 'center', padding: '32px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
               <Compass size={38} color="var(--accent)" />
-              <div className="badge badge-accent mono">Определённый уровень: {plResult.cefr}</div>
+              <div className="badge badge-accent mono">Рекомендуемый старт: {plResult.cefr}</div>
               <h2 style={{ margin: 0, fontSize: 22 }}>
                 Верных ответов: {plResult.score}/{PLACEMENT_TEST_QUESTIONS.length}
               </h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14, maxWidth: 460 }}>
                 Мы открыли все ступени до <strong>{plResult.cefr}</strong> включительно. Вы можете
-                сразу перейти к урокам или к 4-навыковой тренировке лексики своего уровня.
+                сразу перейти к урокам или тренировке лексики. Это ориентир по короткому тесту: он не оценивает свободную речь и письмо и не подтверждает уровень CEFR.
               </p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" onClick={() => setInnerTab('path')}>
@@ -1704,7 +1713,7 @@ export function ForeignLanguagesPage({
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="badge mono">Вопрос {plIndex + 1}/{PLACEMENT_TEST_QUESTIONS.length} • {q.cefr}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Диагностика CEFR</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Подбор стартовой ступени</span>
                 </div>
                 <div className="progress-track">
                   <div className="progress-fill" style={{ width: `${pct}%` }} />

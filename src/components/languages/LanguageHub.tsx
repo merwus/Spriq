@@ -19,14 +19,14 @@ export function LanguageHub({
       <div>
         <h1 className="page-title" style={{ marginBottom: 4 }}>Иностранные языки</h1>
         <p className="page-subtitle" style={{ margin: 0 }}>
-          Пять полных программ: уроки, интервальный словарь, чтение, письмо, живые диалоги и произношение.
+          Пять языков: интерактивные уроки, интервальный словарь, чтение, письмо, диалоги и произношение.
         </p>
       </div>
 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))',
           gap: 14,
         }}
       >

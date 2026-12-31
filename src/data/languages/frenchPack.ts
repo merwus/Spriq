@@ -1,8 +1,10 @@
-import { WORLD_LANGS_META, type WorldLanguagePack } from './types';
+import { withFieldwork } from './fieldwork.ts';
+import { cases } from './frFieldwork.ts';
+import { WORLD_LANGS_META, type WorldLanguagePack } from './types.ts';
 
 const meta = WORLD_LANGS_META.find((m) => m.id === 'fr')!;
 
-export const FRENCH_PACK: WorldLanguagePack = {
+export const FRENCH_PACK: WorldLanguagePack = withFieldwork({
   meta,
   vocabUrl: '/data/vocab/fr_vocab.json',
   units: [
@@ -24,7 +26,7 @@ export const FRENCH_PACK: WorldLanguagePack = {
         {
           title: 'Связывание (liaison) и непроизносимые конечные согласные',
           formula: 'vous avez → /vu.z‿a.ve/ | les amis → /le.z‿a.mi/',
-          explanation: 'Конечные -s, -t, -d, -p обычно немые, но «оживают» перед словом на гласный звук.',
+          explanation: 'Liaison происходит в определённых сочетаниях, а не при каждой встрече слов: les amis и vous avez произносятся со [z], а после et связывания нет.',
           examples: [{ target: 'C’est un petit appartement.', ru: 'Это маленькая квартира.' }],
         },
       ],
@@ -54,8 +56,8 @@ export const FRENCH_PACK: WorldLanguagePack = {
       grammarGuide: [
         {
           title: 'Частичный артикль (du, de la, de l’)',
-          formula: 'Je bois du thé. Je mange de la salade. (В отрицании всегда: pas de!)',
-          explanation: 'Обозначает неисчисляемое количество («немного чая, хлеба»). После pas/beaucoup/un peu — всегда de.',
+          formula: 'Je bois du thé. Je mange de la salade. (Обычно в отрицании: pas de.)',
+          explanation: 'Обозначает неисчисляемое количество («немного чая, хлеба»). В большинстве отрицаний с pas и после beaucoup или un peu используется de. После être артикль обычно сохраняется: ce n’est pas du thé.',
           examples: [{ target: 'Je ne bois pas de café.', ru: 'Я не пью кофе.' }],
           commonMistake: { wrong: 'Je n’ai pas du temps.', right: 'Je n’ai pas de temps.', why: 'В отрицании частичный и неопределённый артикли заменяются на de.' },
         },
@@ -245,4 +247,4 @@ export const FRENCH_PACK: WorldLanguagePack = {
     { id: 'fr_g5', prompt: 'Выберите артикль', word: 'voiture', ru: 'машина', options: ['le', 'la'], correctIndex: 1, explanation: 'Окончание -ure почти всегда женского рода (la).' },
     { id: 'fr_g6', prompt: 'Нужно ли связывание (liaison)?', word: 'les amis', reading: '/le.z‿a.mi/', ru: 'друзья', options: ['Да (/z/)', 'Нет'], correctIndex: 0, explanation: 'Между артиклем les и гласным звуком amis связывание обязательно.' },
   ],
-};
+}, cases);

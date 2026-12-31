@@ -1,39 +1,39 @@
 {
-  "total": 8501,
+  "total": 8519,
   "levels": {
     "A0": {
-      "count": 1020,
-      "withExamples": 1020,
+      "count": 1021,
+      "withExamples": 951,
       "file": "/data/vocab/en_a0.json"
     },
     "A1": {
-      "count": 1100,
-      "withExamples": 1100,
+      "count": 1102,
+      "withExamples": 899,
       "file": "/data/vocab/en_a1.json"
     },
     "A2": {
-      "count": 1250,
-      "withExamples": 1250,
+      "count": 1253,
+      "withExamples": 1110,
       "file": "/data/vocab/en_a2.json"
     },
     "B1": {
-      "count": 1450,
-      "withExamples": 1450,
+      "count": 1453,
+      "withExamples": 856,
       "file": "/data/vocab/en_b1.json"
     },
     "B2": {
-      "count": 1431,
-      "withExamples": 1431,
+      "count": 1434,
+      "withExamples": 387,
       "file": "/data/vocab/en_b2.json"
     },
     "C1": {
-      "count": 1150,
-      "withExamples": 1150,
+      "count": 1153,
+      "withExamples": 531,
       "file": "/data/vocab/en_c1.json"
     },
     "C2": {
-      "count": 1100,
-      "withExamples": 1100,
+      "count": 1103,
+      "withExamples": 63,
       "file": "/data/vocab/en_c2.json"
     }
   }

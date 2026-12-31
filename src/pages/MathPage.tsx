@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { GamesPage } from './GamesPage';
 import { LogicSection } from '../components/LogicSection';
+import { SprikiCourse } from '../components/SprikiCourse';
 import { SprikiMathDemo } from '../components/SectionAmbientDemos';
 import { BLITZ_BANK, FINANCE_BANK } from '../data/sprikiBanks';
 import { submitFeedback } from '../services/api';
@@ -58,7 +59,12 @@ function buildOptions(correct: number, step: number): number[] {
     const candidate = Number((correct + d).toFixed(2));
     if (candidate !== correct && candidate >= -50) set.add(candidate);
   }
-  return Array.from(set).sort(() => Math.random() - 0.5);
+  const options = Array.from(set);
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  return options;
 }
 
 function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean): MathProblem {
@@ -70,14 +76,12 @@ function generateMathProblem(difficulty: MathDifficulty, allowPartner: boolean):
     const ans = (amount * pct) / 100;
     return {
       id,
-      category: 'Партнёрский пример',
-      question: `Заказ в «БыстроМаркет» составил ${amount} руб. По карте действует кэшбэк ${pct}%. Сколько рублей вернётся?`,
+      category: 'Практический пример: кэшбэк',
+      question: `Заказ в условном магазине составил ${amount} руб. По карте действует кэшбэк ${pct}%. Сколько рублей вернётся?`,
       correctAnswer: ans,
       options: buildOptions(ans, 25),
       explanation: `${amount} × ${pct / 100} = ${ans} руб.`,
-      isPartnerExample: true,
-      partnerBrand: 'Партнёрский пример • БыстроМаркет',
-      erid: 'erid: 2VtzquSpriqMath01',
+      isPartnerExample: false,
     };
   }
 
@@ -369,6 +373,7 @@ export function MathPage({
   resetSignal = 0,
 }: MathPageProps) {
   const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection());
+  const [courseOpen, setCourseOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -398,6 +403,7 @@ export function MathPage({
   useEffect(() => {
     if (!resetSignal) return;
     setSection(null);
+    setCourseOpen(false);
     setDifficulty(null);
     setSelected(null);
     setTextSelected(null);
@@ -430,18 +436,19 @@ export function MathPage({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (section !== 'math') return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (courseOpen || section !== 'math' || !difficulty || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return;
       if (selected === null && ['1', '2', '3', '4'].includes(e.key)) {
         const opt = problem.options[Number(e.key) - 1];
-        if (opt !== undefined) pickMath(opt);
-      } else if (selected !== null && e.key === 'Enter') {
+        if (opt !== undefined) { e.preventDefault(); pickMath(opt); }
+      } else if (selected !== null && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
         nextMath();
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [nextMath, pickMath, problem.options, section, selected]);
+  }, [nextMath, pickMath, problem.options, section, selected, difficulty, courseOpen]);
 
   const textBank = section === 'finance' ? FINANCE_BANK : BLITZ_BANK;
   const currentText = textBank[textIdx % textBank.length];
@@ -450,14 +457,15 @@ export function MathPage({
   const answered = selected !== null;
   const isCorrect = selected === problem.correctAnswer;
 
+  if (section && courseOpen) return <div style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
+
   return (
     <div style={{ maxWidth: 780 }}>
       <div className="page-header" style={{ marginBottom: 10 }}>
         <div>
           <h1 className="page-title" style={{ fontSize: 24 }}>Сприки</h1>
           <p className="page-subtitle" style={{ fontSize: 13.5, marginTop: 4 }}>
-            Короткие интеллектуальные тренировки: 4 уровня математики (от начальной школы до
-            правила Лопиталя и линейной алгебры), логика, финансы и блиц-вопросы.
+            Учебные курсы и интеллектуальные тренировки: математика от начальной школы до университета, логика, финансовая и общая грамотность, стратегии мини-игр.
           </p>
         </div>
         <span className="badge badge-warning tabular">
@@ -501,17 +509,19 @@ export function MathPage({
 
       {/* Кнопка возврата к списку разделов Сприков */}
       {section && (
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
               setSection(null);
+              setCourseOpen(false);
               setDifficulty(null);
             }}
           >
             <ArrowLeft size={14} /> Все разделы
           </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={()=>{setCourseOpen(true);window.scrollTo({top:0,behavior:'instant'});}}><Sparkles size={14}/> Учебный курс · теория и практика</button>
         </div>
       )}
 

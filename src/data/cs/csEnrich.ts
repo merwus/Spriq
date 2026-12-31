@@ -1,62 +1,30 @@
-import type { CsLesson } from './csTypes';
+import { casebook } from './casebook.ts';
+import type { CsLesson, CsWorkshop, TaughtCsLesson } from './csTypes';
+import { workshops as algo } from './algoWorkshops.ts';
+import { workshops as prin } from './prinWorkshops.ts';
+import { workshops as pat } from './patWorkshops.ts';
+import { workshops as sys } from './sysWorkshops.ts';
+import { workshops as eng } from './engWorkshops.ts';
+import { workshops as capstone } from './capstoneWorkshops.ts';
 
-/**
- * Обогащает все главы CS-справочника:
- * - гарантирует наличие минимум 3 вопросов самопроверки в каждой главе;
- * - гарантирует сравнение «плохо vs хорошо» для глав без кода.
- */
-export function enrichCsLessons(lessons: CsLesson[]): CsLesson[] {
-  return lessons.map((lesson) => {
-    const extraQuiz = [...lesson.quiz];
-    if (extraQuiz.length < 2) {
-      extraQuiz.push({
-        prompt: `Какой главный инженерный риск помогает предотвратить тема «${lesson.title}»?`,
-        options: [
-          lesson.pitfalls[0] ?? 'Скрытые ошибки архитектуры и деградация сопровождения',
-          'Только увеличение размера шрифта в редакторе',
-          'Исключительно цвет темы приложения',
-          'Запрет на модульные тесты',
-        ],
-        correctIndex: 0,
-        explanation:
-          lesson.pitfalls[0] ??
-          'Понимание ограничений и антипаттернов темы критично для предсказуемых систем.',
-      });
-    }
-    if (extraQuiz.length < 3) {
-      extraQuiz.push({
-        prompt: `Что нужно проверить перед применением подхода «${lesson.title}» в реальном сервисе?`,
-        options: [
-          'Ограничения нагрузки, крайние случаи, стоимость поддержки и измеримость эффекта',
-          'Только количество строк кода',
-          'Случайный выбор без измерений',
-          'Полный отказ от документации',
-        ],
-        correctIndex: 0,
-        explanation:
-          lesson.complexityOrTradeoffs ??
-          'Любое инженерное решение оценивается по компромиссам, а не по моде.',
-      });
-    }
+const all = [...algo, ...prin, ...pat, ...sys, ...eng, ...capstone];
+const byId = new Map<string, CsWorkshop>(all.map(w => [w.id, w]));
+if (byId.size !== all.length) throw new Error('В практикумах CS повторяется ID');
 
-    const hasComparison = Boolean(lesson.badCode && lesson.goodCode);
-    const badCode = hasComparison
-      ? lesson.badCode
-      : lesson.exampleCode
-        ? `// Антипаттерн в «${lesson.title}»:\n// игнорировать границы, сложность и отказы\n// Риск: ${lesson.pitfalls[0] ?? 'неконтролируемый рост сложности'}`
-        : `// Антипаттерн: применять «${lesson.title}» без оценки компромиссов\n// и без проверки граничных случаев.`;
-    const goodCode = hasComparison
-      ? lesson.goodCode
-      : lesson.exampleCode ??
-        `// Инженерный ориентир для «${lesson.title}»:\n// 1) ${lesson.keyRules[0] ?? 'Явный контракт'}\n// 2) ${lesson.keyRules[1] ?? 'Измерение и тесты'}`;
-
-    return {
-      ...lesson,
-      badCode,
-      goodCode,
-      badLabel: lesson.badLabel ?? 'Хрупкий подход',
-      goodLabel: lesson.goodLabel ?? 'Надёжный ориентир',
-      quiz: extraQuiz,
-    };
+export function enrichCsLessons(lessons: CsLesson[]): TaughtCsLesson[] {
+  return lessons.map(lesson => {
+    const workshop = byId.get(lesson.id);
+    if (!workshop) throw new Error('Нет самостоятельной работы для ' + lesson.id);
+    const extension = casebook[lesson.id];
+    if (!extension) throw new Error('Нет задачи на перенос для ' + lesson.id);
+    return { ...lesson, workshop, extension, quiz: [...lesson.quiz, workshop.transfer] };
   });
+}
+
+// В вводе могут встречаться полноширинные буквы, разный регистр и пробелы по краям.
+// Не отбрасываем знаки, порядок букв и внутренние пробелы: они могут менять ответ.
+export function acceptsCsAnswer(drill: CsWorkshop['drill'], input: string): boolean {
+  const norm = (v: string) => v.normalize('NFKC').trim().toLowerCase().replace(/\u2212/g, '-');
+  const value = norm(input);
+  return value !== '' && drill.accepted.some(answer => norm(answer) === value);
 }

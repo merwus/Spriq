@@ -430,11 +430,11 @@ export function CustomCoursesPage({
   async function handleRunCode() {
     if (!activeStep || activeStep.type !== 'code') return;
     setRunning(true);
-    const res = await runSandboxCode(
-      activeStep.lang ?? 'javascript',
-      editorCode,
-      activeStep.expectedOutput,
-    );
+    let res: SandboxRunResult;
+    try { res = await runSandboxCode(
+      activeStep.lang ?? 'javascript', editorCode, activeStep.expectedOutput,
+      { sqlSolution: activeStep.sqlSolution },
+    ); } catch { res = { ok: false, stdout: '', stderr: 'Среда выполнения недоступна. Повторите попытку.', exitCode: 1, durationMs: 0, engine: 'Среда недоступна' }; }
     setRunResult(res);
     setRunning(false);
     if (res.passedTest) {

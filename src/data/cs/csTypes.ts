@@ -32,6 +32,7 @@ export interface CsLesson {
   pitfalls: string[];
   realWorldCases: string[];
   quiz: CsQuizQuestion[];
+  project?: { brief: string; rubric: string[]; example: string };
   references: Array<{ name: string; url: string }>;
 }
 
@@ -44,4 +45,17 @@ export interface ProgrammingHubMeta {
   color: string;
   softBg: string;
   border: string;
+}
+
+export interface CsWorkshop {
+  id: string;
+  goal: string;
+  scenario: string;
+  walkthrough: string;
+  drill: { prompt: string; accepted: string[]; hint: string; solution: string };
+  transfer: CsQuizQuestion;
+}
+export interface TaughtCsLesson extends CsLesson {
+  workshop: CsWorkshop;
+  extension: { prompt: string; solution: string };
 }

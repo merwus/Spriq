@@ -1,3 +1,4 @@
+import type { CefrLevel } from '../data/englishTypes';
 import type { ReviewQuality } from '../types';
 
 export type WordSrsStatus = 'new' | 'learning' | 'review' | 'mastered';
@@ -108,8 +109,20 @@ export function formatNextIntervalLabel(record: WordSrsRecord | undefined, quali
   return `${months} мес.`;
 }
 
-export function getEnglishSrsSummary(srsMap: WordSrsMap) {
-  const values = Object.values(srsMap);
+export function nextEnglishReview(srsMap: WordSrsMap, preferred: CefrLevel): {level:CefrLevel; due:number} {
+  const levels: CefrLevel[]=['A0','A1','A2','B1','B2','C1','C2'];
+  const counts=new Map<CefrLevel,number>(), today=todayIso(0);
+  for(const [id,rec] of Object.entries(srsMap)) {
+    if(rec.dueDate>today) continue;
+    const match=id.toUpperCase().split('_').find(token => levels.includes(token as CefrLevel)) as CefrLevel | undefined;
+    if(match) counts.set(match,(counts.get(match) ?? 0)+1);
+  }
+  const level=counts.has(preferred) ? preferred : levels.find(x=>counts.has(x)) ?? preferred;
+  return {level,due:counts.get(level) ?? 0};
+}
+
+export function getEnglishSrsSummary(srsMap: WordSrsMap, level?: CefrLevel) {
+  const values = level ? Object.entries(srsMap).filter(([id])=>id.toLowerCase().split('_').includes(level.toLowerCase())).map(([,record])=>record) : Object.values(srsMap);
   let due = 0;
   let learning = 0;
   let review = 0;

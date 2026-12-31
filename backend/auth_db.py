@@ -322,12 +322,21 @@ def get_user_progress(user_id: int) -> dict[str, Any] | None:
         }
 
 
-def save_user_progress(user_id: int, state: dict[str, Any]) -> str:
+class ProgressConflict(Exception):
+    pass
+
+
+def save_user_progress(user_id: int, state: dict[str, Any], expected_updated_at: str | None) -> str:
     now = _iso(_now_utc())
     encoded = json.dumps(state, ensure_ascii=False)
     if len(encoded) > 512_000:
         raise ValueError("Размер прогресса превышает допустимый лимит (512 КБ)")
     with get_conn() as conn:
+        # Keep the read/version check and the write in the same SQLite transaction.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT updated_at FROM user_progress WHERE user_id = ?", (user_id,)).fetchone()
+        if (row["updated_at"] if row else None) != expected_updated_at:
+            raise ProgressConflict()
         conn.execute(
             """
             INSERT INTO user_progress (user_id, state_json, updated_at)

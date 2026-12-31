@@ -1,10 +1,12 @@
 export type RouteId =
   | 'overview'
   | 'learning'
-  | 'defense'
+  | 'study_assistant'
   | 'spriki'
   | 'custom_courses'
   | 'profile';
+
+export type StudyAssistantSectionId = 'defense' | 'notes' | 'interview';
 
 export type DefenseStrictness = 'standard' | 'commission' | 'custom';
 
@@ -123,6 +125,8 @@ export type ActivityCategory =
   | 'foreign_lang'
   | 'custom'
   | 'defense'
+  | 'notes'
+  | 'interview'
   | 'spriki'
   | 'games';
 

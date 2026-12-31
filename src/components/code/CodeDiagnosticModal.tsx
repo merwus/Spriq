@@ -179,7 +179,7 @@ export function CodeDiagnosticModal({
                   className="btn btn-primary btn-sm"
                   onClick={() => onApplySkip(verdict.skipCount, verdict.level)}
                 >
-                  Пропустить первые {verdict.skipCount} тем
+                  Начать с темы {verdict.skipCount + 1}
                 </button>
               )}
             </div>

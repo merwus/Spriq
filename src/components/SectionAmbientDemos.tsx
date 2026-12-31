@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /**
  * Компактные минималистичные анимации для главных страниц разделов
  * (в едином спокойном стиле с визуализацией сортировки пузырьком в «Спринт-защите»).
- * Работают плавно на requestAnimationFrame (60 FPS) без принудительной остановки системным флагом.
+ * Учитывают предпочтение уменьшенного движения и ограничивают частоту перерисовки.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -22,10 +22,12 @@ export function OverviewPulseDemo() {
   const [clock, setClock] = useState(0);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let raf = 0;
     const start = performance.now();
+    let last = start;
     function frame(now: number) {
-      setClock(Math.max(0, (now - start) / 1000));
+      if (now - last >= 33 && !document.hidden) { last = now; setClock(Math.max(0, (now - start) / 1000)); }
       raf = window.requestAnimationFrame(frame);
     }
     raf = window.requestAnimationFrame(frame);
@@ -181,10 +183,12 @@ export function SprikiMathDemo() {
   const [clock, setClock] = useState(0);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let raf = 0;
     const start = performance.now();
+    let last = start;
     function frame(now: number) {
-      setClock(Math.max(0, (now - start) / 1000));
+      if (now - last >= 33 && !document.hidden) { last = now; setClock(Math.max(0, (now - start) / 1000)); }
       raf = window.requestAnimationFrame(frame);
     }
     raf = window.requestAnimationFrame(frame);
@@ -312,8 +316,9 @@ export function CoursesBuilderDemo() {
   const [step, setStep] = useState(0);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const t = window.setInterval(() => {
-      setStep((s) => (s + 1) % (COURSE_BLOCKS.length + 2));
+      if (!document.hidden) setStep((s) => (s + 1) % (COURSE_BLOCKS.length + 2));
     }, 880);
     return () => window.clearInterval(t);
   }, []);

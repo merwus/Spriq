@@ -1,8 +1,10 @@
-import { WORLD_LANGS_META, type WorldLanguagePack } from './types';
+import { withFieldwork } from './fieldwork.ts';
+import { cases } from './zhFieldwork.ts';
+import { WORLD_LANGS_META, type WorldLanguagePack } from './types.ts';
 
 const meta = WORLD_LANGS_META.find((m) => m.id === 'zh')!;
 
-export const CHINESE_PACK: WorldLanguagePack = {
+export const CHINESE_PACK: WorldLanguagePack = withFieldwork({
   meta,
   vocabUrl: '/data/vocab/zh_vocab.json',
   units: [
@@ -241,4 +243,4 @@ export const CHINESE_PACK: WorldLanguagePack = {
     { id: 'zh_t5', prompt: 'Выберите счётное слово', word: '书', reading: 'shū', ru: 'книга', options: ['个', '本', '杯'], correctIndex: 1, explanation: '一本书 — одна книга.' },
     { id: 'zh_t6', prompt: 'Выберите счётное слово', word: '车', reading: 'chē', ru: 'автомобиль', options: ['辆 (транспорт)', '张 (билеты)', '本 (книги)'], correctIndex: 0, explanation: '一辆车 — один автомобиль.' },
   ],
-};
+}, cases);

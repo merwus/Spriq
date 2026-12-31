@@ -1,14 +1,9 @@
+import { SOURCE_READINGS, SOURCE_WRITINGS } from '../englishSourceWorkshops.ts';
+import { SCENARIO_DIALOGUES, SCENARIO_READINGS, SCENARIO_WRITINGS } from '../englishScenarios.ts';
 import type { CefrLevel, EnglishGrammarRule, EnglishLesson } from '../englishTypes';
 import type { WorldDialogue, WorldReadingPassage, WorldWritingPrompt } from './types';
 
-/**
- * Глубокое расширение английского курса (A0–C2):
- * - +28 новых правил грамматики (21 -> 49 правил!)
- * - +14 адаптированных текстов для чтения с вопросами понимания и глоссарием
- * - +14 письменных заданий с автопроверкой маркеров, объёма и эталоном
- * - +7 дополнительных живых диалогов (7 -> 14)
- * - +14 дополнительных уроков с упражнениями на говорение (speak!) и углублённую практику
- */
+// Core reference material and practice labs. The scenario collections add one connected case per level.
 
 export const ENGLISH_EXTRA_GRAMMAR: Record<CefrLevel, EnglishGrammarRule[]> = {
   A0: [
@@ -260,6 +255,8 @@ export const ENGLISH_EXTRA_GRAMMAR: Record<CefrLevel, EnglishGrammarRule[]> = {
 };
 
 export const ENGLISH_READINGS: WorldReadingPassage[] = [
+  ...SCENARIO_READINGS,
+  ...SOURCE_READINGS,
   {
     id: 'en_rd_a0',
     level: 'A0',
@@ -315,17 +312,17 @@ export const ENGLISH_READINGS: WorldReadingPassage[] = [
     id: 'en_rd_b1',
     level: 'B1',
     title: 'Why Small Daily Habits Beat Crash Cramming',
-    genre: 'Научно-популярная заметка',
-    text: 'Many learners try to memorize hundreds of words the night before a test. Although short-term recall may look promising, most details fade within two days. By contrast, twenty minutes of active review spaced across a week strengthens long-term memory and reduces fatigue considerably.',
-    translationRu: 'Многие пытаются выучить сотни слов за ночь до экзамена. Хотя кратковременная память кажется обнадёживающей, большинство деталей исчезает за два дня. Напротив, двадцать минут активного повторения, распределённого по неделе, укрепляют долговременную память и заметно снижают усталость.',
+    genre: 'Запись в учебном дневнике',
+    text: 'Last month I copied a long word list the night before a test. By Friday I could recognise the words, but I struggled to use them in a message. This week I worked for twenty minutes on three different days. I shut my notebook, wrote a message from memory, and checked the expressions I had forgotten. Short, spaced sessions suit me better than one long evening.',
+    translationRu: 'В прошлом месяце я переписал большой список слов накануне теста. К пятнице я узнавал слова, но мне было трудно использовать их в сообщении. На этой неделе я занимался по двадцать минут в три разных дня. Я закрывал тетрадь, писал сообщение по памяти и проверял забытые выражения. Несколько коротких занятий с перерывами подходят мне лучше, чем одно долгое.',
     glossary: [
-      { term: 'fade', ru: 'стираться / угасать' },
-      { term: 'spaced across a week', ru: 'распределённого на неделю' },
-      { term: 'fatigue', ru: 'усталость' },
+      { term: 'recognise', ru: 'узнавать' },
+      { term: 'from memory', ru: 'по памяти' },
+      { term: 'spaced sessions', ru: 'занятия с интервалами' },
     ],
     questions: [
-      { prompt: 'What happens to details learned by cramming?', options: ['They last forever', 'Most fade within two days', 'They turn into habits', 'They improve sleep'], correctIndex: 1, explanation: '“…most details fade within two days.”' },
-      { prompt: 'What does the text recommend instead?', options: ['Skipping tests', 'Five hours once a month', '20 minutes of spaced active review', 'Reading silently only'], correctIndex: 2, explanation: 'Рекомендуется распределённое активное повторение по 20 минут.' },
+      { prompt: 'What was hard for the writer on Friday?', options: ['Finding the notebook', 'Using the words in a message', 'Recognising any of the words', 'Copying the list'], correctIndex: 1, explanation: 'Узнавание сохранилось, но самостоятельное использование вызвало трудность.' },
+      { prompt: 'What did the writer try the following week?', options: ['Skipping tests', 'Five hours once a month', '20 minutes of spaced active review', 'Reading silently only'], correctIndex: 2, explanation: 'Автор распределил занятия по двадцать минут на три дня и проверял себя после письма по памяти.' },
     ],
   },
   {
@@ -379,6 +376,46 @@ export const ENGLISH_READINGS: WorldReadingPassage[] = [
 ];
 
 export const ENGLISH_WRITINGS: WorldWritingPrompt[] = [
+  ...SCENARIO_WRITINGS,
+  ...SOURCE_WRITINGS,
+{
+  "id": "en_wr_library_note_a1",
+  "level": "A1",
+  "title": "Объявление о найденной книге",
+  "scenario": "Вы нашли чужую книгу в клубе. Напишите объявление, назовите цвет обложки и место, где её можно забрать. В конце спросите, чья она.",
+  "minWords": 16,
+  "targetKeywords": [
+    "book",
+    "at",
+    "is it"
+  ],
+  "rubricChecklist": [
+    "Владелец узнает предмет по цвету",
+    "Названо место выдачи",
+    "Есть вопрос владельцу"
+  ],
+  "modelAnswer": "Hello! I have a blue book from the club. It is at the front desk now. Is it yours?",
+  "modelTranslationRu": "Привет! У меня синяя книга из клуба. Теперь она на стойке у входа. Она твоя?"
+},
+{
+  "id": "en_wr_gallery_c2",
+  "level": "C2",
+  "title": "Две этикетки к одному экспонату",
+  "scenario": "Исходные данные: на снимке виден пустой зал и один стул; дата неизвестна. Семейный альбом называет зал театром, музейный каталог этого не подтверждает. Напишите подпись для посетителя и примечание для каталога. Не превращайте отсутствие подтверждения в опровержение.",
+  "minWords": 90,
+  "targetKeywords": [
+    "album",
+    "catalogue",
+    "does not"
+  ],
+  "rubricChecklist": [
+    "Посетитель понимает, что действительно видно",
+    "Обе версии атрибутированы, неопределённость сохранена",
+    "Каталожное примечание точнее и суше публичной подписи"
+  ],
+  "modelAnswer": "For visitors: A single chair stands in an otherwise empty hall. A family album calls the building a theatre; the surviving photograph gives us no date and no reliable way of confirming that description. The chair may invite us to imagine an audience, but none is visible. Catalogue note: Undated interior, location unconfirmed. The identification as a theatre derives from a caption in the family album, not from an inscription on the print. The existing museum catalogue does not independently establish the building’s function. Its silence should not be read as evidence that the identification is wrong.",
+  "modelTranslationRu": "Посетителю: в пустом зале стоит единственный стул. Семейный альбом называет здание театром; из снимка нельзя установить ни дату, ни достоверность этого описания. Стул располагает представить зрителей, но их не видно. Для каталога: недатированный интерьер, место не подтверждено. Указание на театр взято из подписи в семейном альбоме, а не с отпечатка. Имеющийся каталог музея независимо не подтверждает назначение здания. Его молчание не опровергает атрибуцию."
+},
   {
     id: 'en_wr_a0',
     level: 'A0',
@@ -409,8 +446,8 @@ export const ENGLISH_WRITINGS: WorldWritingPrompt[] = [
     minWords: 40,
     targetKeywords: ['although', 'recommend', 'useful'],
     rubricChecklist: ['Использована связка контраста (although / however)', 'Приведён конкретный пример пользы', 'Сделан чёткий вывод'],
-    modelAnswer: 'Although the first two chapters felt challenging, this guide turned out to be extremely useful. The short daily exercises helped me remember new expressions effortlessly. I would definitely recommend it to anyone preparing for an international exam.',
-    modelTranslationRu: 'Хотя первые две главы показались сложными, пособие оказалось крайне полезным. Короткие ежедневные упражнения помогли без труда запоминать выражения. Определённо рекомендую его всем, кто готовится к экзамену.',
+    modelAnswer: 'Although the first two chapters felt challenging, this guide turned out to be extremely useful. The short daily exercises helped me remember new expressions effortlessly. I would definitely recommend it to anyone preparing for an international exam. Try the short review at the end of each chapter before moving on.',
+    modelTranslationRu: 'Хотя первые две главы показались сложными, пособие оказалось крайне полезным. Короткие ежедневные упражнения помогли без труда запоминать выражения. Определённо рекомендую его всем, кто готовится к экзамену. Перед переходом к следующей главе попробуйте короткое повторение в конце каждой.',
   },
   {
     id: 'en_wr_b2',
@@ -420,8 +457,8 @@ export const ENGLISH_WRITINGS: WorldWritingPrompt[] = [
     minWords: 55,
     targetKeywords: ['however', 'therefore', 'productivity'],
     rubricChecklist: ['Указаны оба аргумента за', 'Честно обозначен риск', 'Предложена конкретная мера снижения риска'],
-    modelAnswer: 'A hybrid schedule boosts deep-work productivity by eliminating long commutes on focus days. However, informal communication can suffer when teammates rarely overlap. Therefore, I propose keeping two anchor office days per week alongside concise written status notes so everyone stays aligned without unnecessary meetings.',
-    modelTranslationRu: 'Гибридный график повышает продуктивность глубокой работы, убирая долгую дорогу. Однако неформальное общение может страдать, если коллеги редко пересекаются. Поэтому я предлагаю два опорных офисных дня и краткие письменные сводки.',
+    modelAnswer: 'A hybrid schedule could improve productivity by giving writers longer periods of quiet work. It could also save travel time for colleagues who live outside the city. However, informal advice is harder to find when the team rarely meets. Therefore, I propose two shared office days, a written handover each Friday, and a review after six weeks to see whether new staff still get timely help.',
+    modelTranslationRu: 'Гибридный график может улучшить продуктивность, обеспечив авторам периоды тихой работы, и сэкономить время тем, кто живёт за городом. Однако при редких встречах сложнее обратиться за неформальным советом. Поэтому предлагаю два общих дня в офисе, письменную передачу дел по пятницам и проверку через шесть недель: получают ли новые сотрудники помощь вовремя.',
   },
   {
     id: 'en_wr_c1',
@@ -431,12 +468,13 @@ export const ENGLISH_WRITINGS: WorldWritingPrompt[] = [
     minWords: 60,
     targetKeywords: ['appears to', 'whereas', 'nevertheless'],
     rubricChecklist: ['Выдержан академический регистр', 'Использовано хеджирование', 'Противопоставлены две стороны вопроса'],
-    modelAnswer: 'Automated tutoring tools appears to accelerate routine feedback, enabling learners to iterate far more frequently than in traditional classrooms. Whereas passive shortcuts risk eroding independent reasoning, carefully scaffolded prompts can stimulate deeper inquiry. Nevertheless, human mentorship remains indispensable for cultivating judgment and nuanced expression.',
-    modelTranslationRu: 'Инструменты автоматизированного обучения, по-видимому, ускоряют обратную связь и позволяют чаще повторять попытки. В то время как пассивные подсказки могут ослаблять самостоятельное мышление, грамотно выстроенные вопросы стимулируют глубокий анализ. Тем не менее наставничество человека остаётся незаменимым.',
+    modelAnswer: 'Automated feedback appears to shorten the wait between an attempt and a response. That may be helpful when a learner is testing a familiar pattern rather than asking whether an argument is sound. Whereas a ready-made answer can remove the need to think, a well-timed question can prompt a second attempt. Nevertheless, neither speed nor the number of attempts establishes that a learner can transfer the skill to a new task.',
+    modelTranslationRu: 'Автоматическая обратная связь, по-видимому, сокращает ожидание между попыткой и ответом. Это может помогать при отработке знакомой модели, а не при оценке аргумента. Готовый ответ способен снять необходимость думать; своевременный вопрос может побудить попробовать ещё раз. Тем не менее ни скорость, ни число попыток не доказывают, что ученик перенесёт навык на новую задачу.',
   },
 ];
 
 export const ENGLISH_EXTRA_DIALOGUES: WorldDialogue[] = [
+  ...SCENARIO_DIALOGUES,
   {
     id: 'en_dlg_med',
     level: 'A2',
@@ -548,7 +586,7 @@ export const ENGLISH_SPEAKING_LESSONS: Array<{ cefr: CefrLevel; lesson: EnglishL
       desc: 'Вежливая дипломатия и фразовое ударение',
       xp: 50,
       exercises: [
-        { id: 'es_b2_1', type: 'speak', skill: 'speaking', prompt: 'Вежливо скорректируйте план', phrase: 'I see your concern, however we need reliable data first.', translationRu: 'Понимаю ваше опасение, однако сначала нам нужны надёжные данные.', explanation: 'Лёгкое усиление на reliable data смещает фокус на решение.' },
+        { id: 'es_b2_1', type: 'speak', skill: 'speaking', prompt: 'Вежливо скорректируйте план', phrase: 'I see your point. However, we need reliable data first.', translationRu: 'Понимаю ваше опасение, однако сначала нам нужны надёжные данные.', explanation: 'Лёгкое усиление на reliable data смещает фокус на решение.' },
       ],
     },
   },

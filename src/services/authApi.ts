@@ -92,21 +92,13 @@ export async function loginUser(identifier: string, password: string): Promise<A
   return data.user;
 }
 
-export async function logoutUser(): Promise<void> {
+export async function logoutUser(): Promise<boolean> {
   try {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: getAuthHeaders(),
-    });
-  } catch {
-    // ignore
-  }
-  try {
-    window.sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore
-  }
+    const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: getAuthHeaders(), signal: AbortSignal.timeout(8000) });
+    if (!response.ok && response.status !== 401) return false;
+  } catch { return false; }
+  try { window.sessionStorage.removeItem(TOKEN_KEY); } catch { /* cookies may still work */ }
+  return true;
 }
 
 export async function updateServerProfile(
@@ -128,30 +120,28 @@ export async function updateServerProfile(
   }
 }
 
-export async function fetchServerProgress(): Promise<Partial<AppDataState> | null> {
-  try {
-    const res = await fetch('/api/user/progress', {
-      credentials: 'include',
-      headers: getAuthHeaders(),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { progress: { state: Partial<AppDataState> } | null };
-    return data.progress?.state ?? null;
-  } catch {
-    return null;
-  }
+export interface RemoteProgress { state: Partial<AppDataState> | null; revision: string | null }
+
+export async function fetchServerProgress(userId: number, signal: AbortSignal): Promise<RemoteProgress> {
+  const res = await fetch('/api/user/progress', {
+    credentials: 'include', headers: getAuthHeaders(), cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  });
+  if (!res.ok) throw new Error('Не удалось получить серверную копию.');
+  const data = await res.json();
+  if (data.userId !== userId) throw new Error('Сессия аккаунта изменилась.');
+  if (data.progress === null) return { state: null, revision: null };
+  if (!data.progress?.state || typeof data.progress.state !== 'object' || Array.isArray(data.progress.state) || typeof data.progress.updatedAt !== 'string')
+    throw new Error('Некорректная серверная копия.');
+  return { state: data.progress.state, revision: data.progress.updatedAt };
 }
 
-export async function saveServerProgress(state: AppDataState): Promise<boolean> {
-  try {
-    const res = await fetch('/api/user/progress', {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ state }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+export async function saveServerProgress(userId: number, state: AppDataState, expectedUpdatedAt: string | null, signal: AbortSignal): Promise<string> {
+  const res = await fetch('/api/user/progress', {
+    method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ userId, state, expectedUpdatedAt }), signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  });
+  if (!res.ok) throw new Error('Запись прогресса не подтверждена.');
+  const data = await res.json();
+  if (typeof data.updatedAt !== 'string') throw new Error('Неизвестная версия записи.');
+  return data.updatedAt;
 }

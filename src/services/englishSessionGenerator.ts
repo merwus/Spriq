@@ -49,7 +49,7 @@ function pickDistractors(
   return picks;
 }
 
-/** Создаёт контекстное упражнение cloze из реального примера Oxford / куратора. */
+/** Скрывает точную форму слова в доступном контексте. */
 function makeClozeExercise(item: EnglishVocabItem, idx: number): EnglishExercise | null {
   if (!item.example || item.example.length < 14) return null;
   const wordRx = new RegExp(`\\b${escapeRx(item.word)}(?:s|es|ed|ing)?\\b`, 'i');
@@ -68,7 +68,7 @@ function makeClozeExercise(item: EnglishVocabItem, idx: number): EnglishExercise
     prompt: 'Впишите слово в контекст реального предложения',
     sentence: masked,
     answer: exactForm,
-    accept: exactForm.toLowerCase() !== item.word.toLowerCase() ? [item.word] : [],
+    accept: [], // A dictionary headword is not a valid substitute for an inflected form here.
     hint: `Базовая форма: «${item.word.slice(0, 2)}…» (${item.partOfSpeech})`,
     translationRu: `Подсказка по смыслу: «${item.translation}»${item.exampleRu ? ` — ${item.exampleRu}` : ''}`,
     explanation: `${item.word} ${item.transcription} — ${item.translation}. Полная фраза: «${item.example}».`,
@@ -137,7 +137,7 @@ function makeSpeakExercise(item: EnglishVocabItem, idx: number): EnglishExercise
     prompt: 'Прослушайте и повторите вслух (метод теневого чтения)',
     phrase,
     transcription: phrase === item.word ? item.transcription : undefined,
-    translationRu: phrase === item.word ? item.translation : `${item.word} — ${item.translation}`,
+    translationRu: phrase === item.word ? item.translation : item.exampleRu || `Ключевое слово: ${item.word} — ${item.translation}`,
     explanation: `Ключевое слово: ${item.word} ${item.transcription} (${item.translation}). Регулярный повтор вслух закрепляет артикуляцию и беглость.`,
   };
 }
@@ -168,29 +168,22 @@ export function buildDynamicVocabSession(
 
   if (kind === 'new_words') {
     const fresh = pool.filter((x) => !srsMap[x.id] && !learnedIds.has(x.id));
-    targets = (fresh.length >= 6 ? fresh : shuffle(pool)).slice(0, 8);
+    targets = fresh.slice(0, 8);
   } else if (kind === 'srs_review') {
     const due = pool.filter((x) => srsMap[x.id] && srsMap[x.id].dueDate <= today);
-    const weak = pool
-      .filter((x) => srsMap[x.id] && srsMap[x.id].lapses > 0)
-      .sort((a, b) => (srsMap[b.id]?.lapses ?? 0) - (srsMap[a.id]?.lapses ?? 0));
-    const merged: EnglishVocabItem[] = [];
-    const seen = new Set<string>();
-    for (const item of [...due, ...weak, ...shuffle(pool)]) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      merged.push(item);
-      if (merged.length >= 8) break;
-    }
-    targets = merged;
+    targets = due.sort((a,b) => srsMap[a.id].dueDate.localeCompare(srsMap[b.id].dueDate)
+      || srsMap[b.id].lapses - srsMap[a.id].lapses).slice(0,8);
   } else {
     targets = shuffle(pool).slice(0, 8);
   }
 
   const exercises: EnglishExercise[] = [];
-  if (targets.length >= 4) {
-    exercises.push(makeMatchExercise(targets.slice(0, 4), 0));
+  const uniquePairs: EnglishVocabItem[] = [];
+  for (const target of targets) {
+    if (!uniquePairs.some(x=>x.word===target.word || x.translation===target.translation)) uniquePairs.push(target);
+    if (uniquePairs.length===4) break;
   }
+  if (uniquePairs.length>=2) exercises.push(makeMatchExercise(uniquePairs,0));
 
   targets.forEach((item, idx) => {
     const roll = idx % 5;

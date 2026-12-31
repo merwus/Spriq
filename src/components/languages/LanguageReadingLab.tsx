@@ -46,7 +46,7 @@ export function LanguageReadingLab({
               key={p.id}
               type="button"
               className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-              style={active ? { background: accentColor, borderColor: accentColor } : undefined}
+              style={{whiteSpace: 'normal', maxWidth: '100%', height: 'auto', textAlign: 'left', ...(active ? {background: accentColor, borderColor: accentColor} : {})}}
               onClick={() => {
                 setSelectedId(p.id);
                 setShowTranslation(false);

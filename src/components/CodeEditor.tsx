@@ -58,8 +58,8 @@ export function CodeEditor({
   const langCompartmentRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
-  onChangeRef.current = onChange;
-  onRunRef.current = onRun;
+  const valueRef = useRef(value);
+  useEffect(() => { onChangeRef.current = onChange; onRunRef.current = onRun; valueRef.current = value; }, [onChange, onRun, value]);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -75,7 +75,7 @@ export function CodeEditor({
     ]);
 
     const state = EditorState.create({
-      doc: value,
+      doc: valueRef.current,
       extensions: [
         lineNumbers(),
         history(),
@@ -134,7 +134,7 @@ export function CodeEditor({
     return () => {
       active = false;
     };
-  }, [lang]);
+  }, [lang, minHeight]);
 
   useEffect(() => {
     const view = viewRef.current;

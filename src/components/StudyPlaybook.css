@@ -1,0 +1,27 @@
+.study-course-card{width:100%;min-width:0;box-sizing:border-box}
+.study-disclosure{margin-bottom:12px}
+.study-disclosure>summary,.study-refs>summary{cursor:pointer;line-height:1.55}
+.study-disclosure>summary>span{display:block;color:var(--text-secondary);font-size:.87rem;margin-left:1em}
+.study-refs summary:focus-visible,.study-disclosure summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.study-reader{max-width:79ch;line-height:1.55;overflow-wrap:anywhere}
+.study-reader p{margin:8px 0 12px}
+.study-reader h3{margin:0 0 8px;font-size:1.15rem}
+.study-reader h4{margin:12px 0 3px;font-size:1rem}
+.study-goal{margin-top:14px!important}
+.study-prereq,.study-counter,.study-refs{color:var(--text-secondary);font-size:.9rem}
+.study-steps,.study-options{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.study-steps .btn,.study-options .btn{max-width:100%;white-space:normal;text-align:left;justify-content:flex-start;line-height:1.35;min-height:36px}
+.study-lesson{border-top:1px solid var(--border);padding-top:15px}
+.study-example,.study-model{background:var(--surface-subtle);border-left:3px solid var(--accent);padding:8px 12px;border-radius:4px}
+.study-example h4{margin-top:0}.study-example p{margin:2px 0}
+.study-draft{display:block;color:var(--text-secondary);font-size:.9rem;margin:10px 0}
+.study-draft textarea{display:block;width:100%;margin-top:5px;font:inherit;line-height:1.55;resize:vertical;min-height:4rem;padding:9px 10px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;box-sizing:border-box}
+.study-check{min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:16px 0}
+.study-check legend{font-weight:650;padding:0 5px}
+.study-feedback{margin:8px 0 0!important}
+.study-criterion{display:flex;gap:9px;align-items:flex-start;margin:8px 0}
+.study-criterion input{width:auto;flex:0 0 auto;margin-top:.35em}
+.study-refs{margin-top:16px}.study-refs li{margin:6px 0}.study-refs ul{padding-left:20px}
+.study-track-actions{display:flex;flex-direction:column;gap:7px;min-width:0}
+.study-track-actions>.card{flex:1}
+@media(max-width:480px){.study-steps .btn,.study-options .btn{min-height:44px}}
