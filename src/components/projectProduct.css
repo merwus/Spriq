@@ -108,3 +108,68 @@
  .project-preview-controls .btn{min-width:40px;padding:5px;}
  .project-preview-source select{font-size:12px;}
 }
+/* Selected authored route: compact proof, cumulative graph, and separate historical archive. */
+.project-route-product,.project-route-schema{min-width:0;}
+.route-readiness>div:first-child,.route-progress-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.route-readiness h3,.route-milestones h3,.route-schema-head h3{display:flex;align-items:center;gap:8px;margin:0 0 7px;font-size:16px;}
+.route-readiness h3 svg,.route-milestones h3 svg,.route-schema-head h3 svg{color:var(--accent);flex:none;}
+.route-readiness p,.route-progress-head p,.route-schema-head p{font-size:13px;color:var(--text-secondary);line-height:1.55;overflow-wrap:anywhere;}
+.route-readiness>.btn{margin-right:8px;margin-top:8px;}
+.route-progress-track{height:8px;overflow:hidden;border-radius:20px;background:var(--surface-subtle);border:1px solid var(--border);margin:9px 0 14px;}
+.route-progress-track>span{display:block;width:100%;height:100%;background:var(--accent);transform-origin:left center;transition:transform var(--motion-state,200ms) var(--motion-ease,ease);}
+.route-stage-list,.route-file-list{display:flex;flex-direction:column;list-style:none;padding:0;margin:8px 0;gap:6px;min-width:0;}
+.route-stage{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);min-width:0;}
+.route-stage-next{border-color:var(--accent);background:var(--surface-subtle);}
+.route-stage-number{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface-subtle);font-size:13px;font-weight:700;color:var(--text);}
+.route-stage-text{display:flex;flex-direction:column;flex:1 1 180px;min-width:0;gap:4px;}
+.route-stage-text strong{font-size:14px;overflow-wrap:anywhere;}
+.route-stage-text code,.route-stage-text small{font-size:11.5px;line-height:1.4;overflow-wrap:anywhere;color:var(--text-secondary);}
+.route-stage-status{display:flex;align-items:center;gap:5px;font-weight:650;font-size:12px;line-height:1.4;color:var(--text-secondary);overflow-wrap:anywhere;}
+.route-stage-status svg{flex:none;}
+.route-stage-verified .route-stage-status{color:var(--success);}
+.route-stage-stale .route-stage-status,.route-stage-manual .route-stage-status{color:var(--text);}
+.route-stage-stale .route-stage-status svg{color:var(--warning);}
+.route-stage .btn{min-height:44px;white-space:normal;}
+.route-stage-locked{background:var(--surface-subtle);}
+.route-warning,.route-error{padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-subtle);font-size:13px;overflow-wrap:anywhere;}
+.route-warning{border-inline-start:4px solid var(--warning);}
+.route-error{border-inline-start:4px solid var(--danger,#b42318);}
+.route-file-graph{min-width:0;}
+.route-file-row{display:flex;align-items:center;width:100%;gap:8px;min-height:48px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);text-align:left;font:inherit;}
+button.route-file-row{cursor:pointer;transition:background var(--motion-state,200ms) var(--motion-ease,ease);}
+button.route-file-row:hover,button.route-file-row[aria-current=true]{background:var(--surface-subtle);border-color:var(--accent);}
+.route-file-row>svg{flex:none;color:var(--accent);}
+.route-file-row .route-file-path{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere;}
+.route-file-path code{font-size:12px;}
+.route-file-path small{font-size:11px;color:var(--text-secondary);}
+.route-file-row>.badge{white-space:normal;max-width:39%;flex:none;font-size:11px;}
+.route-file-list [data-file-origin=missing] .route-file-row>svg{color:var(--text-muted);}
+.route-file-list [data-file-origin=missing] .route-file-row{background:var(--surface-subtle);}
+.route-code-view{margin-top:14px;background:#111719;color:#e5efee;border:1px solid #354247;border-radius:10px;overflow:hidden;min-width:0;}
+.route-code-view header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#1a2226;}
+.route-code-view header>div{min-width:0;overflow-wrap:anywhere;}
+.route-code-view header p{font-size:12px;color:#b8c5c8;margin:4px 0;}
+.route-code-view pre,.route-schema-aux pre,.route-command-details pre{padding:12px 14px;margin:0;background:#111719;color:#e5efee;font-size:12.5px;line-height:1.6;overflow:auto;max-height:420px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;}
+.route-code-view .btn-ghost{color:#e5efee;}
+.route-missing-source{padding:14px;font-size:13px;color:#b8c5c8;}
+.project-route-schema{display:flex;flex-direction:column;gap:14px;}
+.project-route-schema section{min-width:0;}
+.route-schema-aux summary,.route-history-panel summary,.route-command-details summary,.route-project-tree summary,.route-input-details summary{cursor:pointer;min-height:40px;font-size:13px;font-weight:650;padding:9px 0;overflow-wrap:anywhere;}
+.route-schema-aux details{margin:8px 0;}
+.route-schema-aux details summary{font-weight:500;overflow-wrap:anywhere;}
+.route-history-panel li,.route-integration-result li{overflow-wrap:anywhere;}
+.route-history-panel ul,.route-integration-result ul{padding-inline-start:22px;}
+.route-integration-result{margin-top:10px;padding:12px;border-radius:9px;background:var(--surface-subtle);border:1px solid var(--border);}
+.route-integration-result[data-check-status=pass]{border-inline-start:4px solid var(--success);}
+.route-integration-result[data-check-status=fail]{border-inline-start:4px solid var(--danger,#b42318);}
+.route-integration-result[data-check-status=unavailable],.route-integration-result[data-check-status=review]{border-inline-start:4px solid var(--warning);}
+.route-project-tree{padding:10px;max-height:420px;overflow:auto;min-width:0;}
+.route-project-tree .route-milestones-compact .route-stage{padding:7px;gap:6px;}
+.route-project-tree .route-progress-head .btn{font-size:12px;}
+.route-input-details{margin:6px 0 12px;min-width:0;}
+.route-input-details label{display:block;margin:8px 0 5px;}
+.route-input-details textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;background:#111719;color:#e5efee;border:1px solid #354247;border-radius:8px;padding:10px;min-height:84px;font:12.5px/1.6 ui-monospace,monospace;resize:vertical;}
+.route-input-details select{margin-bottom:5px;}
+.route-milestones button:focus-visible,.route-file-graph button:focus-visible,.route-schema-aux summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+@media(max-width:480px){.route-stage{flex-wrap:wrap;padding:8px;gap:6px;}.route-stage-number{width:26px;height:26px;}.route-stage-text{flex-basis:calc(100% - 35px);}.route-stage .btn{margin-left:auto;max-width:100%;}.route-file-row{padding:7px;gap:5px;}.route-file-row>.badge{max-width:34%;font-size:10px;}.route-file-path code{font-size:11.5px;}.route-readiness>.btn{width:100%;margin-right:0;}}
+@media(prefers-reduced-motion:reduce){.route-progress-track>span,button.route-file-row{transition:none;}}

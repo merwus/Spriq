@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, FileCode2, Loader2, Play, RefreshCw, ShieldCheck, Terminal, XCircle } from 'lucide-react';
 import type { ProgLanguage } from '../data/programmingCurriculum';
+import type { ProjectRoutePlan } from '../data/projectRoutes/types';
+import { ProjectRouteProductView } from './ProjectRouteProductView';
 import { getProjectRootSlug } from '../data/petProjectTrees';
 import { assembleProjectFiles, type ProjectScope } from '../services/projectFilesStore';
 import type { CustomPetPreset } from '../services/customPetProjectsStore';
@@ -19,6 +21,8 @@ interface ProjectProductViewProps {
   solvedIds: string[];
   scope?: ProjectScope;
   customPreset?: CustomPetPreset | null;
+  route?: ProjectRoutePlan;
+  onOpenRouteCheckpoint?: (checkpointId: string) => void;
   onOpenLearning: () => void;
   onOpenTopicPractice: (topicId: string) => void;
 }
@@ -30,6 +34,13 @@ const BUILD_LABEL = {
 
 export function ProjectProductView(props: ProjectProductViewProps) {
   const scope = normalizeProjectScope(props.language.id, props.scope);
+  if (props.route) {
+    if(props.route.langId!==props.language.id||props.route.projectId!==scope.projectId)
+      return <section className="card" role="alert">Маршрут не соответствует выбранному проекту. Запуск заблокирован, чтобы не смешать исходники.</section>;
+    return <ProjectRouteProductView key={JSON.stringify([scope.learnerScope,scope.projectId,props.route.langId])}
+      language={props.language} solvedIds={props.solvedIds} scope={scope} route={props.route}
+      onOpenLearning={props.onOpenLearning} onOpenRouteCheckpoint={props.onOpenRouteCheckpoint}/>;
+  }
   const key = productCacheKey(props.language.id, scope);
   // A switched project or account cannot inherit an old run, preview, output, or cancellation token.
   return <ProjectProductInner key={key} {...props} scope={scope} cacheKey={key} />;

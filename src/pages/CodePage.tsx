@@ -33,6 +33,9 @@ import { Breadcrumbs, type BreadcrumbItem } from '../components/Breadcrumbs';
 import { CodeDiagnosticModal } from '../components/code/CodeDiagnosticModal';
 import { CodeHubMenu } from '../components/code/CodeHubMenu';
 import { CodePracticeModeBar } from '../components/code/CodePracticeModeBar';
+import { ProjectRoutePractice } from '../components/code/ProjectRoutePractice';
+import { getProjectRoute, getCustomProjectRoute, getProjectRouteMilestoneForTopic } from '../data/projectRoutes';
+import { getRouteState, PROJECT_ROUTE_CHANGED_EVENT } from '../services/projectRouteStore';
 import { ApplicationCasePanel, ExternalReviewPanel, LessonWorkshopPanel } from '../components/code/LessonWorkshopPanel';
 import { getProgrammingVerification } from '../data/programmingVerification';
 import { ADDON_LABS, ADDON_CASES } from '../data/programming-workshops/addons';
@@ -68,6 +71,7 @@ import {
   PROGRAMMING_LANGUAGES,
   TOTAL_PROG_TOPICS,
   type ProgLangId,
+  type ProgTopic,
 } from '../data/programmingCurriculum';
 import {
   buildPracticeModeVariant,
@@ -109,6 +113,7 @@ interface CodePageProps {
 }
 
 type TopicTab = 'theory' | 'practice';
+type PracticeKind = 'project' | 'standalone';
 type LangSubTab = 'learn' | 'progress' | 'product';
 
 const CODE_NAV_KEY = 'spriq_code_nav_v1';
@@ -121,6 +126,7 @@ interface SavedCodeNav {
   selectedTopicId: string | null;
   viewingPetProject: boolean;
   topicTab: TopicTab;
+  practiceKind?: PracticeKind;
 }
 
 function loadCodeNav(learnerScope: string): SavedCodeNav {
@@ -139,6 +145,7 @@ function loadCodeNav(learnerScope: string): SavedCodeNav {
         selectedTopicId: typeof parsed.selectedTopicId==='string' ? parsed.selectedTopicId : null,
         viewingPetProject: Boolean(parsed.viewingPetProject),
         topicTab: parsed.topicTab === 'practice' ? 'practice' : 'theory',
+        practiceKind: parsed.practiceKind==='standalone'?'standalone':'project',
       };
     }
   } catch {
@@ -167,6 +174,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(initialNav.selectedTopicId);
   const [viewingPetProject, setViewingPetProject] = useState(initialNav.viewingPetProject);
   const [topicTab, setTopicTab] = useState<TopicTab>(initialNav.topicTab);
+  const [practiceKind,setPracticeKind] = useState<PracticeKind>(initialNav.practiceKind??'project');
+  const [routeRevision,setRouteRevision] = useState(0);
   const [carriedFromFile, setCarriedFromFile] = useState<string | null>(null);
   const [savedFile, setSavedFile] = useState<SavedCodeFile | null>(null);
   const savedFilename = savedFile?.filename ?? null;
@@ -202,6 +211,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
         selectedTopicId,
         viewingPetProject,
         topicTab,
+        practiceKind,
       };
       window.localStorage.setItem(codeNavigationKey(learnerScope), JSON.stringify(payload));
     } catch {
@@ -245,7 +255,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
         });
       }
     }
-  }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab, learnerScope]);
+  }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab, learnerScope, practiceKind]);
 
   const baseLanguage = useMemo(
     () => (langId ? PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? null : null),
@@ -305,8 +315,35 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
   const activeTopicAddon = topic ? addonByTopicId[topic.id] ?? null : null;
 
   const projectScope: ProjectScope | null = baseLanguage && activePetProject ? { learnerScope, projectId: activePetProject.id } : null;
+  const routePlan=useMemo(()=>baseLanguage&&activePetProject?(getCustomProjectRoute(activeCustomPreset)??getProjectRoute(baseLanguage.id,activePetProject.id)):null,[baseLanguage,activeCustomPreset,activePetProject]);
+  const mappedRoute=routePlan&&topic?getProjectRouteMilestoneForTopic(routePlan,topic.id):null;
+  const routeExtension=routePlan&&topic?routePlan.topicExtensions?.[topic.id]:undefined;
+  const projectPractice=Boolean(mappedRoute&&practiceKind==='project');
+  function optionalForRoute(t:ProgTopic) {return routePlan?!getProjectRouteMilestoneForTopic(routePlan,t.id):isTopicOptionalForProject(t,activePetProject);}
+  const routeSummary=useMemo(()=>{
+    void routeRevision;
+    if(!routePlan||!projectScope)return null;
+    try{return getRouteState(routePlan,projectScope);}catch{return null;}
+    // Route and project identity remain stable throughout edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[routePlan,projectScope?.projectId,learnerScope,routeRevision]);
+  useEffect(()=>{
+    if(!routePlan||!projectScope)return;
+    const refresh=(event:Event)=>{
+      if(event.type===PROJECT_ROUTE_CHANGED_EVENT){
+        const detail=(event as CustomEvent<Partial<ProjectScope>>).detail;
+        if(detail&&(detail.projectId!==projectScope.projectId||detail.learnerScope!==learnerScope))return;
+      }
+      setRouteRevision(v=>v+1);
+    };
+    window.addEventListener(PROJECT_ROUTE_CHANGED_EVENT,refresh);
+    window.addEventListener('storage',refresh);
+    window.addEventListener('focus',refresh);
+    return()=>{window.removeEventListener(PROJECT_ROUTE_CHANGED_EVENT,refresh);window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh);};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[routePlan,projectScope?.projectId,learnerScope]);
   const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || !activePetProject));
-  const editorIdentity: DraftIdentity | null = projectScope && language && topic && !needsPetSelection && hubTab==='languages' ? {...projectScope, langId: language.id, topicId: topic.id} : null;
+  const editorIdentity: DraftIdentity | null = projectScope && language && topic && !needsPetSelection && !projectPractice && hubTab==='languages' ? {...projectScope, langId: language.id, topicId: topic.id} : null;
   const editorKey = editorIdentity ? draftIdentityKey(editorIdentity) : '';
   const [editorDraft, setEditorDraft] = useState<CodeDraft>(()=>createCodeDraft(''));
   const {code, hintStep, hintTotal, hintNote, revealedSolution: hintRevealedSolution} = editorDraft;
@@ -404,7 +441,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
   const filteredTopics = useMemo(() => {
     if (!language) return [];
     const base = hideOptional
-      ? language.topics.filter((t) => !isTopicOptionalForProject(t, activePetProject))
+      ? language.topics.filter((t) => !optionalForRoute(t))
       : language.topics;
     if (!search.trim()) return base;
     const q = search.trim().toLowerCase();
@@ -419,7 +456,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
         langKws.some((kw) => kw.toLowerCase().includes(q))
       );
     });
-  }, [language, search, addonByTopicId, hideOptional, activePetProject]);
+  }, [language, search, addonByTopicId, hideOptional, activePetProject, routePlan]);
 
   const coreFilteredTopics = useMemo(
     () => filteredTopics.filter((t) => !t.addonId),
@@ -432,8 +469,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
 
   const optionalTopicsCount = useMemo(() => {
     if (!language || !activePetProject) return 0;
-    return language.topics.filter((t) => isTopicOptionalForProject(t, activePetProject)).length;
-  }, [language, activePetProject]);
+    return language.topics.filter((t) => optionalForRoute(t)).length;
+  }, [language, activePetProject, routePlan]);
 
   // Общее количество тем по всем языкам (база + выбранные дополнения) + главы CS
   const totalVisibleLangTopics = useMemo(() => {
@@ -472,6 +509,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
     setLangSubTab(null);
     setSelectedTopicId(null);
     setViewingPetProject(false);
+    setPracticeKind('project');
     setSearch('');
     setHideOptional(false);
     setChoosingPetProject(!selectedPetMap[nextLangId]);
@@ -490,6 +528,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
     clearCheckFeedback();
     setSelectedPetMap(prev => ({ ...prev, [baseLanguage.id]: projectId }));
     setChoosingPetProject(false);
+    setPracticeKind('project');
     setLangSubTab(resumeRequestedTopic ? 'learn' : null);
     if (!resumeRequestedTopic) setSelectedTopicId(null);
     setViewingPetProject(false);
@@ -563,7 +602,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
     } catch(error) { setStorageNotice(error instanceof Error?error.message:'Не удалось сохранить дополнения.'); }
   }
 
-  function openTopic(topicId: string, initialTab: TopicTab = 'theory') {
+  function openTopic(topicId: string, initialTab: TopicTab = 'theory', kind: PracticeKind = 'project') {
     if (!language?.topics.some(t=>t.id===topicId)) return;
     clearCheckFeedback();
     setViewingPetProject(false);
@@ -571,6 +610,24 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
     setLangSubTab('learn');
     setSelectedTopicId(topicId);
     setTopicTab(initialTab);
+    setPracticeKind(kind);
+  }
+
+  function openRouteCheckpoint(milestoneId:string) {
+    if(!routePlan||!language)return;
+    const milestone=routePlan.milestones.find(stage=>stage.id===milestoneId);
+    const target=milestone?.topicIds.find(id=>language.topics.some(t=>t.id===id));
+    if(target)openTopic(target,'practice','project');
+  }
+  function changePracticeKind(kind:PracticeKind) {
+    clearCheckFeedback();
+    setPracticeKind(kind);
+    setTopicTab('practice');
+  }
+  function continueRoute() {
+    if(!routePlan)return;
+    const index=Math.min(routeSummary?.nextIndex??0,routePlan.milestones.length-1);
+    if(routePlan.milestones[index])openRouteCheckpoint(routePlan.milestones[index].id);
   }
 
   function handleChangePracticeMode(nextMode: PracticeMode) {
@@ -707,7 +764,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
       : null, [language,topic,topicIndex,activeTopicAddon]);
 
   const isTopicOptional = Boolean(
-    topic && isTopicOptionalForProject(topic, activePetProject),
+    topic && optionalForRoute(topic),
   );
 
   const breadcrumbs: BreadcrumbItem[] = [
@@ -838,7 +895,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
               const done =
                 lang.topics.filter((t) => solvedIds.includes(t.id)).length +
                 extraTopicIds.filter((id) => solvedIds.includes(id)).length;
-              const savedPet = getActivePetProject(lang, selectedPetMap[lang.id] ?? null);
+              const savedPet = getActivePetProject(lang, selectedPetMap[lang.id] ?? null, learnerScope);
 
               const topStripe =
                 activeForLang.length === 1
@@ -1178,6 +1235,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                   <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
                     {proj.summary}
                   </div>
+                  {proj.route&&<span className="badge badge-accent"><GitBranch size={13}/> {proj.route.milestoneCount} связанных этапов · проверяемый учебный MVP</span>}
+                  {proj.routeExplanation&&<p style={{margin:0,fontSize:12,color:'var(--text-secondary)'}}>{proj.routeExplanation}</p>}
 
                   <ul
                     style={{
@@ -1354,6 +1413,15 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
               </div>
             </div>
 
+            {routePlan?<div className="route-summary-card" data-testid="route-summary">
+              <div><strong>Ваш накопленный проект · {routeSummary?.reviewedCount??0}/{routePlan.milestones.length} этапов сохранено</strong>
+                <p>Автоматически подтверждено: {routeSummary?.completedCount??0}/{routePlan.milestones.length}. Каждый этап добавляет или изменяет ваш настоящий файл. Самостоятельные упражнения и их старые файлы доступны отдельно.</p>
+                {routePlan.baseTemplateId&&<p><strong>Шаблон для своей цели:</strong> автотесты подтверждают требования выбранного учебного шаблона, а не все пожелания вашего собственного проекта.</p>}
+                {routeSummary?.storageError&&<p role="alert">{routeSummary.storageError}</p>}
+                {routeSummary?.versionChanged&&<p>Контракт маршрута обновился; прежние снимки доступны в истории.</p>}
+                <LearningProgress aria-label="Подтверждённые этапы маршрута" max={routePlan.milestones.length} value={routeSummary?.completedCount??0}/>
+              </div><button type="button" className="btn btn-primary" data-testid="route-continue" onClick={continueRoute}>{(routeSummary?.reviewedCount??0)>=routePlan.milestones.length?'Проверить последний этап':'Продолжить проект'} <ArrowRight size={16}/></button>
+            </div>:activeCustomPreset&&<div className="card-subtle" style={{marginBottom:14,fontSize:13}}>Своя цель имеет отдельное пространство файлов и каркас. Пошаговые автоматические тесты проверяют только готовые авторские маршруты; для вашей предметной области используйте собственные файлы или явно выбранный шаблон.</div>}
             <div className="grid-2" style={{ gap: 14 }}>
               <button
                 type="button"
@@ -1505,15 +1573,17 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
               <ProjectProductView
                 key={projectScope?.projectId}
                 scope={projectScope??undefined} customPreset={activeCustomPreset}
+                route={routePlan??undefined} onOpenRouteCheckpoint={openRouteCheckpoint}
                 language={language}
                 solvedIds={solvedIds}
                 onOpenLearning={() => setLangSubTab('learn')}
-                onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+                onOpenTopicPractice={(id) => openTopic(id, 'practice','standalone')}
               />
             ) : langSubTab === 'progress' ? (
               <ProjectSchemaView
                 key={projectScope?.projectId}
                 scope={projectScope??undefined} customPreset={activeCustomPreset}
+                route={routePlan??undefined} onOpenRouteCheckpoint={openRouteCheckpoint}
                 language={language}
                 solvedIds={solvedIds}
                 addons={langAddons}
@@ -1521,10 +1591,11 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                 recommendedAddonIds={activePetProject?.recommendedAddonIds ?? []}
                 addonByTopicId={addonByTopicId}
                 onToggleAddon={handleToggleAddon}
-                onOpenTopicPractice={(id) => openTopic(id, 'practice')}
+                onOpenTopicPractice={(id) => openTopic(id, 'practice','standalone')}
               />
             ) : (
               <div className="card code-curriculum">
+                {routePlan&&<div className="route-summary-card" data-testid="route-summary"><div><strong>Проект «{routePlan.title}»</strong><p>{routeSummary?.reviewedCount??0}/{routePlan.milestones.length} этапов сохранено · {routeSummary?.completedCount??0} подтверждено автоматически. Теория связывается с одним общим этапом, а не с разными демонстрационными файлами.</p><LearningProgress aria-label="Подтверждённые этапы маршрута" max={routePlan.milestones.length} value={routeSummary?.completedCount??0}/></div><button type="button" className="btn btn-primary" data-testid="route-continue" onClick={continueRoute}>К этапу проекта <ArrowRight size={15}/></button></div>}
                 <div className="code-curriculum-toolbar"
                   style={{
                     display: 'flex',
@@ -1546,7 +1617,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {dueTopicIds.length>0&&<button type="button" className="btn btn-secondary btn-sm" data-testid="code-review-due" onClick={()=>openTopic(dueTopicIds[0],'practice')}><RotateCcw size={14}/> Повторить ({dueTopicIds.length})</button>}
+                    {dueTopicIds.length>0&&<button type="button" className="btn btn-secondary btn-sm" data-testid="code-review-due" onClick={()=>openTopic(dueTopicIds[0],'practice','standalone')}><RotateCcw size={14}/> Повторить ({dueTopicIds.length})</button>}
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -1648,7 +1719,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                   {coreFilteredTopics.map((t) => {
                     const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
                     const isSolved = solvedIds.includes(t.id);
-                    const optional = isTopicOptionalForProject(t, activePetProject);
+                    const optional = optionalForRoute(t);
+                    const routeStage=routePlan?getProjectRouteMilestoneForTopic(routePlan,t.id):null;
                     return (
                       <button
                         key={t.id}
@@ -1692,12 +1764,13 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                               {t.title}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                              {t.masteryGroup ? `${t.masteryGroup} • ` : ''}Этап {globalIdx} • {t.level}
-                              {optional ? ' • необязательно для проекта' : ''}
+                              {t.masteryGroup ? `${t.masteryGroup} • ` : ''}Тема {globalIdx} • {t.level}
+                              {routeStage?` • Проектный этап ${routeStage.index+1}`:optional?' • необязательно для проекта':''}
                             </div>
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                          {routeStage&&<span className="badge badge-accent">Проект {routeStage.index+1}</span>}
                           {optional && !isSolved && (
                             <span className="badge">опционально</span>
                           )}
@@ -1757,7 +1830,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                         const globalIdx = language.topics.findIndex((x) => x.id === t.id) + 1;
                         const isSolved = solvedIds.includes(t.id);
                         const addon = addonByTopicId[t.id];
-                        const optional = isTopicOptionalForProject(t, activePetProject);
+                        const optional = optionalForRoute(t);
                         if (!addon) return null;
                         return (
                           <button
@@ -1801,7 +1874,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                                   {t.title}
                                 </div>
                                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                                  Дополнение «{addon.name}» • Этап {globalIdx} • {t.level}
+                                  Дополнение «{addon.name}» • Тема {globalIdx} • {t.level}
                                   {optional ? ' • необязательно для проекта' : ''}
                                 </div>
                               </div>
@@ -1959,6 +2032,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
             </div>
             <ProjectTreeView
               scope={projectScope??undefined} customPreset={activeCustomPreset}
+              route={routePlan??undefined} onOpenRouteCheckpoint={openRouteCheckpoint}
               language={language}
               solvedIds={solvedIds}
               addonByTopicId={addonByTopicId}
@@ -1970,9 +2044,9 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => openTopic(language.topics[0].id)}
+              onClick={()=>routePlan?continueRoute():openTopic(language.topics[0].id)}
             >
-              Начать с темы 1: {language.topics[0].title} <ArrowRight size={15} />
+              {routePlan?'Продолжить накопленный проект':`Начать с темы 1: ${language.topics[0].title}`} <ArrowRight size={15} />
             </button>
             {activeCustomPreset && (
               <button
@@ -2036,6 +2110,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
             </div>
           </div>
 
+          {mappedRoute&&routePlan&&topicTab==='theory'&&<div className="route-summary-card"><div><strong>Связанный этап {mappedRoute.index+1}/{routePlan.milestones.length}: {mappedRoute.milestone.title}</strong><p>Эта теория применяется в модуле <code>{mappedRoute.milestone.path}</code>. Практика продолжает ваш накопленный код; самостоятельное упражнение остаётся для повторения.</p></div><button type="button" className="btn btn-primary btn-sm" onClick={()=>changePracticeKind('project')}>Практика проекта <ArrowRight size={15}/></button></div>}
+          {routeExtension&&<div className="route-summary-card"><div><strong>Дополнительная идея для выбранного проекта</strong><p>{routeExtension}</p><small>Не обязательна для учебного MVP. Самостоятельное упражнение проверяет тему отдельно.</small></div></div>}
           {topicTab === 'theory' && (
             <div
               className="card code-theory-sheet"
@@ -2462,12 +2538,18 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
             </div>
           )}
 
-          {topicTab === 'practice' && addonLab && <ExternalReviewPanel key={editorKey} item={addonLab} complete={solvedIds.includes(topic.id)} draft={code===topic.starterCode?'':code} onDraftChange={next=>updateDraft({code:next})} revealed={hintRevealedSolution} onRevealChange={next=>{if(next)updateDraft({revealedSolution:true});}} onComplete={() => {
+          {topicTab==='practice'&&mappedRoute&&routePlan&&projectScope&&projectPractice&&<ProjectRoutePractice
+            plan={routePlan} scope={projectScope} milestoneIndex={mappedRoute.index} topicTitle={topic.title}
+            onGoToMilestone={openRouteCheckpoint} onStateChange={()=>setRouteRevision(v=>v+1)} onVerified={()=>onSolve(topic.id)}
+            onStandalone={()=>changePracticeKind('standalone')} onProduct={()=>{setSelectedTopicId(null);setLangSubTab('product');}}
+          />}
+          {topicTab==='practice'&&mappedRoute&&!projectPractice&&<div className="route-summary-card"><div><strong>Самостоятельное упражнение</strong><p>Эти черновики и проверенные файлы сохраняются отдельно от маршрута. Они не заменяют его этапы и не создают готовый продукт сами по себе.</p></div><button type="button" className="btn btn-secondary" data-testid="route-project-toggle" onClick={()=>changePracticeKind('project')}>Вернуться к проекту <ArrowRight size={15}/></button></div>}
+          {topicTab === 'practice' && !projectPractice && addonLab && <ExternalReviewPanel key={editorKey} item={addonLab} complete={solvedIds.includes(topic.id)} draft={code===topic.starterCode?'':code} onDraftChange={next=>updateDraft({code:next})} revealed={hintRevealedSolution} onRevealChange={next=>{if(next)updateDraft({revealedSolution:true});}} onComplete={() => {
             if(draftStorage==='session'){setStorageNotice('Результат не отмечен: сначала сохраните черновик на устройстве.');return;}
             try { gradeCodeTopicSrs(language.id, topic.id, 2, true, learnerScope);setSrsVersion(v => v + 1); } catch { setStorageNotice('Расписание повторений не сохранено.'); }
             onSolve(topic.id);
           }} />}
-          {topicTab === 'practice' && !addonLab && (
+          {topicTab === 'practice' && !projectPractice && !addonLab && (
             <div
               className="card code-practice-shell"
               style={{
@@ -2573,7 +2655,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                     void srsVersion;
                     return getCodeSrsSummary(language.id,learnerScope,language.topics.map(t=>t.id)).due;
                   })()}
-                  onReviewDue={dueTopicIds.length?()=>openTopic(dueTopicIds[0],'practice'):undefined}
+                  onReviewDue={dueTopicIds.length?()=>openTopic(dueTopicIds[0],'practice','standalone'):undefined}
                   engineLabel={
                     lastEngine ||
                     (language.id === 'python'

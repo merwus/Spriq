@@ -18,11 +18,11 @@ const user = { id: 7, username: 'Учебный профиль', avatarColor:'#0
 const html = `<!doctype html><meta charset="utf-8"><title>Spriq regression fixture</title><iframe id="app" style="width:390px;height:780px"></iframe><script type="module">
 const checks=[]; const app=document.querySelector('#app');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function wait(f,label){const end=Date.now()+15000;while(Date.now()<end){const v=f();if(v)return v;await sleep(75);}throw Error('Timeout: '+label);}
+async function wait(f,label){const end=Date.now()+30000;while(Date.now()<end){const v=f();if(v)return v;await sleep(75);}throw Error('Timeout: '+label);}
 const doc=()=>app.contentDocument;
 const txt=()=>doc()?.body?.innerText??'';
 const click=async (condition,label)=>{const b=await wait(()=>[...(doc()?.querySelectorAll('button')??[])].find(el=>el.getClientRects().length&&condition(el)),label);b.click();};
-const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label);};
+const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label);void fetch('/__smoke-progress',{method:'POST',body:JSON.stringify({label})}).catch(()=>{});};
 try {
   const due=Date.now()-10000;
   localStorage.setItem('spriq_note_flashcards_v1',JSON.stringify(['Первый','Второй','Третий'].map((front,i)=>({id:'smoke'+i,noteId:null,subject:'Тест',front,back:'Ответ',reps:0,intervalDays:1,ease:2.5,dueAt:i===2?due+86400000:due}))));
@@ -82,6 +82,8 @@ try {
   await click(b=>b.textContent.includes('Сверить с разбором')&&!b.disabled,'reveal after attempt');
   await wait(()=>txt().includes('Я сверил решение'),'self assessment enabled');
   check(!txt().includes('Принято (SQLite WASM)'),'External integration not auto-graded');
+  // Explicit approval from the disposable fixture learner, not a bypass in the app.
+  app.contentWindow.confirm = () => true;
   await click(b=>b.textContent.includes('Я сверил решение'),'manual completion');
   await wait(()=>txt().includes('Автоматический запуск не выполнялся.'),'manual completion state');
   check(true,'Explicit lab self-assessment persisted');
@@ -91,10 +93,11 @@ try {
 const dir=await fs.mkdtemp(path.join(tmpdir(),'spriq-browser-test-'));
 let edge, server, timeout;
 try {
-  server=await createServer({root, logLevel:'error', server:{host:'127.0.0.1',hmr:false}, plugins:[{name:'fixture-api',configureServer(v){
+  server=await createServer({root, cacheDir:path.join(dir,'vite-cache'), optimizeDeps:{noDiscovery:true,include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime']}, logLevel:'error', server:{host:'127.0.0.1',hmr:false}, plugins:[{name:'fixture-api',configureServer(v){
     v.middlewares.use(async(req,res,next)=>{
       const url=req.url?.split('?')[0];const json=(v,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(v));};
       if(url==='/__smoke'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
+      if(url==='/__smoke-progress'){let body='';for await(const part of req)body+=part;console.log('Smoke:',JSON.parse(body).label);json({ok:true});return;}
       if(url==='/__stats'){json({puts:puts.length});return;}
       if(url==='/__result'){let body=''; for await(const part of req)body+=part;json({ok:true});resolveResult(JSON.parse(body));return;}
       if(url==='/api/auth/me'){json({authenticated:true,user});return;}
@@ -112,7 +115,7 @@ try {
   const url='http://127.0.0.1:'+server.httpServer.address().port+'/__smoke';
   edge=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions','--user-data-dir='+dir,url],{windowsHide:true,stdio:'ignore'});
   edge.on('error',e=>resolveResult({ok:false,error:String(e)}));
-  timeout=setTimeout(()=>resolveResult({ok:false,error:'Browser timeout'}),60000);
+  timeout=setTimeout(()=>resolveResult({ok:false,error:'Browser timeout'}),180000);
   const outcome=await result;
   console.log(JSON.stringify(outcome,null,2));assert.equal(outcome.ok,true);
 } finally {

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { getAddonById } from '../data/langAddonsCatalog';
+import { getProjectRoutesForLanguage } from '../data/projectRoutes';
 import type { ProgLanguage } from '../data/programmingCurriculum';
 import {
   createNewCustomPresetDraft, getGoalCompletion, validateCustomPreset,
@@ -421,6 +422,16 @@ export function PetProjectChatModal({
               />
             </label>
 
+            <label style={{ display:'grid',gap:5,fontSize:12,fontWeight:600,color:'var(--text-secondary)' }}>
+              Проверяемый шаблон маршрута (необязательно)
+              <select className="input" data-testid="goal-route-template" value={draft.baseRouteId??''} disabled={sending||busy}
+                onChange={event=>setDraft(prev=>({...prev,baseRouteId:event.target.value||undefined}))}>
+                <option value="">Независимый проект — ручные файлы и упражнения</option>
+                {getProjectRoutesForLanguage(language.id).map(plan=><option key={plan.projectId} value={plan.projectId}>{plan.title} · {plan.milestones.length} этапов</option>)}
+              </select>
+              <span style={{fontWeight:400,lineHeight:1.55}}>{draft.baseRouteId?'Проверки относятся к выбранному учебному шаблону. Собственные требования и адаптация идеи проверяются отдельно. Файлы этой цели не смешиваются с исходным шаблоном.':'Паспорт и собственные файлы остаются независимыми; произвольная цель не получает выдуманные автоматические проверки.'}</span>
+              {isEditingExisting&&draft.baseRouteId!==initialPreset.baseRouteId&&<span role="status" style={{fontWeight:400,color:'var(--text-secondary)'}}>При смене шаблона прежние снимки маршрута сохраняются в истории; для нового контракта этапы проверяются заново.</span>}
+            </label>
             <div style={{ display: 'grid', gap: 10 }}>
               {fields.map(field => (
                 <label key={field.key} style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>

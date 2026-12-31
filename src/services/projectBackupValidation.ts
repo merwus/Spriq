@@ -1,3 +1,4 @@
+import { validateProjectRouteBackup, PROJECT_ROUTE_STORE_PREFIX } from './projectRouteStore.ts';
 import { isRecord, validProjectId } from './projectStorageScope.ts';
 import { decodeCustomPresetMap } from './customPetProjectsStore.ts';
 import { reserveProjectPath } from './projectPaths.ts';
@@ -7,6 +8,7 @@ const LANGS = ['python', 'sql', 'typescript', 'go', 'rust', 'cpp', 'java'];
 export function validateProjectBackupValue(prefix: string, value: unknown): boolean {
   if (!isRecord(value)) return false;
   try {
+    if (prefix === PROJECT_ROUTE_STORE_PREFIX) return validateProjectRouteBackup(value);
     if (prefix === 'spriq_saved_project_files_v2') {
       const workspaces = new Map<string, Set<string>>();
       return Object.entries(value).every(([key, file]) => {

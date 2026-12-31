@@ -125,3 +125,5 @@ python -B -m unittest discover -s tests -p 'test_*.py' -v
 - [Аудит и критерии работы программирования](PROGRAMMING_AUDIT.md)
 - [Нативный изолированный запуск и настройка контейнеров](CODE_RUNNER.md)
 - [Браузерная среда исполнения](BROWSER_CODE_RUNNER.md)
+- [Проектное обучение: 35 накопительных маршрутов](PROJECT_LEARNING_ROUTES.md)
+- [Хранение и версии проектных маршрутов](PROJECT_ROUTE_STORAGE.md)

@@ -121,7 +121,12 @@ try{
   if(pick&&await ev("document.body.innerText.includes('Выберите целевой') || !!document.querySelector('[data-testid=code-goal-"+goals[lang.id][goalIndex].id+"]')")){await byId('code-goal-'+goals[lang.id][goalIndex].id,'.card-interactive',goals[lang.id][goalIndex].title);}
  }
  async function tab(name){await byId('code-tab-'+name,'button.segmented-btn, button.card-interactive',({learn:'Обучение',progress:'Прогресс',product:'Продукт'})[name]);}
- async function topic(t){await tab('learn');await byId('code-topic-'+t.id,'button.code-topic-row',t.title);await exists('.code-theory-sheet');check((await body()).includes(t.title),t.id+' theory reachable');await byId('code-open-practice','button.segmented-btn','Практика',true);await exists('.code-practice-shell .cm-content');}
+ async function standalonePractice(){
+   await wait(()=>ev("!!document.querySelector('.code-practice-shell .cm-content,[data-testid=route-standalone-toggle]')"),'practice surface');
+   if(await ev("!!document.querySelector('[data-testid=route-standalone-toggle]')"))await byId('route-standalone-toggle');
+   await exists('.code-practice-shell .cm-content');
+ }
+ async function topic(t){await tab('learn');await byId('code-topic-'+t.id,'button.code-topic-row',t.title);await exists('.code-theory-sheet');check((await body()).includes(t.title),t.id+' theory reachable');await byId('code-open-practice','button.segmented-btn','Практика',true);await standalonePractice();}
  async function backTopics(){await click('button','К списку тем');await exists('.code-curriculum');}
  async function chooseGoal(){if(await ev('!!'+q('[data-testid=code-goal-picker]')))return;await byId('code-change-goal','button.card-interactive','Изменить целевой продукт');await wait(()=>ev("document.body.innerText.includes('Выберите целевой') || !!document.querySelector('[data-testid=code-new-goal]')"),'goal picker');}
  async function captureZip(){
@@ -237,7 +242,8 @@ try{
    await topic(t);check(!(await editorText()).includes('fixture unsolved draft'),'different goal cannot see first goal draft');await backTopics();await click('button','К выбору (');await chooseGoal();await byId('code-goal-'+goals.sql[0].id,'.card-interactive',goals.sql[0].title);await topic(t);equal((await editorText()).trim(),draft,'switching back restores original draft');
  });
  await section('TypeScript project tree, add-on, preview and ZIP',async()=>{
-   const l=lang('typescript'),t=get(l,'ts_nullish_runtime_v2');await start();await openLang(l);
+   const l=lang('typescript'),t=get(l,'ts_nullish_runtime_v2');await start();await openLang(l,0,{pick:false});await chooseGoal();await byId('code-goal-default:typescript');
+   // Legacy standalone file-product remains independently usable; new routes are tested separately.
    const other=get(l,'ts_funcs');await topic(other);const otherSaved=await run(other.solutionCode);equal(otherSaved.status,'pass','second saved TypeScript source is available');await backTopics();await topic(t);
    const clean=t.solutionCode+'\n// QA-PRODUCT';const r=await run(clean);equal(r.status,'pass','TypeScript actual practice code saved');await solved(t.id,'project file saved');
    await backTopics();await tab('progress');await exists('.project-schema');await exists('.project-file-row[role=button]');
@@ -249,7 +255,7 @@ try{
      const addonData=await ev("import('/src/data/langAddonsCatalog.ts').then(m=>m.getAddonsForLanguage('typescript').find(a=>"+j(addon)+".startsWith(a.name)))");
      await click('.skill-tree-node[aria-pressed=false]');check(await ev("!!document.querySelector('.skill-tree-node[aria-pressed=true]')"),'addon enabled on dependency tree');await tab('learn');
      const n=await ev("document.querySelectorAll('.code-topic-row').length");check(n>l.topics.length,'enabled add-on adds curriculum topics');
-     if(addonData){const extra=addonData.topics.find(x=>x.solutionCode?.trim())??addonData.topics[0];await byId('code-topic-'+extra.id,'button.code-topic-row',extra.title);await exists('.code-theory-sheet');await byId('code-open-practice','button.segmented-btn','Практика',true);await exists('.cm-content');const noRunner=await run(extra.solutionCode||'// fixture requires an external framework runtime');check(!['pass','manual'].includes(noRunner.status),'framework unavailable does not auto-credit add-on task');await noSolve(extra.id,'framework unavailable');await backTopics();}
+     if(addonData){const extra=addonData.topics.find(x=>x.solutionCode?.trim())??addonData.topics[0];await byId('code-topic-'+extra.id,'button.code-topic-row',extra.title);await exists('.code-theory-sheet');await byId('code-open-practice','button.segmented-btn','Практика',true);await standalonePractice();const noRunner=await run(extra.solutionCode||'// fixture requires an external framework runtime');check(!['pass','manual'].includes(noRunner.status),'framework unavailable does not auto-credit add-on task');await noSolve(extra.id,'framework unavailable');await backTopics();}
      await tab('progress');
    }
    else skips.push('All available add-ons selected; no optional branch to enable');
@@ -261,7 +267,7 @@ try{
    await byId('project-run','button','Запустить выбранный файл');await exists('[data-testid=project-build-result]');
    equal(await ev(q('[data-testid=project-build-result]')+'.dataset.buildStatus'),'ok','product actual runtime successful');
    equal((await ev(q('[data-testid=project-stdout]')+'.innerText')).trim(),'0 5 7 5','product executes learner code and prints expected result');
-   await tab('learn');await byId('code-topic-'+t.id,'button.code-topic-row',t.title);await byId('code-open-practice','button.segmented-btn','Практика',true);await exists('.cm-content');
+   await tab('learn');await byId('code-topic-'+t.id,'button.code-topic-row',t.title);await byId('code-open-practice','button.segmented-btn','Практика',true);await standalonePractice();
    const revised=await run(t.solutionCode+'\n// QA-PRODUCT revision two');equal(revised.status,'pass','saved project code edited');
    await backTopics();await tab('product');await sleep(600);
    check(!await ev("!!document.querySelector('[data-testid=project-build-result]')"),'old product runtime result invalidated on file change');

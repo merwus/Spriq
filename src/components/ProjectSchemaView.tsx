@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import type { LangAddon } from '../data/langAddonsCatalog';
 import type { ProgLanguage } from '../data/programmingCurriculum';
+import type { ProjectRoutePlan } from '../data/projectRoutes/types';
+import { ProjectRouteSchemaView } from './ProjectRouteSchemaView';
 import {
   assembleProjectFiles,
   getLanguageFiles,
@@ -25,6 +27,8 @@ interface ProjectSchemaViewProps {
   solvedIds: string[];
   scope?: ProjectScope;
   customPreset?: CustomPetPreset | null;
+  route?: ProjectRoutePlan;
+  onOpenRouteCheckpoint?: (checkpointId: string) => void;
   addons: LangAddon[];
   selectedAddonIds: string[];
   recommendedAddonIds?: string[];
@@ -35,6 +39,14 @@ interface ProjectSchemaViewProps {
 
 export function ProjectSchemaView(props: ProjectSchemaViewProps) {
   const scope = normalizeProjectScope(props.language.id, props.scope);
+  if(props.route){
+    if(props.route.langId!==props.language.id||props.route.projectId!==scope.projectId)
+      return <section className="card" role="alert">Маршрут не соответствует выбранному проекту.</section>;
+    return <ProjectRouteSchemaView key={JSON.stringify([scope.learnerScope, scope.projectId, props.language.id])}
+      language={props.language} solvedIds={props.solvedIds} route={props.route} scope={scope}
+      addons={props.addons} selectedAddonIds={props.selectedAddonIds} recommendedAddonIds={props.recommendedAddonIds}
+      onToggleAddon={props.onToggleAddon} onOpenRouteCheckpoint={props.onOpenRouteCheckpoint}/>;
+  }
   return <ProjectSchemaInner key={JSON.stringify([scope.learnerScope, scope.projectId, props.language.id])} {...props} scope={scope}/>;
 }
 function ProjectSchemaInner({

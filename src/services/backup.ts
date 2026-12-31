@@ -4,6 +4,7 @@
 
 import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
 import { validateProjectBackupValue } from './projectBackupValidation.ts';
+import { PROJECT_ROUTE_STORE_PREFIX } from './projectRouteStore.ts';
 const PREFIX = 'spriq_';
 const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
 const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:'];
@@ -14,6 +15,7 @@ const LEGACY_PROGRAMMING_KEYS = new Set([
 const PROGRAMMING_MAP_PREFIXES = [
   'spriq_saved_project_files_v2:', 'spriq_custom_pet_projects_v2:', 'spriq_selected_pet_project_v2:',
   'spriq_code_nav_v2:', 'spriq_lang_addons_v2:', 'spriq_code_srs_v2:',
+  PROJECT_ROUTE_STORE_PREFIX + ':',
 ];
 const PROGRAMMING_DRAFT_PREFIXES = ['spriq_code_draft_v2:', 'spriq_code_mode_v2:'];
 const PROJECT_BUILD_PREFIX = 'spriq_last_compile_v3:';
@@ -121,7 +123,7 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
       const value: unknown = JSON.parse(v);
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Некорректное хранилище проекта в резервной копии.');
       const prefix = PROGRAMMING_MAP_PREFIXES.find(p=>k.startsWith(p))!;
-      if (PROGRAMMING_MAP_PREFIXES.slice(0,3).includes(prefix) && !validateProjectBackupValue(prefix.slice(0,-1),value)) {
+      if ((PROGRAMMING_MAP_PREFIXES.slice(0,3).includes(prefix) || prefix === PROJECT_ROUTE_STORE_PREFIX + ':') && !validateProjectBackupValue(prefix.slice(0,-1),value)) {
         throw new Error('Некорректная структура файлов или целей проекта. Старые данные не заменены.');
       }
     } else if (k.startsWith(PROGRAMMING_DRAFT_PREFIXES[0])) {

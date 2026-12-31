@@ -73,7 +73,7 @@ try{
     await wait(()=>ev(`document.querySelector('.load-calculator-results strong').textContent!==${JSON.stringify(previousLoad)}`),'calculator result changed');
     await animated('.load-calculator-results strong','spriqReveal',120);await fit('load calculator');
     await click('button','\u041a \u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f');await click('.code-hub-feature');await click('.code-language-card','TypeScript');
-    await click('.card-interactive','\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u044d\u0442\u043e\u0442 \u043f\u0440\u043e\u0435\u043a\u0442');await click('.card-interactive','\u041f\u043e\u043b\u043d\u044b\u0439 \u043a\u0443\u0440\u0441');await exists('.code-curriculum');
+    await click('[data-testid="code-goal-default:typescript"]');await click('.card-interactive','\u041f\u043e\u043b\u043d\u044b\u0439 \u043a\u0443\u0440\u0441');await exists('.code-curriculum');
     await click('button.code-topic-row:not(.code-project-row)');await animated('.code-theory-sheet','spriqReveal',200);await click('button.segmented-btn','\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430');
     await animated('.code-practice-shell','spriqReveal',200);await exists('.cm-content');
     await ev("window.originalEditor=document.querySelector('.cm-editor');document.querySelector('.cm-content').focus();true");await send('Input.insertText',{text:'// motion fixture'});await sleep(70);

@@ -98,9 +98,9 @@ export function savedRunnableFiles(lang: ProgLangId, files: AssembledProjectFile
   return files.filter(file => file.origin === 'user' && pattern[lang].test(file.path) && Boolean(file.code.trim()));
 }
 
-type BuildOutput = Pick<ProductBuild, 'status' | 'engine' | 'durationMs' | 'stdout' | 'stderr' | 'checkedPaths' | 'sqlTable'>;
+export type BuildOutput = Pick<ProductBuild, 'status' | 'engine' | 'durationMs' | 'stdout' | 'stderr' | 'checkedPaths' | 'sqlTable'>;
 
-function fromSandbox(result: SandboxRunResult, checkedPaths: string[]): BuildOutput {
+export function fromSandbox(result: SandboxRunResult, checkedPaths: string[]): BuildOutput {
   const trustworthy = result.verification === 'executed';
   const sqlTable = normalizeTable((result as SandboxRunResult & { sqlTable?: ProjectSqlTable }).sqlTable);
   return {
@@ -121,6 +121,9 @@ interface NativeResult {
   stderr?: string;
   durationMs?: number;
   reason?: string;
+  timedOut?: boolean;
+  truncated?: boolean;
+  action?: string;
 }
 
 export async function executeProductEntry(
@@ -149,31 +152,40 @@ export async function executeProductEntry(
       const result = await runSandboxCode(lang, entry.code, undefined, { files: payload, entryPath, signal });
       return fromSandbox(result, payload.map(f => f.path));
     }
-    // A native course saves independent configurations/entrypoints through different lessons.
-    // Compile/run the chosen actual stage, rather than passing duplicate mains to a compiler.
-    const response = await fetch('/api/project/compile', {
-      method: 'POST', credentials: 'include', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang, files: (includeProjectFiles ? actual : [entry]).map(file => ({ path: file.path, code: file.code })), action, entryPath }),
-    });
-    if (!response.ok) return unavailable(response.status === 401 || response.status === 403
-      ? 'Для изолированной компиляции на сервере войдите в аккаунт.'
-      : 'Изолированная среда компиляции недоступна (HTTP ' + response.status + ').');
-    const data = await response.json() as NativeResult;
-    if (data.available !== true) return unavailable(boundedText(data.stderr || data.reason, 12000) || 'Изолированный компилятор недоступен. Скачайте проект и проверьте его локально.');
-    const verified = data.verified === true && data.ok === true && data.exitCode === 0;
-    const status: ProjectBuildStatus = data.status === 'error' || data.ok === false || (typeof data.exitCode === 'number' && data.exitCode !== 0)
-      ? 'error' : verified && data.status === 'ok' ? action === 'compile' ? 'compiled' : 'ok' : 'warn';
-    return {
-      status, engine: boundedText(data.engine, 200) || 'Изолированная среда компиляции',
-      durationMs: Math.round(performance.now() - t0), stdout: boundedText(data.stdout),
-      stderr: boundedText(data.stderr || data.reason, 12000), checkedPaths: (includeProjectFiles ? actual : [entry]).map(file => file.path),
-    };
+    // Independent exercises do not automatically become the route's integrated project.
+    return await executeNativeProjectFiles(lang, (includeProjectFiles ? actual : [entry]).map(file => ({path:file.path,code:file.code})), entryPath, action, signal);
   } catch {
     return unavailable(signal.aborted ? 'Проверка отменена.' : 'Среда выполнения не ответила. Повторите попытку или проверьте код локально.');
   }
 }
 
+
+/** Actual isolated native runtime for coherent, user-authored workspaces (including support manifests). */
+export async function executeNativeProjectFiles(
+  lang: ProgLangId, files: {path:string;code:string}[], entryPath:string,
+  action:ProjectBuildAction, signal:AbortSignal, stdin='', allowSingleGuest=false,
+):Promise<BuildOutput> {
+  const started=performance.now();
+  const unavailable=(message:string):BuildOutput=>({status:'unavailable',engine:'Изолированный компилятор',durationMs:Math.round(performance.now()-started),stdout:'',stderr:message,checkedPaths:[]});
+  try {
+    const single=allowSingleGuest&&files.length===1&&files[0].path===entryPath;
+    const response=await fetch(single?'/api/code/run':'/api/project/compile',{
+      method:'POST',credentials:'include',signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]),
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(single?{lang,code:files[0].code,action,stdin}:{lang,files,action,entryPath,stdin}),
+    });
+    if(!response.ok)return unavailable(response.status===401||response.status===403
+      ? 'Для изолированной компиляции на сервере войдите в аккаунт.'
+      : 'Изолированная среда компиляции недоступна (HTTP '+response.status+').');
+    const data=await response.json() as NativeResult;
+    if(data.available!==true)return unavailable(boundedText(data.stderr||data.reason,12000)||'Изолированный компилятор недоступен. Скачайте проект и проверьте его локально.');
+    if(data.action && data.action!==action)return unavailable('Среда вернула результат другого действия; выполнение не подтверждено.');
+    const failed=data.status==='error'||data.ok===false||data.timedOut===true||data.truncated===true||(typeof data.exitCode==='number'&&data.exitCode!==0);
+    const verified=data.verified===true&&data.ok===true&&data.exitCode===0&&!failed;
+    const status:ProjectBuildStatus=failed?'error':verified&&(data.status==='ok'||single&&data.status===undefined)?(action==='compile'?'compiled':'ok'):'warn';
+    return {status,engine:boundedText(data.engine,200)||'Изолированный компилятор',durationMs:Math.round(performance.now()-started),
+      stdout:boundedText(data.stdout),stderr:boundedText(data.stderr||data.reason,12000),checkedPaths:files.map(f=>f.path)};
+  }catch{return unavailable(signal.aborted?'Проверка отменена.':'Среда выполнения не ответила. Повторите попытку или проверьте код локально.');}
+}
 // Only inert, sanitized markup actually provided by the learner can be previewed; no simulated product.
 const STATIC_TAGS = new Set(('article aside b blockquote br button caption code dd details div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i input label legend li main mark nav ol option optgroup p pre s section select small span strong sub summary sup table tbody td th thead tfoot textarea time tr u ul').split(' '));
 const DROP_TAGS = new Set(('script link iframe frame object embed svg math canvas audio video source picture img map area meta base noscript template applet portal foreignobject title').split(' '));

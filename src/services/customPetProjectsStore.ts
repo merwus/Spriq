@@ -36,6 +36,8 @@ export interface CustomPetSpec {
 
 export interface CustomPetPreset extends PetProjectOption {
   isCustom: true;
+  /** Explicitly chosen built-in verification template; absent means independent manual project. */
+  baseRouteId?: string;
   langId: ProgLangId;
   slotIndex: 0 | 1;
   updatedAt: string;
@@ -58,7 +60,7 @@ const textArray = (x: unknown): x is string[] => Array.isArray(x) && x.every(tex
 
 export function isStoredCustomPreset(value: unknown, langId: ProgLangId): value is CustomPetPreset {
   if (!isRecord(value) || !validProjectId(value.id) || !isCustomPetProjectId(value.id) ||
-      value.isCustom !== true || value.langId !== langId || ![0, 1].includes(Number(value.slotIndex)) ||
+      value.isCustom !== true || (value.baseRouteId !== undefined && !validProjectId(value.baseRouteId)) || value.langId !== langId || ![0, 1].includes(Number(value.slotIndex)) ||
       !['Средний+', 'Продвинутый', 'Экспертный'].includes(String(value.level)) ||
       !['title', 'summary', 'domain', 'outcome', 'updatedAt'].every(key => textValue(value[key])) ||
       !textArray(value.features) || !textArray(value.recommendedAddonIds) || !Array.isArray(value.messages)) return false;

@@ -10,6 +10,8 @@ import {
 import { buildProjectTree, type ProjectTreeNode } from '../data/petProjectTrees';
 import type { LangAddon } from '../data/langAddonsCatalog';
 import type { ProgLanguage } from '../data/programmingCurriculum';
+import type { ProjectRoutePlan } from '../data/projectRoutes/types';
+import { RouteFileGraph, RouteMilestones, useProjectRouteState } from './ProjectRouteProgress';
 import { getLanguageFiles, isWorkspaceFile, PROJECT_FILES_CHANGED_EVENT, type ProjectScope } from '../services/projectFilesStore';
 import { normalizeProjectScope } from '../services/projectStorageScope';
 import type { CustomPetPreset } from '../services/customPetProjectsStore';
@@ -22,6 +24,8 @@ interface ProjectTreeViewProps {
   selectedTopicId?: string;
   scope?: ProjectScope;
   customPreset?: CustomPetPreset | null;
+  route?: ProjectRoutePlan;
+  onOpenRouteCheckpoint?: (checkpointId: string) => void;
 }
 
 function FileIcon({
@@ -37,7 +41,26 @@ function FileIcon({
   return <FileCode2 size={14} color={accentColor ?? 'var(--accent)'} />;
 }
 
-export function ProjectTreeView({
+export function ProjectTreeView(props:ProjectTreeViewProps) {
+  const resolved=normalizeProjectScope(props.language.id,props.scope);
+  if(props.route){
+    if(props.route.langId!==props.language.id||props.route.projectId!==resolved.projectId)
+      return <div className="card-subtle" role="alert">Маршрут не соответствует выбранному проекту.</div>;
+    return <ProjectRouteTree key={JSON.stringify([resolved.learnerScope,resolved.projectId,props.language.id])}
+      {...props} route={props.route} scope={resolved}/>;
+  }
+  return <LegacyProjectTreeView {...props}/>;
+}
+function ProjectRouteTree({route,scope,onOpenRouteCheckpoint,onSelectTopic,selectedTopicId}:ProjectTreeViewProps&{route:ProjectRoutePlan;scope:ProjectScope}){
+  const state=useProjectRouteState(route,scope);
+  const onOpen=onOpenRouteCheckpoint??(onSelectTopic?(id:string)=>{const topic=route.milestones.find(m=>m.id===id)?.topicIds[0];if(topic)onSelectTopic(topic);}:undefined);
+  const selectedPath=route.milestones.find(stage=>stage.topicIds.includes(selectedTopicId??''))?.path;
+  return <div className="card-subtle project-tree route-project-tree" data-testid="route-project-tree">
+    <RouteFileGraph plan={route} state={state} selectedPath={selectedPath} onOpen={onOpen}/>
+    <details><summary>Контрольные этапы</summary><RouteMilestones plan={route} state={state} onOpen={onOpen} compact/></details>
+  </div>;
+}
+function LegacyProjectTreeView({
   language,
   solvedIds,
   addonByTopicId,
