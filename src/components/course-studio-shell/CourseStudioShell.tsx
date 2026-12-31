@@ -54,7 +54,7 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
       <AlertCircle size={16}/> <span>Серверные курсы сейчас недоступны. Локальные черновики работают.</span>
       <button type="button" className="btn btn-secondary btn-sm" onClick={()=>void studio.refreshMine()}><RefreshCw size={13}/> Повторить</button>
     </div>}
-    {studio.notice&&<div role="status" data-testid="studio-notice" className="card-subtle" style={{padding:12,fontSize:13.5,lineHeight:1.55,overflowWrap:'anywhere'}}>{studio.notice}</div>}
+    {studio.notice&&<div role="status" data-testid="studio-notice" className="card-subtle studio-shell-notice" style={{padding:12,fontSize:13.5,lineHeight:1.55,overflowWrap:'anywhere'}}><span key={studio.notice}>{studio.notice}</span></div>}
     {studio.localProblem&&<div role="alert" className="card-subtle" style={{borderColor:'var(--danger-border)',background:'var(--danger-soft)',lineHeight:1.5,fontSize:13.5}}>{studio.localProblem} <button type="button" className="btn btn-secondary btn-sm" onClick={()=>studio.reloadLocal()}>Открыть последнюю локальную редакцию</button></div>}
     {editing ? <section data-testid="studio-editor" className="studio-author-workspace">
       <div className="card studio-author-header">
@@ -67,7 +67,7 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
         </div>
         <div className="studio-author-identity"><div className="course-intro-icon"><BookOpen size={22}/></div><div><span className="course-eyebrow">Рабочая редакция</span><h2>{editing.course.title.trim()||'Новый курс'}</h2><p>Модулей: {editing.course.modules.length} · шагов: {countCourseSteps(editing.course)}</p></div></div>
         <div className="studio-save-state" aria-live="polite">
-          {studio.localProblem?<AlertCircle size={14}/>:<CheckCircle2 size={14} color="var(--success)"/>}
+          {studio.localProblem?<AlertCircle key="error" className="studio-save-icon" size={14}/>:<CheckCircle2 key="saved" className="studio-save-icon is-saved" size={14} color="var(--success)"/>}
           {studio.localProblem?'Локальная запись не подтверждена':`Локальное автосохранение: ${new Date(editing.savedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`}
           {editing.baseRevision>0&&<span className="badge mono">Серверная ревизия {editing.baseRevision}</span>}
         </div>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Calculator,
@@ -87,10 +87,56 @@ function loadLastRoute(): RouteId {
   return 'overview';
 }
 
+// Closing overlays are only a short visual afterimage. Focus, pointer events,
+// and the caller's action are released immediately, independent of animation.
+const OVERLAY_EXIT_MS = 200;
+function useOverlayMotion() {
+  type Phase = 'closed' | 'open' | 'closing';
+  const [state, setState] = useState<{phase: Phase; cycle: number}>({ phase: 'closed', cycle: 0 });
+  const phase = useRef<Phase>('closed');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeImmediately = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    phase.current = 'closed';
+    setState(prev => ({ ...prev, phase: 'closed' }));
+  }, []);
+  const setOpen = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof value === 'function' ? value(phase.current === 'open') : value;
+    if (next === (phase.current === 'open')) return;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    if (next) {
+      phase.current = 'open';
+      setState(prev => ({ phase: 'open', cycle: prev.cycle + 1 }));
+    } else if (document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      closeImmediately();
+    } else {
+      phase.current = 'closing';
+      setState(prev => ({ ...prev, phase: 'closing' }));
+      timer.current = setTimeout(closeImmediately, OVERLAY_EXIT_MS);
+    }
+  }, [closeImmediately]);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => {
+      if (phase.current === 'closing' && (document.hidden || preference.matches)) closeImmediately();
+    };
+    document.addEventListener('visibilitychange', onChange);
+    preference.addEventListener('change', onChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onChange);
+      preference.removeEventListener('change', onChange);
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, [closeImmediately]);
+  return { ...state, open: state.phase === 'open', present: state.phase !== 'closed', setOpen };
+}
+
 function PageLoader() {
   return (
-    <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 56, color: 'var(--text-secondary)' }}>
-      <Loader2 size={22} className="spin" /> Загрузка раздела…
+    <div className="card page-loader" role="status" aria-live="polite">
+      <Loader2 size={22} className="spin" aria-hidden="true" /> Загрузка раздела…
     </div>
   );
 }
@@ -110,8 +156,10 @@ export function App() {
   }, []);
   const [data, setData] = useState<AppDataState>(() => loadState());
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const authOverlay = useOverlayMotion();
+  const paletteOverlay = useOverlayMotion();
+  const { open: authOpen, setOpen: setAuthOpen } = authOverlay;
+  const { open: paletteOpen, setOpen: setPaletteOpen } = paletteOverlay;
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
     try {
       const saved=window.localStorage.getItem(SIDEBAR_PIN_KEY);
@@ -121,7 +169,10 @@ export function App() {
     }
   });
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; id: number } | null>(null);
+  const toastId = useRef(0);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (toastTimer.current !== null) clearTimeout(toastTimer.current); }, []);
   const [requestedLearningSection, setRequestedLearningSection] =
     useState<LearningSectionId | null>(null);
   const [requestedAssistantSection, setRequestedAssistantSection] =
@@ -210,12 +261,15 @@ export function App() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [authOpen]);
+  }, [authOpen, setPaletteOpen]);
 
   function showToast(message: string) {
-    setToast(message);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === message ? null : prev));
+    if (toastTimer.current !== null) clearTimeout(toastTimer.current);
+    const id = ++toastId.current;
+    setToast({ message, id });
+    toastTimer.current = setTimeout(() => {
+      setToast(prev => prev?.id === id ? null : prev);
+      toastTimer.current = null;
     }, 2800);
   }
 
@@ -243,7 +297,7 @@ export function App() {
         ...prev,
         [targetRoute]: (prev[targetRoute] ?? 0) + 1,
       }));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       return;
     }
     setRoute(targetRoute);
@@ -627,6 +681,8 @@ export function App() {
         </header>
 
         <main id="main-content" tabIndex={-1} aria-label={sectionName} className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
+          <Suspense fallback={<PageLoader />}>
+            <div className="route-scene">
           {route === 'overview' && (
             <OverviewPage
               data={data}
@@ -635,7 +691,6 @@ export function App() {
             />
           )}
 
-          <Suspense fallback={<PageLoader />}>
             {route === 'learning' && (
               <LearningPage
                 egeSolved={data.egeSolved}
@@ -751,6 +806,7 @@ export function App() {
                 onToast={showToast}
               />
             )}
+            </div>
           </Suspense>
         </main>
       </div>
@@ -771,14 +827,18 @@ export function App() {
         ))}
       </nav>
 
-      {paletteOpen && <CommandPalette
+      {paletteOverlay.present && <CommandPalette
+        key={paletteOverlay.cycle}
+        closing={paletteOverlay.phase === 'closing'}
         open={paletteOpen}
         sidebarPinned={sidebarPinned}
         onClose={() => setPaletteOpen(false)}
         onSelect={handlePaletteSelect}
       />}
 
-      {authOpen && <AuthModal
+      {authOverlay.present && <AuthModal
+        key={authOverlay.cycle}
+        closing={authOverlay.phase === 'closing'}
         open={authOpen}
         defaultColor={data.avatarColor}
         onClose={() => setAuthOpen(false)}
@@ -786,8 +846,8 @@ export function App() {
       />}
 
       {toast && (
-        <div className="toast" role="status">
-          {toast}
+        <div className="toast" role="status" key={toast.id}>
+          {toast.message}
         </div>
       )}
     </div>

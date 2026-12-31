@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CalendarClock, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 import { getAuthHeaders } from '../services/authApi';
 import { buildVoronoiCloudMap } from '../services/voronoiCloudEngine';
+import { mountCloudWaterMotion } from '../services/cloudWaterMotion';
+import { WATER_MAX_WAVES } from '../services/cloudWaterGeometry';
+import './cloudMapMotion.css';
 
 export interface ServerDemandPayload {
   days: number;
@@ -208,6 +211,8 @@ export function CourseCloudMap({
 }: CourseCloudMapProps) {
   const isDark=useIsDarkTheme(), isMobile=useIsMobileMap();
   const orientation=isMobile?'portrait':'landscape';
+  const svgRef=useRef<SVGSVGElement>(null);
+  const svgId='course-water-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
   const [snapshot,setSnapshot]=useState<CloudMapSnapshot|null>(null);
   const [rebuilding,setRebuilding]=useState(false);
 
@@ -243,6 +248,10 @@ export function CourseCloudMap({
     return [dom.category,combined??dom.demand3m+server+Math.round(local*0.25)];
   })));
   const layout=useMemo(()=>buildVoronoiCloudMap(JSON.parse(demandKey) as Record<string,number>,orientation,false),[demandKey,orientation]);
+  useEffect(()=>{
+    const svg=svgRef.current;
+    return svg?mountCloudWaterMotion(svg,layout):undefined;
+  },[layout]);
   const filterActive=Boolean(searchQuery.trim()||selectedCategory!=='Все'||selectedSubId||selectedKeyword||selectedLevel!=='ALL'||selectedStepType!=='ALL');
   const matchingCategories=new Set(matchingCourses.map(c=>c.category));
   const selectedDomain=CLOUD_DOMAINS.find(d=>d.category===selectedCategory);
@@ -268,25 +277,60 @@ export function CourseCloudMap({
       </div>
     </header>
     <div style={{padding:'12px 16px 0',color:'var(--text-secondary)',fontSize:12.5,lineHeight:1.55}}>
-      Нажмите на направление или выберите его в списке. Размер области отражает оценку спроса.
+      Нажмите на область или выберите направление в списке. Размер области отражает оценку спроса.
+      <span className="cloud-water-hint"> На компьютере карта отзывается мягкой волной на движение курсора.</span>
       {filterActive&&<span className="badge" style={{marginLeft:6}}>{matchingCourses.length} по фильтрам</span>}
     </div>
-    <div style={{padding:'10px 12px',background:'var(--surface-subtle)',margin:'12px 16px',borderRadius:'var(--radius-md)',display:'flex',justifyContent:'center'}}>
-      <svg viewBox={'0 0 '+layout.width+' '+layout.height} width="100%" aria-hidden="true" focusable="false"
-        data-testid="cloud-map-geometry" style={{display:'block',maxWidth:isMobile?480:undefined,userSelect:'none',touchAction:'manipulation'}}>
-        {layout.cells.map(cell=>{
+    <div className="cloud-water-surface">
+      <svg ref={svgRef} viewBox={'0 0 '+layout.width+' '+layout.height} width="100%" aria-hidden="true" focusable="false"
+        className="cloud-water-svg" data-testid="cloud-map-geometry" data-water-active="false"
+        style={{display:'block',maxWidth:isMobile?480:undefined,userSelect:'none',touchAction:'manipulation'}}>
+        <defs>
+          {layout.cells.map((cell,i)=>{
+            const style=DOMAIN_STYLES[cell.category]??DOMAIN_STYLES.Программирование;
+            return <linearGradient key={cell.category} id={svgId+'-tint-'+i} x1="0%" y1="0%" x2="88%" y2="100%">
+              <stop offset="0%" stopColor={isDark?style.subShadesDark[0]:style.subShadesLight[0]}/>
+              <stop offset="62%" stopColor={isDark?style.fillDark:style.fillLight}/>
+              <stop offset="100%" stopColor={isDark?style.subShadesDark[1]:style.subShadesLight[1]}/>
+            </linearGradient>;
+          })}
+          <radialGradient id={svgId+'-shine'}>
+            <stop offset="0%" stopColor={isDark?'#bff8e9':'#ffffff'} stopOpacity={isDark?.23:.55}/>
+            <stop offset="46%" stopColor={isDark?'#9df4dd':'#ffffff'} stopOpacity={isDark?.11:.26}/>
+            <stop offset="85%" stopColor={isDark?'#5edac4':'#d7f0f8'} stopOpacity=".045"/>
+            <stop offset="100%" stopColor={isDark?'#5edac4':'#ffffff'} stopOpacity="0"/>
+          </radialGradient>
+        </defs>
+        {layout.cells.map((cell,index)=>{
           const style=DOMAIN_STYLES[cell.category]??DOMAIN_STYLES.Программирование;
           const active=selectedCategory===cell.category;
           const bright=!filterActive||active||(selectedCategory==='Все'&&matchingCategories.has(cell.category));
           const stroke=isDark?style.strokeDark:style.strokeLight;
-          return <g key={cell.category} onClick={()=>toggleCategory(cell.category)}
+          return <g key={'domain-'+cell.category} data-water-category={cell.category} onClick={()=>toggleCategory(cell.category)}
             className="cloud-map-cell" style={{cursor:'pointer',opacity:bright?1:0.62}}>
-            <path d={cell.softPath} fill={isDark?style.fillDark:style.fillLight} stroke={stroke} strokeWidth={active?3.5:1.4} strokeLinejoin="round"/>
-            <text x={cell.titleX} y={cell.titleY} textAnchor="middle" dominantBaseline="central"
-              fill={isDark?style.textDark:style.textLight} fontSize={cell.titleFont} fontWeight={active?800:700}
-              fontFamily="system-ui,sans-serif" style={{pointerEvents:'none'}}>{cell.shortLabel}</text>
+            <path data-water-path={index} d={cell.softPath} fill={'url(#'+svgId+'-tint-'+index+')'} stroke={stroke} strokeWidth={active?3.5:1.4} strokeLinejoin="round"/>
           </g>;
         })}
+        <g className="cloud-water-effects" aria-hidden="true" pointerEvents="none">
+          <circle data-water-sheen="" cx="0" cy="0" r="1" opacity="0" fill={'url(#'+svgId+'-shine)'} />
+          {Array.from({length:WATER_MAX_WAVES},(_,i)=><g key={i} data-water-ripple={i} opacity="0" fill="none">
+            <circle r="1" stroke={isDark?'#a7f3e8':'#ffffff'} strokeWidth={1.7} strokeOpacity=".85" vectorEffect="non-scaling-stroke"/>
+            <circle r=".94" stroke={isDark?'#5eead4':'#075b59'} strokeWidth={1} strokeOpacity={isDark?.32:.24} vectorEffect="non-scaling-stroke"/>
+          </g>)}
+        </g>
+        {/* Labels remain above the translucent water layer. They follow pressure
+            gently but never lose contrast or intercept pointer input. */}
+        <g pointerEvents="none">
+          {layout.cells.map((cell,index)=>{
+            const style=DOMAIN_STYLES[cell.category]??DOMAIN_STYLES.Программирование;
+            const active=selectedCategory===cell.category;
+            const bright=!filterActive||active||(selectedCategory==='Все'&&matchingCategories.has(cell.category));
+            return <text key={'label-'+cell.category} data-water-category={cell.category} data-water-label={index}
+              x={cell.titleX} y={cell.titleY} textAnchor="middle" dominantBaseline="central"
+              fill={isDark?style.textDark:style.textLight} fontSize={cell.titleFont} fontWeight={active?800:700}
+              fontFamily="system-ui,sans-serif" opacity={bright?1:.62} className="cloud-map-cell">{cell.shortLabel}</text>;
+          })}
+        </g>
       </svg>
     </div>
     <div style={{padding:'0 16px 14px',display:'grid',gap:8}}>

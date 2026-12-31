@@ -20,7 +20,7 @@ export function LanguageSpecialDrill({title,description,items,accentCode,showRea
     </header>
     <div className="lang-control-row" style={{justifyContent:'space-between'}}><span className="badge lang-level">Задание {idx+1}/{items.length}</span><span className="badge">{score} верно из {doneCount}</span></div>
     <div className="progress-track" role="progressbar" aria-label="Ход тренировки" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={items.length}><div className="progress-fill" style={{width:doneCount/items.length*100+'%'}}/></div>
-    <div className="card-subtle lang-vocab-face" style={{minHeight:180,textAlign:'center',display:'grid',justifyItems:'center',gap:8}}>
+    <div key={item.id} className="card-subtle lang-vocab-face lang-study-item" style={{minHeight:180,textAlign:'center',display:'grid',justifyItems:'center',gap:8}}>
       <span className="lang-kicker">{item.prompt}</span>
       <strong className="lang-speech-phrase" lang={accentCode} style={{color:'var(--text)',borderBottom:item.badgeColor?'3px solid '+item.badgeColor:undefined,paddingBottom:item.badgeColor?5:0}}>{item.word}</strong>
       {showReading&&item.reading&&<span className="mono" style={{color:'var(--text-secondary)'}}>{item.reading}</span>}
@@ -36,7 +36,7 @@ export function LanguageSpecialDrill({title,description,items,accentCode,showRea
           style={{fontWeight:650,border:'1px solid '+(picked!==null&&isRight?'var(--success-border)':isPicked?'var(--danger-border)':'var(--border)'),background:picked!==null&&isRight?'var(--success-soft)':isPicked?'var(--danger-soft)':'var(--surface)'}}>{opt}</button>;
       })}
     </div>
-    {picked!==null&&<div className="lang-feedback lang-answer-note" role="status" style={{border:'1px solid '+(correct?'var(--success-border)':'var(--danger-border)'),background:correct?'var(--success-soft)':'var(--danger-soft)',padding:13,borderRadius:12}}>
+    {picked!==null&&<div className="lang-feedback lang-answer-note" data-outcome={correct?'correct':'wrong'} role="status" style={{border:'1px solid '+(correct?'var(--success-border)':'var(--danger-border)'),background:correct?'var(--success-soft)':'var(--danger-soft)',padding:13,borderRadius:12}}>
       <div><strong className="lang-control-row" style={{color:correct?'var(--success)':'var(--danger)'}}>{correct?<CheckCircle2 size={17}/>:<XCircle size={17}/>} {correct?'Верно':'Разберите ответ'}</strong>{item.explanation}</div>
       {!finished&&<button type="button" className="btn btn-primary" onClick={()=>{setPicked(null);setIdx(i=>i+1)}}>Следующее</button>}
     </div>}

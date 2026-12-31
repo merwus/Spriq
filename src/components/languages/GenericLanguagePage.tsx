@@ -1,7 +1,7 @@
 import './languageWorkspace.css';
 import { useDialogFocus } from '../useDialogFocus';
 import { worldMethod } from '../../data/languages/worldMethod.ts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Settings2,
   Sparkles,
+  Square,
   Star,
   Volume2,
   X,
@@ -41,6 +42,7 @@ import {
   speakLangText,
   stopLangSpeech,
 } from '../../services/multiLangSpeech';
+import { getSpeechPlaybackState, subscribeSpeechPlayback } from '../../services/speechPlayback';
 import { LanguageReadingLab } from './LanguageReadingLab';
 import { LanguageSpecialDrill } from './LanguageSpecialDrill';
 import { LanguageWritingLab } from './LanguageWritingLab';
@@ -85,7 +87,7 @@ export function GenericLanguagePage({
   const closePronunciation=()=>{stopLangSpeech();setPronunciationTarget(null);};
   const pronunciationDialog=useDialogFocus(Boolean(pronunciationTarget),closePronunciation);
   function openPronunciation(target:WorldPronunciationTarget){
-    stopLangSpeech();setPronunciationTarget(target);
+    stopLangSpeech();setPlayingDialogueLine(null);setPronunciationTarget(target);
   }
   const [grammarLevel,setGrammarLevel] = useState('ALL');
   const [grammarQuery,setGrammarQuery] = useState('');
@@ -107,6 +109,15 @@ export function GenericLanguagePage({
 
   // Dialogue audio state
   const [activeDlgId, setActiveDlgId] = useState(dialogues[0]?.id ?? '');
+  const [playingDialogueLine,setPlayingDialogueLine]=useState<string|null>(null);
+  const voicePlayback=useSyncExternalStore(subscribeSpeechPlayback,getSpeechPlaybackState,getSpeechPlaybackState);
+  const voiceActive=voicePlayback.phase==='loading'||voicePlayback.phase==='playing';
+  function playDialogueLine(key:string,phrase:string){
+    if(playingDialogueLine===key&&voiceActive){stopLangSpeech();setPlayingDialogueLine(null);return;}
+    setPlayingDialogueLine(key);
+    const clear=()=>setPlayingDialogueLine(old=>old===key?null:old);
+    if(!speakLangText(phrase,progress.accentCode,1,clear,reason=>{clear();onToast?.(reason)}))clear();
+  }
   const [hideDlgText, setHideDlgText] = useState(false);
   const [hideDlgRu, setHideDlgRu] = useState(false);
 
@@ -134,7 +145,7 @@ export function GenericLanguagePage({
   const [feedback, setFeedback] = useState<{ ok: boolean; almost?: boolean; text: string; right: string; mode?:'speech'|'typed'|'skipped' } | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
   const nextExerciseRef=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{stopLangSpeech();return()=>stopLangSpeech();},[tab,practiceTab,practiceLevel,vocabMode,cardIdx,activeDlgId,progress.accentCode]);
+  useEffect(()=>{stopLangSpeech();setPlayingDialogueLine(null);return()=>stopLangSpeech();},[tab,practiceTab,practiceLevel,vocabMode,cardIdx,activeDlgId,progress.accentCode]);
   useEffect(()=>{if(feedback)nextExerciseRef.current?.focus({preventScroll:true});},[feedback]);
 
   useEffect(() => {
@@ -305,7 +316,7 @@ export function GenericLanguagePage({
           <span className="badge mono">{session.idx + 1}/{session.lesson.exercises.length}</span>
         </div>
 
-        <div className="card lang-exercise" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 22px' }}>
+        <div key={curEx.id} className="card lang-exercise" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 22px' }}>
           <div className="lang-control-row"><span className="badge lang-level">{session.unit.level}</span><span className="lang-kicker">{session.lesson.title}</span></div>
           <h2 className="lang-question-title" ref={promptRef} tabIndex={-1}>{curEx.prompt}</h2>
 
@@ -506,7 +517,7 @@ export function GenericLanguagePage({
 
         {feedback ? (
           <div
-            className="card lang-feedback" role="status" aria-live="polite"
+            className="card lang-feedback" data-outcome={feedback.ok?'correct':feedback.mode==='skipped'?'skipped':'wrong'} role="status" aria-live="polite"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -839,12 +850,12 @@ export function GenericLanguagePage({
             const w = cardQueue[cardIdx % cardQueue.length];
             const gInfo = w.gender ? GENDER_COLORS[w.gender] : null;
             return (
-              <div className="card lang-vocab-card lang-vocab-face" style={{ maxWidth: 480, margin: '0 auto', width: '100%', textAlign: 'center', padding: '28px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="card lang-vocab-card lang-vocab-face" data-revealed={cardFlipped} style={{ maxWidth: 480, margin: '0 auto', width: '100%', textAlign: 'center', padding: '28px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)' }}>
                   <span className="badge mono lang-level">{w.level}{gInfo?' · '+gInfo.label:''}</span>
                   <span>{dueOnly ? 'Осталось: ' + cardQueue.length : ((cardIdx % cardQueue.length) + 1) + ' / ' + cardQueue.length}</span>
                 </div>
-                <div className="lang-word-title" lang={meta.id} style={{ fontSize: 32, fontWeight: 800 }}>
+                <div key={w.id} className="lang-word-title" lang={meta.id} style={{ fontSize: 32, fontWeight: 800 }}>
                   {w.article && (
                     <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 22, marginRight: 6 }}>
                       {w.article}
@@ -865,6 +876,7 @@ export function GenericLanguagePage({
                   </button>
                 ) : (
                   <>
+                    <div className="lang-vocab-reveal">
                     <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{w.ru}</div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{w.example}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{w.exampleRu}</div>
@@ -874,6 +886,7 @@ export function GenericLanguagePage({
                         {w.radical && <span className="badge">Ключ: {w.radical}</span>}
                       </div>
                     )}
+                    </div>
                     <div className="lang-review-grid" style={{ marginTop: 6 }}>
                       {([['Снова', 1], ['Трудно', 2], ['Хорошо', 3], ['Легко', 4]] as const).map(([lbl, q]) => (
                         <button
@@ -897,7 +910,7 @@ export function GenericLanguagePage({
           })() : (
             <>
             <div className="lang-control-row" style={{fontSize:13,color:'var(--text-secondary)',justifyContent:'space-between'}}><span>Найдено: <strong>{filteredVocab.length}</strong> · {vocab.length} всего</span><span>Страница {safeVocabPage+1} / {vocabPages}</span></div>
-            {!filteredVocab.length?<div className="lang-empty"><p>По выбранным условиям слов нет.</p><button className="btn btn-secondary" type="button" onClick={()=>{setVocabQuery('');setVocabTopic('ALL');setVocabLevel('ALL');setVocabPage(0);}}>Сбросить фильтры</button></div>:<div className="lang-vocab-grid">
+            {!filteredVocab.length?<div className="lang-empty"><p>По выбранным условиям слов нет.</p><button className="btn btn-secondary" type="button" onClick={()=>{setVocabQuery('');setVocabTopic('ALL');setVocabLevel('ALL');setVocabPage(0);}}>Сбросить фильтры</button></div>:<div key={vocabLevel+':'+vocabTopic+':'+safeVocabPage} className="lang-vocab-grid">
               {shownVocab.map((w) => {
                 const gInfo = w.gender ? GENDER_COLORS[w.gender] : null;
                 return (
@@ -1035,22 +1048,26 @@ export function GenericLanguagePage({
               </div>
               <p style={{margin: 0,color:'var(--text-secondary)',lineHeight:1.55}}>{activeDlg.situation}</p>
               {activeDlg.keyPhrases.length>0&&<div className="lang-glossary"><strong>Опорные фразы</strong>{activeDlg.keyPhrases.map(p=><span className="badge" key={p.text}><span lang={meta.id}>{p.text}</span> · {p.ru}<WorldPronunciationButton iconOnly label={p.text} onClick={()=>openPronunciation({text:p.text,reading:progress.showReading?p.reading:undefined,ru:p.ru,label:'Опорная фраза'})}/></span>)}</div>}
-              {activeDlg.lines.map((ln, i) => (
-                <div key={i} className="card-subtle lang-dialogue-turn" data-speaker={ln.speaker} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+              <div key={activeDlg.id} className="lang-dialogue-list lang-study-item">
+              {activeDlg.lines.map((ln, i) => {
+                const lineKey=activeDlg.id+':'+i;
+                const lineActive=voiceActive&&playingDialogueLine===lineKey;
+                return <div key={i} className="card-subtle lang-dialogue-turn" data-speaker={ln.speaker} data-active={lineActive} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
                   <div>
-                    <div className="lang-role">{ln.name}</div>
+                    <div className="lang-role">{ln.name}{lineActive&&<span className="lang-play-mark" style={{marginInlineStart:8}}> · {voicePlayback.phase==='loading'?'Загрузка':'Звучит'}</span>}</div>
                     {!hideDlgText && <div className="lang-reply" lang={meta.id}>{ln.text}</div>}
                     {!hideDlgText && progress.showReading && ln.reading && (
                       <div className="mono" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{ln.reading}</div>
                     )}
-                    {!hideDlgRu && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>{ln.ru}</div>}
+                    {!hideDlgRu && <div className="lang-translation-inline" style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>{ln.ru}</div>}
                   </div>
                   <div className="lang-word-actions">
-                    <button type="button" aria-label={hideDlgText?'Озвучить реплику '+(i+1):'Озвучить: '+ln.text} className="btn btn-ghost btn-sm" onClick={() => speakLangText(ln.text, progress.accentCode, 1)}><Volume2 size={16}/></button>
+                    <button type="button" aria-label={lineActive?'Остановить озвучку реплики '+(i+1):hideDlgText?'Озвучить реплику '+(i+1):'Озвучить: '+ln.text} className="btn btn-ghost btn-sm" onClick={() => playDialogueLine(lineKey,ln.text)}>{lineActive?<Square size={16}/>:<Volume2 size={16}/>}</button>
                     <WorldPronunciationButton iconOnly label={`реплика ${i+1}`} onClick={()=>openPronunciation({text:ln.text,reading:progress.showReading?ln.reading:undefined,ru:ln.ru,label:'Реплика диалога'})}/>
                   </div>
-                </div>
-              ))}
+                </div>;
+              })}
+              </div>
             </div>
           )}
         </div>

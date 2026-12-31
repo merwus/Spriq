@@ -65,7 +65,7 @@ export function PetProjectChatModal({
   }, [initialPreset, open]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    chatEndRef.current?.scrollIntoView({ behavior: document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
   }, [draft.messages.length, sending]);
 
   if (!open) return null;

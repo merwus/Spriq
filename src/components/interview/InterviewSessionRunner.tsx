@@ -181,7 +181,7 @@ export function InterviewSessionRunner({
     const missed = queue.filter((qq) => !results[qq.id]);
 
     return (
-      <div className="card" style={{ maxWidth: 600, margin: '18px auto', textAlign: 'center', padding: '34px 24px', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+      <div className="card tools-feedback" style={{ maxWidth: 600, margin: '18px auto', textAlign: 'center', padding: '34px 24px', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
         <Award size={42} color={pct >= 70 ? 'var(--success)' : 'var(--warning)'} />
         <span className="badge badge-accent">{track.title}</span>
         <h2 style={{ margin: 0, fontSize: 24 }}>Результат тренировки: {pct}%</h2>
@@ -223,14 +223,14 @@ export function InterviewSessionRunner({
         <button type="button" className="btn btn-ghost btn-sm" onClick={onExit} aria-label="Выйти">
           <X size={20} />
         </button>
-        <div className="progress-track" style={{ flex: 1, height: 8 }}>
-          <div style={{ height: '100%', width: `${Math.max(5, pct)}%`, background: 'var(--accent)', borderRadius: 999 }} />
+        <div className="progress-track tools-progress" style={{ flex: 1, height: 8 }}>
+          <div className="tools-progress-fill" style={{ transform: `scaleX(${Math.max(5, pct)/100})`, background: 'var(--accent)' }} />
         </div>
         <span className="badge mono">{idx + 1} / {queue.length}</span>
       </div>
 
       {/* Карточка вопроса */}
-      <div className="card tools-interview-question" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '22px 24px' }}>
+      <div key={q.id} className="card tools-interview-question" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '22px 24px' }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <span className="badge badge-accent mono">
             {TYPE_LABELS[q.type]}
@@ -493,7 +493,8 @@ export function InterviewSessionRunner({
       {/* Обратная связь / Кнопка проверки */}
       {feedback ? (
         <div
-          className="card"
+          className="card tools-feedback"
+          data-feedback={feedback.ok?'correct':'incorrect'}
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -506,7 +507,7 @@ export function InterviewSessionRunner({
         >
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: feedback.ok ? 'var(--success)' : 'var(--danger)', marginBottom: 3 }}>
-              {feedback.ok ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+              {feedback.ok ? <CheckCircle2 className="tools-feedback-icon" size={18} /> : <XCircle className="tools-feedback-icon" size={18} />}
               {feedback.ok ? 'Зачтено!' : 'Нужно доработать'}
             </div>
             <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>{feedback.note}</div>

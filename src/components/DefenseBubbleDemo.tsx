@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMotionEnvironment } from './useMotionEnvironment';
 import {
   CheckCircle2,
@@ -222,6 +222,29 @@ export function DefenseBubbleDemo({
   }
 
   const curStep = steps[stepIdx] ?? steps[0];
+  // FLIP for the bars that genuinely change positions. Values and algorithm
+  // steps are never interpolated; the motion simply carries each value to its new slot.
+  const barNodes=useRef(new Map<number,HTMLDivElement>());
+  const barLayout=useRef<{width:number;left:Map<number,number>}>({width:0,left:new Map()});
+  useLayoutEffect(()=>{
+    const width=previewRef.current?.getBoundingClientRect().width??0;
+    const next=new Map<number,number>();
+    const previous=barLayout.current;
+    const animations:Animation[]=[];
+    const styles=getComputedStyle(document.documentElement);
+    const raw=styles.getPropertyValue('--motion-state').trim();
+    const duration=raw.endsWith('ms')?parseFloat(raw):raw.endsWith('s')?parseFloat(raw)*1000:200;
+    const easing=styles.getPropertyValue('--motion-ease').trim()||'cubic-bezier(.2,.8,.2,1)';
+    for(const [value,node] of barNodes.current){
+      const left=node.getBoundingClientRect().left;next.set(value,left);
+      const old=previous.left.get(value);
+      if(visible&&!reduced&&Math.abs(width-previous.width)<1&&old!==undefined&&Math.abs(old-left)>1&&typeof node.animate==='function'){
+        animations.push(node.animate([{transform:`translateX(${old-left}px)`},{transform:'translateX(0px)'}],{duration:Number.isFinite(duration)?duration:200,easing}));
+      }
+    }
+    barLayout.current={width,left:next};
+    return()=>animations.forEach(animation=>animation.cancel());
+  },[curStep.arr,reduced,visible]);
 
   // Разбор примеров вопросов по запросу ученика
   const [qaIdx, setQaIdx] = useState(0);
@@ -359,7 +382,9 @@ export function DefenseBubbleDemo({
 
             return (
               <div
-                key={idx}
+                key={val}
+                ref={node=>{if(node)barNodes.current.set(val,node);else barNodes.current.delete(val);}}
+                data-sort-value={val}
                 style={{
                   flex: 1,
                   display: 'flex',
@@ -421,18 +446,17 @@ export function DefenseBubbleDemo({
         </div>
 
         {/* Вопрос целиком, без декоративной печати */}
-        <div style={{ fontSize: 13, fontWeight: 700, minHeight: 20, lineHeight: 1.3 }}>
+        <div key={'question_'+qaIdx} className="tools-reveal" style={{ fontSize: 13, fontWeight: 700, minHeight: 20, lineHeight: 1.3 }}>
           <span>{curQa.q}</span>
         </div>
 
         {/* Варианты ответа — компактная сетка 2×2 */}
         {(
-          <div
+          <div key={'options_'+qaIdx} className="tools-reveal"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 5,
-              animation: 'none',
             }}
           >
             {curQa.options.map((opt, idx) => {
@@ -465,7 +489,7 @@ export function DefenseBubbleDemo({
                         ? 'var(--danger-soft)'
                         : 'var(--surface-subtle)',
                     fontWeight: isCorrect || isWrongPicked ? 600 : 400,
-                    transition: 'none',
+                    transition: 'background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease',
                   }}
                 >
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -489,7 +513,7 @@ export function DefenseBubbleDemo({
         </div>
         {/* Компактное пояснение */}
         {qaPhase === 'answered' && (
-          <div
+          <div className="tools-reveal"
             style={{
               padding: '5px 9px',
               borderRadius: 'var(--radius-sm)',
@@ -498,7 +522,6 @@ export function DefenseBubbleDemo({
               fontSize: 11,
               lineHeight: 1.35,
               color: 'var(--text)',
-              animation: 'none',
             }}
           >
             <strong>{isCorrectDemo ? 'Верно: ' : 'Неверно: '}</strong>

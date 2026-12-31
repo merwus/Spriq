@@ -5,6 +5,7 @@ import { COURSE_LIMITS,createCourseModule,createCourseStep,duplicateCourseModule
 import { uploadCourseAsset, listCourseAssets, type CourseAsset } from '../../services/courseAssetsApi';
 import { Field,IconButton,Lines,NumberField,SelectField } from './CourseFields';
 import { CourseStepEditor } from './CourseStepEditor';
+import { useStudioTreeMotion } from './useStudioTreeMotion';
 import './courseStudio.css';
 
 export interface CourseStudioEditorProps {
@@ -35,6 +36,9 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
   useLayoutEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   useLayoutEffect(()=>{latest.current=course;blocked.current=readOnly;change.current=onChange;},[course,readOnly,onChange]);
   const drag=useRef<DragPayload|null>(null);
+  const [dragging,setDragging]=useState<string|null>(null);
+  const [dropTarget,setDropTarget]=useState<string|null>(null);
+  const {rootRef,snapshotRows}=useStudioTreeMotion(course.modules);
   const workpane=useRef<HTMLElement>(null);
   const mounted=useRef(false);
   useEffect(()=>{
@@ -51,7 +55,7 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
   const stepsCount=countCourseSteps(course);
   function commit(next:CustomCourse,message?:string,structural=false){
     if(readOnly||next===course)return;
-    if(structural)setHistory(prev=>[...prev.slice(-9),course]);
+    if(structural){snapshotRows();setHistory(prev=>[...prev.slice(-9),course]);}
     else if(history.length)setHistory([]); // never undo structure over subsequent text edits
     onChange(next);if(message)setNotice(message);
   }
@@ -139,15 +143,25 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
   }
   function startDrag(e:React.DragEvent,payload:DragPayload){
     if(readOnly)return;
-    drag.current=payload;e.dataTransfer.setData('text/plain',payload.id);e.dataTransfer.effectAllowed='move';
+    drag.current=payload;setDragging(payload.kind+':'+payload.id);setDropTarget(null);e.dataTransfer.setData('text/plain',payload.id);e.dataTransfer.effectAllowed='move';
+  }
+  function finishDrag(){drag.current=null;setDragging(null);setDropTarget(null);}
+  function highlightDrop(e:React.DragEvent,targetId:string,valid:boolean){
+    if(!valid||!drag.current||readOnly)return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';
+    setDropTarget(prev=>prev===targetId?prev:targetId);
+  }
+  function leaveDrop(e:React.DragEvent,targetId:string){
+    if(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget))return;
+    setDropTarget(prev=>prev===targetId?null:prev);
   }
   function dropModule(e:React.DragEvent,id:string){
-    e.preventDefault();e.stopPropagation();const d=drag.current;drag.current=null;if(!d||readOnly)return;
+    e.preventDefault();e.stopPropagation();const d=drag.current;finishDrag();if(!d||readOnly)return;
     if(d.kind==='module')moveModule(course.modules.findIndex(x=>x.id===d.id),course.modules.findIndex(x=>x.id===id));
     else if(d.moduleId!==id){const next=moveCourseSteps(course,d.moduleId,id,[d.id]);commit(next,'Шаг перенесён.',true);select({moduleId:id,stepId:d.id});}
   }
   function dropStep(e:React.DragEvent,m:CustomCourseModule,sid:string){
-    e.preventDefault();e.stopPropagation();const d=drag.current;drag.current=null;if(!d||d.kind!=='step'||readOnly)return;
+    e.preventDefault();e.stopPropagation();const d=drag.current;finishDrag();if(!d||d.kind!=='step'||readOnly)return;
     if(d.moduleId===m.id)reorderSteps(m,m.steps.findIndex(s=>s.id===d.id),m.steps.findIndex(s=>s.id===sid));
     else{const moved=moveCourseSteps(course,d.moduleId,m.id,[d.id]);const dest=moved.modules.find(x=>x.id===m.id);
       if(!dest||moved===course)return;
@@ -155,23 +169,23 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
       commit({...moved,modules:moved.modules.map(x=>x.id===m.id?{...x,steps}:x)},'Шаг перенесён.',true);select({moduleId:m.id,stepId:d.id});
     }
   }
-  return <section className="course-studio">
+  return <section ref={rootRef} className="course-studio">
     <header className="card studio-heading">
       <div><small className="studio-eyebrow">Редактор программы</small><h2>Содержание программы</h2><p>Модулей: {course.modules.length} · шагов: {stepsCount} {course.estimatedMinutes?'· '+course.estimatedMinutes+' мин':''}</p></div>
-      <div className="studio-actions"><span className={'badge '+(errors.length?'badge-warning':'badge-success')}>{errors.length?'Требуется заполнить: '+errors.length:'Готово к публикации'}</span>
+      <div className="studio-actions"><span key={errors.length?'pending':'ready'} className={'badge studio-ready-state '+(errors.length?'badge-warning':'badge-success')}>{errors.length?'Требуется заполнить: '+errors.length:'Готово к публикации'}</span>
         <button type="button" className="btn btn-secondary" data-testid="builder-preview" disabled={stepsCount===0} onClick={onPreview}><Eye size={16}/> Вид ученика</button>
       </div>
     </header>
-    <div role="status" className="studio-notice">{notice||'Перемещайте модули и шаги мышью или кнопками со стрелками. Черновики можно редактировать до публикации.'}</div>
+    <div role="status" className="studio-notice"><span key={notice} className="studio-notice-message">{notice||'Перемещайте модули и шаги мышью или кнопками со стрелками. Черновики можно редактировать до публикации.'}</span></div>
     <fieldset disabled={readOnly} className="studio-fieldset">
       <div className="studio-layout">
         <aside className="card studio-outline">
           <div className="studio-outline-head"><strong>Содержание</strong><span className="badge">{course.modules.length}/40</span></div>
           <button type="button" className={'studio-outline-select '+(!mod?'is-selected':'')} onClick={()=>select({})}><FileText size={16}/> О программе</button>
           {course.modules.map((m,i)=>{
-            const issueCount=errors.filter(x=>x.moduleId===m.id).length;return <div key={m.id} className="studio-module-row" onDragOver={e=>{if(drag.current)e.preventDefault();}} onDrop={e=>dropModule(e,m.id)}>
+            const issueCount=errors.filter(x=>x.moduleId===m.id).length;return <div key={m.id} className="studio-module-row" data-motion-row-id={'module:'+m.id} data-dragging={dragging==='module:'+m.id||undefined} data-drop-target={dropTarget==='module:'+m.id||undefined} onDragOver={e=>highlightDrop(e,'module:'+m.id,!!drag.current&&(drag.current.kind==='module'?drag.current.id!==m.id:drag.current.moduleId!==m.id))} onDragLeave={e=>leaveDrop(e,'module:'+m.id)} onDrop={e=>dropModule(e,m.id)}>
               <div className="studio-outline-row">
-                <button className="studio-handle" type="button" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'module',id:m.id})} onDragEnd={()=>drag.current=null} title="Перетащить модуль" aria-label="Ручка переноса модуля"><GripVertical size={18}/></button>
+                <button className="studio-handle" type="button" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'module',id:m.id})} onDragEnd={finishDrag} title="Перетащить модуль" aria-label="Ручка переноса модуля"><GripVertical size={18}/></button>
                 <button type="button" data-testid="module-row" aria-pressed={mod?.id===m.id} className={'studio-outline-select '+(mod?.id===m.id&&!step?'is-selected':'')} onClick={()=>select({moduleId:m.id})}><span>{i+1}. {m.title||'Без названия'}</span><small>Шагов: {m.steps.length} {issueCount?'· ⚠ '+issueCount:'· ✓'}</small></button>
               </div>
               <div className="studio-mini-actions">
@@ -186,7 +200,7 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
           <button type="button" className="btn btn-ghost btn-sm" data-testid="add-template-module" disabled={course.modules.length>=COURSE_LIMITS.modules||stepsCount+4>COURSE_LIMITS.steps} onClick={()=>appendModule(true)}><Plus size={15}/> Модуль: теория + тест + проект</button>
           {history.length>0&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
             const last=history.at(-1);if(!last)return;
-            onChange({...course,modules:last.modules});setHistory(prev=>prev.slice(0,-1));setNotice('Предыдущее изменение структуры отменено.');select({});
+            snapshotRows();onChange({...course,modules:last.modules});setHistory(prev=>prev.slice(0,-1));setNotice('Предыдущее изменение структуры отменено.');select({});
           }}><Undo2 size={15}/> Отменить структуру</button>}
         </aside>
         <section ref={workpane} className="card studio-workpane" aria-label="Редактирование программы">
@@ -207,7 +221,7 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
           <button type="button" className="btn btn-primary" onClick={()=>course.modules.length?select({moduleId:course.modules[0].id}):appendModule()}><BookOpen size={16}/> Перейти к содержанию</button>
         </div>:<>
           <div className="studio-toolbar"><span className="badge">Модуль {course.modules.indexOf(mod)+1} / {course.modules.length}</span><button type="button" className="btn btn-ghost btn-sm" onClick={()=>select({})}>О программе</button></div>
-          <div className="studio-fields">
+          <div key={mod.id} className="studio-fields studio-module-fields">
             <Field label="Название модуля" testId="module-title" value={mod.title} maxLength={140} onChange={title=>patchModule(mod.id,{title})}/>
             <Field label="Учебная цель модуля" testId="module-goal" area value={mod.goal??''} onChange={goal=>patchModule(mod.id,{goal})}/>
           </div>
@@ -215,9 +229,9 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
           <Field label="Фильтр по шагам" value={filter} onChange={setFilter} placeholder="Поиск в модуле" testId="step-filter"/>
           <div className="studio-step-list">
             {!mod.steps.length&&<p className="studio-muted">Пока пусто. Добавьте первый шаг из каталога ниже.</p>}
-            {mod.steps.map((s,i)=>({s,i})).filter(({s})=>!filter||s.title.toLowerCase().includes(filter.toLowerCase())||STEP_TYPE_META[s.type]?.label.toLowerCase().includes(filter.toLowerCase())).map(({s,i})=><div key={s.id} className={'studio-step-row '+(step?.id===s.id?'is-selected':'')} onDragOver={e=>{if(drag.current?.kind==='step')e.preventDefault();}} onDrop={e=>dropStep(e,mod,s.id)}>
+            {mod.steps.map((s,i)=>({s,i})).filter(({s})=>!filter||s.title.toLowerCase().includes(filter.toLowerCase())||STEP_TYPE_META[s.type]?.label.toLowerCase().includes(filter.toLowerCase())).map(({s,i})=><div key={s.id} className={'studio-step-row '+(step?.id===s.id?'is-selected':'')} data-motion-row-id={'step:'+s.id} data-dragging={dragging==='step:'+s.id||undefined} data-drop-target={dropTarget==='step:'+s.id||undefined} onDragOver={e=>highlightDrop(e,'step:'+s.id,drag.current?.kind==='step'&&drag.current.id!==s.id)} onDragLeave={e=>leaveDrop(e,'step:'+s.id)} onDrop={e=>dropStep(e,mod,s.id)}>
               <div className="studio-outline-row">
-                <button type="button" className="studio-handle" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'step',moduleId:mod.id,id:s.id})} onDragEnd={()=>drag.current=null} aria-label="Ручка переноса шага"><GripVertical size={18}/></button>
+                <button type="button" className="studio-handle" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'step',moduleId:mod.id,id:s.id})} onDragEnd={finishDrag} aria-label="Ручка переноса шага"><GripVertical size={18}/></button>
                 <label className="studio-check"><input type="checkbox" aria-label={'Выбрать шаг '+(i+1)} checked={selectedIds.includes(s.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelectedIds(prev=>checked?[...prev,s.id]:prev.filter(x=>x!==s.id));}}/></label>
                 <button type="button" className="studio-outline-select" data-testid="step-row" aria-pressed={step?.id===s.id} onClick={()=>setPicked({moduleId:mod.id,stepId:s.id})}><span>{i+1}. {s.title||'Без названия'}</span><small>{STEP_TYPE_META[s.type]?.label??s.type} {errors.some(x=>x.stepId===s.id)?'· ⚠':''}</small></button>
               </div>

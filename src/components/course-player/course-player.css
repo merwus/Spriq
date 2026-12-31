@@ -44,3 +44,20 @@
 .cp-draft,.cp-input{padding:10px 12px;border-radius:var(--radius-sm)}
 .cp-reveal summary:focus-visible,.cp-player .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:480px){.cp-preview,.cp-problem,.cp-model,.cp-result,.cp-status,.cp-resource,.cp-reveal,.cp-field{padding:10px}}
+/* Reveal the next action and result without delaying feedback or scrolling. */
+@keyframes coursePositive{from{opacity:.78;transform:scale(.99)}to{opacity:1;transform:scale(1)}}
+@keyframes courseReview{from{opacity:.8;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+.cp-answer-choice,.cp-choice,.cp-check-row,.cp-order-item,.cp-flashcard,.cp-blank-input,.cp-resource,.cp-reveal{transition:border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease)}
+.cp-answer-choice[data-answer-state=correct],.cp-model[data-answer-state=correct],.cp-result[data-result-state=correct],.cp-feedback-good,.cp-completion-pulse,.cp-status{animation:coursePositive var(--motion-state,200ms) var(--motion-ease)}
+.cp-answer-choice[data-answer-state=review],.cp-model[data-answer-state=review],.cp-result[data-result-state=review],.cp-feedback-review,.cp-problem{animation:courseReview var(--motion-state,200ms) var(--motion-ease)}
+.cp-feedback,.cp-reveal[open]>*:not(summary),.cp-flash-face,.cp-order-item{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
+.cp-choice .input,.cp-choice input,.cp-check-row input,.cp-check-row span{transition:opacity var(--motion-feedback,120ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.cp-choice:active:not(:has(input:disabled)),.cp-answer-choice:active,.cp-flashcard:active{transform:scale(.99)}
+.cp-check-row[data-checked=true]{animation:coursePositive var(--motion-feedback,120ms) var(--motion-ease)}
+.cp-result[data-result-state=correct]{border-color:var(--success-border);background:var(--success-soft)}
+.cp-result[data-result-state=review]{border-color:var(--warning-border)}
+@media(prefers-reduced-motion:reduce){
+ .cp-answer-choice,.cp-choice,.cp-check-row,.cp-order-item,.cp-flashcard,.cp-blank-input,.cp-resource,.cp-reveal,.cp-choice input,.cp-check-row input,.cp-check-row span{transition:none!important}
+ .cp-answer-choice,.cp-model,.cp-result,.cp-feedback,.cp-feedback-good,.cp-feedback-review,.cp-completion-pulse,.cp-status,.cp-problem,.cp-reveal[open]>*:not(summary),.cp-flash-face,.cp-order-item,.cp-check-row{animation:none!important}
+ .cp-choice:active,.cp-answer-choice:active,.cp-flashcard:active{transform:none!important}
+}

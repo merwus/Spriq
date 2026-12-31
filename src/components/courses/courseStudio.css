@@ -76,3 +76,26 @@
 @media(max-width:850px){.studio-layout{grid-template-columns:minmax(0,1fr);gap:10px}.studio-outline{position:static;max-height:none;overflow:visible}}
 @media(max-width:480px){.studio-heading{padding:10px}.studio-selected-step{padding:10px;box-shadow:none}.studio-mini-actions .studio-icon{min-width:36px;min-height:36px}.studio-type{min-height:56px}}
 @media(prefers-reduced-motion: reduce){.studio-module-row,.studio-step-row,.studio-type{transition:none}}
+/* Structural motion lives only on rows/steps that the author changes. */
+.studio-module-row,.studio-step-row{position:relative;transition:border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),opacity var(--motion-feedback,120ms) var(--motion-ease)}
+.studio-module-row[data-dragging=true],.studio-step-row[data-dragging=true]{opacity:.55}
+.studio-module-row[data-drop-target=true],.studio-step-row[data-drop-target=true]{border-color:var(--accent);background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
+.studio-module-row[data-drop-target=true]::before,.studio-step-row[data-drop-target=true]::before{content:'';position:absolute;inset:7px auto 7px 2px;width:3px;border-radius:4px;background:var(--accent);animation:spriqReveal var(--motion-feedback,120ms) var(--motion-ease);pointer-events:none}
+.studio-outline-select,.studio-handle,.studio-mini-actions .studio-icon,.studio-type,.studio-issue,.studio-swatches button{transition:background-color var(--motion-feedback,120ms) var(--motion-ease),border-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.studio-handle:active,.studio-mini-actions .studio-icon:active:not(:disabled),.studio-swatches button:active{transform:scale(.92)}
+.studio-type:active:not(:disabled){transform:scale(.99)}
+.studio-module-fields,.studio-selected-step,.studio-step-issues,.studio-notice-message,.studio-ready-state{animation:spriqEnter var(--motion-state,200ms) var(--motion-ease)}
+.studio-ready-state{display:inline-flex}
+.studio-notice-message{display:inline-block}
+.studio-question[open]>*:not(summary),.studio-fields[open]>*:not(summary){animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
+.studio-validation ul{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
+.studio-option-row .input,.studio-field .input{transition:border-color var(--motion-feedback,120ms) var(--motion-ease),background-color var(--motion-feedback,120ms) var(--motion-ease)}
+@media(hover:hover) and (pointer:fine){
+ .studio-type:hover:not(:disabled){transform:translateY(-1px)}
+ .studio-type:active:not(:disabled){transform:scale(.99)}
+}
+@media(prefers-reduced-motion:reduce){
+ .studio-module-row,.studio-step-row,.studio-outline-select,.studio-handle,.studio-mini-actions .studio-icon,.studio-type,.studio-issue,.studio-swatches button,.studio-option-row .input,.studio-field .input{transition:none!important}
+ .studio-module-fields,.studio-selected-step,.studio-step-issues,.studio-ready-state,.studio-notice-message,.studio-question[open]>*:not(summary),.studio-fields[open]>*:not(summary),.studio-validation ul,.studio-module-row::before,.studio-step-row::before{animation:none!important}
+ .studio-type:hover,.studio-type:active,.studio-handle:active,.studio-mini-actions .studio-icon:active,.studio-swatches button:active{transform:none!important}
+}

@@ -1,16 +1,106 @@
-/* A small, predictable motion vocabulary layered after the app's visual tokens. */
-:root {
-  --motion-feedback:120ms;
-  --motion-state:180ms;
-  --motion-ease:cubic-bezier(.2,.8,.2,1);
+/* Shared motion vocabulary: feedback, state changes, panels. No decorative idle clocks.
+   Properties are explicit; the only layout transitions are a user-controlled rail
+   and a fill clamped by its own small track. */
+@keyframes spriqEnter {
+  from { opacity:.72; translate:0 6px; }
+  to { opacity:1; translate:none; }
+}
+@keyframes spriqReveal { from { opacity:.72; } to { opacity:1; } }
+@keyframes spriqConfirm { 0%,100% { scale:1; } 48% { scale:1.035; } }
+@keyframes spriqBackdropIn { from { opacity:0; } to { opacity:1; } }
+@keyframes spriqBackdropOut { from { opacity:1; } to { opacity:0; } }
+@keyframes spriqPanelIn {
+  from { opacity:.96; translate:0 -8px; scale:.985; }
+  to { opacity:1; translate:none; scale:none; }
+}
+@keyframes spriqPanelOut {
+  from { opacity:1; translate:none; scale:none; }
+  to { opacity:0; translate:0 6px; scale:.99; }
 }
 
-/* Never animate layout-driven sidebar/panel geometry or progress width. */
-.sidebar,.main-area,.search-drawer { transition:none; }
-.progress-fill { transition:none; }
-.card-interactive { transition:color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, transform var(--motion-feedback) var(--motion-ease); }
-.segmented-btn { transition:color var(--motion-feedback) ease,background-color var(--motion-feedback) ease; }
-.cloud-map-cell { transition:opacity var(--motion-feedback) ease; }
+/* The suspense content mounts only when ready; the loader never holds up navigation.
+   The route is not a permanent transform containing block for sticky/fixed children. */
+.route-scene { min-width:0; animation:spriqEnter 220ms var(--motion-ease); }
+.route-scene:has([role="dialog"]) { animation:none; }
+.page-loader { display:flex;align-items:center;justify-content:center;gap:10px;padding:56px 16px;color:var(--text-secondary);animation:spriqReveal var(--motion-state) var(--motion-ease); }
+.motion-enter { animation:spriqEnter var(--motion-state) var(--motion-ease); }
+.motion-reveal { animation:spriqReveal var(--motion-state) var(--motion-ease); }
+.motion-confirm { animation:spriqConfirm var(--motion-panel) var(--motion-ease); }
+
+/* Scrollable rail is independent of content until the user explicitly pins it. */
+@media (min-width:961px) {
+  .sidebar { transition:width var(--motion-panel) var(--motion-ease),padding-inline var(--motion-panel) var(--motion-ease),box-shadow var(--motion-state) var(--motion-ease); }
+  .main-area { transition:margin-left var(--motion-panel) var(--motion-ease); }
+  .sidebar .sidebar-label { transition:opacity var(--motion-state) var(--motion-ease); }
+}
+.nav-item,.mobile-nav-btn {
+  transition:background-color var(--motion-state) var(--motion-ease),color var(--motion-state) var(--motion-ease),border-color var(--motion-state),scale var(--motion-feedback) var(--motion-ease),outline-offset var(--motion-feedback) var(--motion-ease);
+}
+.nav-item::before { content:'';position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--accent);opacity:0;scale:1 .38;transition:opacity var(--motion-state),scale var(--motion-state) var(--motion-ease);pointer-events:none; }
+.nav-item.active::before { opacity:1;scale:1 1; }
+.mobile-nav-icon { transition:translate var(--motion-state) var(--motion-ease); }
+.mobile-nav-btn.active .mobile-nav-icon { translate:0 -2px; }
+.nav-item:not(:disabled):active,.mobile-nav-btn:not(:disabled):active { scale:.98; }
+.sync-chip,.profile-chip,.desktop-topbar .search-trigger {
+  transition:background-color var(--motion-feedback),border-color var(--motion-feedback),color var(--motion-feedback),scale var(--motion-feedback) var(--motion-ease);
+}
+.sync-chip:active,.profile-chip:active,.search-trigger:active { scale:.98; }
+
+/* Feedback is local to the control: a faint lift under a pointer and a short press.
+   The keyboard outline is visible immediately (only its offset moves). */
+.btn,.segmented-btn,.breadcrumbs button,.overview-review-link {
+  transition:background-color var(--motion-feedback),border-color var(--motion-feedback),color var(--motion-feedback),opacity var(--motion-feedback),scale var(--motion-feedback) var(--motion-ease),outline-offset var(--motion-feedback) var(--motion-ease);
+}
+.btn:not(:disabled):active,.segmented-btn:not(:disabled):active,.breadcrumbs button:active,.overview-review-link:active { scale:.975; }
+.btn,.segmented-btn,.breadcrumbs button,.nav-item,.mobile-nav-btn { outline-offset:1px; }
+.btn:focus-visible,.segmented-btn:focus-visible,.breadcrumbs button:focus-visible,.nav-item:focus-visible,.mobile-nav-btn:focus-visible { outline-offset:3px; }
+.card-interactive { transition:background-color var(--motion-state),border-color var(--motion-state),color var(--motion-state),transform var(--motion-state) var(--motion-ease),scale var(--motion-feedback) var(--motion-ease),box-shadow var(--motion-state) var(--motion-ease); }
+.card-interactive:hover { transform:none; }
+.card-interactive:not(:disabled):active { scale:.99; }
+@media (hover:hover) and (pointer:fine) {
+  .card-interactive:not(:disabled):hover { transform:translateY(-2px);border-color:var(--accent-border);box-shadow:var(--shadow-sm); }
+  .card-interactive:not(:disabled):active { transform:none; }
+}
+.input,.textarea,.select { transition:border-color var(--motion-feedback),box-shadow var(--motion-state) var(--motion-ease); }
+.defense-slider-thumb { transition:transform var(--motion-panel) var(--motion-ease); }
+.progress-track { contain:layout paint; }
+.progress-fill { max-width:100%;transition:width var(--motion-panel) var(--motion-ease),background-color var(--motion-state); }
+
+/* Contextual movement communicates what is actionable and what changed. */
+.breadcrumbs [aria-current='page'] { animation:spriqReveal var(--motion-state) var(--motion-ease); }
+.overview-continue > svg:last-child,.overview-link > svg,.overview-review-link > svg:last-child { transition:translate var(--motion-state) var(--motion-ease); }
+.overview-link { transition:background-color var(--motion-state),border-color var(--motion-state),scale var(--motion-feedback) var(--motion-ease); }
+.overview-link-icon { transition:background-color var(--motion-state),color var(--motion-state),scale var(--motion-state) var(--motion-ease); }
+.overview-link:active { scale:.985; }
+@media (hover:hover) and (pointer:fine) {
+  .overview-continue:hover > svg:last-child,.overview-link:hover > svg,.overview-review-link:hover > svg:last-child { translate:3px 0; }
+  .overview-link:hover .overview-link-icon { scale:1.045; }
+}
+/* A theme change must not animate all 140 calendar cells. Only the user's
+   hover and selected cell receive local feedback. */
+.overview-day { transition:box-shadow var(--motion-feedback); }
+.overview-day[aria-pressed='true'] { animation:spriqConfirm var(--motion-panel) var(--motion-ease); }
+.overview-day-detail { animation:spriqEnter var(--motion-panel) var(--motion-ease); }
+
+/* In/out motion is presentation only. The React closing state is inert; the dialog
+   role and trapping are removed immediately, not in an animation callback. */
+.search-drawer-catcher,.auth-overlay::before { animation:spriqBackdropIn var(--motion-state) var(--motion-ease); }
+.auth-overlay { isolation:isolate;background:transparent;backdrop-filter:none; }
+.auth-overlay::before { content:'';position:absolute;inset:0;z-index:-1;background:rgba(13,25,22,.58);backdrop-filter:blur(3px);pointer-events:none; }
+.search-drawer,.search-drawer.sidebar-pinned,.auth-panel { animation:spriqPanelIn var(--motion-panel) var(--motion-ease); }
+.search-drawer-catcher.is-closing,.auth-overlay.is-closing::before { animation:spriqBackdropOut var(--motion-state) var(--motion-ease) forwards;pointer-events:none; }
+.auth-overlay.is-closing { pointer-events:none; }
+.search-drawer.is-closing,.auth-overlay.is-closing .auth-panel { animation:spriqPanelOut var(--motion-state) var(--motion-ease) forwards;pointer-events:none; }
+.search-drawer { transition:none; }
+.search-drawer-bar { transition:border-color var(--motion-feedback),box-shadow var(--motion-feedback); }
+.search-drawer-item { transition:background-color var(--motion-state),border-color var(--motion-state),color var(--motion-state); }
+.palette-item-icon { transition:background-color var(--motion-state),color var(--motion-state),scale var(--motion-feedback) var(--motion-ease); }
+.search-drawer-item.active .palette-item-icon { background:var(--surface);scale:1.045; }
+.search-drawer-item:active .palette-item-icon { scale:.96; }
+.auth-avatars button { transition:box-shadow var(--motion-state),scale var(--motion-feedback) var(--motion-ease); }
+.auth-avatars button[aria-pressed='true'] { animation:spriqConfirm var(--motion-state) var(--motion-ease); }
+.auth-avatars button:active:not(:disabled) { scale:.95; }
+.toast { animation:spriqEnter 220ms var(--motion-ease),spriqPanelOut 180ms var(--motion-ease) 2620ms forwards; }
 
 /* These elements are pictures or persistent state indicators, not animation clocks. */
 .ambient-wave-runner,.ambient-dot-halo,.typing-cursor,.thinking-dot,.bs-board-ocean {
@@ -34,7 +124,6 @@
   animation-timing-function:var(--motion-ease);
 }
 .ambient-fade-swap { animation:motionFade var(--motion-state) var(--motion-ease); }
-.motion-enter { animation:motionFade var(--motion-state) var(--motion-ease) both; }
 @keyframes motionFade { from { opacity:.65; } to { opacity:1; } }
 
 /* Offscreen interactive demos cancel their JS timer. Hidden documents also pause
@@ -46,6 +135,12 @@ html[data-motion-hidden] *,html[data-motion-hidden] *::before,html[data-motion-h
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
   .card-interactive:hover { transform:none !important; }
+  .btn,.segmented-btn,.breadcrumbs button,.nav-item,.mobile-nav-btn,.mobile-nav-icon,.card-interactive,.sync-chip,.profile-chip,.search-trigger,.overview-continue > svg:last-child,.overview-review-link,.overview-review-link > svg:last-child,.overview-link,.overview-link > svg,.overview-link-icon,.palette-item-icon,.auth-avatars button { scale:none !important;translate:none !important; }
+  .nav-item::before { scale:1 1 !important; }
+  .search-drawer.is-closing,.search-drawer-catcher.is-closing,.auth-overlay.is-closing { display:none !important; }
   .chess-capture-burst,.bs-splash-ring,.bs-radar-beam { display:none !important; }
   .bs-aim-cross,.chess-piece-anim { opacity:1 !important; transform:none; }
+}
+@media print {
+  *,*::before,*::after { animation:none !important;transition:none !important; }
 }

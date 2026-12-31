@@ -16,6 +16,7 @@ interface ProjectTreeViewProps {
   solvedIds: string[];
   addonByTopicId?: Record<string, LangAddon>;
   onSelectTopic?: (topicId: string) => void;
+  selectedTopicId?: string;
 }
 
 function FileIcon({
@@ -36,6 +37,7 @@ export function ProjectTreeView({
   solvedIds,
   addonByTopicId,
   onSelectTopic,
+  selectedTopicId,
 }: ProjectTreeViewProps) {
   const tree = useMemo(
     () => buildProjectTree(language.id, language.topics, language.petProject.title),
@@ -81,7 +83,7 @@ export function ProjectTreeView({
         onKeyDown={(e) => {
           if ((e.key === 'Enter' || e.key === ' ') && topic && onSelectTopic) {e.preventDefault();onSelectTopic(topic.id);}
         }}
-        className="mono project-file-row" aria-label={topic?`${node.name}, этап ${(node.topicIndex ?? 0) + 1}${isSolved?', готово':''}`:undefined} title={node.path}
+        className="mono project-file-row" aria-current={topic && topic.id===selectedTopicId ? 'true' : undefined} aria-label={topic?`${node.name}, этап ${(node.topicIndex ?? 0) + 1}${isSolved?', готово':''}`:undefined} title={node.path}
         style={{
           display: 'flex',
           alignItems: 'center',

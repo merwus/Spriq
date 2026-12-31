@@ -174,7 +174,7 @@ export function SkillTreeView({
                     strokeWidth={edge.active ? 2.6 : 1.6}
                     strokeDasharray={edge.active ? undefined : '5 4'}
                     strokeLinecap="round"
-                    style={{ transition: 'stroke 0.2s ease, stroke-width 0.2s ease' }}
+                    style={{ transition: 'stroke var(--motion-state) ease, stroke-width var(--motion-state) ease' }}
                   />
                   <circle
                     cx={edge.x1}
@@ -273,7 +273,7 @@ export function SkillTreeView({
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  transition: 'border-color 0.16s ease, box-shadow 0.16s ease',
+                  transition: 'border-color var(--motion-feedback) ease, background-color var(--motion-feedback) ease, box-shadow var(--motion-feedback) ease, transform var(--motion-feedback) var(--motion-ease)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>

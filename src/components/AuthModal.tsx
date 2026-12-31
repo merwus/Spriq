@@ -6,6 +6,7 @@ import { loginUser, registerUser, type AuthUser } from '../services/authApi';
 
 interface AuthModalProps {
   open: boolean;
+  closing?: boolean;
   defaultColor: string;
   onClose: () => void;
   onSuccess: (user: AuthUser) => void;
@@ -25,7 +26,7 @@ function passwordStrength(pwd: string): { score: number; label: string; color: s
   return { score, label: 'Надёжный', color: 'var(--success)' };
 }
 
-export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalProps) {
+export function AuthModal({ open, closing = false, defaultColor, onClose, onSuccess }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
@@ -40,7 +41,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
 
   const panel = useDialogFocus(open, () => { if (!loading) onClose(); });
   useEffect(()=>{if(open)firstField.current?.focus({preventScroll:true});},[open,mode]);
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   const strength = passwordStrength(password);
 
@@ -82,8 +83,8 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
   }
 
   return (
-    <div className="auth-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!loading)onClose();}}>
-      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="spriq-auth-title" aria-describedby="spriq-auth-description" className="card auth-panel" aria-busy={loading}>
+    <div className={`auth-overlay${closing?' is-closing':''}`} inert={closing} aria-hidden={closing?true:undefined} onMouseDown={e=>{if(open&&e.target===e.currentTarget&&!loading)onClose();}}>
+      <div ref={panel} tabIndex={-1} role={open?'dialog':undefined} aria-modal={open?true:undefined} aria-labelledby="spriq-auth-title" aria-describedby="spriq-auth-description" className="card auth-panel" aria-busy={loading}>
         <header className="auth-heading">
           <div className="auth-heading-main"><BrandMark size={39}/><div><div className="eyebrow">Личный аккаунт</div><h2 id="spriq-auth-title">{mode==='login'?'Вход в Spriq':'Регистрация'}</h2></div></div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть" onClick={onClose} disabled={loading}><X size={20}/></button>
@@ -93,7 +94,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
           <button type="button" aria-pressed={mode==='login'} disabled={loading} className={`segmented-btn ${mode==='login'?'active':''}`} onClick={()=>switchMode('login')} style={{justifyContent:'center'}}>Вход</button>
           <button type="button" aria-pressed={mode==='register'} disabled={loading} className={`segmented-btn ${mode==='register'?'active':''}`} onClick={()=>switchMode('register')} style={{justifyContent:'center'}}>Регистрация</button>
         </div>
-        <form className="auth-form" onSubmit={e=>void handleSubmit(e)}>
+        <form className="auth-form motion-enter" key={mode} onSubmit={e=>void handleSubmit(e)}>
           {mode==='login'?<div className="auth-label">
             <label htmlFor="spriq-identifier">Логин или почта</label>
             <div className="auth-input-wrap"><User size={17} aria-hidden="true"/><input ref={firstField} id="spriq-identifier" className="input" required disabled={loading} value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="username или you@example.com" autoComplete="username"/></div>
@@ -126,7 +127,7 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
               <div className="auth-avatars" role="group" aria-label="Цвет аватара">{COLORS.map((value,i)=><button key={value} type="button" aria-label={['Бирюзовый','Синий','Фиолетовый','Оранжевый','Красный','Зелёный'][i]} aria-pressed={color===value} style={{background:value}} onClick={()=>setColor(value)} disabled={loading}/>)}</div>
             </div>
           </>}
-          {error&&<div className="auth-error" role="alert">{error}</div>}
+          {error&&<div className="auth-error motion-enter" role="alert">{error}</div>}
           <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{width:'100%',marginTop:3}}>
             {loading&&<Loader2 size={17} className="spin" aria-hidden="true"/>}
             {loading?'Подождите…':mode==='login'?'Войти':'Создать аккаунт'}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LearningProgress } from './LearningProgress';
 import {
   AlertCircle,
   ArrowLeft,
@@ -264,7 +265,7 @@ export function CsHubSection({
                 setCheckedQuiz(prev => ({ ...prev, [activeLesson.id]: false }));
               }} />
               <details><summary style={{ cursor: 'pointer' }}>Подсказка</summary><div>{workshop.drill.hint}</div></details>
-              {isChecked && <div role="status" style={{ marginTop: 6 }}>
+              {isChecked && <div role="status" className="learning-feedback-enter" style={{ marginTop: 6 }}>
                 <strong>{correctDrill ? 'Короткий ответ верен. ' : 'Короткий ответ пока неверен. '}</strong>{correctDrill ? workshop.drill.solution : workshop.drill.hint}
                 {!correctDrill && <details><summary style={{ cursor: 'pointer' }}>Открыть решение</summary>{workshop.drill.solution}</details>}
               </div>}
@@ -286,6 +287,8 @@ export function CsHubSection({
                         return (
                           <button
                             key={optIdx}
+                            className="cs-quiz-option"
+                            data-answer-state={isChecked ? isRightOpt ? 'correct' : isPicked ? 'incorrect' : 'other' : undefined}
                             aria-pressed={isPicked}
                             type="button"
                             onClick={() => {
@@ -326,7 +329,7 @@ export function CsHubSection({
                       })}
                     </div>
                     {isChecked && (
-                      <div style={{ marginTop: 6, fontSize: 12.5, color: picked === q.correctIndex ? 'var(--success)' : 'var(--danger)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                      <div className={`learning-feedback-enter${picked === q.correctIndex ? ' learning-success' : ''}`} style={{ marginTop: 6, fontSize: 12.5, color: picked === q.correctIndex ? 'var(--success)' : 'var(--danger)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                         {picked === q.correctIndex ? <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} /> : <XCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />}
                         <span><strong>{picked === q.correctIndex ? 'Верно. ' : 'Пока неверно. '}</strong>{q.explanation}</span>
                       </div>
@@ -399,7 +402,7 @@ export function CsHubSection({
 
       <article className="card learning-course-summary cs-course-summary">
         <span className="learning-kicker"><BookOpen size={16}/> УЧЕБНЫЙ МАРШРУТ</span><h2>{meta.title}</h2>
-        <p>{meta.description}</p><progress aria-label={`Прогресс — ${meta.title}`} max={Math.max(1,lessons.length)} value={solvedCount}/><div className="learning-section-head"><span className="learning-muted">{solvedCount} из {lessons.length} глав освоено</span>{lessons.length>0&&<button type="button" className="btn btn-primary" onClick={()=>onSelectLesson((lessons.find(l=>!solvedIds.includes(l.id))??lessons[0]).id)}>{solvedCount===0?'Начать обучение':solvedCount===lessons.length?'Повторить раздел':'Продолжить обучение'} <ArrowRight size={16}/></button>}</div>
+        <p>{meta.description}</p><LearningProgress aria-label={`Прогресс — ${meta.title}`} max={Math.max(1,lessons.length)} value={solvedCount}/><div className="learning-section-head"><span className="learning-muted">{solvedCount} из {lessons.length} глав освоено</span>{lessons.length>0&&<button type="button" className="btn btn-primary" onClick={()=>onSelectLesson((lessons.find(l=>!solvedIds.includes(l.id))??lessons[0]).id)}>{solvedCount===0?'Начать обучение':solvedCount===lessons.length?'Повторить раздел':'Продолжить обучение'} <ArrowRight size={16}/></button>}</div>
       </article>
 
       <section className="card-subtle" style={{ lineHeight: 1.65 }}>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LearningProgress } from '../components/LearningProgress';
 import {
   AlertCircle,
   ArrowLeft,
@@ -674,7 +675,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           </p>
         </div>
         <div className="learning-score code-score">
-          <strong className="tabular">{totalAllSolved}<small>/{totalAllCount}</small></strong><span>Освоено глав</span><progress aria-label="Освоено глав программирования" max={Math.max(1,totalAllCount)} value={totalAllSolved}/>
+          <strong className="tabular">{totalAllSolved}<small>/{totalAllCount}</small></strong><span>Освоено глав</span><LearningProgress aria-label="Освоено глав программирования" max={Math.max(1,totalAllCount)} value={totalAllSolved}/>
         </div>
       </header>:<header className="code-context"><div><span className="learning-kicker"><Code2 size={14}/> ПРОГРАММИРОВАНИЕ</span><h1 className="page-title">{hubTab==='languages'?(baseLanguage?.name??'Языки программирования'):(CS_HUB_SECTIONS.find(s=>s.id===hubTab)?.title??'Инженерные направления')}</h1></div><div className="code-context-badges">{language?.id==='sql'&&<span className="badge badge-info"><Database size={12}/> SQLite WASM</span>}{language&&<span className="badge badge-accent tabular">{solvedInLang}/{language.topics.length} тем</span>}</div></header>}
 
@@ -715,7 +716,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Шаг 1 в «Языках программирования»: выбор языка */}
       {hubTab === 'languages' && !baseLanguage && (
-        <div>
+        <div className="learning-screen-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <button
               type="button"
@@ -848,9 +849,10 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
                   <div className="progress-track" role="progressbar" aria-label={`${lang.name}: освоено тем`} aria-valuemin={0} aria-valuemax={totalInLang} aria-valuenow={done}>
                     <div
-                      className="progress-fill"
+                      className="progress-fill learning-progress-legacy-fill"
                       style={{
-                        width: `${Math.round((done / Math.max(1, totalInLang)) * 100)}%`,
+                        width: '100%',
+                        transform: `scaleX(${Math.max(0, Math.min(1, done / Math.max(1, totalInLang)))})`,
                         background:
                           activeForLang.length > 0 ? activeForLang[0].color : undefined,
                       }}
@@ -866,7 +868,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Выбор целевого пет-проекта */}
       {hubTab === 'languages' && baseLanguage && needsPetSelection && (
-        <div>
+        <div className="learning-screen-panel">
           <div
             style={{
               display: 'flex',
@@ -1144,7 +1146,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         !langSubTab &&
         !topic &&
         !viewingPetProject && (
-          <div>
+          <div className="learning-screen-panel">
             <div
               style={{
                 display: 'flex',
@@ -1753,7 +1755,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Экран описания пет-проекта */}
       {hubTab === 'languages' && language && !needsPetSelection && viewingPetProject && !topic && (
-        <div className="card" style={{ maxWidth: 860, borderColor: 'var(--warning-border)' }}>
+        <div className="card learning-screen-panel" style={{ maxWidth: 860, borderColor: 'var(--warning-border)' }}>
           <div
             style={{
               display: 'flex',
@@ -1925,6 +1927,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           {topicTab === 'theory' && (
             <div
               className="card code-theory-sheet"
+              key={topic.id}
               style={{
                 maxWidth: 880,
                 borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
@@ -2429,7 +2432,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               <div
-                className="card-subtle code-practice-brief"
+                className="card-subtle code-practice-brief learning-state-enter" key={topic.id}
                 style={{
                   fontSize: 14.5,
                   lineHeight: 1.6,
@@ -2470,59 +2473,61 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                           : 'Статическая проверка')
                   }
                 />
-                <strong>
+                <div className="code-practice-instructions learning-state-enter" key={practiceMode}>
+                  <strong>
+                    {buildPracticeModeVariant(
+                      language.id,
+                      topic,
+                      language.petProject.title,
+                      practiceMode,
+                    ).title}{' '}
+                    • Этап {topicIndex + 1}:
+                  </strong>{' '}
                   {buildPracticeModeVariant(
                     language.id,
                     topic,
                     language.petProject.title,
                     practiceMode,
-                  ).title}{' '}
-                  • Этап {topicIndex + 1}:
-                </strong>{' '}
-                {buildPracticeModeVariant(
-                  language.id,
-                  topic,
-                  language.petProject.title,
-                  practiceMode,
-                )
-                  .prompt.split(/(`[^`]+`)/g)
-                  .map((chunk, ci) =>
-                    chunk.startsWith('`') && chunk.endsWith('`') && chunk.length >= 2 ? (
-                      <code
-                        key={ci}
-                        className="mono"
-                        style={{
-                          fontSize: '0.9em',
-                          padding: '1px 5px',
-                          borderRadius: 5,
-                          background: 'var(--surface)',
-                          border: '1px solid var(--border)',
-                        }}
-                      >
-                        {chunk.slice(1, -1)}
-                      </code>
-                    ) : (
-                      <span key={ci}>{chunk}</span>
-                    ),
-                  )}
-                <ul
-                  style={{
-                    margin: '8px 0 0',
-                    paddingLeft: 18,
-                    fontSize: 13,
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {buildPracticeModeVariant(
-                    language.id,
-                    topic,
-                    language.petProject.title,
-                    practiceMode,
-                  ).acceptanceChecklist.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+                  )
+                    .prompt.split(/(`[^`]+`)/g)
+                    .map((chunk, ci) =>
+                      chunk.startsWith('`') && chunk.endsWith('`') && chunk.length >= 2 ? (
+                        <code
+                          key={ci}
+                          className="mono"
+                          style={{
+                            fontSize: '0.9em',
+                            padding: '1px 5px',
+                            borderRadius: 5,
+                            background: 'var(--surface)',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          {chunk.slice(1, -1)}
+                        </code>
+                      ) : (
+                        <span key={ci}>{chunk}</span>
+                      ),
+                    )}
+                  <ul
+                    style={{
+                      margin: '8px 0 0',
+                      paddingLeft: 18,
+                      fontSize: 13,
+                      color: 'var(--text-secondary)',
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {buildPracticeModeVariant(
+                      language.id,
+                      topic,
+                      language.petProject.title,
+                      practiceMode,
+                    ).acceptanceChecklist.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
                 {activeCustomPreset && (
                   <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
@@ -2643,7 +2648,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               </div>
 
               {runLog && (
-                <div className="code-run-log"
+                <div className="code-run-log learning-state-enter"
                   style={{
                     marginTop: 10,
                     borderRadius: 'var(--radius-sm)',
@@ -2707,7 +2712,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
               {hintNote && (
                 <div
-                  className="card-subtle"
+                  className="card-subtle learning-state-enter" key={hintStep}
                   style={{
                     marginTop: 12,
                     fontSize: 13,
@@ -2720,7 +2725,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               {sqlResult && sqlResult.ok && sqlResult.columns.length > 0 && (
-                <div style={{ marginTop: 14 }}>
+                <div className="learning-state-enter" style={{ marginTop: 14 }}>
                   <div
                     style={{
                       fontSize: 11,
@@ -2786,7 +2791,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               {status === 'pass' && (
-                <div
+                <div className="learning-feedback-enter learning-success" role="status"
                   style={{
                     marginTop: 14,
                     padding: '12px 14px',
@@ -2837,7 +2842,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               {status === 'fail' && (
-                <div
+                <div className="learning-feedback-enter" role="status"
                   style={{
                     marginTop: 14,
                     padding: '12px 14px',

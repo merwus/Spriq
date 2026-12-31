@@ -417,7 +417,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                 const isSelected = selected === sq;
                 const isTarget = legalTargets.has(sq);
                 const isLast = lastMove?.from === sq || lastMove?.to === sq;
-                const isMovedHere = lastMove?.to === sq;
+                const isMovedHere = lastMove?.to === sq && lastMove.seq !== initialSaved?.lastMove?.seq;
                 const isCheckHere = checkKingSq === sq;
 
                 let bg = isLight ? '#f3efe6' : '#6c928a';
@@ -430,6 +430,9 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                     type="button"
                     onClick={() => handleSquareClick(sq)}
                     aria-label={`Клетка ${sq}`}
+                    aria-pressed={isSelected}
+                    data-moving={isMovedHere}
+                    data-check-event={isCheckHere&&lastMove!==null&&lastMove.seq!==initialSaved?.lastMove?.seq}
                     className={isCheckHere ? 'chess-check-cell' : undefined}
                     style={{
                       position: 'relative',
@@ -449,7 +452,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                       justifyContent: 'center',
                       overflow: 'hidden',
                       userSelect: 'none',
-                      transition: 'background-color 140ms ease',
+                      transition: 'background-color var(--motion-feedback) ease',
                     }}
                   >
                     {piece && (
@@ -476,7 +479,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                                 justifyContent: 'center',
                                 zIndex: 2,
                                 transform: isSelected ? 'scale(1.06) translateY(-1px)' : 'scale(1)',
-                                transition: 'transform 140ms ease',
+                                transition: 'transform var(--motion-feedback) var(--motion-ease)',
                               }
                         }
                       >
@@ -491,7 +494,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
 
                     {/* Подсветка легальных ходов */}
                     {isTarget && !piece && (
-                      <span
+                      <span className="chess-legal-dot"
                         style={{
                           position: 'absolute',
                           width: '28%',

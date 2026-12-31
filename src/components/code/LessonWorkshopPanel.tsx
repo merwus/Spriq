@@ -57,7 +57,7 @@ export function ExternalReviewPanel({ item, complete, onComplete, deployed = fal
       <button type="button" className="btn btn-secondary" disabled={!draft.trim() && !revealed} onClick={() => setRevealed(v => !v)}>{revealed ? 'Скрыть эталон' : 'Сверить с разбором'}</button>
       {revealed && <button type="button" className="btn btn-primary" disabled={complete || !draft.trim()} onClick={onComplete}><CheckCircle2 size={15}/>{complete ? 'Отмечено' : 'Я сверил решение'}</button>}
     </div>
-    {revealed && <pre className="mono" style={codeStyle}>{item.answer}</pre>}
+    {revealed && <pre className="mono learning-state-enter" style={codeStyle}>{item.answer}</pre>}
     {complete && <p role="status" style={{ color: 'var(--success)', marginBottom: 0 }}>Сценарий отмечен как самостоятельно проверенный{deployed ? ' на локальной среде' : ''}. Автоматический запуск не выполнялся.</p>}
   </section>;
 }

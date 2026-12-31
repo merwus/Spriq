@@ -64,7 +64,7 @@ export function SprikiCourse({ area, onBack, onResult }: Props) {
         <div className="icon-box icon-box-accent"><BookOpen size={22}/></div>
         <h2 className="page-title" style={{ margin: 0 }}>{AREA_LABELS[area]}: учебный курс</h2>
         <p className="page-subtitle" style={{ margin: 0 }}>Изучите правило, разберите пример, решите вопросы без подсказки и примените умение на новой задаче. Повторяйте материал по рекомендации системы.</p>
-        <div className="progress-track" aria-label="Доля завершённых уроков"><div style={{ width: `${complete / Math.max(1, lessons.length) * 100}%`, height: '100%', background: 'var(--accent)' }}/></div>
+        <div className="progress-track tools-progress" aria-label="Доля завершённых уроков"><div className="tools-progress-fill" style={{ transform: `scaleX(${complete / Math.max(1, lessons.length)})`, background: 'var(--accent)' }}/></div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button type="button" className="btn btn-primary" disabled={!recommended} onClick={()=>setSelectedId(recommended?.id??null)}><Target size={16}/> {complete===lessons.length ? 'Продолжить повторение' : complete ? 'Продолжить курс' : 'Начать курс'}</button>
           <button type="button" className={`btn ${dueOnly?'btn-primary':'btn-secondary'}`} aria-pressed={dueOnly} onClick={()=>setDueOnly(v=>!v)}><Clock3 size={15}/> К повторению: {due}</button>
@@ -112,18 +112,18 @@ function LessonView({lesson,previous,onResult,onFinish,onNext}:{lesson:SprikiLes
       <h3 className="section-title" style={{margin:0}}>Разобранный пример</h3>
       <p style={{margin:0,fontWeight:600}}>{lesson.example}</p>
       <button type="button" className="btn btn-secondary btn-sm" aria-expanded={showExample} style={{justifySelf:'start'}} onClick={()=>setShowExample(v=>!v)}>{showExample?'Скрыть решение':'Сверить ход решения'}</button>
-      {showExample&&<p className="card-subtle" style={{margin:0,lineHeight:1.65}}>{lesson.solution}</p>}
+      {showExample&&<p className="card-subtle tools-reveal" style={{margin:0,lineHeight:1.65}}>{lesson.solution}</p>}
     </div>
     <div className="card" style={{display:'grid',gap:14}}>
       <h3 className="section-title" style={{margin:0}}>Самостоятельная практика</h3>
       {lesson.questions.map((q,qi)=><article className="spriki-question" key={qi} style={{display:'grid',gap:8}}>
         <strong>{qi+1}. {q.prompt}</strong>
         <div style={{display:'grid',gap:6}}>
-          {optionOrder[qi].map(oi=><button key={oi} type="button" className="btn btn-secondary" aria-pressed={answers[qi]===oi} disabled={answers[qi]!==undefined} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start',background:answers[qi]!==undefined?(oi===q.correctIndex?'var(--success-soft)':answers[qi]===oi?'var(--danger-soft)':undefined):undefined}} onClick={()=>{setAnswers(prev=>({...prev,[qi]:oi}));onResult(oi===q.correctIndex);}}>
-            {answers[qi]!==undefined && oi===q.correctIndex ? <CheckCircle2 size={15}/> : answers[qi]===oi ? <XCircle size={15}/> : null}{q.options[oi]}
+          {optionOrder[qi].map(oi=><button key={oi} type="button" className="btn btn-secondary tools-answer-motion" data-answer-state={answers[qi]!==undefined?(answers[qi]===oi?(oi===q.correctIndex?'correct':'incorrect'):(oi===q.correctIndex?'reference':'idle')):'idle'} aria-pressed={answers[qi]===oi} disabled={answers[qi]!==undefined} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start',background:answers[qi]!==undefined?(oi===q.correctIndex?'var(--success-soft)':answers[qi]===oi?'var(--danger-soft)':undefined):undefined}} onClick={()=>{setAnswers(prev=>({...prev,[qi]:oi}));onResult(oi===q.correctIndex);}}>
+            {answers[qi]!==undefined && oi===q.correctIndex ? <CheckCircle2 className="tools-answer-icon" size={15}/> : answers[qi]===oi ? <XCircle className="tools-answer-icon" size={15}/> : null}{q.options[oi]}
           </button>)}
         </div>
-        {answers[qi]!==undefined&&<p role="status" className="card-subtle" style={{margin:0}}>{answers[qi]===q.correctIndex?'Верно. ':'Пока неверно. '}{q.explanation}</p>}
+        {answers[qi]!==undefined&&<p role="status" className="card-subtle tools-feedback" data-feedback={answers[qi]===q.correctIndex?'correct':'incorrect'} style={{margin:0}}>{answers[qi]===q.correctIndex?'Верно. ':'Пока неверно. '}{q.explanation}</p>}
       </article>)}
     </div>
     <div className="card" style={{display:'grid',gap:10}}>
@@ -132,9 +132,9 @@ function LessonView({lesson,previous,onResult,onFinish,onNext}:{lesson:SprikiLes
       <p style={{margin:0,fontSize:13,color:'var(--text-secondary)'}}>Решите в тетради или объясните вслух, затем сверяйтесь с образцом. Это самопроверка, а не автоматический балл.</p>
       <label style={{display:'flex',gap:8,alignItems:'flex-start'}}><input type="checkbox" checked={attemptedTransfer} onChange={e=>setAttemptedTransfer(e.target.checked)}/>Я самостоятельно попробовал(а) решить задачу</label>
       <button type="button" className="btn btn-secondary btn-sm" aria-expanded={showTransfer} style={{justifySelf:'start'}} onClick={()=>setShowTransfer(v=>!v)}>{showTransfer?'Скрыть образец':'Открыть образец'}</button>
-      {showTransfer&&<p className="card-subtle" style={{margin:0}}>{lesson.transfer.solution}</p>}
+      {showTransfer&&<p className="card-subtle tools-reveal" style={{margin:0}}>{lesson.transfer.solution}</p>}
       {!finished?<button type="button" className="btn btn-primary" disabled={!completed||!attemptedTransfer} onClick={()=>{onFinish(score);setFinished(true);}}>Завершить урок</button>:<>
-        <div role="status" className="card-subtle"><strong>Урок пройден · {score}/{lesson.questions.length}</strong><p style={{margin:'4px 0 0'}}>{score===lesson.questions.length?'Рекомендуется отложенное повторение, чтобы закрепить навык.':'Повторите правило и ошибки перед следующим занятием.'}</p></div>
+        <div role="status" className="card-subtle tools-feedback" data-feedback={score===lesson.questions.length?'correct':'review'}><strong>Урок пройден · {score}/{lesson.questions.length}</strong><p style={{margin:'4px 0 0'}}>{score===lesson.questions.length?'Рекомендуется отложенное повторение, чтобы закрепить навык.':'Повторите правило и ошибки перед следующим занятием.'}</p></div>
         <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
           <button type="button" className="btn btn-primary" onClick={onNext}>Следующий урок <ArrowRight size={14}/></button>
           <button type="button" className="btn btn-secondary" onClick={()=>{setAnswers({});setOptionOrder(shuffleOptions(lesson));setFinished(false);setShowTransfer(false);setAttemptedTransfer(false);setShowExample(false);}}><RotateCcw size={14}/> Повторить урок</button>

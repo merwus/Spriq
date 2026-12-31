@@ -23,7 +23,7 @@ export function NotesCheatSheetPrint({ notes, cards }: NotesCheatSheetPrintProps
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Панель настроек печати (скрывается при печати!) */}
       <div className="card no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

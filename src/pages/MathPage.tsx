@@ -529,7 +529,7 @@ export function MathPage({
 
       {/* Подраздел: Математика (4 уровня сложности) */}
       {section === 'math' && !difficulty && (
-        <div className="grid-2">
+        <div className="grid-2 tools-panel-enter">
           {DIFFICULTY_META.map((d) => (
             <button
               key={d.id}
@@ -589,7 +589,7 @@ export function MathPage({
             </span>
           </div>
 
-          <div className="card" style={{ marginBottom: 14 }}>
+          <div key={problem.id} className="card tools-panel-enter" style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
               <span className={`badge ${problem.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
                 {problem.isPartnerExample ? problem.partnerBrand : problem.category}
@@ -622,6 +622,9 @@ export function MathPage({
                   <button
                     key={`${opt}_${idx}`}
                     type="button"
+                    className="tools-answer-motion"
+                    data-answer-state={answered?(opt===selected?(isCorrect?'correct':'incorrect'):(opt===problem.correctAnswer?'reference':'idle')):'idle'}
+                    aria-pressed={opt===selected}
                     onClick={() => pickMath(opt)}
                     disabled={answered}
                     style={{
@@ -644,10 +647,10 @@ export function MathPage({
                       <span className="tabular">{opt}</span>
                     </span>
                     {answered && opt === problem.correctAnswer && (
-                      <CheckCircle2 size={18} color="var(--success)" />
+                      <CheckCircle2 className="tools-answer-icon" size={18} color="var(--success)" />
                     )}
                     {answered && opt === selected && opt !== problem.correctAnswer && (
-                      <XCircle size={18} color="var(--danger)" />
+                      <XCircle className="tools-answer-icon" size={18} color="var(--danger)" />
                     )}
                   </button>
                 );
@@ -655,7 +658,7 @@ export function MathPage({
             </div>
 
             {answered && (
-              <div
+              <div className="tools-feedback" data-feedback={isCorrect?'correct':'incorrect'}
                 style={{
                   marginTop: 18,
                   padding: '14px 16px',
@@ -717,7 +720,7 @@ export function MathPage({
 
       {/* Подразделы: Финансы / Блиц */}
       {section !== null && section !== 'math' && section !== 'logic' && section !== 'games' && currentText && (
-        <div className="card">
+        <div key={currentText.id} className="card tools-panel-enter">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <span className={`badge ${currentText.isPartnerExample ? 'badge-info' : 'badge-accent'}`}>
               {currentText.isPartnerExample ? currentText.partnerBrand : currentText.category}
@@ -749,6 +752,9 @@ export function MathPage({
                 <button
                   key={`${currentText.id}_${idx}`}
                   type="button"
+                  className="tools-answer-motion"
+                  data-answer-state={done?(idx===textSelected?(idx===currentText.correctIndex?'correct':'incorrect'):(idx===currentText.correctIndex?'reference':'idle')):'idle'}
+                  aria-pressed={idx===textSelected}
                   disabled={done}
                   onClick={() => {
                     const ok = idx === currentText.correctIndex;
@@ -771,15 +777,15 @@ export function MathPage({
                   }}
                 >
                   <span>{opt}</span>
-                  {done && idx === currentText.correctIndex && <CheckCircle2 size={18} color="var(--success)" />}
-                  {done && idx === textSelected && idx !== currentText.correctIndex && <XCircle size={18} color="var(--danger)" />}
+                  {done && idx === currentText.correctIndex && <CheckCircle2 className="tools-answer-icon" size={18} color="var(--success)" />}
+                  {done && idx === textSelected && idx !== currentText.correctIndex && <XCircle className="tools-answer-icon" size={18} color="var(--danger)" />}
                 </button>
               );
             })}
           </div>
 
           {textSelected !== null && (
-            <div
+            <div className="tools-feedback" data-feedback={textSelected===currentText.correctIndex?'correct':'incorrect'}
               style={{
                 marginTop: 16,
                 padding: '14px 16px',

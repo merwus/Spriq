@@ -39,6 +39,7 @@ interface CommandItem {
 
 interface CommandPaletteProps {
   open: boolean;
+  closing?: boolean;
   sidebarPinned?: boolean;
   onClose: () => void;
   onSelect: (target: CommandPaletteTarget) => void;
@@ -46,6 +47,7 @@ interface CommandPaletteProps {
 
 export function CommandPalette({
   open,
+  closing = false,
   sidebarPinned = false,
   onClose,
   onSelect,
@@ -149,7 +151,7 @@ export function CommandPalette({
     if(open&&item)document.getElementById('palette-option-'+item.id)?.scrollIntoView({block:'nearest',behavior:'instant'});
   },[activeIdx,filtered,open]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   function pick(item: CommandItem) {
     picked.current=true;
@@ -160,8 +162,8 @@ export function CommandPalette({
 
   return (
     <>
-      <div className="search-drawer-catcher" onClick={onClose} aria-hidden="true"/>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="spriq-palette-title" className={`search-drawer ${sidebarPinned?'sidebar-pinned':''}`}
+      <div className={`search-drawer-catcher${closing?' is-closing':''}`} onClick={open?onClose:undefined} aria-hidden="true"/>
+      <div ref={dialogRef} role={open?'dialog':undefined} aria-modal={open?true:undefined} aria-hidden={closing?true:undefined} inert={closing} aria-labelledby="spriq-palette-title" className={`search-drawer ${sidebarPinned?'sidebar-pinned':''}${closing?' is-closing':''}`}
         onKeyDown={e=>{
           if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose();return;}
           if(e.key!=='Tab')return;
@@ -200,7 +202,7 @@ export function CommandPalette({
               </span>
               <span className="badge" style={{fontSize:10,flexShrink:0}}>{item.group}</span>
             </button>)}
-            {filtered.length===0&&<div style={{padding:'22px 10px',textAlign:'center',fontSize:13.5,color:'var(--text-secondary)',overflowWrap:'anywhere'}}>Ничего не найдено по запросу «{query}».<br/>Попробуйте название раздела или более короткую фразу.</div>}
+            {filtered.length===0&&<div className="motion-enter" style={{padding:'22px 10px',textAlign:'center',fontSize:13.5,color:'var(--text-secondary)',overflowWrap:'anywhere'}}>Ничего не найдено по запросу «{query}».<br/>Попробуйте название раздела или более короткую фразу.</div>}
           </div>
           <footer className="palette-footer"><span><kbd>↑</kbd> <kbd>↓</kbd> выбор · <kbd>Enter</kbd> перейти</span><span><kbd>Esc</kbd> закрыть</span></footer>
         </div>

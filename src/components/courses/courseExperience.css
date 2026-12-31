@@ -91,3 +91,50 @@
 .course-keywords button{display:inline-flex;align-items:center;min-height:30px;max-width:100%;padding:5px 9px!important;line-height:1.35;overflow-wrap:anywhere;font-size:12px!important}
 .course-keywords button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:620px){.course-keywords{gap:7px}.course-keywords button{min-height:40px;padding:7px 10px!important;font-size:12px!important}}
+/* Event-driven motion: the visible state changes immediately; animation only clarifies it. */
+.course-tab-panel{display:flex;flex-direction:column;gap:14px;min-width:0;animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1))}
+.course-filter-panel{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--border);opacity:1;transform:translateY(0);min-width:0}
+.course-filter-panel[hidden]{display:none;opacity:0;transform:translateY(-5px);pointer-events:none}
+@supports(transition-behavior:allow-discrete){
+ .course-filter-panel{transition:opacity var(--motion-state,200ms) var(--motion-ease),transform var(--motion-panel,260ms) var(--motion-ease),display var(--motion-panel,260ms) allow-discrete}
+ @starting-style{.course-filter-panel:not([hidden]){opacity:0;transform:translateY(-5px)}}
+}
+@supports not (transition-behavior:allow-discrete){.course-filter-panel:not([hidden]){animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease)}}
+@keyframes courseCardArrival{from{opacity:.88;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.course-catalog-card,.studio-course-row{animation:courseCardArrival var(--motion-state,200ms) var(--motion-ease);transition:transform var(--motion-feedback,120ms) var(--motion-ease),border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease)}
+.course-card-footer svg{transition:transform var(--motion-feedback,120ms) var(--motion-ease)}
+.course-catalog-card:active:not(:has(button:active)){transform:scale(.995)}
+.course-experience .courses-tabs .segmented-btn{transition:background-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.course-experience .courses-tabs .segmented-btn:active{transform:scale(.985)}
+.course-keywords button{transition:background-color var(--motion-state,200ms) var(--motion-ease),border-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.course-keywords button:active{transform:scale(.96)}
+.course-keywords button[aria-pressed=true]{font-weight:550}
+.course-catalog-card .btn[aria-label*="избранн"] svg{transition:transform var(--motion-feedback,120ms) var(--motion-ease),fill var(--motion-state,200ms) var(--motion-ease)}
+.course-catalog-card .btn[aria-label*="избранн"]:active svg{transform:scale(.87)}
+.course-progress-track{overflow:hidden}
+.course-progress-fill{height:100%;width:100%;background:var(--accent);transform-origin:left center;transition:transform var(--motion-panel,260ms) var(--motion-ease)}
+.studio-author-workspace,.studio-library-header,.course-template-picker,.course-template-preview{animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease)}
+.studio-shell-notice>span,.studio-save-icon{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
+.studio-save-icon.is-saved{animation:courseCardArrival var(--motion-feedback,120ms) var(--motion-ease)}
+.course-template-card{transition:transform var(--motion-feedback,120ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),border-color var(--motion-state,200ms) var(--motion-ease)}
+.course-template-card:active{transform:scale(.99)}
+.cp-lesson-card{animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease)}
+.cp-preview-banner{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
+.cp-route-step{transition:border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.cp-route-step:active{transform:scale(.95)}
+.cp-route-step.is-current{animation:courseCardArrival var(--motion-state,200ms) var(--motion-ease)}
+@media(hover:hover) and (pointer:fine){
+ .course-catalog-card:hover:not(:has(button:hover)){transform:translateY(-2px);border-color:var(--accent-border)}
+ .course-catalog-card:hover:not(:has(button:hover)) .course-card-footer svg{transform:translateX(3px)}
+ .course-catalog-card:active:not(:has(button:active)){transform:scale(.995)}
+ .course-keywords button:hover{border-color:var(--accent)!important;background:var(--accent-soft)!important;transform:translateY(-1px)}
+ .course-keywords button:active{transform:scale(.96)}
+ .course-template-card:hover{transform:translateY(-2px)}
+ .course-template-card:active{transform:scale(.99)}
+ .cp-route-step:hover:not(.is-current){transform:translateY(-1px)}
+}
+@media(prefers-reduced-motion:reduce){
+ .course-tab-panel,.course-catalog-card,.studio-course-row,.studio-author-workspace,.studio-library-header,.course-template-picker,.course-template-preview,.cp-lesson-card,.cp-preview-banner,.cp-route-step,.studio-shell-notice>span,.studio-save-icon{animation:none!important}
+ .course-catalog-card,.course-keywords button,.course-template-card,.course-experience .courses-tabs .segmented-btn,.cp-route-step,.course-filter-panel,.course-card-footer svg,.course-progress-fill{transition:none!important}
+ .course-catalog-card:hover,.course-catalog-card:active,.course-keywords button:hover,.course-keywords button:active,.course-template-card:hover,.course-template-card:active,.cp-route-step:hover,.cp-route-step:active,.course-card-footer svg,.course-experience .courses-tabs .segmented-btn:active{transform:none!important}
+}

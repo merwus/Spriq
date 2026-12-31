@@ -637,10 +637,10 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
               boxShadow: 'inset 0 2px 10px rgba(0,0,0,0.32)',
             }}
           >
-            {isEnemy && phase === 'battle' && (
+            {isEnemy && phase === 'battle' && radarPulseKey > 0 && (
               <div key={`radar_e_${radarPulseKey}`} className="bs-radar-beam" />
             )}
-            {!isEnemy && phase === 'battle' && turn === 'bot' && (
+            {!isEnemy && phase === 'battle' && turn === 'bot' && playerRadarKey > 0 && (
               <div key={`radar_p_${playerRadarKey}`} className="bs-radar-beam" />
             )}
 
@@ -710,7 +710,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
-                      transition: 'background-color 140ms ease, border-color 140ms ease',
+                      transition: 'background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease',
                     }}
                   >
                     {/* Анимированный серый крестик прицела при наведении на поле соперника */}
@@ -719,8 +719,8 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                     {/* Корпус корабля */}
                     {showShip && ship && (
                       <span
-                        key={`hull_${popKey}_${ship.id}`}
-                        className={!isEnemy && phase === 'setup' ? 'bs-ship-pop' : undefined}
+                        key={`hull_${ship.id}_${key}`}
+                        className={!isEnemy && phase === 'setup' && popKey > 0 ? 'bs-ship-pop' : undefined}
                         style={{
                           position: 'absolute',
                           inset: 2,
@@ -738,7 +738,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          transition: 'background 300ms ease, border-color 300ms ease',
+                          transition: 'background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease',
                           ...getShipSegmentShape(ship, r, c),
                         }}
                       >

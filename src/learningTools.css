@@ -163,3 +163,75 @@
   .tools-page{max-width:none!important;margin:0}
   .tools-page .card{box-shadow:none}
 }
+
+/* Semantic, finite motion: new content, a choice, its result, or a real game action.
+   Geometry stays stable; no loop runs simply because a study page is open. */
+@keyframes toolsPanelEnter{from{opacity:.68;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes toolsReveal{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes toolsConfirm{0%{opacity:.75;transform:scale(.88)}65%{opacity:1;transform:scale(1.05)}100%{opacity:1;transform:scale(1)}}
+@keyframes toolsDialogEnter{from{opacity:.72;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes toolsShadeIn{from{opacity:.8}to{opacity:1}}
+@keyframes toolsChessGlide{from{transform:translate(var(--dx,0px),var(--dy,0px)) scale(1.015)}to{transform:translate(0,0) scale(1)}}
+@keyframes toolsCheckRing{from{opacity:.9;transform:scale(.8)}to{opacity:0;transform:scale(1.05)}}
+@keyframes toolsCaptureRing{from{opacity:.8;transform:scale(.66)}to{opacity:0;transform:scale(1.15)}}
+@keyframes toolsWaterShot{from{opacity:.95;transform:scale(.3)}to{opacity:0;transform:scale(1.24)}}
+@keyframes toolsHitReveal{0%{opacity:.4;transform:scale(.55)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes toolsShipSettle{from{opacity:.6;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@keyframes toolsRadar{0%{opacity:0;transform:translateY(-65%)}40%{opacity:.45}100%{opacity:0;transform:translateY(65%)}}
+@keyframes toolsAim{from{opacity:.25;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+:is(.tools-page,.tools-dialog,.tools-interview-session) :is(.btn,.segmented-btn,.tools-answer-motion,.tools-answer,.notes-list-item,.profile-color-swatch){
+  transition:background-color var(--motion-feedback,120ms) ease,border-color var(--motion-feedback,120ms) ease,color var(--motion-feedback,120ms) ease,opacity var(--motion-feedback,120ms) ease,transform var(--motion-feedback,120ms) var(--motion-ease);
+}
+:is(.tools-page,.tools-dialog,.tools-interview-session) :is(.btn,.segmented-btn,.tools-answer-motion,.tools-answer,.notes-list-item):active:not(:disabled){transform:translateY(1px) scale(.99)}
+.tools-page .tools-entry-card,.tools-page .spriki-lesson-card{
+  transition:background-color var(--motion-feedback,120ms),border-color var(--motion-feedback,120ms),transform var(--motion-state,200ms) var(--motion-ease),opacity var(--motion-feedback,120ms);
+}
+@media (hover:hover) and (pointer:fine){
+  .tools-page .tools-entry-card:hover,.tools-page .spriki-lesson-card:hover{transform:translateY(-2px)}
+}
+.tools-page .tools-entry-card:active,.tools-page .spriki-lesson-card:active{transform:translateY(0) scale(.99)}
+.tools-page .notes-list-item[aria-pressed=true]{border-left-width:1px!important;box-shadow:inset 3px 0 var(--accent)}
+.tools-panel-enter,.tools-interview-question,.spriki-lesson-view,.tools-flashcard-session{animation:toolsPanelEnter var(--motion-panel,260ms) var(--motion-ease) both}
+.tools-reveal,.tools-feedback,.tools-flashcard-grades{animation:toolsReveal var(--motion-state,200ms) var(--motion-ease) both}
+.tools-answer-motion[data-answer-state=correct] .tools-answer-icon,.tools-feedback[data-feedback=correct] .tools-feedback-icon{animation:toolsConfirm var(--motion-state,200ms) var(--motion-ease) both}
+.tools-answer-motion[data-answer-state=incorrect] .tools-answer-icon,.tools-feedback[data-feedback=incorrect] .tools-feedback-icon{animation:toolsReveal var(--motion-feedback,120ms) var(--motion-ease) both}
+.tools-progress{overflow:hidden}
+.tools-progress>.tools-progress-fill{width:100%;height:100%;transform-origin:left center;transition:transform var(--motion-panel,260ms) var(--motion-ease);border-radius:999px}
+.tools-page .profile-color-swatch:active{transform:scale(.94)}
+.tools-page .profile-color-swatch[aria-pressed=true]{transform:scale(1.025)}
+.tools-page .defense-slider-thumb{transition:transform var(--motion-state,200ms) var(--motion-ease)}
+.tools-dialog{animation:toolsShadeIn var(--motion-feedback,120ms) ease both}
+.tools-dialog .tools-dialog-panel{animation:toolsDialogEnter var(--motion-panel,260ms) var(--motion-ease) both}
+.tools-game .game-board-card button[aria-label^="Клетка"],.tools-game .bs-board-ocean button{transition:background-color var(--motion-feedback,120ms),border-color var(--motion-feedback,120ms)}
+/* Let the genuinely moving chess piece cross intervening squares. The whole
+   board still clips at its outside edge; persistent saved moves are not replayed. */
+.tools-game .game-board-card button[data-moving=true]{overflow:visible!important;z-index:4}
+.tools-game .chess-piece-anim{animation:toolsChessGlide var(--motion-panel,260ms) var(--motion-ease) both;pointer-events:none}
+.tools-game .chess-legal-dot,.tools-game .chess-capture-ring{animation:toolsAim var(--motion-feedback,120ms) var(--motion-ease) both}
+.tools-game .chess-capture-burst{animation:toolsCaptureRing var(--motion-panel,260ms) var(--motion-ease) both}
+.tools-game .chess-check-cell[data-check-event=true]::after{content:'';position:absolute;inset:2px;border-radius:4px;border:2px solid #ef4444;pointer-events:none;animation:toolsCheckRing var(--motion-panel,260ms) var(--motion-ease) both}
+.tools-game .bs-board-ocean{animation:none!important}
+.tools-game .bs-aim-cross{animation:toolsAim var(--motion-feedback,120ms) var(--motion-ease) both;opacity:1}
+.tools-game .bs-splash-ring{animation:toolsWaterShot var(--motion-panel,260ms) var(--motion-ease) both}
+.tools-game .bs-hit-burst{animation:toolsHitReveal var(--motion-state,200ms) var(--motion-ease) both}
+.tools-game .bs-ship-pop{animation:toolsShipSettle var(--motion-state,200ms) var(--motion-ease) both}
+.tools-game .bs-radar-beam{animation:toolsRadar var(--motion-panel,260ms) var(--motion-ease) both}
+@media(prefers-reduced-motion:reduce){
+  .tools-page :is(.tools-panel-enter,.tools-reveal,.tools-feedback,.tools-entry-card,.spriki-lesson-view,.tools-flashcard-session),
+   .tools-interview-session :is(.tools-interview-question,.tools-feedback),
+  .tools-dialog,.tools-dialog .tools-dialog-panel,.tools-game :is(.chess-piece-anim,.bs-hit-burst,.bs-ship-pop,.bs-aim-cross,.bs-radar-beam,.bs-splash-ring,.chess-capture-burst),.tools-game .chess-check-cell::after{
+    animation:none!important;transition:none!important;transform:none!important;
+  }
+  .tools-progress>.tools-progress-fill{transition:none!important;transform-origin:left center}
+  .tools-game :is(.bs-radar-beam,.bs-splash-ring,.chess-capture-burst),.tools-game .chess-check-cell::after{display:none!important}
+  :is(.tools-page,.tools-dialog,.tools-interview-session) :is(.btn,.segmented-btn,.tools-answer-motion,.tools-answer,.notes-list-item,.tools-entry-card,.spriki-lesson-card,.profile-color-swatch):active,
+  .tools-page :is(.tools-entry-card,.spriki-lesson-card):hover,.tools-page .profile-color-swatch[aria-pressed=true]{transform:none!important}
+}
+@media print{.tools-panel-enter,.tools-reveal,.tools-feedback{animation:none!important;transform:none!important}}
+
+/* Internal navigation surfaces mount independently; never retain an animated
+   ancestor while a fixed modal is open. */
+.assistant-inner:has([role=dialog]){animation:none}
+.spriki-hero,.games-page .games-entry-card,.tools-game .game-board-card{animation:toolsReveal var(--motion-state,200ms) var(--motion-ease) both}
+@media(prefers-reduced-motion:reduce){.spriki-hero,.games-page .games-entry-card,.tools-game .game-board-card{animation:none!important;transform:none!important}}
+@media print{.spriki-hero,.tools-game .game-board-card{animation:none!important;transform:none!important}}

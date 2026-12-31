@@ -37,7 +37,7 @@ export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:
         </button>;
       })}
     </div>
-    <article className="card lang-content-card">
+    <article key={prompt.id} className="card lang-content-card">
       <div className="lang-section-intro">
         <div className="lang-control-row"><span className="badge lang-level">{prompt.level}</span><span className="badge">Минимум: {prompt.minWords} {unit}</span></div>
         <h3 ref={heading} tabIndex={-1}>{prompt.title}</h3>
@@ -66,7 +66,7 @@ export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:
         <button type="button" className="btn btn-secondary" aria-expanded={showModel} onClick={()=>setShowModel(v=>!v)}>{showModel?<EyeOff size={16}/>:<Eye size={16}/>} {showModel?'Скрыть образец':'Образец'}</button>
         <button type="button" className="btn btn-primary" disabled={wordsCount===0} onClick={()=>{setChecked(true);if(passed&&!completedIds.includes(prompt.id))onComplete(prompt.id);}}><PenLine size={16}/> Проверить по рубрике</button>
       </div>
-      {checked&&<div className="card-subtle lang-response" role="status" style={{borderColor:passed?'var(--success-border)':'var(--warning-border)',background:passed?'var(--success-soft)':'var(--warning-soft)',fontSize:13.5}}>
+      {checked&&<div className="card-subtle lang-response" data-outcome={passed?'correct':'review'} role="status" style={{borderColor:passed?'var(--success-border)':'var(--warning-border)',background:passed?'var(--success-soft)':'var(--warning-soft)',fontSize:13.5}}>
         <div className="lang-control-row" style={{fontWeight:700,color:'var(--text)',marginBottom:8}}><CheckCircle2 size={17} color={passed?'var(--success)':'var(--warning)'}/>{passed?'Проверены длина и опорные слова. Смысл, стиль и точность оцените по критериям ниже.':'Не хватает объёма или опорных слов. Автопроверка не оценивает смысл ответа.'}</div>
         <ul style={{margin:0,paddingLeft:20,lineHeight:1.65,color:'var(--text-secondary)'}}>{prompt.rubricChecklist.map(r=><li key={r}>{r}</li>)}</ul>
       </div>}

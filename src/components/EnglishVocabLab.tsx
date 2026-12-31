@@ -322,7 +322,7 @@ export function EnglishVocabLab({
                 {rec && <span className="badge">{rec.status === 'mastered' ? 'Освоено' : `Интервал: ${rec.interval} дн.`}</span>}
               </div>
 
-              <div className="lang-word-title" lang={cardFlipped?'ru':'en'}>
+              <div key={item.id+':'+String(cardFlipped)} className="lang-word-title" lang={cardFlipped?'ru':'en'}>
                 {cardFlipped ? item.translation : item.word}
               </div>
 
@@ -333,7 +333,7 @@ export function EnglishVocabLab({
               )}
 
               {cardFlipped && item.example && (
-                <div style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 440, marginTop: 6, lineHeight: 1.55 }}>
+                <div className="lang-vocab-reveal" style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 440, marginTop: 6, lineHeight: 1.55 }}>
                   <div lang="en">«{item.example}»</div>
                   {item.exampleRu && <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>{item.exampleRu}</div>}
                 </div>
@@ -399,7 +399,7 @@ export function EnglishVocabLab({
             <span>Страница {safePage + 1} / {totalPages}</span>
           </div>
 
-          <div className="lang-vocab-grid">
+          <div key={level+':'+statusFilter+':'+posFilter+':'+safePage} className="lang-vocab-grid">
             {pageItems.map((item) => {
               const rec = srsMap[item.id];
               const isLearned = learnedSet.has(item.id) || rec?.status === 'mastered';

@@ -162,7 +162,7 @@ function SudokuWidget({
   const activeBoxC = activeCell ? Math.floor(activeCell[1] / 3) : -1;
 
   return (
-    <div className="card">
+    <div className="card tools-panel-enter">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="badge badge-accent">Судоку 9×9</span>
@@ -297,13 +297,13 @@ function SudokuWidget({
       </div>
 
       {checked === 'ok' && (
-        <div className="card-subtle" style={{ marginTop: 12, background: 'var(--success-soft)', borderColor: 'var(--success-border)', fontSize: 13.5 }}>
+        <div className="card-subtle tools-feedback" data-feedback="correct" style={{ marginTop: 12, background: 'var(--success-soft)', borderColor: 'var(--success-border)', fontSize: 13.5 }}>
           <CheckCircle2 size={16} color="var(--success)" style={{ verticalAlign: 'middle', marginRight: 6 }} />
           Отлично! Поле 9×9 решено верно и полностью совпадает с единственным решением.
         </div>
       )}
       {checked === 'err' && (
-        <div className="card-subtle" style={{ marginTop: 12, background: 'var(--danger-soft)', borderColor: 'var(--danger-border)', fontSize: 13.5 }}>
+        <div className="card-subtle tools-feedback" data-feedback="incorrect" style={{ marginTop: 12, background: 'var(--danger-soft)', borderColor: 'var(--danger-border)', fontSize: 13.5 }}>
           <XCircle size={16} color="var(--danger)" style={{ verticalAlign: 'middle', marginRight: 6 }} />
           Есть пустые клетки, повторы или цифры, не совпадающие с единственным решением (подсвечены красным).
         </div>
@@ -397,7 +397,7 @@ export function LogicSection({ onResult }: LogicSectionProps) {
 
       {/* Остальные 9 видов задач */}
       {taskType !== null && taskType !== 'sudoku' && current && (
-        <div className="card">
+        <div key={current.id} className="card tools-panel-enter">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <span className="badge badge-accent">
@@ -486,6 +486,9 @@ export function LogicSection({ onResult }: LogicSectionProps) {
                 <button
                   key={`${current.id}_${idx}`}
                   type="button"
+                  className="tools-answer-motion"
+                  data-answer-state={done?(idx===selected?(idx===current.correctIndex?'correct':'incorrect'):(idx===current.correctIndex?'reference':'idle')):'idle'}
+                  aria-pressed={idx===selected}
                   disabled={done}
                   onClick={() => {
                     setSelected(idx);
@@ -505,15 +508,15 @@ export function LogicSection({ onResult }: LogicSectionProps) {
                   }}
                 >
                   <span>{opt}</span>
-                  {done && idx === current.correctIndex && <CheckCircle2 size={18} color="var(--success)" />}
-                  {done && idx === selected && idx !== current.correctIndex && <XCircle size={18} color="var(--danger)" />}
+                  {done && idx === current.correctIndex && <CheckCircle2 className="tools-answer-icon" size={18} color="var(--success)" />}
+                  {done && idx === selected && idx !== current.correctIndex && <XCircle className="tools-answer-icon" size={18} color="var(--danger)" />}
                 </button>
               );
             })}
           </div>
 
           {selected !== null && (
-            <div
+            <div className="tools-feedback" data-feedback={selected===current.correctIndex?'correct':'incorrect'}
               style={{
                 marginTop: 16,
                 padding: '14px 16px',

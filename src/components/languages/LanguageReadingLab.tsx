@@ -34,7 +34,7 @@ export function LanguageReadingLab({passages,accentCode,showReading,completedIds
           <span className="mono">{p.level}</span> {p.title} {done?'✓':''}</button>;
       })}
     </div>
-    <article className="card lang-content-card">
+    <article key={passage.id} className="card lang-content-card">
       <header className="lang-control-row" style={{justifyContent:'space-between',alignItems:'flex-start'}}>
         <div className="lang-section-intro"><div className="lang-control-row"><span className="badge lang-level mono">{passage.level}</span><span className="lang-kicker">{passage.genre}</span></div>
           <h3 ref={heading} tabIndex={-1}>{passage.title}</h3>
@@ -50,7 +50,7 @@ export function LanguageReadingLab({passages,accentCode,showReading,completedIds
       {showTranslation&&<div className="card-subtle lang-translation" lang="ru"><strong>Перевод</strong><p style={{margin:'6px 0 0'}}>{passage.translationRu}</p></div>}
       {passage.glossary.length>0&&<div className="lang-glossary"><span className="lang-kicker">Слова к тексту</span>{passage.glossary.map(g=><span className="badge" key={g.term}><strong lang={accentCode}>{g.term}</strong> — {g.ru}</span>)}</div>}
     </article>
-    <section className="card lang-content-card" aria-label="Проверка понимания">
+    <section key={passage.id+':questions'} className="card lang-content-card" aria-label="Проверка понимания">
       <div className="lang-control-row" style={{justifyContent:'space-between'}}>
         <strong className="lang-control-row"><BookOpen size={19} color="var(--accent)"/> Проверка понимания</strong>
         <span className="badge lang-level">{correctCount}/{passage.questions.length}</span>
@@ -70,7 +70,7 @@ export function LanguageReadingLab({passages,accentCode,showReading,completedIds
                 onClick={()=>{const next={...answers,[key]:oi};setAnswers(next);if(passage.questions.every((qq,qii)=>next[passage.id+'_'+qii]===qq.correctIndex)&&!completedIds.includes(passage.id))onComplete(passage.id);}}>{opt}</button>;
             })}
           </div>
-          {picked!==undefined&&<div role="status" className="lang-answer-note" style={{padding:11,borderRadius:10,background:correct?'var(--success-soft)':'var(--danger-soft)',color:'var(--text)'}}>
+          {picked!==undefined&&<div key={key+':'+picked} role="status" className="lang-answer-note" data-outcome={correct?'correct':'wrong'} style={{padding:11,borderRadius:10,background:correct?'var(--success-soft)':'var(--danger-soft)',color:'var(--text)'}}>
             <span className="lang-control-row" style={{fontWeight:700,color:correct?'var(--success)':'var(--danger)'}}>{correct?<CheckCircle2 size={16}/>:<XCircle size={16}/>} {correct?'Верно':'Попробуйте ещё раз'}</span><div>{q.explanation}</div>
           </div>}
         </div>;

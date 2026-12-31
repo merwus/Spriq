@@ -170,6 +170,7 @@ export function OverviewPage({
                   type="button"
                   className={`overview-day level-${activityLevel(cell.count)}`}
                   data-activity-level={activityLevel(cell.count)}
+                  data-day-key={cell.key}
                   disabled={cell.key>today}
                   title={`${cell.label}: ${cell.count} учебных действий`}
                   aria-label={`${cell.label}: ${cell.count} учебных действий`}
@@ -186,10 +187,10 @@ export function OverviewPage({
             <span className="overview-scroll-hint">Прокрутите календарь для истории</span>
             <div className="overview-legend" aria-label="Интенсивность: от нуля до шести и более действий"><span>Меньше</span>{[0,1,2,3].map(n=><span key={n} className={`overview-legend-swatch level-${n}`}/>)}<span>Больше</span></div>
           </div>
-          {selectedCell&&<div className="overview-day-detail" role="status">
+          {selectedCell&&<div className="overview-day-detail motion-enter" key={selectedCell.key} role="status">
             <div><strong>{selectedCell.label}</strong><p>Учебных действий: {selectedCell.count}</p>
               {selectedBreakdown&&Object.keys(selectedBreakdown).length>0&&<div className="overview-detail-badges">{(Object.entries(selectedBreakdown) as Array<[ActivityCategory,number]>).map(([k,v])=><span key={k} className="badge badge-accent tabular">{CAT_LABELS[k]??k}: {v}</span>)}</div>}
-            </div><button type="button" className="btn btn-ghost btn-sm" onClick={()=>setSelectedDayKey(null)}>Скрыть</button>
+            </div><button type="button" className="btn btn-ghost btn-sm" onClick={()=>{calendarRef.current?.querySelector<HTMLButtonElement>(`[data-day-key="${selectedCell.key}"]`)?.focus({preventScroll:true});setSelectedDayKey(null);}}>Скрыть</button>
           </div>}
         </section>
 

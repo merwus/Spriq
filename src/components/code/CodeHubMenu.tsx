@@ -2,6 +2,7 @@ import { ArrowRight, Boxes, Code2, Cpu, Gauge, Layers, Wrench } from 'lucide-rea
 import { CS_HUB_SECTIONS, getLessonsForSection } from '../../data/cs/csHubCatalog';
 import type { ProgrammingHubTab } from '../../data/cs/csTypes';
 import { TOTAL_PROG_TOPICS } from '../../data/programmingCurriculum';
+import { LearningProgress } from '../LearningProgress';
 
 interface CodeHubMenuProps {
   langSolvedCount: number;
@@ -26,7 +27,7 @@ export function CodeHubMenu({langSolvedCount,totalVisibleLangTopics,solvedIds,on
           <span className="learning-kicker">ОСНОВНОЙ МАРШРУТ · {TOTAL_PROG_TOPICS} тем + дополнения</span>
           <strong>Языки программирования</strong>
           <p>Python, SQL, TypeScript, Go, Rust, C++ и Java. Выберите язык, изучайте темы и собирайте собственный пет-проект.</p>
-          <progress aria-label="Прогресс по языкам программирования" max={Math.max(1,totalVisibleLangTopics)} value={langSolvedCount}/>
+          <LearningProgress aria-label="Прогресс по языкам программирования" max={Math.max(1,totalVisibleLangTopics)} value={langSolvedCount}/>
           <span className="learning-muted">Пройдено: {langSolvedCount} / {totalVisibleLangTopics}</span>
         </div>
         <span className="learning-track-cta">Выбрать язык <ArrowRight size={19}/></span>
@@ -39,7 +40,7 @@ export function CodeHubMenu({langSolvedCount,totalVisibleLangTopics,solvedIds,on
           return <button key={sec.id} type="button" className="card card-interactive code-hub-card" onClick={()=>onOpenCsSection(sec.id)}>
             <div className="learning-track-top"><span className="learning-track-icon" style={{borderColor:sec.color}}><HubIcon id={sec.id}/></span><span className="badge tabular">{sec.badge}</span></div>
             <strong>{sec.title}</strong><p>{sec.description}</p>
-            <progress aria-label={`Прогресс: ${sec.title}`} max={Math.max(1,lessons.length)} value={done}/>
+            <LearningProgress aria-label={`Прогресс: ${sec.title}`} max={Math.max(1,lessons.length)} value={done}/>
             <div className="exam-topic-foot"><span>Освоено: {done} / {lessons.length} глав</span><ArrowRight size={17}/></div>
           </button>;
         })}

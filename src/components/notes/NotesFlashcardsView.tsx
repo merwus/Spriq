@@ -71,7 +71,7 @@ export function NotesFlashcardsView({
   }
 
   if (session && !currentCard) {
-    return <section className="card" aria-live="polite"><h2>Повторение завершено</h2><p>Проверено карточек: {idx} из {session.length}. Следующие даты повторения обновлены.</p><button className="btn btn-primary" onClick={() => setSession(null)}>Вернуться к колоде</button></section>;
+    return <section className="card tools-feedback" aria-live="polite"><h2>Повторение завершено</h2><p>Проверено карточек: {idx} из {session.length}. Следующие даты повторения обновлены.</p><button className="btn btn-primary" onClick={() => setSession(null)}>Вернуться к колоде</button></section>;
   }
 
   if (session && currentCard) {
@@ -104,10 +104,10 @@ export function NotesFlashcardsView({
           onClick={() => setFlipped((f) => !f)}
         >
           <span className="badge">{currentCard.subject}</span>
-          <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.5 }}>{currentCard.front}</div>
+          <div key={currentCard.id} className="tools-reveal" style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.5 }}>{currentCard.front}</div>
           {flipped ? (
             <div
-              className="card-subtle"
+              className="card-subtle tools-reveal"
               style={{ width: '100%', fontSize: 15, color: 'var(--text-secondary)', lineHeight: 1.6 }}
             >
               {currentCard.back}
@@ -147,7 +147,7 @@ export function NotesFlashcardsView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <strong style={{ fontSize: 15.5 }}>Колода карточек повторения (SM-2)</strong>

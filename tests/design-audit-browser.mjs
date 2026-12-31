@@ -34,7 +34,7 @@ const scenarios=[
 ];
 let edge, server, socket;
 try{
-  server=await createServer({root,logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{name:'design-fixtures',configureServer(v){v.middlewares.use((req,res,next)=>{
+  server=await createServer({root,cacheDir:path.join(profiles,'vite-cache'),logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{name:'design-fixtures',configureServer(v){v.middlewares.use((req,res,next)=>{
     const url=req.url?.split('?')[0];if(url==='/__design'){res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><title>Fixture</title>');return;}
     if(url?.startsWith('/api/')){res.setHeader('content-type','application/json'); res.end(JSON.stringify(url==='/api/auth/me'?{authenticated:false}:url==='/api/courses'?{courses:[]}:{}));return;} next();
   });}}]});

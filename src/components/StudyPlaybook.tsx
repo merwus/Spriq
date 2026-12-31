@@ -28,6 +28,7 @@ function CourseReader({ course }: { course: StudyCourse }) {
       </button>)}
       <button type="button" className={'btn btn-sm ' + (step === course.units.length ? 'btn-primary' : 'btn-secondary')} aria-current={step === course.units.length ? 'step' : undefined} onClick={() => goTo(course.units.length)}>Итоговая работа</button>
     </nav>
+    <div className="study-progress" aria-hidden="true"><span style={{transform:`scaleX(${passed/course.units.length})`}}/></div>
     <p className="study-counter" aria-live="polite">Верных проверок в этом занятии: {passed} из {course.units.length}.</p></aside><div className="study-main">
     {unit ? <article className="study-lesson" key={unit.id}>
       <h3 ref={heading} tabIndex={-1}>{step + 1}. {unit.title}</h3>
@@ -44,7 +45,7 @@ function CourseReader({ course }: { course: StudyCourse }) {
       <fieldset className="study-check"><legend>Проверка без конспекта</legend>
         <p>{unit.question}</p>
         <div className="study-options">{unit.options.map((o, i) => <button type="button" className={'btn btn-sm '+(answer === i ? 'btn-primary' : 'btn-secondary')} aria-pressed={answer === i} onClick={() => setAnswers(v => ({...v, [unit.id]:i}))} key={o}>{o}</button>)}</div>
-        {answer !== undefined && <p role="status" className={'study-feedback '+(answer===unit.key?'is-correct':'is-incorrect')}><b>{answer === unit.key ? 'Верно. ' : 'Пока нет. '}</b>{unit.why}{answer !== unit.key ? ' Выберите вариант ещё раз.' : ''}</p>}
+        {answer !== undefined && <p key={'feedback_'+answer} role="status" className={'study-feedback '+(answer===unit.key?'is-correct':'is-incorrect')}><b>{answer === unit.key ? 'Верно. ' : 'Пока нет. '}</b>{unit.why}{answer !== unit.key ? ' Выберите вариант ещё раз.' : ''}</p>}
       </fieldset>
       <button type="button" className="btn btn-primary btn-sm" onClick={() => goTo(step + 1)}>{step + 1 === course.units.length ? 'К итоговой работе' : 'Следующий шаг'}</button>
     </article> : <article className="study-lesson">

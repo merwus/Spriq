@@ -618,9 +618,7 @@ export function CustomCoursesPage({
                 aria-label={`Прогресс: ${coursePct}%`}
                 className="course-progress-track"
               >
-                {coursePct > 0 && (
-                  <div style={{ height: '100%', width: `${coursePct}%`, background: 'var(--accent)', transition: 'width 260ms ease' }} />
-                )}
+                <div className="course-progress-fill" style={{transform:`scaleX(${coursePct/100})`}} />
               </div>
               <div className="cp-route-body">
                 <div className="cp-route-heading">
@@ -656,14 +654,14 @@ export function CustomCoursesPage({
         })()}
 
         {/* Активный учебный шаг */}
-        <div className="card cp-lesson-card">
+        <div key={activeStep.id} className="card cp-lesson-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <span className="badge mono">Шаг {stepIdx + 1} / {total}</span>
             <span className="badge badge-info" style={{ gap: 5 }}>
               <StepTypeIcon type={activeStep.type} /> {STEP_TYPE_META[activeStep.type].label}
             </span>
             {doneSteps.includes(activeStep.id) && (
-              <span className="badge badge-success"><CheckCircle2 size={12} /> Выполнено</span>
+              <span className="badge badge-success cp-completion-pulse"><CheckCircle2 size={12} /> Выполнено</span>
             )}
           </div>
 
@@ -724,6 +722,7 @@ export function CustomCoursesPage({
                     type="button"
                     className="cp-answer-choice"
                     aria-pressed={picked}
+                    data-answer-state={quizChecked?(isRight?'correct':picked?'review':undefined):undefined}
                     onClick={() => {
                       setQuizChecked(false);
                       if (isMulti) {
@@ -768,7 +767,7 @@ export function CustomCoursesPage({
                   Проверить
                 </button>
                 {quizChecked && activeStep.explanation && (
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{activeStep.explanation}</span>
+                  <span className="cp-feedback" role="status" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{activeStep.explanation}</span>
                 )}
               </div>
             </div>
@@ -802,8 +801,8 @@ export function CustomCoursesPage({
                 >
                   Проверить
                 </button>
-                {shortChecked === 'ok' && <span className="badge badge-success">Верно!</span>}
-                {shortChecked === 'err' && <span className="badge badge-warning">Попробуйте ещё раз</span>}
+                {shortChecked === 'ok' && <span className="badge badge-success cp-feedback-good" role="status">Верно!</span>}
+                {shortChecked === 'err' && <span className="badge badge-warning cp-feedback-review" role="status">Попробуйте ещё раз</span>}
               </div>
               {shortChecked !== 'idle' && activeStep.explanation && (
                 <div className="card-subtle" style={{ fontSize: 13 }}>{activeStep.explanation}</div>
@@ -829,7 +828,8 @@ export function CustomCoursesPage({
                           return next;
                         })
                       }
-                      className="card-interactive"
+                      className="card-interactive cp-flashcard"
+                      aria-pressed={flipped}
                       style={{
                         minHeight: 118,
                         padding: 18,
@@ -847,7 +847,7 @@ export function CustomCoursesPage({
                       <span className="mono" style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
                         {flipped ? 'Определение / перевод' : 'Термин (нажмите)'}
                       </span>
-                      <strong style={{ fontSize: flipped ? 13.5 : 16, fontWeight: flipped ? 500 : 700, lineHeight: 1.45 }}>
+                      <strong key={flipped?'back':'front'} className="cp-flash-face" style={{ fontSize: flipped ? 13.5 : 16, fontWeight: flipped ? 500 : 700, lineHeight: 1.45 }}>
                         {flipped ? p.right : p.left}
                       </strong>
                     </button>
@@ -881,6 +881,8 @@ export function CustomCoursesPage({
                       <button
                         key={li}
                         type="button"
+                        className="cp-answer-choice"
+                        aria-pressed={isSel}
                         onClick={() => {
                           setMatchLeft(li);
                           setMatchChecked('idle');
@@ -906,6 +908,7 @@ export function CustomCoursesPage({
                     <button
                       key={origIdx}
                       type="button"
+                      className="cp-answer-choice"
                       onClick={() => {
                         if (matchLeft === null) return;
                         setMatchedPairs((prev) => ({ ...prev, [matchLeft]: origIdx }));
@@ -945,8 +948,8 @@ export function CustomCoursesPage({
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setMatchedPairs({}); setMatchChecked('idle'); }}>
                   Сбросить
                 </button>
-                {matchChecked === 'ok' && <span className="badge badge-success">Идеально!</span>}
-                {matchChecked === 'err' && <span className="badge badge-warning">Есть ошибки в парах</span>}
+                {matchChecked === 'ok' && <span className="badge badge-success cp-feedback-good" role="status">Идеально!</span>}
+                {matchChecked === 'err' && <span className="badge badge-warning cp-feedback-review" role="status">Есть ошибки в парах</span>}
               </div>
             </div>
           )}
@@ -957,6 +960,8 @@ export function CustomCoursesPage({
               {orderList.map((item, idx) => (
                 <div
                   key={`${item}_${idx}`}
+                  className="cp-order-item"
+                  data-answer-state={orderChecked==='ok'?'correct':undefined}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1016,8 +1021,8 @@ export function CustomCoursesPage({
                 >
                   Проверить порядок
                 </button>
-                {orderChecked === 'ok' && <span className="badge badge-success">Верно!</span>}
-                {orderChecked === 'err' && <span className="badge badge-warning">Порядок не совпадает</span>}
+                {orderChecked === 'ok' && <span className="badge badge-success cp-feedback-good" role="status">Верно!</span>}
+                {orderChecked === 'err' && <span className="badge badge-warning cp-feedback-review" role="status">Порядок не совпадает</span>}
               </div>
               {orderChecked !== 'idle' && activeStep.explanation && (
                 <div className="card-subtle" style={{ fontSize: 13 }}>{activeStep.explanation}</div>
@@ -1034,7 +1039,7 @@ export function CustomCoursesPage({
                     {chunk}
                     {i < blankParts.answers.length && (
                       <input
-                        className="input mono"
+                        className="input mono cp-blank-input"
                         style={{
                           display: 'inline-block',
                           width: Math.max(82, blankParts.answers[i].length * 13 + 20),
@@ -1076,8 +1081,8 @@ export function CustomCoursesPage({
                 >
                   Проверить
                 </button>
-                {blankChecked === 'ok' && <span className="badge badge-success">Отлично!</span>}
-                {blankChecked === 'err' && <span className="badge badge-warning">Проверьте выделенные поля</span>}
+                {blankChecked === 'ok' && <span className="badge badge-success cp-feedback-good" role="status">Отлично!</span>}
+                {blankChecked === 'err' && <span className="badge badge-warning cp-feedback-review" role="status">Проверьте выделенные поля</span>}
               </div>
             </div>
           )}
@@ -1090,6 +1095,8 @@ export function CustomCoursesPage({
                 return (
                   <label
                     key={idx}
+                    className="cp-check-row"
+                    data-checked={checked}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -1302,7 +1309,7 @@ export function CustomCoursesPage({
       {catalogLoaded&&!catalogOnline&&tab!=='my'&&<div className="card-subtle" role="status" style={{marginBottom:12,fontSize:13}}>Серверный каталог недоступен. Показаны встроенные программы и ранее полученные данные. <button type="button" className="btn btn-ghost btn-sm" onClick={()=>void refreshPublic()}>Повторить</button></div>}
 
       {(tab === 'all' || tab === 'favorites' || tab === 'learning') && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div key={tab} className="course-tab-panel">
           {tab === 'all' && <section className="course-catalog-intro">
             <div className="course-intro-icon"><BookOpen size={24}/></div>
             <div><span className="course-eyebrow">Библиотека знаний</span><h2>Найдите следующую тему</h2><p>Короткие шаги, теория, практика и собственные программы сообщества.</p></div>
@@ -1327,6 +1334,7 @@ export function CustomCoursesPage({
               className={`btn btn-sm ${showFilters || activeFilterCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setShowFilters((v) => !v)}
               aria-expanded={showFilters}
+              aria-controls="course-filters"
             >
               <SlidersHorizontal size={14} />
               Фильтры{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
@@ -1350,16 +1358,12 @@ export function CustomCoursesPage({
           </div>
 
           {/* Панель фильтров — скрыта по умолчанию, открывается по кнопке «Фильтры» */}
-          {showFilters && (
-            <div
-              className="card"
-              style={{
-                padding: '12px 14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                border: '1px solid var(--border)',
-              }}
+          <div
+              id="course-filters"
+              className="card course-filter-panel"
+              hidden={!showFilters}
+              inert={!showFilters}
+              aria-hidden={!showFilters}
             >
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <select
@@ -1430,7 +1434,6 @@ export function CustomCoursesPage({
                 )}
               </div>
             </div>
-          )}
 
           {/* Интерактивная карта облаков востребованности */}
           {tab === 'all' && showCloudMap && (
@@ -1502,16 +1505,7 @@ export function CustomCoursesPage({
                       title={progressPct > 0 ? `Пройдено: ${progressPct}%` : 'Курс ещё не начат (0%)'}
                       className="course-progress-track"
                     >
-                      {progressPct > 0 && (
-                        <div
-                          style={{
-                            height: '100%',
-                            width: `${progressPct}%`,
-                            background: 'var(--accent)',
-                            transition: 'width 260ms ease',
-                          }}
-                        />
-                      )}
+                      <div className="course-progress-fill" style={{transform:`scaleX(${progressPct/100})`}} />
                     </div>
 
                     <div className="course-catalog-card-body">

@@ -130,7 +130,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
       </div>
 
       {tab === 'tracks' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 14 }}>
             {INTERVIEW_TRACKS.map((tr) => {
               const hasCode = tr.questions.some((q) => q.type === 'code');
@@ -184,7 +184,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
           )}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 780 }}>
+        <div className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 780 }}>
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Briefcase size={18} color="var(--accent)" />
@@ -226,7 +226,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
           </div>
 
           {analyzed && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, borderColor: 'var(--accent-border)' }}>
+            <div className="card tools-reveal" style={{ display: 'flex', flexDirection: 'column', gap: 14, borderColor: 'var(--accent-border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 800 }}>{analyzed.title}</div>

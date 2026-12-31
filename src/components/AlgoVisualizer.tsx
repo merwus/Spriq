@@ -294,7 +294,7 @@ export function AlgoVisualizer() {
       </div>
 
       {mode === 'bsearch' && (
-        <div>
+        <div className="learning-state-enter">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap', fontSize: 12.5 }}>
             <span style={{ color: 'var(--text-secondary)' }}>Цель:</span>
             {[9, 27, 52, 78, 50].map((v) => (
@@ -336,21 +336,23 @@ export function AlgoVisualizer() {
             })}
           </div>
           <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
-            <strong>Шаг {clampedIdx + 1}/{searchSteps.length}:</strong> {curSearch.note}
+            <strong>Шаг {clampedIdx + 1}/{searchSteps.length}:</strong> <span key={`${target}:${clampedIdx}`} className="learning-value-change">{curSearch.note}</span>
           </div>
         </div>
       )}
 
       {mode === 'sort' && (
-        <div>
+        <div className="learning-state-enter">
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 112, padding: '8px 4px', marginBottom: 10 }}>
             {curSort.arr.map((val, idx) => (
-              <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              <div key={idx} className="algo-sort-column" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{val}</span>
                 <div
+                  aria-hidden="true" className="algo-sort-bar"
                   style={{
                     width: '100%',
-                    height: Math.max(14, val * 1.25),
+                    height: 80,
+                    transform: `scaleY(${Math.min(1, Math.max(14, val * 1.25) / 80)})`,
                     borderRadius: '6px 6px 2px 2px',
                     background: curSort.done
                       ? 'var(--success)'
@@ -359,20 +361,19 @@ export function AlgoVisualizer() {
                         : idx <= curSort.i
                           ? 'rgba(2,132,199,0.38)'
                           : 'var(--border-strong)',
-                    transition: 'none',
                   }}
                 />
               </div>
             ))}
           </div>
           <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
-            <strong>Шаг {clampedIdx + 1}/{sortSteps.length}:</strong> {curSort.note}
+            <strong>Шаг {clampedIdx + 1}/{sortSteps.length}:</strong> <span key={clampedIdx} className="learning-value-change">{curSort.note}</span>
           </div>
         </div>
       )}
 
       {(mode === 'bfs' || mode === 'dfs' || mode === 'dijkstra') && (
-        <div>
+        <div className="learning-state-enter" key={mode}>
           <div style={{ overflowX: 'auto', marginBottom: 10 }}>
             <svg viewBox="0 0 510 220" role="img" aria-label={`Граф ${mode}: текущая вершина ${curGraph.current??'нет'}, посещены ${curGraph.visited.join(', ')||'нет'}`} className="algo-graph" style={{ display: 'block', margin: '0 auto', width: '100%', maxWidth: 510, height: 'auto' }}>
               {GRAPH_EDGES.map((e) => {
@@ -439,13 +440,13 @@ export function AlgoVisualizer() {
             </svg>
           </div>
           <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
-            <strong>Шаг {clampedIdx + 1}/{stepListLen}:</strong> {curGraph.note}
+            <strong>Шаг {clampedIdx + 1}/{stepListLen}:</strong> <span key={`${mode}:${clampedIdx}`} className="learning-value-change">{curGraph.note}</span>
           </div>
         </div>
       )}
 
       {mode === 'hashmap' && (
-        <div>
+        <div className="learning-state-enter">
           <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <input
               className="input mono"
@@ -477,7 +478,7 @@ export function AlgoVisualizer() {
                     b.map((key, ki) => (
                       <span
                         key={key}
-                        className="mono"
+                        className="mono algo-hash-key"
                         style={{
                           padding: '3px 9px',
                           borderRadius: 6,

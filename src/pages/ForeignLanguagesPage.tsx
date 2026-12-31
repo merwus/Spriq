@@ -760,7 +760,7 @@ export function ForeignLanguagesPage({
           )}
         </div>
 
-        <div className="card lang-exercise" style={{ padding: '26px 24px', minHeight: 310, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div key={ex.id+':'+String(isRetry)} className="card lang-exercise" style={{ padding: '26px 24px', minHeight: 310, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge lang-level mono">
               {activeSession.unit.cefr} • {activeSession.lesson.title}
@@ -1112,7 +1112,7 @@ export function ForeignLanguagesPage({
         {/* Обратная связь */}
         {feedback ? (
           <div
-            className="card lang-feedback" role="status" aria-live="polite"
+            className="card lang-feedback" data-outcome={feedback.ok?'correct':'wrong'} role="status" aria-live="polite"
             style={{
               background: feedback.skipped?'var(--surface-subtle)':feedback.ok
                 ? feedback.almost

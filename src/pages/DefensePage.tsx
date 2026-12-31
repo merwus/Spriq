@@ -256,7 +256,7 @@ export function DefensePage({
 
       {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (только показ, без скролла на десктопе) */}
       {!analyzing && !result && (
-        <div className="defense-entry-grid tools-defense-grid">
+        <div className="defense-entry-grid tools-defense-grid tools-panel-enter">
           <DefenseBubbleDemo
             docName={docName}
             text={text}
@@ -519,7 +519,7 @@ export function DefensePage({
 
           {/* Режим: ОБЪЯСНЕНИЕ */}
           {viewMode === 'explanation' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div key="explanation" className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="card-subtle" style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
                 Ниже — структурированное объяснение того, что было сделано в работе «{docName}».
                 Когда будете готовы проверить себя, переключите бегунок справа на{' '}
@@ -549,10 +549,11 @@ export function DefensePage({
 
           {/* Режим: ЗАЩИТА (несколько вопросов с вариантами ответа на каждый раздел) */}
           {viewMode === 'defense' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div key="defense" className="tools-panel-enter" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               {checkedAll && (
                 <div
-                  className="card"
+                  className="card tools-feedback"
+                  data-feedback={correctMcq === totalMcq?'correct':'incorrect'}
                   style={{
                     borderColor: correctMcq === totalMcq ? 'var(--success-border)' : 'var(--accent-border)',
                     background: correctMcq === totalMcq ? 'var(--success-soft)' : 'var(--accent-soft)',
@@ -626,6 +627,9 @@ export function DefensePage({
                               <button
                                 key={optIdx}
                                 type="button"
+                                className="tools-answer-motion"
+                                data-answer-state={checkedAll?(isPicked?(isRight?'correct':'incorrect'):(isRight?'reference':'idle')):'idle'}
+                                aria-pressed={isPicked}
                                 onClick={() => {
                                   setSelectedAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
                                   setCheckedAll(false);

@@ -368,3 +368,93 @@
 @container (max-width:610px) {
   .code-workspace > .breadcrumbs > ol { width:100%; }
 }
+
+
+/* Motion follows educational intent: new screen/panel, response, selection.
+   No layout interpolation, loops, input throttling, or delayed actions. */
+.learning-workspace :where(.learning-hero,.learning-page-hero,.learning-screen-panel,.learning-course-summary,.exam-theory,.code-hub-feature,.code-diagnostic-panel) {
+  animation: spriqEnter var(--motion-panel,260ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace :where(.code-curriculum,.code-theory-sheet,.code-practice-shell,.project-product,.project-schema,.exam-variant-panel,.exam-question,.learning-state-enter) {
+  animation: spriqReveal var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(-n+4),.code-hub-grid > .code-hub-card:nth-child(-n+6)) {
+  animation: spriqEnter var(--motion-panel,260ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)) backwards;
+}
+.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(2),.code-hub-grid > .code-hub-card:nth-child(2)) { animation-delay: 15ms; }
+.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(3),.code-hub-grid > .code-hub-card:nth-child(3)) { animation-delay: 30ms; }
+.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(n+4),.code-hub-grid > .code-hub-card:nth-child(n+4)) { animation-delay: 45ms; }
+.learning-workspace :where(.exam-topic-grid,.exam-subject-grid,.code-language-grid) {
+  animation: spriqReveal var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace :where(.learning-feedback-enter,.exam-feedback,.exam-complete) {
+  animation: spriqReveal var(--motion-feedback,120ms) ease-out;
+}
+.learning-workspace :where(.learning-success > svg,.learning-success > div:first-child > svg,.exam-complete > svg) {
+  animation: spriqConfirm var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace .learning-value-change { animation: spriqReveal var(--motion-feedback,120ms) ease-out; }
+
+/* Native details retain their disclosure/keyboard behavior. Only newly
+   visible content fades in; the document never animates its layout. */
+.learning-workspace details[open] > :not(summary) {
+  animation: spriqReveal var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace details > summary {
+  transition: color var(--motion-feedback,120ms) ease, background-color var(--motion-feedback,120ms) ease;
+}
+.learning-workspace details[open] > summary { color:var(--accent); }
+
+/* Accessible progress values update immediately. Decorative bars change via
+   scaleX from their left edge; no animated width or native progress layout. */
+.learning-workspace .learning-progress { position:relative; min-width:0; width:100%; height:8px; border-radius:999px; overflow:hidden; }
+.learning-workspace .learning-progress > progress { position:absolute; inset:0; opacity:0; margin:0; width:100%; height:100%; }
+.learning-workspace .learning-progress-track { position:absolute; inset:0; background:var(--surface-subtle); overflow:hidden; border-radius:inherit; pointer-events:none; }
+.learning-workspace .learning-progress-fill { display:block; height:100%; width:100%; background:var(--accent); border-radius:inherit; transform-origin:left center; transition:transform var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)); }
+.learning-workspace .learning-progress-legacy-fill { transform-origin:left center; transition:transform var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)); }
+.learning-score .learning-progress { margin-top:3px; }
+@media (forced-colors:active) {
+  .learning-workspace .learning-progress > progress { opacity:1; appearance:auto; }
+  .learning-workspace .learning-progress-track { display:none; }
+}
+.code-hub-feature-copy .learning-progress { max-width:440px; }
+@container (max-width:610px) { .learning-score .learning-progress { grid-column:1/-1; } }
+
+/* Touch and mouse receive the same immediate visual state; a hover lift is
+   reserved for precise pointers. Focus outlines never animate or disappear. */
+.learning-workspace .card-interactive,
+.learning-workspace :is(.btn,.segmented-btn,.cs-quiz-option,.project-file-row[role=button]) {
+  transition: color var(--motion-feedback,120ms) ease, background-color var(--motion-feedback,120ms) ease,
+    border-color var(--motion-feedback,120ms) ease, box-shadow var(--motion-feedback,120ms) ease,
+    transform var(--motion-feedback,120ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1));
+}
+.learning-workspace :where(.exam-choice,.cs-quiz-option)[data-answer-state] {
+  transition:color var(--motion-state,200ms) ease, background-color var(--motion-state,200ms) ease, border-color var(--motion-state,200ms) ease;
+}
+.learning-workspace :where(.learning-track-cta,.exam-topic-foot) svg { transition:transform var(--motion-feedback,120ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)); }
+@media (hover:hover) and (pointer:fine) {
+  .learning-workspace :is(.learning-track,.code-hub-card,.code-hub-feature,.code-language-card,.exam-subject-card,.exam-topic-card):hover { transform:translateY(-2px); }
+  .learning-workspace .card-interactive:hover :where(.learning-track-cta,.exam-topic-foot) svg { transform:translateX(3px); }
+  .learning-workspace .skill-tree-node:hover { transform:translateY(-1px); }
+  .learning-workspace details > summary:hover { color:var(--accent); }
+}
+.learning-workspace :is(.card-interactive,.btn,.segmented-btn,.cs-quiz-option,.skill-tree-node):not(:disabled):active { transform:scale(.986); }
+.learning-workspace .project-file-row[aria-current=true] { box-shadow:inset 0 0 0 1px var(--accent-border); background:var(--accent-soft)!important; }
+.learning-workspace .project-readiness .badge { transition:background-color var(--motion-state,200ms) ease,border-color var(--motion-state,200ms) ease,color var(--motion-state,200ms) ease; }
+.learning-workspace .learning-code-editor { transition:box-shadow var(--motion-feedback,120ms) ease; }
+.learning-workspace .learning-code-editor:focus-within { box-shadow:0 0 0 2px var(--accent-border); }
+
+/* Algorithm motion demonstrates the current action rather than decorating it:
+   stable plot geometry, changing bar scale and highlighted nodes/candidates. */
+.learning-workspace .algo-cell { transition:background-color var(--motion-state,200ms) ease,border-color var(--motion-state,200ms) ease,color var(--motion-state,200ms) ease,box-shadow var(--motion-feedback,120ms) ease; }
+.learning-workspace .algo-sort-bar { flex-shrink:0; transform-origin:center bottom; transition:transform var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)),background-color var(--motion-state,200ms) ease; }
+.learning-workspace .algo-graph :where(circle,line,text) { transition:fill var(--motion-state,200ms) ease,stroke var(--motion-state,200ms) ease,stroke-width var(--motion-state,200ms) ease; }
+.learning-workspace .algo-hash-key { animation:spriqReveal var(--motion-state,200ms) var(--motion-ease,cubic-bezier(.2,.8,.2,1)); }
+.learning-workspace .algo-step-note { transition:background-color var(--motion-feedback,120ms) ease,border-color var(--motion-feedback,120ms) ease; }
+
+@media (prefers-reduced-motion:reduce) {
+  .learning-workspace *, .learning-workspace *::before, .learning-workspace *::after { animation:none!important; transition:none!important; }
+  .learning-workspace :is(.card-interactive,.btn,.segmented-btn,.cs-quiz-option,.skill-tree-node):is(:hover,:active),
+  .learning-workspace .card-interactive:hover :where(.learning-track-cta,.exam-topic-foot) svg { transform:none!important; }
+  /* Progress and sort sizes are data transforms, not decorative movement. */
+}

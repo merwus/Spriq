@@ -19,7 +19,7 @@ let progress={customStepSolvedIds:[legacy.modules[0].steps[0].id],mathSolved:12}
 const result=new Promise(r=>done=r);
 
 // Everything inside testClient runs in a real browser, not in Node or a synthetic component.
-async function testClient(legacy,user,captureEnabled,reducedMotion){
+async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled){
  const frame=document.querySelector('iframe');
  const doc=()=>frame.contentDocument, w=()=>frame.contentWindow, txt=()=>doc()?.body?.innerText??'';
  const checks=[],sleep=ms=>new Promise(r=>setTimeout(r,ms)),json=async (url,opts)=>(await fetch(url,opts)).json();
@@ -31,6 +31,17 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
  const near=async (row,text,action)=>{const e=await wait(()=>nodes(row).find(x=>x.textContent.includes(text))?.closest(row==='module-row'?'.studio-module-row':'.studio-step-row')?.querySelector('[data-testid="'+action+'"]:not(:disabled)'),row+' '+text+' '+action);e.click();await sleep(70);};
  const btn=async (text,scope=doc())=>{const b=await wait(()=>[...(scope?.querySelectorAll('button')??[])].find(el=>visible(el)&&!el.disabled&&(el.textContent.trim()===text||el.getAttribute('aria-label')===text)),text);b.click();await sleep(70);};
  const check=(v,m)=>{if(!v)throw Error(m);checks.push(m)};
+ const durationMs=value=>Math.max(...value.split(',').map(d=>Number.parseFloat(d)*(d.trim().endsWith('ms')?1:1000)||0));
+ function checkMotion(selector,kind,label){
+   if(!motionEnabled)return;
+   const node=doc().querySelector(selector);if(!node)throw Error('Missing motion target '+selector);
+   const style=w().getComputedStyle(node),duration=durationMs(kind==='animation'?style.animationDuration:style.transitionDuration);
+   if(reducedMotion)check(duration<=1||(kind==='animation'&&style.animationName==='none')||(kind==='transition'&&style.transitionProperty==='none'),label+' reduced motion (no movement)');
+   else check(duration>=110&&duration<=265&&(kind==='animation'?style.animationName!=='none':style.transitionProperty!=='none'),label+' computed '+kind+' '+Math.round(duration)+'ms');
+ }
+ function treeAnimations(){
+   return [...doc().querySelectorAll('[data-motion-row-id]')].flatMap(e=>e.getAnimations()).filter(a=>a.playState==='running'&&a.effect?.getKeyframes().some(k=>String(k.transform).includes('translate(')));
+ }
  async function set(id,value){
    let e=await need(id);
    if(!e.matches('input,textarea,select')) e=e.querySelector('input,textarea,select');
@@ -104,6 +115,7 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
    }
  }
  try{
+   if(motionEnabled&&!reducedMotion){const response=await fetch('/__studio_motion_preference',{method:'POST'});if(!response.ok)throw Error('Could not set explicit no-preference media mode');}
    localStorage.setItem('spriq_custom_courses_v1',JSON.stringify([legacy]));
    localStorage.setItem('spriq_custom_steps_done_v1',JSON.stringify([legacy.modules[0].steps[0].id]));
    localStorage.setItem('spriq_custom_enrolled_v1',JSON.stringify([legacy.id,'cc_finance_life']));
@@ -113,6 +125,38 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
    await wait(()=>txt().includes('Другой опубликованный курс'),'public course fixture');
    check(txt().includes('Личные финансы и грамотное планирование'),'Built-in preexisting course still in catalog');
    if(reducedMotion)check(w().matchMedia('(prefers-reduced-motion: reduce)').matches,'Reduced motion media preference active in actual Edge UI');
+   if(motionEnabled){
+     check(w().matchMedia('(prefers-reduced-motion: reduce)').matches===reducedMotion,'Fixture media preference matches requested motion mode');
+     checkMotion('.course-tab-panel','animation','Catalog tab arrival at 390px');
+     checkMotion('.course-catalog-card','transition','Catalog card hover/press at 390px');
+     checkMotion('.course-keywords button','transition','Keyword chip feedback at 390px');
+     await width(1280,'Motion desktop catalog');
+     checkMotion('.course-catalog-card','transition','Catalog card at 1280px');
+     const card=doc().querySelector('.course-catalog-card');card.scrollIntoView({block:'center'});await sleep(300);
+     const bounds=card.getBoundingClientRect(),outer=frame.getBoundingClientRect();
+     const pointer=await fetch('/__studio_pointer',{method:'POST',body:JSON.stringify({x:outer.left+bounds.left+bounds.width/2,y:outer.top+bounds.top+Math.min(90,bounds.height/2)})});
+     if(!pointer.ok)throw Error('Pointer fixture failed');
+     await sleep(230);
+     const matrix=w().getComputedStyle(card).transform;
+     const lift=matrix==='none'?0:new (w().DOMMatrix)(matrix).m42;
+     const fine=w().matchMedia('(hover:hover) and (pointer:fine)').matches;
+     check(reducedMotion||!fine?Math.abs(lift)<.1:card.matches(':hover')&&lift<=-1&&lift>=-3,'Actual desktop pointer hover '+(reducedMotion||!fine?'does not move the card':'lifts the card by '+lift+'px'));
+     await fetch('/__studio_pointer',{method:'POST',body:JSON.stringify({x:4,y:4})});
+     const filter=await wait(()=>[...doc().querySelectorAll('button')].find(b=>b.getAttribute('aria-controls')==='course-filters'),'filter toggle');
+     filter.click();await sleep(60);
+     const panel=doc().querySelector('#course-filters');
+     check(panel&&!panel.hidden&&!panel.inert,'Open filter panel interactive immediately');
+     checkMotion('#course-filters','transition','Filter sheet reveal');
+     filter.click();await sleep(40);
+     const select=panel.querySelector('select');select.focus();
+     check(panel.hidden&&panel.inert&&doc().activeElement!==select,'Closing filter removes it from keyboard interaction immediately');
+     await sleep(280);check(w().getComputedStyle(panel).display==='none','Closed filter panel removed from layout');
+     const previous=doc().querySelector('.course-tab-panel');
+     await btn('Избранное (1)');await wait(()=>doc().querySelector('.course-tab-panel')!==previous,'tab content replaced');
+     checkMotion('.course-tab-panel','animation','Switching catalog tab');
+     await btn('Все курсы');await wait(()=>txt().includes('Другой опубликованный курс'),'returned catalog');
+     await width(390,'Motion mobile catalog restored');
+   }
    const tags=[...doc().querySelectorAll('.course-keywords button')].filter(visible);
    check(tags.length>0&&tags.every(t=>t.getBoundingClientRect().height>=39&&t.tabIndex===0),'Catalog keyword chips use 40px mobile hit targets and native keyboard tab order');
    if(captureEnabled){
@@ -137,6 +181,13 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
    await set('module-title','Модуль A: Теория и задания');
    await setIf('module-goal','Восстановить порядок вычислений');
    for(const [t,name,body] of filled.slice(0,7))await add(t,name,body);
+   if(motionEnabled){
+     checkMotion('.studio-selected-step','animation','Selected editor step entry');
+     checkMotion('.studio-type','transition','Editor block palette feedback');
+     checkMotion('.studio-module-row','transition','Editor tree state feedback');
+     const activeTitle=await wait(()=>doc().activeElement?.getAttribute('data-testid')==='step-title'&&doc().activeElement,'selected title focus');
+     check(!!activeTitle.labels?.length&&w().getComputedStyle(activeTitle).outlineStyle!=='none','Editor selection focuses the labeled title with visible outline');
+   }
    await click('step-row','Два плюс два');await near('step-row','Два плюс два','duplicate-step');
    await set('step-title','Контрольный дубликат');
    await near('step-row','Контрольный дубликат','move-step-up');
@@ -150,8 +201,26 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
    await width(320,'Populated multi-question editor');await width(390,'Populated multi-question editor');await width(1280,'Populated multi-question editor');await width(390,'Populated editor restored');
    await click('module-row','Модуль B');
    // Moving back and forth exercises both bounds and confirms the final structure.
+   if(motionEnabled){
+     await width(1280,'Motion studio desktop');
+     doc().querySelector('.studio-outline-head').scrollIntoView({block:'nearest'});await sleep(200);
+     const rows=[...doc().querySelectorAll('.studio-module-row')];
+     const transfer=new (w().DataTransfer)();
+     rows[0].querySelector('.studio-handle').dispatchEvent(new (w().DragEvent)('dragstart',{bubbles:true,dataTransfer:transfer}));
+     rows[1].dispatchEvent(new (w().DragEvent)('dragover',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+     await wait(()=>rows[0].dataset.dragging==='true'&&rows[1].dataset.dropTarget==='true','drag indicators');
+     check(true,'Dragging marks origin and valid drop target');
+     rows[0].querySelector('.studio-handle').dispatchEvent(new (w().DragEvent)('dragend',{bubbles:true,dataTransfer:transfer}));
+     await wait(()=>!rows[0].dataset.dragging&&!rows[1].dataset.dropTarget,'drag indicators cleared');
+     check(true,'Drag cancel clears transient feedback');
+   }
    await near('module-row','Модуль B','move-module-up');check(nodes('module-row')[0].textContent.includes('Модуль B'),'Move module changes visible order');
+   if(motionEnabled){
+     const n=treeAnimations().length;
+     check(reducedMotion?n===0:n>0&&n<=12,'Structural reorder uses '+(reducedMotion?'no':'bounded visible-row')+' FLIP animations ('+n+')');
+   }
    await near('module-row','Модуль B','move-module-down');check(nodes('module-row')[0].textContent.includes('Модуль A'),'Move module back restores visible order');
+   if(motionEnabled)await width(390,'Motion studio mobile restored');
    await near('module-row','Модуль B','duplicate-module');
    check(nodes('module-row').length===3&&nodes('module-row').at(-1).textContent.includes('копия'),'Whole module duplicated via its own control');
    await near('module-row','Модуль B: Применение — копия','delete-module');
@@ -191,9 +260,22 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
    await width(320,'Learner preview');await width(390,'Learner preview');await width(1280,'Learner preview');await width(390,'Learner preview after resize');
    const preview=await need('course-player-preview');
    await capture('player-mobile-dark',390,900,'dark','.cp-workspace');
+   const priorLesson=doc().querySelector('.cp-lesson-card');
+   checkMotion('.cp-lesson-card','animation','Player initial step');
    await btn('Далее',preview);
    await wait(()=>txt().includes('Контрольный дубликат')||txt().includes('Два плюс два'),'Preview moved to next step');
+   if(motionEnabled){
+     check(doc().querySelector('.cp-lesson-card')!==priorLesson,'New player step mounts its own semantic transition');
+     checkMotion('.cp-lesson-card','animation','Player step arrival');
+     checkMotion('.cp-route-card .course-progress-fill','transition','Progress scale transition');
+     const fill=doc().querySelector('.cp-route-card .course-progress-fill');
+     check(fill.style.transform.startsWith('scaleX(')&&!fill.style.width,'Player progress changes transform rather than layout width');
+     await btn('Ровно пять',preview);await btn('Проверить',preview);
+     await wait(()=>doc().querySelector('.cp-answer-choice[data-answer-state=review]'),'Wrong answer review state');
+     checkMotion('.cp-answer-choice[data-answer-state=review]','animation','Incorrect answer feedback');
+   }
    await btn('Ровно четыре',preview);await btn('Проверить',preview);await wait(()=>txt().includes('Сравните ответ с ожидаемым результатом.'),'Preview quiz feedback');
+   if(motionEnabled){await wait(()=>doc().querySelector('.cp-answer-choice[data-answer-state=correct]'),'Correct answer state');checkMotion('.cp-answer-choice[data-answer-state=correct]','animation','Correct answer confirmation');}
    await sleep(700);
    check(snapshot()===before&&(await stats()).progressWrites===puts,'Learner preview changes no XP, enrollment, step progress or resume state');
    await click('studio-exit-preview');await need('studio-editor');
@@ -281,7 +363,8 @@ async function testClient(legacy,user,captureEnabled,reducedMotion){
 }
 const captureEnabled=process.env.SPRIQ_CAPTURE_DESIGN==='1';
 const reducedMotion=process.env.SPRIQ_REDUCED_MOTION==='1';
-const html='<!doctype html><meta charset="utf-8"><title>SPRIQ studio acceptance</title><iframe style="width:390px;height:780px;border:0"></iframe><script type="module">('+testClient.toString()+')('+JSON.stringify(legacy)+','+JSON.stringify(user)+','+JSON.stringify(captureEnabled)+','+JSON.stringify(reducedMotion)+')</script>';
+const motionEnabled=process.env.SPRIQ_COURSE_MOTION==='1';
+const html='<!doctype html><meta charset="utf-8"><title>SPRIQ studio acceptance</title><iframe style="width:390px;height:780px;border:0"></iframe><script type="module">('+testClient.toString()+')('+JSON.stringify(legacy)+','+JSON.stringify(user)+','+JSON.stringify(captureEnabled)+','+JSON.stringify(reducedMotion)+','+JSON.stringify(motionEnabled)+')</script>';
 const body=async req=>{const data=[];for await(const chunk of req)data.push(chunk);return JSON.parse(Buffer.concat(data).toString('utf8')||'{}')};
 const dir=await fs.mkdtemp(path.join(tmpdir(),'spriq-studio-test-'));
 let edge,server,timeout,debugSocket;
@@ -311,6 +394,8 @@ try{
    const send=(value,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value));};
    if(u.pathname==='/__studio'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
    if(captureEnabled&&u.pathname==='/__studio_enter'&&method==='POST'){await cdpCall('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await cdpCall('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});send({ok:true});return;}
+   if(motionEnabled&&u.pathname==='/__studio_pointer'&&method==='POST'){const {x,y}=await body(req);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>1440||y>1120){send({ok:false},400);return;}await cdpCall('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});send({ok:true});return;}
+   if(motionEnabled&&u.pathname==='/__studio_motion_preference'&&method==='POST'){await cdpCall('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});send({ok:true});return;}
    if(captureEnabled&&u.pathname==='/__studio_capture'){try{await captureImage(await body(req));send({ok:true});}catch(e){console.error(e);send({error:String(e)},500);}return;}
    if(u.pathname==='/__studio_result'){const value=await body(req);send({ok:true});done(value);return;}
    if(u.pathname==='/__studio_stats'){send({working:[...working.values()],published:[...published.values()],calls,assets,progressWrites:progressWrites.length});return;}
@@ -365,7 +450,7 @@ try{
    next();
  });}}]});
  await server.listen(0);
- edge=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions',...(reducedMotion?['--force-prefers-reduced-motion']:[]),...(captureEnabled?['--remote-debugging-port=0','--window-size=1440,1120']:[]),'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--user-data-dir='+dir,'http://127.0.0.1:'+server.httpServer.address().port+'/__studio'],{windowsHide:true,stdio:'ignore'});
+ edge=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions',...(reducedMotion?['--force-prefers-reduced-motion']:[]),...((captureEnabled||motionEnabled)?['--remote-debugging-port=0','--window-size=1440,1120']:[]),'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--user-data-dir='+dir,'http://127.0.0.1:'+server.httpServer.address().port+'/__studio'],{windowsHide:true,stdio:'ignore'});
  edge.on('error',e=>done({ok:false,error:String(e)}));
  timeout=setTimeout(()=>done({ok:false,error:'Browser timeout',calls}),160000);
  const outcome=await result;console.log(JSON.stringify({...outcome,checkCount:outcome.checks?.length??0,reducedMotion},null,2));assert.equal(outcome.ok,true);

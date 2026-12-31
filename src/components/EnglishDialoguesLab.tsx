@@ -90,7 +90,7 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
         <span className="mono">{d.cefr}</span> {d.title}
       </button>)}
     </div>
-    <div className="card lang-content-card" style={{display:'grid',gap:12,minWidth:0}}>
+    <div key={currentDialogue.id} className="card lang-content-card" style={{display:'grid',gap:12,minWidth:0}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
         <div style={{minWidth:0,flex:'1 1 190px'}}>
           <div style={{display:'flex',gap:7,alignItems:'center',flexWrap:'wrap'}}>
@@ -125,7 +125,7 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
             <div className="card-subtle lang-dialogue-turn" data-speaker={line.speaker} data-active={active}
               style={{width:'100%',maxWidth:620,display:'grid',gap:8,minWidth:0}}>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-                <span className="lang-role">{line.name}</span>
+                <span className="lang-role">{line.name}{active&&<span key={playback.phase} className="lang-play-mark" style={{marginInlineStart:8}}> · {playback.phase==='loading'?'Загрузка':playback.phase==='playing'?'Звучит':'Переход к следующей'}</span>}</span>
                 <div className="lang-control-row" style={{display:'flex',gap:5,flexWrap:'wrap'}}>
                   {matched&&<span className="badge badge-success" title="Распознанные слова совпали; это не оценка произношения">Слова совпали</span>}
                   <button type="button" className="btn btn-ghost btn-sm" disabled={practiceLineIdx!==null}
@@ -136,7 +136,7 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
                   </button>
                 </div>
               </div>
-              <div className="lang-reply" lang={hideEnglish?'ru':'en'}>{hideEnglish?'Английский текст скрыт':line.en}</div>
+              <div key={hideEnglish?'hidden':'visible'} className="lang-reply" lang={hideEnglish?'ru':'en'}>{hideEnglish?'Английский текст скрыт':line.en}</div>
               <div style={{fontSize:13,color:'var(--text-secondary)'}}>{hideRu?'Перевод скрыт':line.ru}</div>
               {practicing&&<PronunciationPractice key={currentDialogue.id+':'+index+':'+accent}
                 target={line.en} locale={accent}

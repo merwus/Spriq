@@ -82,9 +82,9 @@ export function CodeDiagnosticModal({
               </span>
             </div>
 
-            <div style={{ fontSize: 15.5, fontWeight: 600, lineHeight: 1.5 }}>{current.prompt}</div>
+            <div className="learning-state-enter" key={current.id} style={{ fontSize: 15.5, fontWeight: 600, lineHeight: 1.5 }}>{current.prompt}</div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="learning-state-enter" key={`${current.id}:options`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {current.options.map((opt, oi) => {
                 const selected = answers[current.id] === oi;
                 return (
@@ -137,8 +137,8 @@ export function CodeDiagnosticModal({
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="card-subtle" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="learning-state-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="card-subtle learning-success" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <CheckCircle2 size={28} color="var(--success)" style={{ flexShrink: 0 }} />
               <div>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>

@@ -32,7 +32,7 @@ export function WorldVoiceNotice({locale,compact=false}:{locale:string;compact?:
   const actual=active?playback.locale:null;
   const source=active?(playback.source==='piper'?'Нейроголос SPRIQ (Piper)':playback.source==='browser'?'Локальный голос устройства':null):null;
   const mismatch=actual&&actual.toLowerCase()!==locale.toLowerCase();
-  return <div className="lang-voice-notice" data-testid="world-voice-status" role="status" aria-live="polite">
+  return <div className="lang-voice-notice" data-testid="world-voice-status" data-phase={own?playback.phase:'idle'} role="status" aria-live="polite">
     {waiting?<><span className="badge lang-level">Загрузка образца…</span></>:active&&source?<><span className="badge lang-level">{source}</span><span>{actual??'Фактическая локаль не указана'}{mismatch?' · вместо выбранного '+locale:''}{playback.voice?' · '+playback.voice:''}</span></>:own&&playback.phase==='error'?<span style={{color:'var(--danger)'}}>{playback.error??'Голос недоступен. Проверьте соединение или локальные голоса устройства.'}</span>:availability?.available?<><span className="badge lang-level">Нейроголос доступен</span><span>{availability.locale}{availability.locale.toLowerCase()!==locale.toLowerCase()?' · вместо выбранного '+locale:''}{!compact&&availability.voice?' · '+availability.voice:''}</span></>:<span>Выбран вариант <strong>{locale}</strong>. {statusFailed?'Сервер речи недоступен.':availability&&!availability.available?'Нейроголос пока недоступен.':'Проверяем доступность сервера речи.'} {!compact?'При отсутствии модели возможен только локальный голос устройства.':''}</span>}
     {!compact&&<a href="/speech-credits.html" target="_blank" rel="noopener noreferrer">Голоса и лицензии</a>}
   </div>;

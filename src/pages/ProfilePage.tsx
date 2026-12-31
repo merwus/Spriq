@@ -197,7 +197,7 @@ export function ProfilePage({
 
       {authUser && <section className="card" style={{ marginBottom: 16 }} aria-label="Синхронизация статистики">
         <h2 className="section-title">Синхронизация прогресса</h2>
-        <p role="status">{({
+        <p key={syncStatus} role="status" className="tools-reveal">{({
           loading: 'Проверяем серверную версию…', ready: 'Серверная версия проверена.',
           pending: 'Изменения ожидают отправки.', offline: 'Сервер не подтвердил синхронизацию. Локальная версия сохранена, если доступно хранилище браузера.',
           conflict: 'Серверная и локальная версии изменились независимо. Автозапись остановлена: выберите, какую оставить.',
@@ -414,7 +414,7 @@ export function ProfilePage({
                       {revealed ? 'Скрыть ответ' : 'Показать ответ'}
                     </button>
                     {revealed && (
-                      <div style={{ marginTop: 10 }}>
+                      <div className="tools-reveal" style={{ marginTop: 10 }}>
                         <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--success-soft)', border: '1px solid var(--success-border)', fontSize: 13.5, lineHeight: 1.5, marginBottom: 10 }}>
                           {q.referenceAnswer}
                         </div>

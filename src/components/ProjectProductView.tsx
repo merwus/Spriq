@@ -488,7 +488,7 @@ export function ProjectProductView({
 
       {/* Терминал реального вывода */}
       {build && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden', border: '1px solid #2a2f38' }}>
+        <div className="card project-build-result learning-state-enter" key={build.timestamp} style={{ padding: 0, overflow: 'hidden', border: '1px solid #2a2f38' }}>
           <div
             style={{
               display: 'flex',

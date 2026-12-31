@@ -260,7 +260,7 @@ function Practice(props:PronunciationPracticeProps){
     {!micSupported&&<p className="pron-alert" role="status">Браузер не предоставляет доступ к микрофону. Используйте защищённое соединение с SPRIQ или пропустите упражнение.</p>}
     {!targetValid&&<p className="pron-alert" role="status">Эту фразу нельзя проверить целиком: требуется непустой текст в пределах {status?.maxTextChars??500} символов.</p>}
     {phase==='requesting'&&<div className="pron-alert" role="status"><Loader2 size={16} className="spin"/> Ожидаем разрешение на микрофон…</div>}
-    {phase==='recording'&&<div className="pron-recording"><p role="status"><span className="pron-live-dot"/> Идёт запись — произнесите фразу</p><div className="pron-timer"><progress value={Math.min(maxSeconds,elapsed)} max={maxSeconds} aria-label="Длительность записи"/><span aria-hidden="true">{elapsed.toFixed(1)} / {maxSeconds} с</span></div></div>}
+    {phase==='recording'&&<div className="pron-recording"><p role="status"><span className="pron-live-dot"/> Идёт запись — произнесите фразу</p><div className="pron-timer"><div className="pron-progress" role="progressbar" aria-label="Длительность записи" aria-valuemin={0} aria-valuemax={maxSeconds} aria-valuenow={Number(Math.min(maxSeconds,elapsed).toFixed(1))}><span style={{transform:`scaleX(${Math.min(1,elapsed/maxSeconds)})`}}/></div><span aria-hidden="true">{elapsed.toFixed(1)} / {maxSeconds} с</span></div></div>}
     {phase==='transcribing'&&<div className="pron-alert" role="status"><Loader2 size={16} className="spin"/> Микрофон выключен. Проверяем запись на сервере SPRIQ…</div>}
     {message&&<div className="pron-alert" role="status"><AlertCircle size={16}/>{message}</div>}
     <div className="pron-actions">

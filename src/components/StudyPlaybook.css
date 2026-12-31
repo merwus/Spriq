@@ -44,3 +44,25 @@
   .study-steps{grid-template-columns:minmax(0,1fr)}
   .study-reader-layout{margin-top:12px}
 }
+
+/* A route advances only on a user-selected lesson or a real self-check. */
+@keyframes studyStepIn{from{opacity:.7;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes studyReveal{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes studyVerified{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}
+.study-lesson{animation:studyStepIn var(--motion-panel,260ms) var(--motion-ease) both}
+.study-disclosure[open]>.study-reader,.study-refs[open]>ul{animation:studyReveal var(--motion-state,200ms) var(--motion-ease) both}
+.study-model,.study-feedback{animation:studyReveal var(--motion-state,200ms) var(--motion-ease) both}
+.study-feedback.is-correct{animation-name:studyVerified}
+.study-steps button,.study-options button,.study-criterion{
+  transition:background-color var(--motion-feedback,120ms),border-color var(--motion-feedback,120ms),color var(--motion-feedback,120ms),transform var(--motion-feedback,120ms) var(--motion-ease);
+}
+.study-steps button:active,.study-options button:active{transform:translateY(1px) scale(.99)}
+.study-criterion:has(input:checked){background:var(--accent-soft);border-color:var(--accent-border)}
+.study-progress{width:100%;height:5px;margin-top:12px;background:var(--surface);border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.study-progress span{display:block;width:100%;height:100%;background:var(--accent);border-radius:999px;transform-origin:left center;transition:transform var(--motion-panel,260ms) var(--motion-ease)}
+@media(prefers-reduced-motion:reduce){
+  .study-lesson,.study-disclosure[open]>.study-reader,.study-refs[open]>ul,.study-model,.study-feedback{animation:none!important;transform:none!important}
+  .study-progress span,.study-criterion,.study-steps button,.study-options button{transition:none!important}
+  .study-steps button:active,.study-options button:active{transform:none!important}
+}
+@media print{.study-lesson,.study-model,.study-feedback{animation:none!important}}

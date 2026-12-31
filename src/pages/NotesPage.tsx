@@ -301,7 +301,7 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
                   onChange={(e) => updateActiveNote({ content: e.target.value })}
                 />
               ) : (
-                <div className="notes-reading" style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text)' }}>
+                <div key={activeNote.id} className="notes-reading tools-panel-enter" style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text)' }}>
                   {activeNote.content.split('\n').map((raw, idx) => {
                     const ln = raw.trim();
                     if (!ln) return <div key={idx} style={{ height: 6 }} />;

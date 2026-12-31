@@ -214,7 +214,7 @@ function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,
             <span>{option}</span>
           </label>)}
         </>}
-        {result && <div className="cp-model">
+        {result && <div className="cp-model" data-answer-state={correctResponse(q,response)?'correct':'review'}>
           <strong>{correctResponse(q,response)?'Верно':'Неверно'}</strong>
           <p>Ожидаемый ответ: {kind==='short'?(q.acceptedAnswers??[]).join(' / '):q.correctIndices.map(n=>q.options[n]).join(' · ')}</p>
           <Plain>{q.explanation}</Plain>
@@ -222,7 +222,7 @@ function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,
       </fieldset>;
     })}
     {!result ? <button className="btn btn-primary" disabled={answered!==questions.length} type="button" onClick={submit}>Проверить ответы</button> : <>
-      <div className="cp-result" ref={resultRef} tabIndex={-1} role="status">
+      <div className="cp-result" data-result-state={result.passed?'correct':'review'} ref={resultRef} tabIndex={-1} role="status">
         <strong>{result.passed?'Проходной порог достигнут':'Проходной порог пока не достигнут'}</strong>
         <p>{result.correct} из {result.total} ({result.percent.toLocaleString('ru-RU',{maximumFractionDigits:2})}%) · требуется {threshold}%.</p>
         <p>{preview?'Пробный результат: реальные результаты не сохранены.':result.passed?'Учебный шаг зачтён.':done?'Прошлая успешная попытка остаётся зачтённой.':'Шаг пока не зачтён.'}</p>

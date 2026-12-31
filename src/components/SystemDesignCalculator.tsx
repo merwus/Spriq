@@ -58,19 +58,19 @@ export function SystemDesignCalculator() {
       <div className="grid-4 load-calculator-results" aria-live="polite" aria-label="Результаты расчёта" style={{ gap: 10 }}>
         <div className="card-subtle">
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Avg QPS</div>
-          <strong className="mono" style={{ fontSize: 18, color: 'var(--accent)' }}>{fmt(avgQps)}</strong>
+          <strong key={avgQps} className="mono learning-value-change" style={{ fontSize: 18, color: 'var(--accent)' }}>{fmt(avgQps)}</strong>
         </div>
         <div className="card-subtle">
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Peak QPS (×3)</div>
-          <strong className="mono" style={{ fontSize: 18 }}>{fmt(peakQps)}</strong>
+          <strong key={peakQps} className="mono learning-value-change" style={{ fontSize: 18 }}>{fmt(peakQps)}</strong>
         </div>
         <div className="card-subtle">
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Read / Write QPS</div>
-          <strong className="mono" style={{ fontSize: 14.5 }}>{fmt(readQps)} / {fmt(writeQps)}</strong>
+          <strong key={`${readQps}:${writeQps}`} className="mono learning-value-change" style={{ fontSize: 14.5 }}>{fmt(readQps)} / {fmt(writeQps)}</strong>
         </div>
         <div className="card-subtle">
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Трафик пик / Диск ({years} г.)</div>
-          <strong className="mono" style={{ fontSize: 14.5 }}>{fmt(bandwidthMbps, 1)} Мбит/с • {fmt(storageTotalTb, 1)} ТБ</strong>
+          <strong key={`${bandwidthMbps}:${storageTotalTb}`} className="mono learning-value-change" style={{ fontSize: 14.5 }}>{fmt(bandwidthMbps, 1)} Мбит/с • {fmt(storageTotalTb, 1)} ТБ</strong>
         </div>
       </div>
     </div>

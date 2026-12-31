@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LearningProgress } from '../components/LearningProgress';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, ExternalLink, GraduationCap, ListChecks, RotateCcw, Target } from 'lucide-react';
 import { buildFullVariantTasks, getSubjectsForExam, getVariantSummaries, type ExamKind } from '../data/examCatalog';
 import { loadExamNav, saveExamNav, saveLastLearningSpot } from '../services/resumeTracker';
@@ -66,7 +67,7 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
     return <section className="exam-curriculum" style={stack} aria-label="Тематическая программа">
       <article className="card learning-course-summary" style={stack}>
         <div style={{...flex,justifyContent:'space-between'}}><h2 className="section-title" style={{margin:0}}><BookOpen size={19}/> Программа обучения</h2><span className="badge badge-accent">{complete} из {topics.length} тем пройдено</span></div>
-        <progress max={topics.length||1} value={complete} aria-label="Прогресс по темам" style={{width:'100%'}}/>
+        <LearningProgress max={topics.length||1} value={complete} aria-label="Прогресс по темам" style={{width:'100%'}}/>
         <p style={{margin:0}}>Изучите теорию и разобранный пример, затем решите задачи трёх уровней. После разбора ошибочных ответов повторите их без подсказки на следующий день и через неделю.</p>
         <button type="button" className="btn btn-primary" style={{justifySelf:'start'}} onClick={()=>showTopic((first??topics[0])?.id??null)} disabled={!topics.length}>{complete===0?'Начать обучение':first?'Продолжить обучение':'Повторить программу'} <ArrowRight size={14}/></button>
       </article>
@@ -94,7 +95,7 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
       <button type="button" className="btn btn-secondary btn-sm" onClick={()=>showTopic(null)}><ArrowLeft size={14}/> Все темы</button>
       <span className="badge badge-accent">Тема {index+1} из {topics.length} · {status.answered}/{current.exercises.length}</span>
     </div>
-    <div className="exam-lesson-grid"><article className="card exam-theory" style={stack}>
+    <div className="exam-lesson-grid"><article className="card exam-theory" key={current.id} style={stack}>
       <span className="learning-kicker"><BookOpen size={15}/> МАТЕРИАЛ УРОКА</span><h2 className="section-title">{current.title}</h2>
       <h3 style={{fontSize:16,margin:0}}>Теория</h3>
       <p style={{whiteSpace:'pre-wrap',margin:0,lineHeight:1.75,overflowWrap:'anywhere'}}>{current.theory}</p>
@@ -118,7 +119,7 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
           {checked&&<div role="status" className={`card-subtle exam-feedback ${a.correct?'is-correct':'is-incorrect'}`} style={{overflowWrap:'anywhere'}}><strong>{a.correct?'Верно.':`Пока неверно. Ответ: ${q.answer}.`}</strong><p>{q.explanation}</p>{!a.correct&&<p>Ваш ответ: {a.input}</p>}<button type="button" className="btn btn-sm btn-secondary" onClick={()=>onPatch(id,{input:'',correct:undefined,reviewed:false})}>Повторить задание</button></div>}
         </>:<>
           <label style={{...stack,gap:4}}>Ваше решение<textarea className="textarea" value={a.input??''} rows={5} onChange={e=>onPatch(id,{input:e.target.value,reviewed:false})} placeholder="Ответьте и объясните ход рассуждения."/></label>
-          {!a.reviewed?<button type="button" className="btn btn-primary" style={{justifySelf:'start'}} disabled={!a.input?.trim()} onClick={()=>onPatch(id,{reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle" style={{overflowWrap:'anywhere'}}><strong>Разбор для самопроверки</strong><p style={{whiteSpace:'pre-wrap'}}>{q.explanation}</p><small>Проверьте факты, полноту и ход рассуждения. Самопроверка не пересчитывается в официальные баллы.</small></div>}
+          {!a.reviewed?<button type="button" className="btn btn-primary" style={{justifySelf:'start'}} disabled={!a.input?.trim()} onClick={()=>onPatch(id,{reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle learning-state-enter" style={{overflowWrap:'anywhere'}}> <strong>Разбор для самопроверки</strong><p style={{whiteSpace:'pre-wrap'}}>{q.explanation}</p><small>Проверьте факты, полноту и ход рассуждения. Самопроверка не пересчитывается в официальные баллы.</small></div>}
         </>}
       </article>;
     })}
@@ -224,7 +225,7 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
         return <button key={s.id} type="button" className="card card-interactive exam-subject-card" style={{...stack,textAlign:'left'}} onClick={()=>chooseSubject(s.id)}>
           <div className="exam-topic-meta"><span className="learning-track-icon"><BookOpen size={19}/></span><span className="badge badge-accent">Тем: {subjectTopics.length} · подборок: {catalog.length}</span></div>
           <strong style={{fontSize:18}}>{s.shortName}</strong><span className="exam-subject-desc">{subjectTopics.slice(0,2).map(t=>t.title).join(' · ')}</span>
-          <progress max={subjectTopics.length||1} value={done} aria-label={`Тем освоено: ${done} из ${subjectTopics.length}`}/><div className="exam-topic-foot"><span>{done}/{subjectTopics.length} тем пройдено</span><ArrowRight size={17}/></div></button>;})}</div>
+          <LearningProgress max={subjectTopics.length||1} value={done} aria-label={`Тем освоено: ${done} из ${subjectTopics.length}`}/><div className="exam-topic-foot"><span>{done}/{subjectTopics.length} тем пройдено</span><ArrowRight size={17}/></div></button>;})}</div>
       {!subjects.some(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase()))&&<p role="status">Такого предмета нет. Попробуйте другое название.</p>}
     </>:<>
       <div className="exam-subject-nav" style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseSubject(null)}><ArrowLeft size={14}/> Все предметы</button></div>
@@ -236,10 +237,10 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
       </div>
       <div className="learning-mode-tabs" style={flex} aria-label="Режим тренировки">{([['topics','Учебные темы'],['variants','Подборки'],['number','По номеру'],['criteria','Как проверяется']] as const).map(([v,text])=><button type="button" key={v} className={`btn btn-sm ${mode===v?'btn-primary':'btn-secondary'}`} aria-pressed={mode===v} onClick={()=>changeMode(v)}>{text}</button>)}</div>
       {mode==='topics'&&subjectId?<ExamTopicStudy key={`${exam}:${subjectId}`} exam={exam} subjectId={subjectId} topics={topics} topicId={topicId} onTopic={setTopicId} attempts={attempts} onPatch={(id,data)=>persist({...attempts,[id]:{...attempts[id],...data}})} onAnswer={onAnswer}/>
-      : mode==='criteria'?<article className="card" style={stack}><h2 className="section-title">Как проверяется ответ</h2><p>Краткий ответ сравнивается с ключом задания. Для десятичной дроби подойдут точка и запятая: 0,50 и 0.5 равнозначны. Развёрнутое решение можно сверить с образцом; оно не получает автоматический балл за длину или ключевые слова.</p><p>Номер обозначает место в этой тренировке, а не номер в официальной работе. Внешние материалы ниже доступны для отдельного изучения и не являются источником авторских вопросов.</p></article>
-      : mode==='variants'&&!variant?<section style={stack}><h2 className="section-title">Выберите тренировку</h2><div className="grid-2 exam-topic-grid">{sets.map(v=><button type="button" key={v.id} className="card card-interactive exam-topic-card" onClick={()=>chooseVariant(v.number)} style={{...stack,textAlign:'left'}}>
+      : mode==='criteria'?<article className="card learning-screen-panel" style={stack}><h2 className="section-title">Как проверяется ответ</h2><p>Краткий ответ сравнивается с ключом задания. Для десятичной дроби подойдут точка и запятая: 0,50 и 0.5 равнозначны. Развёрнутое решение можно сверить с образцом; оно не получает автоматический балл за длину или ключевые слова.</p><p>Номер обозначает место в этой тренировке, а не номер в официальной работе. Внешние материалы ниже доступны для отдельного изучения и не являются источником авторских вопросов.</p></article>
+      : mode==='variants'&&!variant?<section className="learning-screen-panel" style={stack}><h2 className="section-title">Выберите тренировку</h2><div className="grid-2 exam-topic-grid">{sets.map(v=><button type="button" key={v.id} className="card card-interactive exam-topic-card" onClick={()=>chooseVariant(v.number)} style={{...stack,textAlign:'left'}}>
         <strong>{v.title}</strong><span style={{color:'var(--text-secondary)'}}>3 коротких задания и 1 разбор{sets.length>1?' · свой набор чисел':''}</span></button>)}</div></section>
-      : variant?<section style={stack}>
+      : variant?<section className="exam-variant-panel" style={stack}>
         <div style={{...flex,justifyContent:'space-between'}}><h2 className="section-title" style={{margin:0}}>{variant.title}</h2>
           <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{setNumber(null);setMode('variants');setFilter('all');}}>К подборкам</button></div>
         <div style={flex}><span className="badge badge-accent">Пройдено: {reviewed} / {tasks.length}</span><span className="badge">Верных кратких ответов: {earned} / {variant.maxPrimary}</span>
@@ -254,10 +255,10 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
           {current.part===1?<>{current.options?<div style={stack}>{current.options.map(o=><button key={o} type="button" disabled={typeof attempt.correct==='boolean'} className="btn btn-secondary exam-choice" data-answer-state={attempt.correct!==undefined?(o===current.correctAnswer?'correct':attempt.input===o?'incorrect':'other'):undefined} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start'}} onClick={()=>check(o)}>{o}{attempt.correct!==undefined&&o===current.correctAnswer?' ✓':''}</button>)}</div>
           :<form onSubmit={e=>{e.preventDefault();check(attempt.input??'');}} style={flex}><label>Ваш ответ <input className="input" value={attempt.input??''} disabled={typeof attempt.correct==='boolean'} onChange={e=>patch({input:e.target.value})}/></label>
             <button type="submit" className="btn btn-primary" disabled={typeof attempt.correct==='boolean'||!attempt.input?.trim()}>Проверить</button></form>}
-          {typeof attempt.correct==='boolean'&&<div role="status" className="card-subtle"><strong>{attempt.correct?'Верно.':`Пока неверно. Ответ: ${current.correctAnswer}.`}</strong> {current.solutionText}
+          {typeof attempt.correct==='boolean'&&<div role="status" className={`card-subtle exam-feedback ${attempt.correct?'is-correct':'is-incorrect'}`}><strong>{attempt.correct?'Верно.':`Пока неверно. Ответ: ${current.correctAnswer}.`}</strong> {current.solutionText}
             {!attempt.correct&&<p style={{marginBottom:0}}>Ваш ответ: {attempt.input}</p>}</div>}</>
           :<><label style={{...stack,gap:6}}>Ваше рассуждение<textarea className="textarea" rows={5} value={attempt.input??''} onChange={e=>patch({input:e.target.value,reviewed:false})} placeholder="Сформулируйте ответ и объясните ход мысли."/></label>
-            {!attempt.reviewed?<button type="button" style={{justifySelf:'start'}} className="btn btn-primary" disabled={!attempt.input?.trim()} onClick={()=>patch({reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle"><strong>Один из возможных разборов</strong><p>{current.solutionText}</p><small>Проверьте, совпадает ли логика рассуждения, а не дословная формулировка. Этот ответ не включается в процент верных.</small></div>}</>}
+            {!attempt.reviewed?<button type="button" style={{justifySelf:'start'}} className="btn btn-primary" disabled={!attempt.input?.trim()} onClick={()=>patch({reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle learning-state-enter"><strong>Один из возможных разборов</strong><p>{current.solutionText}</p><small>Проверьте, совпадает ли логика рассуждения, а не дословная формулировка. Этот ответ не включается в процент верных.</small></div>}</>}
           <div style={{...flex,justifyContent:'space-between'}}><button type="button" className="btn btn-secondary btn-sm" disabled={currentIndex<1} onClick={()=>setSelected(shownTasks[currentIndex-1].taskNumber)}><ArrowLeft size={14}/> Назад</button>
             {currentIndex<shownTasks.length-1?<button type="button" className="btn btn-secondary btn-sm" onClick={()=>setSelected(shownTasks[currentIndex+1].taskNumber)}>Следующее <ArrowRight size={14}/></button>:<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{setNumber(null);setMode('variants');setFilter('all');}}><CheckCircle2 size={14}/> К подборкам</button>}</div>
         </article>}

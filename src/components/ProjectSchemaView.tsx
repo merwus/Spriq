@@ -193,13 +193,14 @@ export function ProjectSchemaView({
           solvedIds={solvedIds}
           addonByTopicId={addonByTopicId}
           onSelectTopic={(id) => setSelectedTopicId(id)}
+          selectedTopicId={selectedViewer?.topic.id}
         />
       </div>
 
       {/* Окно с кодом выбранного файла */}
       {selectedViewer ? (
         <div
-          className="card"
+          className="card project-file-preview learning-state-enter" key={selectedViewer.topic.id}
           style={{
             padding: 0,
             overflow: 'hidden',

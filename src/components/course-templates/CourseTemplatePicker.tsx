@@ -93,7 +93,7 @@ export function CourseTemplatePicker({author,onCreate,onCancel}:CourseTemplatePi
       })}
     </div>
 
-    {template&&draft&&structure?<div className="card course-template-preview" style={{display:'grid',gap:16,padding:16,minWidth:0}}>
+    {template&&draft&&structure?<div key={template.id} className="card course-template-preview" style={{display:'grid',gap:16,padding:16,minWidth:0}}>
       <header style={{display:'grid',gap:6}}>
         <span className="badge badge-accent" style={{width:'fit-content'}}>ШАБЛОН · {template.name}</span>
         <h3 ref={previewHeading} tabIndex={-1} style={{fontSize:18,margin:0,scrollMarginTop:90}}>{template.title}</h3>

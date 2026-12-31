@@ -117,7 +117,7 @@ export function StudyAssistantPage({
           </div>
         </div>
 
-        <div className="tools-entry-grid assistant-entry-grid"
+        <div className="tools-entry-grid assistant-entry-grid tools-panel-enter"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
@@ -237,7 +237,7 @@ export function StudyAssistantPage({
   }
 
   return (
-    <div className="tools-page assistant-inner">
+    <div key={section} className="tools-page assistant-inner tools-panel-enter">
       <div className="no-print tools-backbar" style={{ marginBottom: 12 }}>
         <button
           type="button"
