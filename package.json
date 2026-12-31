@@ -11,6 +11,7 @@
     "test:browser": "node tests/browser-smoke.mjs",
     "test:design": "node tests/design-audit-browser.mjs",
     "test:motion": "node tests/motion-browser.mjs",
+    "test:speech": "node tests/pronunciation-browser.mjs && node tests/english-speech-browser.mjs && node tests/world-speech-browser.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -6,13 +6,19 @@ import {
   ChevronRight,
   Flame,
   Loader2,
+  Mic,
+  X,
   Search,
   Sparkles,
   Volume2,
   Zap,
 } from 'lucide-react';
 import { CEFR_ORDER } from '../data/englishCourseData';
-import type { CefrLevel, EnglishVocabItem } from '../data/englishTypes';
+import { stopEnglishSpeech, type CefrLevel, type EnglishVocabItem } from '../data/englishTypes';
+import { useDialogFocus } from './useDialogFocus';
+import { EnglishSpeechStatus } from './EnglishSpeechStatus';
+import { useEnglishPlayback } from './useEnglishPlayback';
+import { PronunciationPractice } from './languages/PronunciationPractice';
 import {
   formatNextIntervalLabel,
   getEnglishSrsSummary,
@@ -43,6 +49,7 @@ export function EnglishVocabLab({
   initialLevel,
   srsMap,
   learnedIds,
+  accent,
   onSpeak,
   onGradeWord,
   onToggleLearned,
@@ -60,7 +67,21 @@ export function EnglishVocabLab({
   const [page, setPage] = useState(0);
   const [flashcardMode, setFlashcardMode] = useState(false);
   const [cardIdx, setCardIdx] = useState(0);
-  const [cardFlipped, setCardFlipped] = useState(false);
+  const [cardFlipped,setCardFlipped]=useState(false);
+  const [practiceItem,setPracticeItem]=useState<EnglishVocabItem|null>(null);
+  const [practiceMode,setPracticeMode]=useState<'word'|'example'>('word');
+  const [practiceBusy,setPracticeBusy]=useState(false);
+  const playback=useEnglishPlayback();
+  function closePractice(){stopEnglishSpeech();setPracticeItem(null);setPracticeBusy(false);}
+  const practiceDialog=useDialogFocus(Boolean(practiceItem),closePractice);
+  function openPractice(item:EnglishVocabItem,trigger:HTMLButtonElement){
+    // Use the opener as the return point even in browsers that do not focus
+    // buttons automatically on pointer activation.
+    trigger.focus({preventScroll:true});
+    stopEnglishSpeech();
+    setPracticeBusy(false);setPracticeMode('word');setPracticeItem(item);
+  }
+  useEffect(()=>()=>stopEnglishSpeech(),[]);
 
   // Лёгкий debounce поиска для мгновенного отклика на 1 000–2 000 словах
   useEffect(() => {
@@ -123,7 +144,7 @@ export function EnglishVocabLab({
 
   // Горячие клавиши в тренажёре SRS-карточек (Space — переворот, 1–4 — оценка, A — озвучка)
   useEffect(() => {
-    if (!flashcardMode || filtered.length === 0) return;
+    if(practiceItem||!flashcardMode||filtered.length===0)return;
     function onKey(e: KeyboardEvent) {
       if(e.defaultPrevented || (e.target instanceof Element && e.target.closest('button,input,textarea,select,a,summary,[contenteditable=true]')))return;
       const item = filtered[cardIdx % filtered.length];
@@ -145,7 +166,7 @@ export function EnglishVocabLab({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flashcardMode, filtered, cardIdx, cardFlipped, onSpeak, onGradeWord,statusFilter]);
+  }, [flashcardMode,filtered,cardIdx,cardFlipped,onSpeak,onGradeWord,statusFilter,practiceItem]);
 
   const levelMeta = manifest.levels[level];
 
@@ -332,6 +353,7 @@ export function EnglishVocabLab({
                   <Volume2 size={14} /> Пример
                 </button>
               )}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={event=>openPractice(item,event.currentTarget)} aria-label={'Тренировать произношение: '+item.word}><Mic size={14}/> Произношение</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setCardFlipped(false); setCardIdx((i) => i + 1); }}>
                 Пропустить <ChevronRight size={14} />
               </button>
@@ -428,6 +450,9 @@ export function EnglishVocabLab({
                   {item.example && (
                     <><div className="lang-example" lang="en">{item.example}</div>{item.exampleRu&&<div>{item.exampleRu}</div>}</>
                   )}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={event=>openPractice(item,event.currentTarget)}
+                    style={{alignSelf:'flex-start',whiteSpace:'normal',maxWidth:'100%',marginTop:4}}
+                    aria-label={'Тренировать произношение: '+item.word}><Mic size={14}/> Произношение</button>
                   {rec && (
                     <div style={{ fontSize: 10.5, color: due ? 'var(--warning)' : 'var(--text-muted)' }}>
                       {due ? 'Повторить сегодня' : `След. повтор: ${rec.dueDate}`}
@@ -461,6 +486,36 @@ export function EnglishVocabLab({
           )}
         </>
       )}
+      {practiceItem&&<div className="lang-modal" onClick={closePractice}
+        style={{position:'fixed',inset:0,zIndex:1800,display:'flex',justifyContent:'center',alignItems:'center',padding:12,background:'rgba(15,23,42,.53)',overflowY:'auto'}}>
+        <div ref={practiceDialog} role="dialog" aria-modal="true" tabIndex={-1}
+          aria-label={'Практика речи: '+practiceItem.word} className="card lang-modal-panel"
+          onClick={event=>event.stopPropagation()}
+          style={{width:'100%',maxWidth:620,maxHeight:'85dvh',overflowY:'auto',display:'grid',gap:12,minWidth:0}}>
+          <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
+            <div style={{minWidth:0}}>
+              <span className="badge badge-accent">Практика речи</span>
+              <h3 lang="en" style={{margin:'6px 0 2px',overflowWrap:'anywhere'}}>{practiceItem.word}</h3>
+              <span style={{fontSize:13,color:'var(--text-secondary)'}}>{practiceItem.translation}</span>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={closePractice} aria-label="Закрыть практику речи"><X size={18}/></button>
+          </header>
+          {practiceItem.example&&<div role="group" aria-label="Материал для произношения" style={{display:'flex',gap:7,flexWrap:'wrap'}}>
+            <button type="button" className={'btn btn-sm '+(practiceMode==='word'?'btn-primary':'btn-secondary')}
+              disabled={practiceBusy} aria-pressed={practiceMode==='word'} onClick={()=>{stopEnglishSpeech();setPracticeMode('word');}}>Слово</button>
+            <button type="button" className={'btn btn-sm '+(practiceMode==='example'?'btn-primary':'btn-secondary')}
+              disabled={practiceBusy} aria-pressed={practiceMode==='example'} onClick={()=>{stopEnglishSpeech();setPracticeMode('example');}}>Фраза из примера</button>
+          </div>}
+          <EnglishSpeechStatus accent={accent} compact/>
+          <PronunciationPractice key={practiceItem.id+':'+practiceMode+':'+accent}
+            target={practiceMode==='example'?practiceItem.example:practiceItem.word} locale={accent}
+            onPlayModel={rate=>onSpeak(practiceMode==='example'?practiceItem.example:practiceItem.word,rate??1)}
+            onStopModel={stopEnglishSpeech} modelPlaying={playback.busy} onBusyChange={setPracticeBusy}/>
+          <p style={{margin:0,fontSize:12.5,lineHeight:1.55,color:'var(--text-secondary)'}}>
+            Практика проверяет совпадение слов, а не знание перевода или качество произношения. Она не меняет отметку «Выучено» и расписание SM-2; оцените знание отдельно на карточке.
+          </p>
+        </div>
+      </div>}
     </div>
   );
 }

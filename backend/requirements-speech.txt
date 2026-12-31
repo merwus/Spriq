@@ -1,0 +1,4 @@
+# Optional, isolated speech runtime; never install into the primary backend venv.
+# The separate Piper GPL executable and Vosk Apache-2.0 runtime are not vendored.
+piper-tts[zh]==1.9.3
+vosk==0.3.45

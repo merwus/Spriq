@@ -10,8 +10,6 @@ import {
   Heart,
   HelpCircle,
   Lock,
-  Mic,
-  MicOff,
   RotateCcw,
   Search,
   Settings2,
@@ -24,6 +22,9 @@ import {
 } from 'lucide-react';
 import { ENGLISH_DIALOGUES } from '../data/englishDialogues';
 import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
+import { EnglishSpeechStatus } from '../components/EnglishSpeechStatus';
+import { useEnglishPlayback } from '../components/useEnglishPlayback';
+import { PronunciationPractice, type PronunciationPracticeResult } from '../components/languages/PronunciationPractice';
 import { EnglishVocabLab } from '../components/EnglishVocabLab';
 import { useDialogFocus } from '../components/useDialogFocus';
 import '../components/languages/languageWorkspace.css';
@@ -41,13 +42,10 @@ import {
   TOTAL_ENGLISH_LESSONS,
   evaluatePlacementLevel,
   evaluateTypedEnglish,
-  isSpeechRecognitionAvailable,
   loadEnglishProgress,
   normalizeEnglishAnswer,
-  recognizeEnglishOnce,
   recordEnglishStudyStreak,
   saveEnglishProgress,
-  scoreSpeechSimilarity,
   speakEnglish,
   stopEnglishSpeech,
   type CefrLevel,
@@ -170,6 +168,7 @@ export function ForeignLanguagesPage({
     initialTotal: number;
     firstTryCorrect: number;
     firstTryAnswered: number;
+    skippedCount: number;
     finished: boolean;
     earnedXp: number;
   } | null>(null);
@@ -184,13 +183,16 @@ export function ForeignLanguagesPage({
   const [wrongPairKey, setWrongPairKey] = useState<string | null>(null);
   const [audioFallbackShown, setAudioFallbackShown] = useState(false);
   const [audioWarned, setAudioWarned] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [spokenText, setSpokenText] = useState('');
-  const stopRecRef = useRef<(() => void) | null>(null);
+  const speechMismatch=useRef(false);
+  const speechPlayback=useEnglishPlayback();
 
   const [feedback, setFeedback] = useState<{
     ok: boolean;
     almost?: boolean;
+    speechVerified?: boolean;
+    speechRetried?: boolean;
+    speechEvidence?: Pick<PronunciationPracticeResult,'transcript'|'confidence'|'locale'|'engine'>;
+    skipped?: boolean;
     correctText: string;
     explanation: string;
   } | null>(null);
@@ -204,9 +206,12 @@ export function ForeignLanguagesPage({
     void loadVocabManifest().then(setManifest);
     return () => {
       stopEnglishSpeech();
-      stopRecRef.current?.();
     };
   }, []);
+
+  // No phrase continues playing after leaving a tab, changing the requested accent,
+  // or switching to another language; mic cleanup belongs to the practice component.
+  useEffect(()=>()=>stopEnglishSpeech(),[selectedLang,innerTab,enPracticeSub,progress.accent]);
 
   useEffect(() => {
     try {
@@ -254,18 +259,22 @@ export function ForeignLanguagesPage({
 
   const playText = useCallback(
     (text: string, rate = 1) => {
-      const ok = speakEnglish(text, rate, progress.accent);
-      if (!ok) {
+      let reported=false;
+      function failed(reason?:string) {
+        if(reported)return;
+        reported=true;
         setAudioWarned(true);
-        onToast?.('Браузер не поддерживает озвучку — включён текстовый режим');
+        onToast?.(reason||'Озвучка недоступна — включён текстовый режим');
       }
+      const accepted = speakEnglish(text, rate, progress.accent, undefined, failed);
+      if (!accepted) failed();
     },
     [progress.accent, onToast],
   );
 
   const resetExerciseUi = useCallback(() => {
-    stopRecRef.current?.();
     stopEnglishSpeech();
+    speechMismatch.current=false;
     setSelectedChoice(null);
     setTypedAnswer('');
     setShowHint(false);
@@ -274,8 +283,7 @@ export function ForeignLanguagesPage({
     setSelectedEnPair(null);
     setWrongPairKey(null);
     setAudioFallbackShown(false);
-    setIsRecording(false);
-    setSpokenText('');
+    setAudioWarned(false);
     setFeedback(null);
   }, []);
 
@@ -295,6 +303,7 @@ export function ForeignLanguagesPage({
       initialTotal: lesson.exercises.length,
       firstTryCorrect: 0,
       firstTryAnswered: 0,
+      skippedCount: 0,
       finished: false,
       earnedXp: 0,
     });
@@ -342,7 +351,10 @@ export function ForeignLanguagesPage({
     activeSession && !activeSession.finished && activeSession.queue.length > 0
       ? activeSession.queue[0]
       : null;
-  useEffect(()=>{if(currentItem&&currentItem.ex.type!=='fill_blank')questionRef.current?.focus();},[currentItem?.ex.id,currentItem?.isRetry]);
+  const exerciseId=currentItem?.ex.id;
+  const exerciseType=currentItem?.ex.type;
+  const exerciseIsRetry=currentItem?.isRetry;
+  useEffect(()=>{if(exerciseId&&exerciseType!=='fill_blank')questionRef.current?.focus();},[exerciseId,exerciseIsRetry,exerciseType]);
   useEffect(()=>{if(feedback)nextRef.current?.focus({preventScroll:true});},[feedback]);
 
   // Мемоизированные перемешивания (не пересчитываются на каждое нажатие клавиши!)
@@ -365,15 +377,16 @@ export function ForeignLanguagesPage({
           ? Math.round((session.firstTryCorrect / session.initialTotal) * 100)
           : 100;
       const isFirstComplete = !session.isDynamic && progress.completedLessons[session.lesson.id] === undefined;
-      const xpGain = session.isDynamic
-        ? Math.max(15, Math.round(session.lesson.xp * (0.5 + (accuracy / 200))))
-        : isFirstComplete
-          ? session.lesson.xp
-          : Math.max(8, Math.round(session.lesson.xp * 0.5));
+      const completedChecks=Math.max(0,session.initialTotal-session.skippedCount);
+      const baseXp=session.isDynamic
+        ? Math.max(15,Math.round(session.lesson.xp*(0.5+accuracy/200)))
+        : isFirstComplete?session.lesson.xp:Math.max(8,Math.round(session.lesson.xp*0.5));
+      // Skip is an accessibility route, not a successful recognition or a scored check.
+      const xpGain=completedChecks?Math.round(baseXp*completedChecks/session.initialTotal):0;
 
       const unitIdx = ENGLISH_UNITS.findIndex((u) => u.id === session.unit.id);
       const allInUnitDone =
-        !session.isDynamic &&
+        !session.isDynamic && completedChecks>0 &&
         session.unit.lessons.every(
           (l) => l.id === session.lesson.id || progress.completedLessons[l.id] !== undefined,
         );
@@ -383,7 +396,7 @@ export function ForeignLanguagesPage({
         xp: prev.xp + xpGain,
         dailyXp: prev.dailyXp + xpGain,
         ...recordEnglishStudyStreak(prev),
-        completedLessons: session.isDynamic
+        completedLessons: session.isDynamic||completedChecks===0
           ? prev.completedLessons
           : {
               ...prev.completedLessons,
@@ -395,14 +408,14 @@ export function ForeignLanguagesPage({
             : prev.unlockedUnitIndex,
       }));
 
-      onLessonSolved(session.lesson.id, xpGain);
+      if(completedChecks>0)onLessonSolved(session.lesson.id,xpGain);
       setActiveSession({ ...session, finished: true, earnedXp: xpGain });
     },
     [progress.completedLessons, updateProgress, onLessonSolved],
   );
 
   const submitResult = useCallback(
-    (ok: boolean, correctText: string, almost = false) => {
+    (ok: boolean, correctText: string, almost = false, speechRetried=false, speechEvidence?:Pick<PronunciationPracticeResult,'transcript'|'confidence'|'locale'|'engine'>) => {
       if (!currentItem || feedback) return;
       const ex = currentItem.ex;
       const skill: EnglishSkillKind =
@@ -414,7 +427,7 @@ export function ForeignLanguagesPage({
         setSrsMap((prev) => {
           const next = {
             ...prev,
-            [ex.vocabId!]: gradeWordSrs(prev[ex.vocabId!], ok ? (almost ? 'hard' : 'good') : 'again'),
+            [ex.vocabId!]: gradeWordSrs(prev[ex.vocabId!], ok ? (almost||speechRetried ? 'hard' : 'good') : 'again'),
           };
           saveEnglishSrsMap(next);
           return next;
@@ -433,7 +446,9 @@ export function ForeignLanguagesPage({
         }));
       }
 
-      setFeedback({ ok, almost, correctText, explanation: ex.explanation });
+      const speechVerified=ok&&ex.type==='speak';
+      setFeedback({ok,almost,correctText,speechVerified,speechRetried,speechEvidence,
+        explanation:speechVerified?'Слова распознаны с достаточной уверенностью. Это проверка совпадения текста, а не оценка акцента, фонем или произношения. '+ex.explanation:ex.explanation});
     },
     [currentItem, feedback, progress.softHearts, updateProgress],
   );
@@ -476,13 +491,14 @@ export function ForeignLanguagesPage({
     if (!activeSession || !feedback || !currentItem) return;
     const [, ...rest] = activeSession.queue;
     const { ex, isRetry } = currentItem;
-    const nextQueue = feedback.ok ? rest : [...rest, { ex, isRetry: true }];
+    const nextQueue = feedback.ok||feedback.skipped ? rest : [...rest, { ex, isRetry: true }];
     const nextSession = {
       ...activeSession,
       queue: nextQueue,
       firstTryAnswered: isRetry ? activeSession.firstTryAnswered : activeSession.firstTryAnswered + 1,
+      skippedCount:activeSession.skippedCount+(feedback.skipped?1:0),
       firstTryCorrect:
-        !isRetry && feedback.ok ? activeSession.firstTryCorrect + 1 : activeSession.firstTryCorrect,
+        !isRetry&&feedback.ok&&!feedback.speechRetried?activeSession.firstTryCorrect+1:activeSession.firstTryCorrect,
     };
     resetExerciseUi();
     if (nextQueue.length === 0) {
@@ -512,9 +528,9 @@ export function ForeignLanguagesPage({
       } else if (e.key === 'Enter' && !inInput) {
         e.preventDefault();
         checkCurrentExercise();
-      } else if (e.key === ' ' && !inInput && (ex.type === 'listen' || ex.type === 'speak')) {
+      } else if (e.key === ' ' && !inInput && ex.type === 'listen') {
         e.preventDefault();
-        playText(ex.type === 'listen' ? ex.audioText : ex.phrase);
+        playText(ex.audioText);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -612,7 +628,9 @@ export function ForeignLanguagesPage({
               </span>
               <h2 style={{ margin: '6px 0 4px', fontSize: 24 }}>{activeSession.lesson.title}</h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-                Все упражнения этой сессии пройдены. В словарном тренажёре можно отдельно повторить слова по расписанию.
+                {activeSession.skippedCount
+                  ? 'Сессия завершена. Проверки речи, пропущенные вручную: '+activeSession.skippedCount+'. За них не начислено XP говорения; точность учитывает пропуски.'
+                  :'Все упражнения этой сессии пройдены. В словарном тренажёре можно отдельно повторить слова по расписанию.'}
               </p>
             </div>
 
@@ -687,36 +705,19 @@ export function ForeignLanguagesPage({
       }
     }
 
-    function handleSpeakExercise() {
-      if (ex.type !== 'speak' || feedback) return;
-      if (isRecording) {
-        stopRecRef.current?.();
-        setIsRecording(false);
-        return;
+    function handleSpoken(result:PronunciationPracticeResult) {
+      if(ex.type!=='speak'||feedback)return;
+      if(result.outcome==='matched') {
+        submitResult(true,ex.phrase,false,speechMismatch.current,result);
+      }else if(result.outcome==='different'){
+        // A reliable mismatch is not solved; the practice widget offers a retry.
+        speechMismatch.current=true;
+      }else if(result.outcome==='skipped'){
+        stopEnglishSpeech();
+        setFeedback({ok:false,skipped:true,correctText:ex.phrase,
+          explanation:'Самостоятельное повторение без проверки речи. Этот шаг не засчитан как распознанная речь и не начисляет XP говорения.'});
       }
-      if (!isSpeechRecognitionAvailable()) {
-        onToast?.('Голосовая проверка в этом браузере недоступна. Повторите образец самостоятельно, затем нажмите «Я повторил(а) — зачесть».');
-        return;
-      }
-      stopEnglishSpeech();
-      setIsRecording(true);
-      stopRecRef.current = recognizeEnglishOnce(
-        progress.accent,
-        (transcript) => {
-          setIsRecording(false);
-          setSpokenText(transcript);
-          const ratio = scoreSpeechSimilarity(transcript, ex.phrase);
-          if (ratio >= 0.6) {
-            submitResult(true, ex.phrase, ratio < 0.9);
-          } else {
-            submitResult(false, ex.phrase);
-          }
-        },
-        (err) => {
-          setIsRecording(false);
-          onToast?.(err);
-        },
-      );
+      // Uncertain or empty speech doesn't punish the learner or solve the task.
     }
 
     return (
@@ -772,6 +773,7 @@ export function ForeignLanguagesPage({
 
           <h2 className="lang-question-title" ref={questionRef} tabIndex={-1}>{ex.prompt}</h2>
 
+          {(ex.type==='listen'||ex.type==='speak'||('audioText'in ex&&!!ex.audioText))&&<EnglishSpeechStatus accent={progress.accent} compact/>}
           {/* MULTIPLE CHOICE */}
           {ex.type === 'multiple_choice' && (
             <>
@@ -895,43 +897,26 @@ export function ForeignLanguagesPage({
 
           {/* SPEAK / SHADOWING */}
           {ex.type === 'speak' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="card-subtle" style={{ padding: '20px 22px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{display:'grid',gap:12,minWidth:0}}>
+              <div className="card-subtle" style={{padding:'16px',textAlign:'center',display:'grid',gap:8}}>
                 <div className="lang-speech-phrase" lang="en">{ex.phrase}</div>
-                {ex.transcription && <div className="mono" style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>{ex.transcription}</div>}
-                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{ex.translationRu}</div>
+                {ex.transcription&&<div className="mono" style={{fontSize:13.5,color:'var(--text-muted)'}}>{ex.transcription}</div>}
+                <div style={{fontSize:13.5,color:'var(--text-secondary)'}}>{ex.translationRu}</div>
               </div>
-
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => playText(ex.phrase, 1)}>
-                  <Volume2 size={16} /> Образец
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => playText(ex.phrase, 0.72)}>
-                  Медленно
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={Boolean(feedback)}
-                  onClick={handleSpeakExercise}
-                >
-                  {isRecording ? <MicOff size={16} /> : <Mic size={16} />}
-                  {isRecording ? 'Остановить запись…' : 'Произнести вслух'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={Boolean(feedback)}
-                  onClick={() => submitResult(true, ex.phrase)}
-                >
-                  Я повторил(а) — зачесть
-                </button>
-              </div>
-              {spokenText && (
-                <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)' }}>
-                  Распознано: <strong>«{spokenText}»</strong>
-                </div>
-              )}
+              {!feedback&&<PronunciationPractice key={ex.id+':'+String(isRetry)+':'+progress.accent} target={ex.phrase}
+                locale={progress.accent} onPlayModel={rate=>playText(ex.phrase,rate??1)}
+                onStopModel={stopEnglishSpeech} modelPlaying={speechPlayback.busy}
+                onResult={handleSpoken}/>}
+              {!feedback&&<p style={{margin:0,fontSize:12.5,lineHeight:1.55,color:'var(--text-secondary)'}}>
+                Если микрофон недоступен, повторите фразу самостоятельно и воспользуйтесь пропуском проверки. Дальше можно учиться без зачёта распознавания речи.
+              </p>}
+              {feedback?.speechEvidence&&<div className="card-subtle" style={{display:'grid',gap:4,fontSize:13,overflowWrap:'anywhere'}}>
+                <span>Распознано: <strong lang="en">«{feedback.speechEvidence.transcript}»</strong></span>
+                <span style={{color:'var(--text-secondary)'}}>Vosk · {feedback.speechEvidence.locale}
+                  {feedback.speechEvidence.locale.toLowerCase()!==progress.accent.toLowerCase()?' (выбран '+progress.accent+')':''}
+                  {feedback.speechEvidence.confidence!==null?' · уверенность распознавания '+Math.round(feedback.speechEvidence.confidence*100)+'%':''}.
+                </span>
+              </div>}
             </div>
           )}
 
@@ -1129,12 +1114,12 @@ export function ForeignLanguagesPage({
           <div
             className="card lang-feedback" role="status" aria-live="polite"
             style={{
-              background: feedback.ok
+              background: feedback.skipped?'var(--surface-subtle)':feedback.ok
                 ? feedback.almost
                   ? 'var(--warning-soft)'
                   : 'var(--success-soft)'
                 : 'var(--danger-soft)',
-              borderColor: feedback.ok
+              borderColor: feedback.skipped?'var(--border)':feedback.ok
                 ? feedback.almost
                   ? 'var(--warning-border)'
                   : 'var(--success-border)'
@@ -1154,12 +1139,12 @@ export function ForeignLanguagesPage({
                   gap: 7,
                   fontWeight: 700,
                   fontSize: 15.5,
-                  color: feedback.ok ? (feedback.almost ? 'var(--warning)' : 'var(--success)') : 'var(--danger)',
+                  color:feedback.skipped?'var(--text-secondary)':feedback.ok?(feedback.almost?'var(--warning)':'var(--success)'):'var(--danger)',
                   marginBottom: 4,
                 }}
               >
-                {feedback.ok ? <CheckCircle2 size={19} /> : <XCircle size={19} />}
-                {feedback.ok
+                {feedback.skipped?<HelpCircle size={19}/>:feedback.ok?<CheckCircle2 size={19}/>:<XCircle size={19}/>}
+                {feedback.skipped?'Проверка речи пропущена':feedback.speechVerified?'Слова совпали с образцом':feedback.ok
                   ? feedback.almost
                     ? `Зачтено с опечаткой! Точное написание: ${feedback.correctText}`
                     : 'Верно!'
@@ -1171,7 +1156,7 @@ export function ForeignLanguagesPage({
               Далее <ChevronRight size={16} />
             </button>
           </div>
-        ) : (
+        ) : ex.type!=='speak' ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <button
               type="button"
@@ -1183,28 +1168,17 @@ export function ForeignLanguagesPage({
                     ? ex.answer
                     : ex.type === 'multiple_choice' || ex.type === 'listen'
                       ? ex.options[ex.correctIndex]
-                      : ex.type === 'speak'
-                        ? ex.phrase
-                        : 'answerTokens' in ex
-                          ? ex.answerTokens.join(' ')
-                          : 'Повторите пары',
+                      : 'answerTokens' in ex
+                        ? ex.answerTokens.join(' ')
+                        : 'Повторите пары',
                 )
               }
             >
               Показать ответ
             </button>
-            {ex.type !== 'speak' && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!canCheck}
-                onClick={checkCurrentExercise}
-              >
-                Проверить
-              </button>
-            )}
+            <button type="button" className="btn btn-primary" disabled={!canCheck} onClick={checkCurrentExercise}>Проверить</button>
           </div>
-        )}
+        ):null}
       </div>
     );
   }
@@ -1515,7 +1489,10 @@ export function ForeignLanguagesPage({
         </div>
       )}
 
-      {/* СЛОВАРЬ (8 501 слово, пагинация 60 FPS + SM-2 карточки) */}
+      {/* Словарь, диалоги и грамматика используют единый статус озвучки. */}
+      {(innerTab==='vocab'||innerTab==='grammar'||(innerTab==='dialogues'&&enPracticeSub!=='dialogues'))&&<EnglishSpeechStatus accent={progress.accent} compact/>}
+
+      {/* Словарь и интервальные карточки */}
       {innerTab === 'vocab' && (
         <EnglishVocabLab
           manifest={manifest}
@@ -1567,7 +1544,7 @@ export function ForeignLanguagesPage({
 
           {enPracticeSub === 'dialogues' && (
             <EnglishDialoguesLab
-              key={practiceLevel} dialogues={practiceDialogues}
+              key={practiceLevel+':'+progress.accent} dialogues={practiceDialogues}
               accent={progress.accent}
               onSpeakingReward={(xp) =>
                 updateProgress((prev) => ({

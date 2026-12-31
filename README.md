@@ -115,3 +115,7 @@ python -B -m unittest discover -s tests -p 'test_*.py' -v
 
 - [Дизайн-система, адаптивность и тестирование](DESIGN_SYSTEM.md)
 - [Фирменный стиль и студия автора](SPRIQ_BRAND_AND_COURSES.md)
+
+## Речь и практика произношения
+
+- [Установка локальной нейросетевой озвучки и распознавания](SPEECH_GUIDE.md)

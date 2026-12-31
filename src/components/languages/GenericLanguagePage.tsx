@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Lock,
-  Mic,
-  MicOff,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -40,15 +38,13 @@ import {
 } from '../../services/multiLangSrs';
 import {
   checkTypedAnswer,
-  isLangSpeechRecognitionAvailable,
-  recognizeLangOnce,
-  scoreTextMatch,
   speakLangText,
   stopLangSpeech,
 } from '../../services/multiLangSpeech';
 import { LanguageReadingLab } from './LanguageReadingLab';
 import { LanguageSpecialDrill } from './LanguageSpecialDrill';
 import { LanguageWritingLab } from './LanguageWritingLab';
+import { WorldPronunciationButton, WorldPronunciationPanel, WorldVoiceNotice, vocabularyPronunciationTarget, type WorldPronunciationTarget } from './WorldPronunciation';
 
 interface GenericLanguagePageProps {
   pack: WorldLanguagePack;
@@ -85,6 +81,12 @@ export function GenericLanguagePage({
   const [grammarModalUnit, setGrammarModalUnit] = useState<WorldLevelUnit | null>(null);
   const grammarDialog = useDialogFocus(Boolean(grammarModalUnit), () => setGrammarModalUnit(null));
   const placementDialog = useDialogFocus(showPlacement, () => setShowPlacement(false));
+  const [pronunciationTarget,setPronunciationTarget]=useState<WorldPronunciationTarget|null>(null);
+  const closePronunciation=()=>{stopLangSpeech();setPronunciationTarget(null);};
+  const pronunciationDialog=useDialogFocus(Boolean(pronunciationTarget),closePronunciation);
+  function openPronunciation(target:WorldPronunciationTarget){
+    stopLangSpeech();setPronunciationTarget(target);
+  }
   const [grammarLevel,setGrammarLevel] = useState('ALL');
   const [grammarQuery,setGrammarQuery] = useState('');
   const grammarUnits = units.filter(u=>grammarLevel==='ALL'||u.level===grammarLevel)
@@ -119,6 +121,9 @@ export function GenericLanguagePage({
     lesson: WorldLesson;
     idx: number;
     correct: number;
+    speechMatches:number;
+    typedSpeechAnswers:number;
+    skippedSpeech:number;
     finished: boolean;
   } | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
@@ -126,10 +131,11 @@ export function GenericLanguagePage({
   const [pickedOrder, setPickedOrder] = useState<number[]>([]);
   const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
   const [matchedKeys, setMatchedKeys] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState<{ ok: boolean; almost?: boolean; text: string; right: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; almost?: boolean; text: string; right: string; mode?:'speech'|'typed'|'skipped' } | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const stopRecRef = useRef<(() => void) | null>(null);
+  const nextExerciseRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{stopLangSpeech();return()=>stopLangSpeech();},[tab,practiceTab,practiceLevel,vocabMode,cardIdx,activeDlgId,progress.accentCode]);
+  useEffect(()=>{if(feedback)nextExerciseRef.current?.focus({preventScroll:true});},[feedback]);
 
   useEffect(() => {
     let alive = true;
@@ -144,7 +150,6 @@ export function GenericLanguagePage({
     return () => {
       alive = false;
       stopLangSpeech();
-      stopRecRef.current?.();
     };
   }, [pack.vocabUrl, pack.themeVocab]);
 
@@ -199,13 +204,12 @@ export function GenericLanguagePage({
     setSelectedLeft(null);
     setMatchedKeys([]);
     setFeedback(null);
-    setRecording(false);
-    stopRecRef.current?.();
+    stopLangSpeech();
   }
 
   function startLesson(unit: WorldLevelUnit, lesson: WorldLesson) {
     resetEx();
-    setSession({ unit, lesson, idx: 0, correct: 0, finished: false });
+    setSession({ unit, lesson, idx: 0, correct: 0, speechMatches:0,typedSpeechAnswers:0,skippedSpeech:0,finished: false });
   }
 
   const curEx: WorldExercise | undefined = session?.lesson.exercises[session.idx];
@@ -273,11 +277,12 @@ export function GenericLanguagePage({
             <span className="badge badge-success mono">Точность: {acc}%</span>
             <span className="badge mono">+{session.lesson.xp} XP</span>
           </div>
+          {(session.speechMatches+session.typedSpeechAnswers+session.skippedSpeech)>0&&<div className="card-subtle" style={{fontSize:13.5,lineHeight:1.55,textAlign:'left'}}><strong>Речевая практика</strong><div>Совпали распознанные слова: {session.speechMatches}</div><div>Текстовая альтернатива: {session.typedSpeechAnswers}</div><div>Пропущено: {session.skippedSpeech}</div><div style={{color:'var(--text-secondary)'}}>Оценка фонетики и акцента не проводилась.</div></div>}
           <button
             type="button"
             className="btn btn-primary"
             style={{ background: meta.accentColor, borderColor: meta.accentColor }}
-            onClick={() => setSession(null)}
+            onClick={() => {stopLangSpeech();setSession(null);}}
           >
             К курсу
           </button>
@@ -291,7 +296,7 @@ export function GenericLanguagePage({
     return (
       <div className="language-workspace lang-session">
         <div className="lang-session-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSession(null)} aria-label="Закрыть">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => {stopLangSpeech();setSession(null);}} aria-label="Закрыть">
             <X size={20} />
           </button>
           <div className="progress-track" role="progressbar" aria-label="Ход урока" aria-valuenow={session.idx} aria-valuemin={0} aria-valuemax={session.lesson.exercises.length} style={{ flex: 1, height: 8 }}>
@@ -323,8 +328,10 @@ export function GenericLanguagePage({
                   >
                     <Volume2 size={15} /> Слушать
                   </button>
+                  {curEx.type === 'listen'&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(curEx.targetText!,progress.accentCode,.72)}>Медленно</button>}
                 </div>
               )}
+              {curEx.targetText&&<WorldVoiceNotice locale={progress.accentCode} compact/>}
               {curEx.type === 'listen' && curEx.targetText && <details open={showTranscript} onToggle={e => setShowTranscript(e.currentTarget.open)}>
                 <summary style={{cursor: 'pointer'}}>Не могу слушать · текст реплики</summary>
                 <p lang={progress.accentCode}>{curEx.targetText}</p>
@@ -474,70 +481,26 @@ export function GenericLanguagePage({
           )}
 
           {curEx.type === 'speak' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', textAlign: 'center' }}>
-              <div className="card-subtle" style={{ width: '100%', padding: '20px 18px' }}>
-                <div className="lang-speech-phrase" lang={meta.id} style={{ fontSize: 24, fontWeight: 800 }}>{curEx.phrase}</div>
-                {progress.showReading && curEx.reading && (
-                  <div className="mono" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 4 }}>{curEx.reading}</div>
-                )}
-                <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4 }}>{curEx.translationRu}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => speakLangText(curEx.phrase, progress.accentCode, 0.92)}>
-                  <Volume2 size={14} /> Образец
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => speakLangText(curEx.phrase, progress.accentCode, 0.68)}>
-                  Медленно
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ background: meta.accentColor, borderColor: meta.accentColor }}
-                  disabled={Boolean(feedback)}
-                  onClick={() => {
-                    if (recording) {
-                      stopRecRef.current?.();
-                      setRecording(false);
-                      return;
-                    }
-                    if (!isLangSpeechRecognitionAvailable()) {
-                      setFeedback({ ok: true, text: 'Микрофон не поддерживается — засчитано самопроверкой.', right: curEx.phrase });
-                      setSession((s) => (s ? { ...s, correct: s.correct + 1 } : s));
-                      return;
-                    }
-                    setRecording(true);
-                    stopRecRef.current = recognizeLangOnce(
-                      progress.accentCode,
-                      (tr) => {
-                        setRecording(false);
-                        const ratio = scoreTextMatch(tr, curEx.phrase);
-                        const ok = ratio >= 0.55;
-                        setFeedback({ ok, text: `Распознано: «${tr}». ${curEx.explanation}`, right: curEx.phrase });
-                        if (ok) setSession((s) => (s ? { ...s, correct: s.correct + 1 } : s));
-                      },
-                      (err) => {
-                        setRecording(false);
-                        onToast?.(err);
-                      },
-                    );
-                  }}
-                >
-                  {recording ? <MicOff size={14} /> : <Mic size={14} />}
-                  {recording ? 'Стоп' : 'Сказать вслух'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={Boolean(feedback)}
-                  onClick={() => {
-                    setFeedback({ ok: true, text: curEx.explanation, right: curEx.phrase });
-                    setSession((s) => (s ? { ...s, correct: s.correct + 1 } : s));
-                  }}
-                >
-                  Зачесть
-                </button>
-              </div>
-            </div>
+            <WorldPronunciationPanel key={curEx.id+':'+progress.accentCode}
+              text={curEx.phrase} reading={progress.showReading?curEx.reading:undefined} ru={curEx.translationRu}
+              locale={progress.accentCode} label="Речевая практика" disabled={Boolean(feedback)}
+              onResult={result=>{
+                if(feedback)return;
+                if(result.outcome==='matched'){
+                  setFeedback({ok:true,mode:'speech',text:'Распознанные слова совпали с образцом. Это не оценка произношения. '+curEx.explanation,right:curEx.phrase});
+                  setSession(previous=>previous?{...previous,correct:previous.correct+1,speechMatches:previous.speechMatches+1}:previous);
+                }else if(result.outcome==='skipped'){
+                  setFeedback({ok:false,mode:'skipped',text:'Речевая практика пропущена без зачёта распознавания. Вы можете вернуться к заданию при повторе урока.',right:curEx.phrase});
+                  setSession(previous=>previous?{...previous,skippedSpeech:previous.skippedSpeech+1}:previous);
+                }
+                // Wrong, inconclusive and silent attempts remain on this exercise for another try.
+              }}
+              onTypedSuccess={almost=>{
+                if(feedback)return;
+                setFeedback({ok:true,almost,mode:'typed',text:'Зачтено как текстовое упражнение: '+(almost?'написание принято с уточнением — '+curEx.phrase+'. ':'написание совпало. ')+'Произношение не оценивалось. '+curEx.explanation,right:curEx.phrase});
+                setSession(previous=>previous?{...previous,correct:previous.correct+1,typedSpeechAnswers:previous.typedSpeechAnswers+1}:previous);
+              }}
+            />
           )}
         </div>
 
@@ -557,7 +520,7 @@ export function GenericLanguagePage({
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: feedback.ok ? 'var(--success)' : 'var(--danger)' }}>
                 {feedback.ok ? <CheckCircle2 size={17} /> : <XCircle size={17} />}
-                {feedback.ok
+                {feedback.mode==='speech'?'Слова совпали':feedback.mode==='typed'?'Текстовый ответ принят':feedback.mode==='skipped'?'Пропущено без зачёта':feedback.ok
                   ? feedback.almost
                     ? `Почти! Точнее: ${feedback.right}`
                     : 'Верно!'
@@ -565,7 +528,7 @@ export function GenericLanguagePage({
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>{feedback.text}</div>
             </div>
-            <button type="button" className="btn btn-primary" onClick={advanceLesson}>
+            <button ref={nextExerciseRef} type="button" className="btn btn-primary" onClick={advanceLesson}>
               Далее <ChevronRight size={15} />
             </button>
           </div>
@@ -614,6 +577,7 @@ export function GenericLanguagePage({
               <span>Словарь <strong>{vocab.length}</strong></span>
               <span>Серия <strong>{progress.streakDays} дн.</strong></span>
             </div>
+            <WorldVoiceNotice locale={progress.accentCode} compact/>
           </div>
         </div>
 
@@ -650,13 +614,16 @@ export function GenericLanguagePage({
                     type="button"
                     className={`btn btn-sm ${progress.accentCode === a.code ? 'btn-primary' : 'btn-secondary'}`}
                     style={progress.accentCode === a.code ? { background: meta.accentColor, borderColor: meta.accentColor } : undefined}
-                    onClick={() => updateProg((p) => ({ ...p, accentCode: a.code }))}
+                    aria-pressed={progress.accentCode===a.code} aria-label={a.label}
+                    onClick={() => {stopLangSpeech();updateProg((p) => ({ ...p, accentCode: a.code }));}}
                   >
                     {a.short}
                   </button>
                 ))}
               </div>
             </div>
+            <WorldVoiceNotice locale={progress.accentCode}/>
+            <div style={{fontSize:12.5,lineHeight:1.55,color:'var(--text-secondary)'}}>Запись для тренировки отправляется на сервер SPRIQ только после команды проверки. Распознавание текста не оценивает акцент и фонетику{meta.id==='zh'?', включая тоны':''}.</div>
             {meta.id === 'zh' && (
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
                 <span>Показывать пиньинь</span>
@@ -888,9 +855,10 @@ export function GenericLanguagePage({
                 {progress.showReading && w.reading && (
                   <div className="mono" style={{ fontSize: 15, color: 'var(--text-muted)' }}>{w.reading}</div>
                 )}
-                <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'center' }} onClick={() => speakLangText(w.word, progress.accentCode, 0.9)}>
-                  <Volume2 size={15} /> Произнести
-                </button>
+                <div className="lang-control-row" style={{justifyContent:'center'}}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => speakLangText(vocabularyPronunciationTarget(w).text, progress.accentCode, 1)}><Volume2 size={15}/> Произнести</button>
+                  <WorldPronunciationButton onClick={()=>openPronunciation({...vocabularyPronunciationTarget(w),reading:progress.showReading?w.reading:undefined})}/>
+                </div>
                 {!cardFlipped ? (
                   <button type="button" className="btn btn-primary" style={{ background: meta.accentColor, borderColor: meta.accentColor }} onClick={() => setCardFlipped(true)}>
                     Показать перевод
@@ -941,9 +909,10 @@ export function GenericLanguagePage({
                         )}
                         {w.word}
                       </div>
-                      <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }} onClick={() => speakLangText(w.word, progress.accentCode, 0.92)} aria-label="Слушать">
-                        <Volume2 size={14} />
-                      </button>
+                      <div className="lang-word-actions">
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => speakLangText(vocabularyPronunciationTarget(w).text, progress.accentCode, 1)} aria-label="Слушать"><Volume2 size={16}/></button>
+                        <WorldPronunciationButton iconOnly label={w.word} onClick={()=>openPronunciation({...vocabularyPronunciationTarget(w),reading:progress.showReading?w.reading:undefined})}/>
+                      </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
                       <span className="badge mono" style={{ fontSize: 10 }}>{w.level}</span>{w.topic && <span>{w.topic}</span>}
@@ -1065,7 +1034,7 @@ export function GenericLanguagePage({
                 </div>
               </div>
               <p style={{margin: 0,color:'var(--text-secondary)',lineHeight:1.55}}>{activeDlg.situation}</p>
-              {activeDlg.keyPhrases.length>0&&<div className="lang-glossary"><strong>Опорные фразы</strong>{activeDlg.keyPhrases.map(p=><span className="badge" key={p.text}><span lang={meta.id}>{p.text}</span> · {p.ru}</span>)}</div>}
+              {activeDlg.keyPhrases.length>0&&<div className="lang-glossary"><strong>Опорные фразы</strong>{activeDlg.keyPhrases.map(p=><span className="badge" key={p.text}><span lang={meta.id}>{p.text}</span> · {p.ru}<WorldPronunciationButton iconOnly label={p.text} onClick={()=>openPronunciation({text:p.text,reading:progress.showReading?p.reading:undefined,ru:p.ru,label:'Опорная фраза'})}/></span>)}</div>}
               {activeDlg.lines.map((ln, i) => (
                 <div key={i} className="card-subtle lang-dialogue-turn" data-speaker={ln.speaker} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
                   <div>
@@ -1076,9 +1045,10 @@ export function GenericLanguagePage({
                     )}
                     {!hideDlgRu && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>{ln.ru}</div>}
                   </div>
-                  <button type="button" aria-label={'Озвучить: ' + ln.text} className="btn btn-ghost btn-sm" onClick={() => speakLangText(ln.text, progress.accentCode, 0.9)}>
-                    <Volume2 size={15} />
-                  </button>
+                  <div className="lang-word-actions">
+                    <button type="button" aria-label={hideDlgText?'Озвучить реплику '+(i+1):'Озвучить: '+ln.text} className="btn btn-ghost btn-sm" onClick={() => speakLangText(ln.text, progress.accentCode, 1)}><Volume2 size={16}/></button>
+                    <WorldPronunciationButton iconOnly label={`реплика ${i+1}`} onClick={()=>openPronunciation({text:ln.text,reading:progress.showReading?ln.reading:undefined,ru:ln.ru,label:'Реплика диалога'})}/>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1130,6 +1100,15 @@ export function GenericLanguagePage({
           ))}
         </div>
       )}
+
+      {pronunciationTarget&&<div className="lang-modal lang-pronunciation-overlay" onClick={closePronunciation}>
+        <div ref={pronunciationDialog} role="dialog" aria-modal="true" aria-label="Тренировка произношения" tabIndex={-1}
+          className="card lang-modal-panel" data-testid="world-pronunciation-modal" onClick={e=>e.stopPropagation()}>
+          <header className="lang-modal-head"><h2 style={{margin:0,fontSize:21}}>Тренировка произношения</h2><button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть тренажёр произношения" onClick={closePronunciation}><X size={20}/></button></header>
+          <WorldPronunciationPanel key={progress.accentCode+':'+pronunciationTarget.text} {...pronunciationTarget} locale={progress.accentCode}/>
+          <p style={{fontSize:12.5,color:'var(--text-secondary)',lineHeight:1.55}}>Результат здесь не изменяет XP, прохождение уроков или интервальный словарь.</p>
+        </div>
+      </div>}
 
       {/* Модальное окно грамматики уровня */}
       {grammarModalUnit && (

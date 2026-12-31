@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, PenLine, Volume2 } from 'lucide-react';
 import type { WorldWritingPrompt } from '../../data/languages/types';
-import { speakLangText } from '../../services/multiLangSpeech';
+import { speakLangText, stopLangSpeech } from '../../services/multiLangSpeech';
+import { WorldVoiceNotice } from './WorldPronunciation';
 import './languageWorkspace.css';
 
 interface LanguageWritingLabProps {
@@ -19,6 +20,7 @@ export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:
   const [checked,setChecked]=useState(false);
   const [showModel,setShowModel]=useState(false);
   const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{return()=>stopLangSpeech();},[selectedId,accentCode,showModel]);
   const prompt=prompts.find(p=>p.id===selectedId)??prompts[0];
   if(!prompt)return <div className="lang-empty">На этой ступени нет письменных заданий. Выберите другой уровень.</div>;
   const draft=drafts[prompt.id]??'',isCjk=accentCode.startsWith('zh'),unit=isCjk?'иероглифов':'слов';
@@ -70,6 +72,7 @@ export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:
       </div>}
       {showModel&&<div className="card-subtle lang-translation" style={{display:'grid',gap:10}}>
         <div className="lang-control-row" style={{justifyContent:'space-between'}}><strong>Пример ответа</strong><button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(prompt.modelAnswer,accentCode,0.94)}><Volume2 size={16}/> Озвучить</button></div>
+        <WorldVoiceNotice locale={accentCode} compact/>
         <p lang={accentCode} style={{margin:0,fontSize:16,lineHeight:1.75,color:'var(--text)',whiteSpace:'pre-line'}}>{prompt.modelAnswer}</p>
         <p lang="ru" style={{margin:0,fontSize:14,lineHeight:1.65}}>{prompt.modelTranslationRu}</p>
       </div>}

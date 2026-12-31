@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import type { WorldSpecialDrillItem } from '../../data/languages/types';
-import { speakLangText } from '../../services/multiLangSpeech';
+import { speakLangText, stopLangSpeech } from '../../services/multiLangSpeech';
+import { WorldVoiceNotice } from './WorldPronunciation';
 import './languageWorkspace.css';
 
 interface LanguageSpecialDrillProps {
@@ -10,6 +11,7 @@ interface LanguageSpecialDrillProps {
 
 export function LanguageSpecialDrill({title,description,items,accentCode,showReading}:LanguageSpecialDrillProps){
   const [idx,setIdx]=useState(0),[picked,setPicked]=useState<number|null>(null),[score,setScore]=useState(0),[doneCount,setDoneCount]=useState(0);
+  useEffect(()=>{return()=>stopLangSpeech();},[idx,accentCode]);
   if(!items.length)return null;
   const item=items[idx],finished=doneCount>=items.length,correct=picked===item.correctIndex;
   return <section className="card lang-content-card" aria-label={title} style={{maxWidth:760,marginInline:'auto',width:'100%'}}>
@@ -23,7 +25,7 @@ export function LanguageSpecialDrill({title,description,items,accentCode,showRea
       <strong className="lang-speech-phrase" lang={accentCode} style={{color:'var(--text)',borderBottom:item.badgeColor?'3px solid '+item.badgeColor:undefined,paddingBottom:item.badgeColor?5:0}}>{item.word}</strong>
       {showReading&&item.reading&&<span className="mono" style={{color:'var(--text-secondary)'}}>{item.reading}</span>}
       <span style={{color:'var(--text-secondary)'}}>{item.ru}</span>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(item.word,accentCode,0.9)}><Volume2 size={16}/> Прослушать</button>
+      <div className="lang-control-row" style={{justifyContent:'center'}}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(item.word,accentCode,1)}><Volume2 size={16}/> Прослушать</button><button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(item.word,accentCode,.72)}>Медленно</button></div><WorldVoiceNotice locale={accentCode} compact/>
     </div>
     <div className="lang-check-grid">
       {item.options.map((opt,oi)=>{

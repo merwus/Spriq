@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "piperVersion": "1.9.3",
+  "voiceRepository": "https://huggingface.co/rhasspy/piper-voices",
+  "voiceRevision": "8d2c956a41f53fda9e69322732b123196795ab29",
+  "voices": [
+    {
+      "locale": "en-US",
+      "voice": "Joe",
+      "id": "en_US-joe-medium",
+      "path": "en/en_US/joe/medium",
+      "license": "CC0",
+      "baseLicense": "rdh (CC0)",
+      "attribution": "OHF-Voice voice-datasets",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/joe/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/joe/medium/en_US-joe-medium.onnx",
+          "name": "en_US-joe-medium.onnx",
+          "size": 63221984,
+          "sha256": "abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/joe/medium/en_US-joe-medium.onnx.json",
+          "name": "en_US-joe-medium.onnx.json",
+          "size": 6284,
+          "sha256": "9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/joe/medium/MODEL_CARD",
+          "name": "licenses/en_US-joe-medium.MODEL_CARD",
+          "size": 423,
+          "sha256": "4b319248135916e8f5433ce7a9fe5271026b05cb598bab05807b22cb17fd129b"
+        }
+      ]
+    },
+    {
+      "locale": "en-GB",
+      "voice": "Cori",
+      "id": "en_GB-cori-medium",
+      "path": "en/en_GB/cori/medium",
+      "license": "CC BY 4.0",
+      "baseLicense": "hifi_tts_92 (CC BY 4.0)",
+      "attribution": "Cori Samuel, volunteer reader for LibriVox; NVIDIA Hi-Fi TTS Dataset (Bakhturina, Lavrukhin, Ginsburg, Zhang); https://www.openslr.org/109/",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/cori/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/cori/medium/en_GB-cori-medium.onnx",
+          "name": "en_GB-cori-medium.onnx",
+          "size": 63221984,
+          "sha256": "2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/cori/medium/en_GB-cori-medium.onnx.json",
+          "name": "en_GB-cori-medium.onnx.json",
+          "size": 6354,
+          "sha256": "7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/cori/medium/MODEL_CARD",
+          "name": "licenses/en_GB-cori-medium.MODEL_CARD",
+          "size": 1171,
+          "sha256": "b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8"
+        }
+      ]
+    },
+    {
+      "locale": "de-DE",
+      "voice": "Thorsten",
+      "id": "de_DE-thorsten-medium",
+      "path": "de/de_DE/thorsten/medium",
+      "license": "CC0",
+      "baseLicense": "rdh (CC0)",
+      "attribution": "Thorsten Müller / Thorsten-Voice",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/de/de_DE/thorsten/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+          "name": "de_DE-thorsten-medium.onnx",
+          "size": 63221984,
+          "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+          "name": "de_DE-thorsten-medium.onnx.json",
+          "size": 6455,
+          "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/de/de_DE/thorsten/medium/MODEL_CARD",
+          "name": "licenses/de_DE-thorsten-medium.MODEL_CARD",
+          "size": 427,
+          "sha256": "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0"
+        }
+      ]
+    },
+    {
+      "locale": "fr-FR",
+      "voice": "Gilles",
+      "id": "fr_FR-gilles-medium",
+      "path": "fr/fr_FR/gilles/medium",
+      "license": "CC0",
+      "baseLicense": "rdh (CC0)",
+      "attribution": "CSS10 French / recordings by Gilles G. Le Blanc",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/gilles/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/gilles/medium/fr_FR-gilles-medium.onnx",
+          "name": "fr_FR-gilles-medium.onnx",
+          "size": 63221984,
+          "sha256": "a1708d16f17f16739921c50bec68178483f5e345d2b98109e3e7043843825cd5"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/gilles/medium/fr_FR-gilles-medium.onnx.json",
+          "name": "fr_FR-gilles-medium.onnx.json",
+          "size": 6390,
+          "sha256": "e52bc9064a48cea72e32c638b43e761b51160a915dd34be3e63057836e576e8b"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/gilles/medium/MODEL_CARD",
+          "name": "licenses/fr_FR-gilles-medium.MODEL_CARD",
+          "size": 595,
+          "sha256": "75519cd6b98076499c31cb95000150ac06a2ccb81de63f3d21d42ceafa08082f"
+        }
+      ]
+    },
+    {
+      "locale": "es-ES",
+      "voice": "Davefx",
+      "id": "es_ES-davefx-medium",
+      "path": "es/es_ES/davefx/medium",
+      "license": "CC0",
+      "baseLicense": "rdh (CC0)",
+      "attribution": "OHF-Voice voice-datasets",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+          "name": "es_ES-davefx-medium.onnx",
+          "size": 63221984,
+          "sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+          "name": "es_ES-davefx-medium.onnx.json",
+          "size": 6175,
+          "sha256": "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium/MODEL_CARD",
+          "name": "licenses/es_ES-davefx-medium.MODEL_CARD",
+          "size": 418,
+          "sha256": "2d55d0d84100cde9d9ed88866c2625c89d333a45507d88aa8bae40f6de94c134"
+        }
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "voice": "Chaowen",
+      "id": "zh_CN-chaowen-medium",
+      "path": "zh/zh_CN/chaowen/medium",
+      "license": "CC0",
+      "baseLicense": "hifi_tts_92 (CC BY 4.0)",
+      "attribution": "OHF-Voice voice-datasets; base: Cori Samuel, NVIDIA Hi-Fi TTS Dataset https://www.openslr.org/109/",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/zh/zh_CN/chaowen/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx",
+          "name": "zh_CN-chaowen-medium.onnx",
+          "size": 63221984,
+          "sha256": "83a5268616ad0aa2d3e2b67158824b5e23b24e0973473ce28859c059457b824e"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json",
+          "name": "zh_CN-chaowen-medium.onnx.json",
+          "size": 4360,
+          "sha256": "48477042ba5f07dc1f10ac535a25f21bb6a0f9c40581d2f6d0ce5f51a1d347a6"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/zh/zh_CN/chaowen/medium/MODEL_CARD",
+          "name": "licenses/zh_CN-chaowen-medium.MODEL_CARD",
+          "size": 472,
+          "sha256": "4f9386b738601ccfdcca09ba34deef9b976e60930a010c7d5444716d3cfdb0ef"
+        }
+      ]
+    }
+  ],
+  "aliases": {
+    "en-US": "en-US",
+    "en-GB": "en-GB",
+    "de-DE": "de-DE",
+    "de-AT": "de-DE",
+    "fr-FR": "fr-FR",
+    "fr-CA": "fr-FR",
+    "es-ES": "es-ES",
+    "es-MX": "es-ES",
+    "zh-CN": "zh-CN",
+    "zh-TW": "zh-CN",
+    "en-AU": "en-GB",
+    "de-CH": "de-DE",
+    "fr-BE": "fr-FR",
+    "fr-CH": "fr-FR",
+    "es-AR": "es-ES"
+  },
+  "chinese": {
+    "g2pw": {
+      "revision": "20b26744419a79eab7f3068d396f653773d73b35",
+      "license": "Apache-2.0",
+      "url": "https://huggingface.co/datasets/rhasspy/piper-checkpoints/resolve/20b26744419a79eab7f3068d396f653773d73b35/zh/zh_CN/_resources/g2pw.tar.gz",
+      "size": 112991734,
+      "sha256": "252c6f561c11014fbb243d70aec993a816d82109887b91edcda0261ab9967060",
+      "files": {
+        "g2pw.onnx": {
+          "size": 159287362,
+          "sha256": "367b87bfb59826590d1d85bd19a21d46aad3332fb364eca0c61d93cabe1d0323"
+        },
+        "config.py": {
+          "size": 347,
+          "sha256": "b6154e494355d14a8d2c8a38d07720f77b34479e26aab21a5f63495ae904da76"
+        },
+        "POLYPHONIC_CHARS.txt": {
+          "size": 102449,
+          "sha256": "b63cd02d842dbaea32ca55b3fbbdef986a617854967cc2fb9ec1f2126715b747"
+        },
+        "MONOPHONIC_CHARS.txt": {
+          "size": 120779,
+          "sha256": "e46c9190330e95757573159eef921a577849426728e72c0e6a427f9e4c00b31e"
+        }
+      }
+    },
+    "bert": {
+      "revision": "8f23c25b06e129b6c986331a13d8d025a92cf0ea",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/config.json",
+          "name": "bert-base-chinese/config.json",
+          "size": 624,
+          "sha256": "88af762cfb15fa9ce183c84dcbfdc9d635196ba635dfe81f265fdd21d67f4c4c"
+        },
+        {
+          "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/vocab.txt",
+          "name": "bert-base-chinese/vocab.txt",
+          "size": 109540,
+          "sha256": "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c"
+        },
+        {
+          "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer_config.json",
+          "name": "bert-base-chinese/tokenizer_config.json",
+          "size": 49,
+          "sha256": "0f6d13e6f4da6f9e24f22ada6bc3be571123d858d7c0c05a8a7cd55a9c23c2e8"
+        },
+        {
+          "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer.json",
+          "name": "bert-base-chinese/tokenizer.json",
+          "size": 268943,
+          "sha256": "55c5edcfb8936895e019b2d8f97dcb547734f25b29f95009155f4c8c15649aae"
+        }
+      ]
+    }
+  }
+}

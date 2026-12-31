@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, CheckCircle2, Eye, EyeOff, Volume2, XCircle } from 'lucide-react';
 import type { WorldReadingPassage } from '../../data/languages/types';
-import { speakLangText } from '../../services/multiLangSpeech';
+import { speakLangText, stopLangSpeech } from '../../services/multiLangSpeech';
+import { WorldVoiceNotice } from './WorldPronunciation';
 import './languageWorkspace.css';
 
 interface LanguageReadingLabProps {
@@ -18,6 +19,7 @@ export function LanguageReadingLab({passages,accentCode,showReading,completedIds
   const [showTranslation,setShowTranslation]=useState(false);
   const [answers,setAnswers]=useState<Record<string,number>>({});
   const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{return()=>stopLangSpeech();},[selectedId,accentCode]);
   const passage=passages.find(p=>p.id===selectedId)??passages[0];
   if(!passage)return <div className="lang-empty">На этой ступени нет текстов. Выберите другой уровень.</div>;
   const correctCount=passage.questions.filter((q,i)=>answers[passage.id+'_'+i]===q.correctIndex).length;
@@ -42,6 +44,7 @@ export function LanguageReadingLab({passages,accentCode,showReading,completedIds
           <button type="button" className="btn btn-secondary btn-sm" aria-expanded={showTranslation} onClick={()=>setShowTranslation(v=>!v)}>{showTranslation?<EyeOff size={16}/>:<Eye size={16}/>} {showTranslation?'Скрыть перевод':'Перевод'}</button>
         </div>
       </header>
+      <WorldVoiceNotice locale={accentCode} compact/>
       <p className="lang-reading-copy" lang={accentCode}>{passage.text}</p>
       {showReading&&passage.reading&&<div className="card-subtle mono" style={{fontSize:14,lineHeight:1.75,color:'var(--text-secondary)'}}>{passage.reading}</div>}
       {showTranslation&&<div className="card-subtle lang-translation" lang="ru"><strong>Перевод</strong><p style={{margin:'6px 0 0'}}>{passage.translationRu}</p></div>}

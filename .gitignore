@@ -35,3 +35,12 @@ backend/.venv/
 
 # Private course media
 backend/course_assets_storage/
+
+# Optional offline speech engines, models and transient generated assets (not source)
+backend/.speech-venv/
+backend/speech_models/
+backend/speech_runtime/
+
+# Python test/setup bytecode
+__pycache__/
+*.py[cod]

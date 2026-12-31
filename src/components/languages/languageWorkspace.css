@@ -159,3 +159,17 @@
 .language-workspace .lang-dialogue-turn>div:first-child{min-width:0}
 .language-workspace .lang-unit[id]{scroll-margin-top:85px}
 .language-workspace summary{min-height:40px;padding-block:8px;cursor:pointer}
+
+/* Speech workspace: model, recording and text alternative remain clearly separate. */
+.language-workspace .lang-voice-notice{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;line-height:1.5;color:var(--text-secondary);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.language-workspace .lang-pronunciation-panel{display:grid;gap:14px;width:100%;min-width:0}
+.language-workspace .lang-pronunciation-target{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px!important;background:var(--lang-tint);border-color:var(--accent-border)}
+.language-workspace .lang-pronunciation-panel h3{margin:0;font-size:17px;font-weight:650;line-height:1.35}
+.language-workspace .lang-word-actions{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex-shrink:0;max-width:100%}
+.language-workspace .lang-word-actions .btn{width:42px;padding:7px;min-height:42px}
+.language-workspace .lang-pronunciation-overlay{position:fixed;inset:0;background:rgba(10,28,30,.62);display:flex;align-items:center;justify-content:center;z-index:1800}
+.language-workspace .lang-pronunciation-overlay>.lang-modal-panel{width:100%;display:grid;gap:15px;max-width:700px!important;background:var(--surface)}
+@media(max-width:390px){.language-workspace .lang-word-actions .btn{width:40px;min-height:40px}.language-workspace .lang-pronunciation-target{padding:14px!important}}
+
+.language-workspace .lang-pronunciation-panel .pron-target{display:none}
+.language-workspace .lang-voice-notice a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;min-height:32px;display:inline-flex;align-items:center}

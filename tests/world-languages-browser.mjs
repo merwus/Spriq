@@ -33,7 +33,11 @@ try{
     for(const tok of order.tokens) await btn(b=>b.classList.contains('btn-secondary')&&b.textContent.trim()===tok,id+' '+tok);
     await bText('Проверить');await wait(()=>t().includes('Верно!'),id+' order feedback'); await bText('Далее');
     await bText(choice.options[choice.correctIndex]);await bText('Проверить');await wait(()=>t().includes('Верно!'),id+' choice feedback');await bText('Далее');
-    await wait(()=>t().includes(speak.phrase),id+' phrase');await bText('Зачесть');await bText('Далее');
+    await wait(()=>t().includes(speak.phrase),id+' phrase');await bText('Ответить текстом вместо микрофона');
+    const typed=await wait(()=>doc().querySelector('[data-testid=world-typed-answer]'),id+' accessible text alternative');
+    Object.getOwnPropertyDescriptor(frame.contentWindow.HTMLTextAreaElement.prototype,'value').set.call(typed,speak.phrase);
+    typed.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));await pause();
+    await bText('Проверить написание');await wait(()=>t().includes('Текстовый ответ принят'),id+' text answer distinct from speech');await bText('Далее');
     await wait(()=>t().includes('Урок завершён'),id+' finish');await bText('К курсу');
     const rec=()=>JSON.parse(localStorage.getItem(oldKey));check(rec().completedLessons[legacy.id]===84&&rec().completedLessons[l.id]===100&&rec().unlockedUnitIndex>=1,id+' existing progress survives new lesson');
     await bText('Практика');await btn(b=>b.textContent.trim().startsWith('Чтение ('),id+' readings');

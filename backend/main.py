@@ -74,6 +74,7 @@ from courses_db import (
 )
 from course_validation import CourseTooLarge, CourseValidationError, MAX_COURSE_BYTES, decode_course_payload
 from course_assets import router as course_assets_router
+from speech_routes import router as speech_router
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
@@ -94,6 +95,7 @@ app = FastAPI(
 )
 
 app.include_router(course_assets_router)
+app.include_router(speech_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -106,6 +108,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["X-Speech-Locale", "X-Speech-Voice", "X-Speech-Engine", "X-Speech-Model"],
 )
 
 
