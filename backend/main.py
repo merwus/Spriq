@@ -13,6 +13,7 @@ import json
 import os
 import re
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -71,6 +72,8 @@ from course_validation import CourseTooLarge, CourseValidationError, MAX_COURSE_
 from course_assets import router as course_assets_router
 from speech_routes import router as speech_router
 from code_runner_routes import router as code_runner_router
+from conversation_routes import router as conversation_router
+from local_ai import shutdown_local_ai
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
@@ -84,15 +87,25 @@ init_auth_db()
 init_courses_db()
 start_background_scheduler()
 
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        await run_in_threadpool(shutdown_local_ai)
+
+
 app = FastAPI(
     title="Spriq API",
-    description="API платформы интеллектуальных спринтов на базе Hugging Face Transformers",
+    description="API платформы интеллектуальных спринтов с локальными речевыми и языковыми движками",
     version="1.1.0",
+    lifespan=_app_lifespan,
 )
 
 app.include_router(course_assets_router)
 app.include_router(speech_router)
 app.include_router(code_runner_router)
+app.include_router(conversation_router)
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -23,6 +23,8 @@ import {
 import { ENGLISH_DIALOGUES } from '../data/englishDialogues';
 import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
 import { EnglishSpeechStatus } from '../components/EnglishSpeechStatus';
+import { EnglishVoiceEntry, EnglishVoicePanel, type EnglishVoiceContext, type EnglishVoiceSource } from '../components/EnglishVoiceEntry';
+import { stopActivePronunciationCapture } from '../services/pronunciationRecorder';
 import { useEnglishPlayback } from '../components/useEnglishPlayback';
 import { PronunciationPractice, type PronunciationPracticeResult } from '../components/languages/PronunciationPractice';
 import { EnglishVocabLab } from '../components/EnglishVocabLab';
@@ -124,6 +126,30 @@ export function ForeignLanguagesPage({
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
   const [enPracticeSub, setEnPracticeSub] = useState<EnPracticeSub>('dialogues');
   const [practiceLevel, setPracticeLevel] = useState<CefrLevel | 'all'>('all');
+  const [voiceContext,setVoiceContext]=useState<EnglishVoiceContext|null>(null);
+  const voiceOpenRef=useRef(false);
+  const voiceOpenerRef=useRef<HTMLButtonElement|null>(null);
+  const openEnglishVoice=useCallback((level:CefrLevel,source:EnglishVoiceSource,opener:HTMLButtonElement)=>{
+    // Release active audio/capture synchronously before showing the AI panel.
+    voiceOpenRef.current=true;
+    voiceOpenerRef.current=opener;
+    stopEnglishSpeech();
+    stopActivePronunciationCapture();
+    setVoiceContext({level,source});
+  },[]);
+  const closeEnglishVoice=useCallback(()=>{
+    stopEnglishSpeech();
+    stopActivePronunciationCapture();
+    voiceOpenRef.current=false;
+    setVoiceContext(null);
+  },[]);
+  useEffect(()=>{
+    if(!voiceContext&&voiceOpenerRef.current){
+      const opener=voiceOpenerRef.current;
+      voiceOpenerRef.current=null;
+      if(opener.isConnected)opener.focus();
+    }
+  },[voiceContext]);
   const practiceReadings = ENGLISH_READINGS.filter(x => practiceLevel === 'all' || x.level === practiceLevel);
   const practiceWritings = ENGLISH_WRITINGS.filter(x => practiceLevel === 'all' || x.level === practiceLevel);
   const practiceDialogues = ENGLISH_DIALOGUES.filter(x => practiceLevel === 'all' || x.cefr === practiceLevel);
@@ -148,6 +174,13 @@ export function ForeignLanguagesPage({
   const [progress, setProgress] = useState<EnglishProgressState>(() =>
     loadEnglishProgress(),
   );
+  // Preserve the actual learner UI (lesson answers, lab filters, dialogue selection)
+  // while disabling its media and hotkeys. The pronunciation widget itself is
+  // unmounted when hidden, so pending transcription cannot award a result.
+  const renderEnglishVoice=(content:ReactNode)=><>
+    <div style={{display:voiceContext?'none':'contents'}} inert={Boolean(voiceContext)}>{content}</div>
+    {voiceContext&&<EnglishVoicePanel key={voiceContext.source+':'+voiceContext.level+':'+progress.accent} context={voiceContext} accent={progress.accent} onClose={closeEnglishVoice}/>}
+  </>;
   const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap());
   const [manifest, setManifest] = useState<VocabManifest>(ENGLISH_MANIFEST_FALLBACK);
 
@@ -259,6 +292,7 @@ export function ForeignLanguagesPage({
 
   const playText = useCallback(
     (text: string, rate = 1) => {
+      if(voiceOpenRef.current)return;
       let reported=false;
       function failed(reason?:string) {
         if(reported)return;
@@ -510,9 +544,10 @@ export function ForeignLanguagesPage({
 
   // Горячие клавиши в плеере урока: 1–4 — выбор, Enter — проверка/далее, Space — аудио
   useEffect(() => {
-    if (!activeSession || activeSession.finished || !currentItem) return;
+    if (voiceContext || !activeSession || activeSession.finished || !currentItem) return;
     const ex = currentItem.ex;
     function onKey(e: KeyboardEvent) {
+      if(voiceOpenRef.current)return;
       const inInput = e.target instanceof Element && Boolean(e.target.closest('button,input,textarea,select,a,summary,[contenteditable=true]'));
       if(inInput || e.defaultPrevented)return;
       if (feedback) {
@@ -535,7 +570,7 @@ export function ForeignLanguagesPage({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeSession, currentItem, feedback, goNextExercise, checkCurrentExercise, playText]);
+  }, [activeSession, currentItem, feedback, goNextExercise, checkCurrentExercise, playText, voiceContext]);
 
   const filteredGrammarUnits = useMemo(() => {
     const q = grammarQuery.trim().toLowerCase();
@@ -604,7 +639,7 @@ export function ForeignLanguagesPage({
         activeSession.initialTotal > 0
           ? Math.round((activeSession.firstTryCorrect / activeSession.initialTotal) * 100)
           : 100;
-      return (
+      return renderEnglishVoice(
         <div className="language-workspace lang-result">
           <div className="card" style={{ padding: '40px 28px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
             <div
@@ -658,6 +693,7 @@ export function ForeignLanguagesPage({
             >
               Вернуться к курсу
             </button>
+            <EnglishVoiceEntry source="lesson" level={activeSession.unit.cefr} accent={progress.accent} onOpen={openEnglishVoice}/>
           </div>
         </div>
       );
@@ -706,7 +742,7 @@ export function ForeignLanguagesPage({
     }
 
     function handleSpoken(result:PronunciationPracticeResult) {
-      if(ex.type!=='speak'||feedback)return;
+      if(voiceOpenRef.current||ex.type!=='speak'||feedback)return;
       if(result.outcome==='matched') {
         submitResult(true,ex.phrase,false,speechMismatch.current,result);
       }else if(result.outcome==='different'){
@@ -720,7 +756,7 @@ export function ForeignLanguagesPage({
       // Uncertain or empty speech doesn't punish the learner or solve the task.
     }
 
-    return (
+    return renderEnglishVoice(
       <div className="language-workspace lang-session">
         <div className="lang-session-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button
@@ -758,6 +794,11 @@ export function ForeignLanguagesPage({
               {progress.hearts}
             </button>
           )}
+        </div>
+
+        <div className="english-voice-lesson-row">
+          <span>Разговорная практика · без изменения урока</span>
+          <EnglishVoiceEntry source="lesson" level={activeSession.unit.cefr} accent={progress.accent} onOpen={openEnglishVoice}/>
         </div>
 
         <div key={ex.id+':'+String(isRetry)} className="card lang-exercise" style={{ padding: '26px 24px', minHeight: 310, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -903,7 +944,7 @@ export function ForeignLanguagesPage({
                 {ex.transcription&&<div className="mono" style={{fontSize:13.5,color:'var(--text-muted)'}}>{ex.transcription}</div>}
                 <div style={{fontSize:13.5,color:'var(--text-secondary)'}}>{ex.translationRu}</div>
               </div>
-              {!feedback&&<PronunciationPractice key={ex.id+':'+String(isRetry)+':'+progress.accent} target={ex.phrase}
+              {!feedback&&!voiceContext&&<PronunciationPractice key={ex.id+':'+String(isRetry)+':'+progress.accent} target={ex.phrase}
                 locale={progress.accent} onPlayModel={rate=>playText(ex.phrase,rate??1)}
                 onStopModel={stopEnglishSpeech} modelPlaying={speechPlayback.busy}
                 onResult={handleSpoken}/>}
@@ -1204,7 +1245,7 @@ export function ForeignLanguagesPage({
     return { unit: currentLevelUnit, lesson: currentLevelUnit.lessons[0] };
   })();
 
-  return (
+  return renderEnglishVoice(
     <div className="language-workspace lang-course">
       <header className="lang-course-header">
         <div className="lang-course-intro">
@@ -1286,6 +1327,8 @@ export function ForeignLanguagesPage({
           </div>
         )}
       </header>
+
+      {innerTab==='path'&&<EnglishVoiceEntry detailed source="course" level={currentLevelUnit.cefr} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>}
 
       <section className="card lang-today" aria-label="План на сегодня">
         <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{dailyPct>=100?'Цель дня выполнена':dueReview.due>0?'Время повторить изученное':'Вернитесь к своему маршруту'}</h2><p>{dueReview.due>0?'Сначала закрепите слова по расписанию, затем переходите к следующему уроку.':'Продвигайтесь небольшими уроками и возвращайтесь к словам, когда подходит срок повторения.'}</p></div>
@@ -1497,6 +1540,7 @@ export function ForeignLanguagesPage({
         <EnglishVocabLab
           manifest={manifest}
           initialLevel={currentLevelUnit.cefr}
+          suspended={Boolean(voiceContext)}
           srsMap={srsMap}
           learnedIds={progress.learnedWordIds}
           accent={progress.accent}
@@ -1518,6 +1562,7 @@ export function ForeignLanguagesPage({
               {CEFR_ORDER.map(level => <option key={level} value={level}>{level === 'A0' ? 'A0 · первые шаги' : level}</option>)}
             </select>
           </label>
+          <EnglishVoiceEntry detailed source="practice" level={practiceLevel==='all'?currentLevelUnit.cefr:practiceLevel} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>
           <div className="lang-practice-controls">
             <button
               type="button"
@@ -1546,15 +1591,17 @@ export function ForeignLanguagesPage({
             <EnglishDialoguesLab
               key={practiceLevel+':'+progress.accent} dialogues={practiceDialogues}
               accent={progress.accent}
-              onSpeakingReward={(xp) =>
+              suspended={Boolean(voiceContext)}
+              onSpeakingReward={(xp) => {
+                if(voiceOpenRef.current)return;
                 updateProgress((prev) => ({
                   ...prev,
                   xp: prev.xp + xp,
                   dailyXp: prev.dailyXp + xp,
                   skillXp: { ...prev.skillXp, speaking: prev.skillXp.speaking + xp },
                   ...recordEnglishStudyStreak(prev),
-                }))
-              }
+                }));
+              }}
               onToast={onToast}
             />
           )}

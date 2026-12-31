@@ -258,3 +258,26 @@
 .language-workspace .lang-translation-inline,.language-workspace .lang-play-mark{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards}
 .language-workspace .lang-play-mark{font-size:11.5px;font-weight:650;color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.language-workspace .lang-translation-inline,.language-workspace .lang-play-mark{animation:none!important}}
+
+
+/* Free conversation is an independent speaking route, not a lesson answer. */
+.language-workspace .lang-ai-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px;border-color:var(--accent-border);background:var(--lang-tint);animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards}
+.language-workspace .lang-ai-entry-copy{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:13px;min-width:0}
+.language-workspace .lang-ai-entry-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border);flex-shrink:0}
+.language-workspace .lang-ai-entry p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+.language-workspace .lang-ai-entry>.btn,.language-workspace .lang-practice-voice-entry>.btn,.language-workspace .lang-voice-conversation-head>.btn{min-height:44px;max-width:100%;white-space:normal;height:auto}
+.language-workspace .lang-practice-voice-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;min-width:0}
+.language-workspace .lang-practice-voice-entry h3{margin:0;font-size:16px;line-height:1.4}
+.language-workspace .lang-lesson-context{align-items:center;flex-wrap:wrap}
+.language-workspace .lang-lesson-voice{margin-inline-start:auto;min-height:40px;max-width:100%;white-space:normal;height:auto}
+.language-workspace .lang-voice-conversation-workspace,.lang-voice-conversation-workspace{min-width:0;max-width:100%;animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards}
+.language-workspace .lang-voice-conversation-head{display:grid;gap:12px;padding:16px 18px;min-width:0}
+.language-workspace .lang-voice-conversation-head>.btn{justify-self:start}
+.language-workspace .lang-voice-conversation-head h1{overflow-wrap:anywhere;margin:0}
+@media(max-width:680px){
+  .language-workspace .lang-ai-entry,.language-workspace .lang-practice-voice-entry{grid-template-columns:minmax(0,1fr)}
+  .language-workspace .lang-ai-entry>.btn,.language-workspace .lang-practice-voice-entry>.btn{width:100%;justify-content:center}
+  .language-workspace .lang-lesson-voice{margin-inline-start:0}
+}
+@media(max-width:390px){.language-workspace .lang-ai-entry{padding:13px;gap:12px}.language-workspace .lang-ai-entry-icon{width:40px;height:40px}.language-workspace .lang-ai-entry-copy{gap:9px}}
+@media(prefers-reduced-motion:reduce){.language-workspace .lang-ai-entry,.lang-voice-conversation-workspace{animation:none!important}}

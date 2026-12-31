@@ -21,11 +21,18 @@ export interface SpeechPlaybackState {
 }
 interface VoiceChoice { key:string; voice:SpeechTtsVoice }
 interface CallbackPair {onEnd?:()=>void;onError?:(reason:string)=>void}
+export interface SpeechPlaybackOptions {
+  /** Prevent another feature replacing this job from advancing its queue. */
+  owner?:symbol;
+  onCancel?:()=>void;
+  /** Private conversational speech is deliberately not retained in the reusable WAV cache. */
+  cache?:boolean;
+}
 interface AudioHandle {audio:HTMLAudioElement;url:string}
 interface NativeHandle {synthesis:SpeechSynthesis;utterance:SpeechSynthesisUtterance}
 interface Job {
   phrase:string; asked:string; rate:number; controller:AbortController;
-  callbacks:CallbackPair; audio:AudioHandle|null; native:NativeHandle|null;
+  callbacks:CallbackPair; options:SpeechPlaybackOptions; audio:AudioHandle|null; native:NativeHandle|null;
 }
 const IDLE:SpeechPlaybackState=Object.freeze({phase:'idle',source:null,locale:null,requestedLocale:null,voice:null,error:null});
 let state:SpeechPlaybackState=IDLE;
@@ -83,12 +90,14 @@ function clean(job:Job,cancelNative:boolean) {
   if(job.native)releaseNative(job,job.native,cancelNative);
 }
 /** Close before aborting: synchronous abort/error callbacks cannot complete a cancelled playlist. */
-function cancelJob(job:Job) {
+function cancelJob(job:Job,notify=true) {
   if(active===job)active=null;
   job.controller.abort();
   clean(job,true);
+  if(notify){try{job.options.onCancel?.();}catch{/* cancellation is not a consumer failure */}}
 }
-export function stopSpeechPlayback():void {
+export function stopSpeechPlayback(owner?:symbol):void {
+  if(owner!==undefined&&active?.options.owner!==owner)return;
   if(active)cancelJob(active);
   setState(IDLE);
 }
@@ -269,7 +278,7 @@ function failJob(job:Job,error:unknown) {
   if(!live(job))return;
   const reason=readableError(error);
   const previous=state;
-  cancelJob(job);
+  cancelJob(job,false);
   setState({phase:'error',source:previous.source,locale:previous.locale,requestedLocale:job.asked,voice:previous.voice,error:reason});
   try{job.callbacks.onError?.(reason);}catch{/* consumer error is not playback failure */}
 }
@@ -290,10 +299,10 @@ async function execute(job:Job) {
     let response:SpeechAudio;
     try{
       const cacheKey=JSON.stringify([candidate.key,candidate.voice.locale,candidate.voice.model,candidate.voice.voice,job.rate,chunks[i]]);
-      const recent=getCachedAudio(cacheKey);
+      const recent=job.options.cache===false?undefined:getCachedAudio(cacheKey);
       response=recent??await synthesizeSpeech(chunks[i],candidate.key,job.rate,job.controller.signal);
       checkLive(job);
-      if(!recent)rememberAudio(cacheKey,response);
+      if(!recent&&job.options.cache!==false)rememberAudio(cacheKey,response);
     }
     catch{
       checkLive(job);
@@ -314,7 +323,7 @@ async function execute(job:Job) {
 }
 
 /** True means accepted for async playback, NOT played, completed, or graded. */
-export function startSpeechPlayback(text:string,locale:string,rate=1,onEnd?:()=>void,onError?:(reason:string)=>void):boolean {
+export function startSpeechPlayback(text:string,locale:string,rate=1,onEnd?:()=>void,onError?:(reason:string)=>void,options:SpeechPlaybackOptions={}):boolean {
   const phrase=typeof text==='string'?text.trim():'';
   const asked=typeof locale==='string'?normalizeSpeechLocale(locale):null;
   if(typeof window==='undefined'||!phrase||!asked||(!window.Audio&&!synthesis())){
@@ -323,14 +332,14 @@ export function startSpeechPlayback(text:string,locale:string,rate=1,onEnd?:()=>
     return false;
   }
   const speed=clampSpeechRate(rate);
-  if(active&&active.phrase===phrase&&active.asked===asked&&active.rate===speed){
+  if(active&&active.phrase===phrase&&active.asked===asked&&active.rate===speed&&active.options.owner===options.owner&&active.options.cache===options.cache){
     // Repeated clicks while loading/playing must not issue a duplicate request.
     // The latest caller owns completion; a previous playlist cannot be advanced by the newer click.
-    active.callbacks={onEnd,onError};
+    active.callbacks={onEnd,onError};active.options=options;
     return true;
   }
   if(active)cancelJob(active);
-  const job:Job={phrase,asked,rate:speed,controller:new AbortController(),callbacks:{onEnd,onError},audio:null,native:null};
+  const job:Job={phrase,asked,rate:speed,controller:new AbortController(),callbacks:{onEnd,onError},options,audio:null,native:null};
   active=job;
   progress(job,'loading',null,null,null);
   void execute(job).catch(error=>failJob(job,error));

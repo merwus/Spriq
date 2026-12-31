@@ -14,6 +14,8 @@ interface RecorderOptions {
   signal?: AbortSignal;
   onLimit: () => void;
   onInterrupted: () => void;
+  /** Optional live mono RMS and captured duration; same mic, no second stream. */
+  onAudioLevel?: (rms:number, seconds:number) => void;
 }
 
 export function resampleMono(input: Float32Array, sourceRate: number, targetRate = PRONUNCIATION_SAMPLE_RATE): Float32Array {
@@ -62,7 +64,7 @@ function stopStream(stream: MediaStream | undefined){stream?.getTracks().forEach
 let activeCapture: (()=>void) | null = null;
 export function stopActivePronunciationCapture(){activeCapture?.();}
 
-export async function beginPronunciationRecording({maxSeconds=MAX_PRONUNCIATION_SECONDS,signal,onLimit,onInterrupted}:RecorderOptions):Promise<PronunciationRecorder>{
+export async function beginPronunciationRecording({maxSeconds=MAX_PRONUNCIATION_SECONDS,signal,onLimit,onInterrupted,onAudioLevel}:RecorderOptions):Promise<PronunciationRecorder>{
   if(!navigator.mediaDevices?.getUserMedia||typeof AudioContext==='undefined')throw new Error('Запись недоступна. Откройте SPRIQ в браузере с поддержкой микрофона через защищённое соединение.');
   if(signal?.aborted)throw abortError();
   stopActivePronunciationCapture();
@@ -71,6 +73,7 @@ export async function beginPronunciationRecording({maxSeconds=MAX_PRONUNCIATION_
   let timer:ReturnType<typeof setTimeout>|undefined,closed=false,startedAt=0,written=0,limitSent=false;
   let samples:Float32Array|undefined;
   let rate=PRONUNCIATION_SAMPLE_RATE;
+  let meterEnergy=0,meterSamples=0;
   function cleanup(){
     if(closed)return;
     closed=true; if(timer!==undefined)clearTimeout(timer);
@@ -92,7 +95,17 @@ export async function beginPronunciationRecording({maxSeconds=MAX_PRONUNCIATION_
   function append(mono:Float32Array){
     if(closed||!samples||!mono.length)return;
     const take=Math.min(samples.length-written,mono.length);
-    if(take>0){samples.set(mono.subarray(0,take),written);written+=take;}
+    if(take>0){
+      samples.set(mono.subarray(0,take),written);written+=take;
+      if(onAudioLevel){
+        for(let i=0;i<take;i++){const value=Number.isFinite(mono[i])?mono[i]:0;meterEnergy+=value*value;}
+        meterSamples+=take;
+        if(meterSamples>=rate*.05){
+          const rms=Math.sqrt(meterEnergy/meterSamples);meterEnergy=0;meterSamples=0;
+          try{onAudioLevel(rms,written/rate);}catch{/* meter must not interrupt physical recording */}
+        }
+      }
+    }
     if(written>=samples.length&&startedAt)limit();
   }
   activeCapture=interrupted;

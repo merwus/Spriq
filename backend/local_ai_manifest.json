@@ -1,0 +1,506 @@
+{
+  "schema": 1,
+  "engine": "llama.cpp",
+  "profiles": {
+    "quality": {
+      "model": "Qwen3.5-4B-Q4_K_M",
+      "displayName": "Qwen3.5 4B (Q4_K_M)",
+      "quantization": "Q4_K_M",
+      "filename": "Qwen3.5-4B-Q4_K_M.gguf",
+      "size": 3032091584,
+      "sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+      "repo": "ggml-org/Qwen3.5-4B-GGUF",
+      "revision": "8d43d974efc48399cb58957ad49c8b26bf5a109c",
+      "license": "Apache-2.0",
+      "minimumRamGiB": 8,
+      "url": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
+      "source": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/blob/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
+      "licenseUrl": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c"
+    },
+    "fast": {
+      "model": "Qwen3-1.7B-Q8_0",
+      "displayName": "Qwen3 1.7B (Q8_0)",
+      "quantization": "Q8_0",
+      "filename": "Qwen3-1.7B-Q8_0.gguf",
+      "size": 1834426016,
+      "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "repo": "Qwen/Qwen3-1.7B-GGUF",
+      "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+      "license": "Apache-2.0",
+      "minimumRamGiB": 4,
+      "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+      "source": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/blob/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/90862c4b9d2787eaed51d12237eafdfe7c5f6077"
+    }
+  },
+  "contextTokens": 4096,
+  "runtimeVersion": "b13858",
+  "runtimes": {
+    "windows-x64": {
+      "version": "b13858",
+      "platform": "windows-x64",
+      "filename": "llama-b13858-bin-win-cpu-x64.zip",
+      "size": 27841814,
+      "sha256": "891e270d22decbf369eb16e387ee8ffe67def6f18b015a82b454048ecafde0ab",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13858/llama-b13858-bin-win-cpu-x64.zip",
+      "source": "https://github.com/ggml-org/llama.cpp/releases/tag/b13858",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/ggml-org/llama.cpp/blob/b13858/LICENSE",
+      "files": [
+        {
+          "name": "ggml-base.dll",
+          "size": 892416,
+          "sha256": "bb9dfd2199dd8f64f48f56fb1f0a4e0045178c0cf5c3ed88cde953b21f7270e7"
+        },
+        {
+          "name": "ggml-cpu-alderlake.dll",
+          "size": 1546752,
+          "sha256": "0f29640be42a517522fb78173536eee8ac58714c5d7ee8bdf211cadbf179fefc"
+        },
+        {
+          "name": "ggml-cpu-cannonlake.dll",
+          "size": 1784320,
+          "sha256": "870eec22568c380a8c458aef7d43f58f27a17b3ae00c978ecf353f0052a34211"
+        },
+        {
+          "name": "ggml-cpu-cascadelake.dll",
+          "size": 1752064,
+          "sha256": "7a8b9a12e5eb605fd42abd0713af5cc7a799e17b109bc8dc1b328c9e00249c44"
+        },
+        {
+          "name": "ggml-cpu-cooperlake.dll",
+          "size": 1761280,
+          "sha256": "62b90139c83f6231af5174eaf31264036d921babb18fd4f62b9dbc0184e1614a"
+        },
+        {
+          "name": "ggml-cpu-haswell.dll",
+          "size": 1555456,
+          "sha256": "b6f690b0fa94f8b9715742c8cd2225c4524e8463791ba01023646e6c838319ff"
+        },
+        {
+          "name": "ggml-cpu-icelake.dll",
+          "size": 1762816,
+          "sha256": "c4207b123f19c664b882b52bbc6b45a08cdb5da9cccdae60fd267f3d86926543"
+        },
+        {
+          "name": "ggml-cpu-ivybridge.dll",
+          "size": 1421824,
+          "sha256": "132d803b287965c68b0afd5b36ebfe24012f5aec3106bb33ae7baa88089cf7ed"
+        },
+        {
+          "name": "ggml-cpu-piledriver.dll",
+          "size": 1416704,
+          "sha256": "692077f7c62c9eea7c2dbc1f56c224ae8281e2c37b7e6750e74f837498560377"
+        },
+        {
+          "name": "ggml-cpu-sandybridge.dll",
+          "size": 1393152,
+          "sha256": "b53bba69e020adff7915a4d33cc3aff391d7d4ddd14510d31fef1e412f948a18"
+        },
+        {
+          "name": "ggml-cpu-sapphirerapids.dll",
+          "size": 2041344,
+          "sha256": "96eba13c18a85784fac06dac6ae2e3966b4f8a87979ece3c0f8afd6b817b6e9d"
+        },
+        {
+          "name": "ggml-cpu-skylakex.dll",
+          "size": 1776128,
+          "sha256": "02e99095fe04edb4eb8aed5371b210a2d1ebaf3ab67ef9d7ee5f619d06b60357"
+        },
+        {
+          "name": "ggml-cpu-sse42.dll",
+          "size": 1015808,
+          "sha256": "3e783aa2c11ed5f064d3c7704ad9023a18379358125865a20c7fbf66bc387d61"
+        },
+        {
+          "name": "ggml-cpu-x64.dll",
+          "size": 1003008,
+          "sha256": "25cbcf64bb82cb56a70fc75443cc63291571b2733a3e25f84434c06c1a671f9b"
+        },
+        {
+          "name": "ggml-cpu-zen4.dll",
+          "size": 1772032,
+          "sha256": "a0f1eb9335bcc36bd831941513939b35ee5e499f89438895d86994fad95b239d"
+        },
+        {
+          "name": "ggml-rpc.dll",
+          "size": 253952,
+          "sha256": "114627db966e656d880bc63dc9db3bdb64b2b1ff8aad6757247ed14f067e3f86"
+        },
+        {
+          "name": "ggml.dll",
+          "size": 78848,
+          "sha256": "65b065cafe565d2689d65bce4b0ca04149975f63e14bce5f6e0d103317b1e302"
+        },
+        {
+          "name": "libomp.dll",
+          "size": 856064,
+          "sha256": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40"
+        },
+        {
+          "name": "LICENSE-LLVM-OpenMP",
+          "size": 19741,
+          "sha256": "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4"
+        },
+        {
+          "name": "llama-batched-bench-impl.dll",
+          "size": 63488,
+          "sha256": "9410de6361441dbadaadbfeb231d38442f0fb42a4817d9f345ed633d48f915fe"
+        },
+        {
+          "name": "llama-bench-impl.dll",
+          "size": 412160,
+          "sha256": "5d8e68a42d03d6d2a6048ea878c6f48e8c342fb0613f4ca3a2a61df0a30dffcd"
+        },
+        {
+          "name": "llama-cli-impl.dll",
+          "size": 3449856,
+          "sha256": "a21b5ec9ca88e310d0bb13f4974fe0114c1c8a3b989a453a4c524fd627b9724c"
+        },
+        {
+          "name": "llama-common.dll",
+          "size": 9004544,
+          "sha256": "45a8a9662427a6d6316b565a31d03a884cabcb2db4e6b5fff9ac1f20945e5cbb"
+        },
+        {
+          "name": "llama-completion-impl.dll",
+          "size": 143360,
+          "sha256": "487fbdb3d4ec768a25b04f6463fa514c6363a1af88ed002ad6c94bed7c7f9d3b"
+        },
+        {
+          "name": "llama-fit-params-impl.dll",
+          "size": 49152,
+          "sha256": "7590a93e230514839520f318e2eb7bb79bc6c25a9148165e8c03c9ad1e765dd0"
+        },
+        {
+          "name": "llama-perplexity-impl.dll",
+          "size": 199168,
+          "sha256": "e149729f300b7cad7b1862c39216686391b5ba8d38bef9573223778a0538ae8a"
+        },
+        {
+          "name": "llama-quantize-impl.dll",
+          "size": 175104,
+          "sha256": "a0e1fddaa42dd100e7d10b279eb40c6e8e699b247d1d8f1d1babf98c8e639abc"
+        },
+        {
+          "name": "llama-server-impl.dll",
+          "size": 10618368,
+          "sha256": "6427061160908dc8404dfe777a47f0666e63cb7b4d3e2fb5f2967ef9a7582b90"
+        },
+        {
+          "name": "llama-server.exe",
+          "size": 10240,
+          "sha256": "a2e023351d55e8b61cb34bd85a39c3c21c8e3364a4d309ea9f17faa59fb1edf2"
+        },
+        {
+          "name": "llama.dll",
+          "size": 4795904,
+          "sha256": "a0c8defa13b8d5582444140edc52f225817141d1564c4aa5b8c58a8f0824c3e1"
+        },
+        {
+          "name": "mtmd.dll",
+          "size": 3543040,
+          "sha256": "1b16fd7d25129c1ad70528218c26c23b1a8fe0a2ef56e03c55065e52f7396695"
+        }
+      ],
+      "archiveFormat": "zip",
+      "executable": "llama-server.exe"
+    },
+    "linux-x64": {
+      "version": "b13858",
+      "platform": "linux-x64",
+      "filename": "llama-b13858-bin-ubuntu-x64.tar.gz",
+      "size": 24920208,
+      "sha256": "db0c3fc4cbb14ace3e0b9bcfc040ae8164ebd19635ad16b6854f5c9b570c5e54",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13858/llama-b13858-bin-ubuntu-x64.tar.gz",
+      "source": "https://github.com/ggml-org/llama.cpp/releases/tag/b13858",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/ggml-org/llama.cpp/blob/b13858/LICENSE",
+      "archiveFormat": "tar.gz",
+      "archiveRoot": "llama-b13858",
+      "executable": "llama-server",
+      "files": [
+        {
+          "name": "libllama-fit-params-impl.so",
+          "archivePath": "llama-b13858/libllama-fit-params-impl.so",
+          "size": 44464,
+          "sha256": "82dd7c205be8a1b0bf1b1fbbcf44c9b04467abd21fda62fff309d7ab9585e208",
+          "executable": false
+        },
+        {
+          "name": "libggml.so",
+          "archivePath": "llama-b13858/libggml.so",
+          "size": 51040,
+          "sha256": "3ea7cba36f5470e63480fd1ee5c41bb6694bda73606eda50ca5a223110076223",
+          "executable": false
+        },
+        {
+          "name": "libggml.so.1",
+          "archivePath": "llama-b13858/libggml.so.1",
+          "size": 51040,
+          "sha256": "3ea7cba36f5470e63480fd1ee5c41bb6694bda73606eda50ca5a223110076223",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-x64.so",
+          "archivePath": "llama-b13858/libggml-cpu-x64.so",
+          "size": 1031896,
+          "sha256": "6e967a14dd2fc5a6c861bf86d026bfacca6a3fd7ac5f4790ed4a60da2bea6eba",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-zen4.so",
+          "archivePath": "llama-b13858/libggml-cpu-zen4.so",
+          "size": 1698560,
+          "sha256": "0868f021bcb1dc4892915afa9c75cc6d8d9d9b66fc04cc59a11c0dd1a93497b3",
+          "executable": false
+        },
+        {
+          "name": "libllama-quantize-impl.so",
+          "archivePath": "llama-b13858/libllama-quantize-impl.so",
+          "size": 123832,
+          "sha256": "d55a2cce1b6b6e22b05debb51747e0d5672b2c7444b6d94bcf6d9ea2c83c9e71",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-cascadelake.so",
+          "archivePath": "llama-b13858/libggml-cpu-cascadelake.so",
+          "size": 1698488,
+          "sha256": "ab65884a4943da3b49fce08dbfc580416a41d71703ce26ee8a0f5d3d0d63218d",
+          "executable": false
+        },
+        {
+          "name": "libllama-common.so",
+          "archivePath": "llama-b13858/libllama-common.so",
+          "size": 7639360,
+          "sha256": "66ea71c6bda41ab95ec9ea2fce1b7a2fc6c6968fd6a9fa9f54c86d9c46a1c153",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-piledriver.so",
+          "archivePath": "llama-b13858/libggml-cpu-piledriver.so",
+          "size": 1450800,
+          "sha256": "b49fa1f10fcb53d0ac295abf99fa47cd92be5ee88c43a7b683fb1a5a3a3aa001",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-haswell.so",
+          "archivePath": "llama-b13858/libggml-cpu-haswell.so",
+          "size": 1519240,
+          "sha256": "82bfe3d4914cc29d6fc58499359490d58bf3f932c7ef3887a9f928b8d18d2775",
+          "executable": false
+        },
+        {
+          "name": "libggml-base.so.1.3.0",
+          "archivePath": "llama-b13858/libggml-base.so.1.3.0",
+          "size": 969736,
+          "sha256": "dc841100a0f03a7245d9b5a75c20a4b75344ef9f15365ecb2ddcccb1e7eb7714",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-icelake.so",
+          "archivePath": "llama-b13858/libggml-cpu-icelake.so",
+          "size": 1698488,
+          "sha256": "9809e4ec1075ed782115d211c633932276841c44ba935db6a4bd71945cbef05f",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-skylakex.so",
+          "archivePath": "llama-b13858/libggml-cpu-skylakex.so",
+          "size": 1682400,
+          "sha256": "5945fc131156b628bdefb63abc3608ed7e46a1da2c3fb8fc868e397deeddbf52",
+          "executable": false
+        },
+        {
+          "name": "libllama-common.so.1",
+          "archivePath": "llama-b13858/libllama-common.so.1",
+          "size": 7639360,
+          "sha256": "66ea71c6bda41ab95ec9ea2fce1b7a2fc6c6968fd6a9fa9f54c86d9c46a1c153",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-sandybridge.so",
+          "archivePath": "llama-b13858/libggml-cpu-sandybridge.so",
+          "size": 1428272,
+          "sha256": "4e9edb4cf47641e7df3a6e6bc168ad830c713b37984b91c2d3c5fbac1a1176fe",
+          "executable": false
+        },
+        {
+          "name": "libllama-perplexity-impl.so",
+          "archivePath": "llama-b13858/libllama-perplexity-impl.so",
+          "size": 171912,
+          "sha256": "956a0a663146312d5a6f5e6333b9e8da0b814f55e1508f2f4dee9f62ad559603",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-cooperlake.so",
+          "archivePath": "llama-b13858/libggml-cpu-cooperlake.so",
+          "size": 1698560,
+          "sha256": "e9c789d9f8345ee7274751b467d9375c22944dd47307d53a0e029a62f9e35bad",
+          "executable": false
+        },
+        {
+          "name": "libllama.so.1.2.0",
+          "archivePath": "llama-b13858/libllama.so.1.2.0",
+          "size": 6522640,
+          "sha256": "c283f9ef130242825e0bc4a288c1899440c81d7388875daf20a96506e18338c2",
+          "executable": false
+        },
+        {
+          "name": "libllama-bench-impl.so",
+          "archivePath": "llama-b13858/libllama-bench-impl.so",
+          "size": 495056,
+          "sha256": "177f62fd39346a3c14ceca318d286345b06162d059cae81de23100d0734fb860",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-cannonlake.so",
+          "archivePath": "llama-b13858/libggml-cpu-cannonlake.so",
+          "size": 1682400,
+          "sha256": "48cccbce50e86b68027eaf6baaeddeaeb4ac22a7ae9eca0ffeb4c0d7caa9947c",
+          "executable": false
+        },
+        {
+          "name": "libggml-rpc.so",
+          "archivePath": "llama-b13858/libggml-rpc.so",
+          "size": 345464,
+          "sha256": "ac8ee6bbfccdbc3e19c7699d3ddc6e2536b87acd5a2a0a316b443e01850ba4ee",
+          "executable": false
+        },
+        {
+          "name": "libggml.so.1.3.0",
+          "archivePath": "llama-b13858/libggml.so.1.3.0",
+          "size": 51040,
+          "sha256": "3ea7cba36f5470e63480fd1ee5c41bb6694bda73606eda50ca5a223110076223",
+          "executable": false
+        },
+        {
+          "name": "libllama.so.1",
+          "archivePath": "llama-b13858/libllama.so.1",
+          "size": 6522640,
+          "sha256": "c283f9ef130242825e0bc4a288c1899440c81d7388875daf20a96506e18338c2",
+          "executable": false
+        },
+        {
+          "name": "libllama-batched-bench-impl.so",
+          "archivePath": "llama-b13858/libllama-batched-bench-impl.so",
+          "size": 49064,
+          "sha256": "888212a725f1697da5e5ee7b8d869b9407d3a0e43a87402b53241568c9c975bb",
+          "executable": false
+        },
+        {
+          "name": "libllama-cli-impl.so",
+          "archivePath": "llama-b13858/libllama-cli-impl.so",
+          "size": 290040,
+          "sha256": "9ced5b098967bf967054db9fb622ecfc2cb4168f62de3c35d8e5923b73bfa656",
+          "executable": false
+        },
+        {
+          "name": "libllama-common.so.1.2.0",
+          "archivePath": "llama-b13858/libllama-common.so.1.2.0",
+          "size": 7639360,
+          "sha256": "66ea71c6bda41ab95ec9ea2fce1b7a2fc6c6968fd6a9fa9f54c86d9c46a1c153",
+          "executable": false
+        },
+        {
+          "name": "libllama-completion-impl.so",
+          "archivePath": "llama-b13858/libllama-completion-impl.so",
+          "size": 150832,
+          "sha256": "559309af764b30e2c2a70571905767f6c00685fbf78975194000ac2a5b2af08c",
+          "executable": false
+        },
+        {
+          "name": "llama-server",
+          "archivePath": "llama-b13858/llama-server",
+          "size": 30840,
+          "sha256": "ec76856a2aded32d2258b3b876a5d1cc60e314e415d8ae1dcd43e99f86c3d544",
+          "executable": true
+        },
+        {
+          "name": "libggml-base.so.1",
+          "archivePath": "llama-b13858/libggml-base.so.1",
+          "size": 969736,
+          "sha256": "dc841100a0f03a7245d9b5a75c20a4b75344ef9f15365ecb2ddcccb1e7eb7714",
+          "executable": false
+        },
+        {
+          "name": "libmtmd.so.1.2.0",
+          "archivePath": "llama-b13858/libmtmd.so.1.2.0",
+          "size": 3707768,
+          "sha256": "5d52ac964a89bb7eea720f23039e1ad1c099c4282d1484a0d4465289559357e7",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-sapphirerapids.so",
+          "archivePath": "llama-b13858/libggml-cpu-sapphirerapids.so",
+          "size": 1960728,
+          "sha256": "f4e7d308a2d43a9d3373d5b9a98979c752475bfdc608ccd12fc53e7f4a3fe379",
+          "executable": false
+        },
+        {
+          "name": "LICENSE",
+          "archivePath": "llama-b13858/LICENSE",
+          "size": 1078,
+          "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+          "executable": false
+        },
+        {
+          "name": "libllama.so",
+          "archivePath": "llama-b13858/libllama.so",
+          "size": 6522640,
+          "sha256": "c283f9ef130242825e0bc4a288c1899440c81d7388875daf20a96506e18338c2",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-alderlake.so",
+          "archivePath": "llama-b13858/libggml-cpu-alderlake.so",
+          "size": 1511256,
+          "sha256": "6dd1f7c73186f1a8438165574b758a4d60dcacd8951fd51702f220642758c071",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-sse42.so",
+          "archivePath": "llama-b13858/libggml-cpu-sse42.so",
+          "size": 1040008,
+          "sha256": "e699795e463dbb5e5c3869234085143c4ce17c5f486e1b8d12f4ae5bf323bf7e",
+          "executable": false
+        },
+        {
+          "name": "libggml-cpu-ivybridge.so",
+          "archivePath": "llama-b13858/libggml-cpu-ivybridge.so",
+          "size": 1454896,
+          "sha256": "26c0b06aa461c250fb816bb05d9d8932a1b5fc0827bd2f31d39817c91d030248",
+          "executable": false
+        },
+        {
+          "name": "libmtmd.so",
+          "archivePath": "llama-b13858/libmtmd.so",
+          "size": 3707768,
+          "sha256": "5d52ac964a89bb7eea720f23039e1ad1c099c4282d1484a0d4465289559357e7",
+          "executable": false
+        },
+        {
+          "name": "libmtmd.so.1",
+          "archivePath": "llama-b13858/libmtmd.so.1",
+          "size": 3707768,
+          "sha256": "5d52ac964a89bb7eea720f23039e1ad1c099c4282d1484a0d4465289559357e7",
+          "executable": false
+        },
+        {
+          "name": "libggml-base.so",
+          "archivePath": "llama-b13858/libggml-base.so",
+          "size": 969736,
+          "sha256": "dc841100a0f03a7245d9b5a75c20a4b75344ef9f15365ecb2ddcccb1e7eb7714",
+          "executable": false
+        },
+        {
+          "name": "libllama-server-impl.so",
+          "archivePath": "llama-b13858/libllama-server-impl.so",
+          "size": 8857928,
+          "sha256": "f2c56394c337835d6960398c19d4bc531ce1fba5c6085e3d1e267510607086b5",
+          "executable": false
+        }
+      ]
+    }
+  }
+}

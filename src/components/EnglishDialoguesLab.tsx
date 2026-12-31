@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './languages/languageWorkspace.css';
 import { Eye, EyeOff, Mic, Play, Square, Volume2, X } from 'lucide-react';
 import type { EnglishDialogue } from '../data/englishDialogues';
@@ -11,9 +11,10 @@ interface EnglishDialoguesLabProps {
   dialogues: EnglishDialogue[];
   accent: 'en-US' | 'en-GB';
   onSpeakingReward: (xp: number) => void;
+  suspended?: boolean;
   onToast?: (msg: string) => void;
 }
-export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:EnglishDialoguesLabProps) {
+export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast,suspended=false}:EnglishDialoguesLabProps) {
   const [selectedId,setSelectedId]=useState(dialogues[0]?.id??'');
   const [hideEnglish,setHideEnglish]=useState(false);
   const [hideRu,setHideRu]=useState(false);
@@ -28,6 +29,13 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
   const dialogue=dialogues.find(d=>d.id===selectedId)??dialogues[0];
 
   useEffect(()=>()=>{generation.current++;if(nextTimer.current!==null)window.clearTimeout(nextTimer.current);stopEnglishSpeech();},[]);
+  useLayoutEffect(()=>{
+    if(!suspended)return;
+    generation.current++;
+    if(nextTimer.current!==null){window.clearTimeout(nextTimer.current);nextTimer.current=null;}
+    setPlayingLineIdx(null);
+    stopEnglishSpeech();
+  },[suspended]);
   if(!dialogue)return <div className="lang-empty">На этой ступени нет диалогов.</div>;
   const currentDialogue=dialogue;
   function cancelPlayback(stopAudio=true){
@@ -72,7 +80,7 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
     setPracticeLineIdx(prev=>prev===index?null:index);
   }
   function onPracticeResult(index:number,result:PronunciationPracticeResult) {
-    if(result.outcome!=='matched')return;
+    if(suspended||result.outcome!=='matched')return;
     const key=currentDialogue.id+'_'+index;
     if(rewarded.current.has(key))return;
     rewarded.current.add(key);
@@ -138,7 +146,7 @@ export function EnglishDialoguesLab({dialogues,accent,onSpeakingReward,onToast}:
               </div>
               <div key={hideEnglish?'hidden':'visible'} className="lang-reply" lang={hideEnglish?'ru':'en'}>{hideEnglish?'Английский текст скрыт':line.en}</div>
               <div style={{fontSize:13,color:'var(--text-secondary)'}}>{hideRu?'Перевод скрыт':line.ru}</div>
-              {practicing&&<PronunciationPractice key={currentDialogue.id+':'+index+':'+accent}
+              {practicing&&!suspended&&<PronunciationPractice key={currentDialogue.id+':'+index+':'+accent}
                 target={line.en} locale={accent}
                 onPlayModel={rate=>{const accepted=speakEnglish(line.en,rate??1,accent,undefined,reason=>onToast?.(reason));if(!accepted)onToast?.('Озвучка недоступна.');}}
                 onStopModel={()=>cancelPlayback()} modelPlaying={playback.busy}

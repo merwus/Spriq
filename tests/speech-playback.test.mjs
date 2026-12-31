@@ -198,6 +198,24 @@ test('long passages are split by Unicode characters, complete only after every c
   assert.deepEqual(f.revoked,f.created);
 });
 
+test('private conversation sentences are not cached and owner cancellation cannot stop another feature',async t=>{
+  const f=setup(t);const owner=Symbol('conversation');let completed=0,cancelled=0,failed=0;
+  const options={owner,cache:false,onCancel:()=>cancelled++};
+  startSpeechPlayback('Private conversational sentence.','en-US',1,()=>completed++,()=>failed++,options);
+  await until(()=>getSpeechPlaybackState().phase==='playing','first private sentence');
+  f.audios.at(-1).onended();await until(()=>completed===1,'first completion');
+  startSpeechPlayback('Private conversational sentence.','en-US',1,()=>completed++,()=>failed++,options);
+  await until(()=>f.audios.length===2&&getSpeechPlaybackState().phase==='playing','uncached private sentence');
+  assert.equal(f.requests().length,2);
+  const oldEnded=f.audios.at(-1).onended;
+  speakEnglish('Vocabulary practice',1,'en-US');
+  await until(()=>f.audios.length===3&&getSpeechPlaybackState().phase==='playing','another feature');
+  assert.equal(cancelled,1);assert.equal(completed,1);assert.equal(failed,0);
+  oldEnded();stopSpeechPlayback(owner);
+  assert.equal(getSpeechPlaybackState().phase,'playing');assert.equal(f.audios.at(-1).paused,false);
+  stopSpeechPlayback();assert.equal(getSpeechPlaybackState().phase,'idle');assert.deepEqual(f.revoked,f.created);
+});
+
 test('legacy ASR entry points never start browser/cloud recognition',t=>{
   const f=setup(t);let errors=0,results=0;
   assert.equal(isSpeechRecognitionAvailable(),false);assert.equal(isLangSpeechRecognitionAvailable(),false);

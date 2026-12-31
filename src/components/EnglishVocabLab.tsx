@@ -35,6 +35,7 @@ type StatusFilter = 'all' | 'new' | 'due' | 'learning' | 'mastered' | 'leech';
 interface EnglishVocabLabProps {
   manifest: VocabManifest;
   initialLevel: CefrLevel;
+  suspended?: boolean;
   srsMap: WordSrsMap;
   learnedIds: string[];
   accent: 'en-US' | 'en-GB';
@@ -47,6 +48,7 @@ interface EnglishVocabLabProps {
 export function EnglishVocabLab({
   manifest,
   initialLevel,
+  suspended=false,
   srsMap,
   learnedIds,
   accent,
@@ -73,7 +75,7 @@ export function EnglishVocabLab({
   const [practiceBusy,setPracticeBusy]=useState(false);
   const playback=useEnglishPlayback();
   function closePractice(){stopEnglishSpeech();setPracticeItem(null);setPracticeBusy(false);}
-  const practiceDialog=useDialogFocus(Boolean(practiceItem),closePractice);
+  const practiceDialog=useDialogFocus(Boolean(practiceItem)&&!suspended,closePractice);
   function openPractice(item:EnglishVocabItem,trigger:HTMLButtonElement){
     // Use the opener as the return point even in browsers that do not focus
     // buttons automatically on pointer activation.
@@ -144,7 +146,7 @@ export function EnglishVocabLab({
 
   // Горячие клавиши в тренажёре SRS-карточек (Space — переворот, 1–4 — оценка, A — озвучка)
   useEffect(() => {
-    if(practiceItem||!flashcardMode||filtered.length===0)return;
+    if(suspended||practiceItem||!flashcardMode||filtered.length===0)return;
     function onKey(e: KeyboardEvent) {
       if(e.defaultPrevented || (e.target instanceof Element && e.target.closest('button,input,textarea,select,a,summary,[contenteditable=true]')))return;
       const item = filtered[cardIdx % filtered.length];
@@ -166,7 +168,7 @@ export function EnglishVocabLab({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flashcardMode,filtered,cardIdx,cardFlipped,onSpeak,onGradeWord,statusFilter,practiceItem]);
+  }, [flashcardMode,filtered,cardIdx,cardFlipped,onSpeak,onGradeWord,statusFilter,practiceItem,suspended]);
 
   const levelMeta = manifest.levels[level];
 
@@ -486,7 +488,7 @@ export function EnglishVocabLab({
           )}
         </>
       )}
-      {practiceItem&&<div className="lang-modal" onClick={closePractice}
+      {practiceItem&&!suspended&&<div className="lang-modal" onClick={closePractice}
         style={{position:'fixed',inset:0,zIndex:1800,display:'flex',justifyContent:'center',alignItems:'center',padding:12,background:'rgba(15,23,42,.53)',overflowY:'auto'}}>
         <div ref={practiceDialog} role="dialog" aria-modal="true" tabIndex={-1}
           aria-label={'Практика речи: '+practiceItem.word} className="card lang-modal-panel"

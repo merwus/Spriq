@@ -1,7 +1,7 @@
 import './languageWorkspace.css';
 import { useDialogFocus } from '../useDialogFocus';
 import { worldMethod } from '../../data/languages/worldMethod.ts';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Lock,
+  MessageCircle,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -43,6 +44,8 @@ import {
   stopLangSpeech,
 } from '../../services/multiLangSpeech';
 import { getSpeechPlaybackState, subscribeSpeechPlayback } from '../../services/speechPlayback';
+import { stopActivePronunciationCapture } from '../../services/pronunciationRecorder';
+
 import { LanguageReadingLab } from './LanguageReadingLab';
 import { LanguageSpecialDrill } from './LanguageSpecialDrill';
 import { LanguageWritingLab } from './LanguageWritingLab';
@@ -57,6 +60,8 @@ interface GenericLanguagePageProps {
 
 type MainTab = 'path' | 'vocab' | 'practice' | 'grammar';
 type PracticeSubTab = 'reading' | 'dialogues' | 'writing' | 'drill';
+type VoiceEntry = {source:'overview'|'practice'|'lesson';level:string;topic?:string};
+const VoiceConversation=lazy(()=>import('./VoiceConversation').then(module=>({default:module.VoiceConversation})));
 
 export function GenericLanguagePage({
   pack,
@@ -79,6 +84,38 @@ export function GenericLanguagePage({
   const levelWritings = writings.filter(levelFits);
   const levelDialogues = dialogues.filter(levelFits);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [voiceEntry,setVoiceEntry]=useState<VoiceEntry|null>(null);
+  const voiceReturn=useRef<string|null>(null);
+  const voiceHeading=useRef<HTMLHeadingElement>(null);
+  function openVoiceConversation(source:VoiceEntry['source'],level:string,topic?:string) {
+    // Drop any unfinished microphone sample and model audio before changing surfaces.
+    stopLangSpeech();
+    stopActivePronunciationCapture();
+    setPlayingDialogueLine(null);
+    setPronunciationTarget(null);
+    setSettingsOpen(false);
+    voiceReturn.current='world-voice-open-'+source;
+    setVoiceEntry({source,level,topic});
+  }
+  function closeVoiceConversation(){
+    stopLangSpeech();
+    stopActivePronunciationCapture();
+    setVoiceEntry(null);
+  }
+  useLayoutEffect(()=>{
+    if(voiceEntry){
+      voiceHeading.current?.focus({preventScroll:true});
+      return;
+    }
+    const target=voiceReturn.current;
+    if(!target)return;
+    // The chosen course/lesson surface has committed. Restore keyboard focus
+    // now, not on a delayed animation frame that may be throttled.
+    const element=document.querySelector<HTMLElement>('[data-testid="'+target+'"]');
+    element?.focus({preventScroll:true});
+    voiceReturn.current=null;
+  },[voiceEntry]);
+
   const [showPlacement, setShowPlacement] = useState(false);
   const [grammarModalUnit, setGrammarModalUnit] = useState<WorldLevelUnit | null>(null);
   const grammarDialog = useDialogFocus(Boolean(grammarModalUnit), () => setGrammarModalUnit(null));
@@ -275,6 +312,31 @@ export function GenericLanguagePage({
     }
   }
 
+
+  // A separate conversation surface unmounts any lesson/word recording widget.
+  // The actual lesson state above remains unchanged; conversation turns earn no course XP.
+  if(voiceEntry) return (
+    <section className="language-workspace lang-voice-conversation-workspace" aria-label="Разговорная практика"
+      data-testid="world-voice-workspace" data-locale={progress.accentCode} data-level={voiceEntry.level}
+      onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();closeVoiceConversation();}}}>
+      <header className="card lang-voice-conversation-head">
+        <button type="button" className="btn btn-secondary btn-sm" data-testid="world-voice-back" onClick={closeVoiceConversation}>
+          <ArrowLeft size={16}/> {voiceEntry.source==='lesson'?'Вернуться к уроку':voiceEntry.source==='practice'?'К практике':'К курсу'}
+        </button>
+        <div className="lang-section-intro">
+          <span className="lang-kicker"><span lang={meta.id}>{meta.nativeName}</span> · {voiceEntry.level}</span>
+          <h1 className="lang-display" ref={voiceHeading} tabIndex={-1}>{meta.name}: разговорная практика</h1>
+          {voiceEntry.topic&&<p>{voiceEntry.source==='lesson'?(session?.finished?'Завершённый урок':'Урок на паузе'):'Просматривали'}: {voiceEntry.topic}. Сценарий разговора выберите в тренажёре.</p>}
+          <p>Свободный диалог голосом или текстом. Он не меняет результаты курса и не начисляет XP.</p>
+        </div>
+      </header>
+      <Suspense fallback={<div className="card lang-empty" role="status">Загружаем разговорную практику…</div>}>
+        <VoiceConversation key={progress.accentCode+':'+voiceEntry.level} locale={progress.accentCode}
+          level={voiceEntry.level} courseTitle={meta.name} onClose={closeVoiceConversation}/>
+      </Suspense>
+    </section>
+  );
+
   // ===== Полноэкранный плеер урока =====
   if (session) {
     if (session.finished) {
@@ -289,6 +351,10 @@ export function GenericLanguagePage({
             <span className="badge mono">+{session.lesson.xp} XP</span>
           </div>
           {(session.speechMatches+session.typedSpeechAnswers+session.skippedSpeech)>0&&<div className="card-subtle" style={{fontSize:13.5,lineHeight:1.55,textAlign:'left'}}><strong>Речевая практика</strong><div>Совпали распознанные слова: {session.speechMatches}</div><div>Текстовая альтернатива: {session.typedSpeechAnswers}</div><div>Пропущено: {session.skippedSpeech}</div><div style={{color:'var(--text-secondary)'}}>Оценка фонетики и акцента не проводилась.</div></div>}
+          <button type="button" className="btn btn-secondary" data-testid="world-voice-open-lesson"
+            onClick={()=>openVoiceConversation('lesson',session.unit.level,session.lesson.title)}>
+            <MessageCircle size={16}/> Диалог с ИИ
+          </button>
           <button
             type="button"
             className="btn btn-primary"
@@ -317,7 +383,13 @@ export function GenericLanguagePage({
         </div>
 
         <div key={curEx.id} className="card lang-exercise" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 22px' }}>
-          <div className="lang-control-row"><span className="badge lang-level">{session.unit.level}</span><span className="lang-kicker">{session.lesson.title}</span></div>
+          <div className="lang-control-row lang-lesson-context"><span className="badge lang-level">{session.unit.level}</span><span className="lang-kicker">{session.lesson.title}</span>
+            <button type="button" className="btn btn-secondary btn-sm lang-lesson-voice" data-testid="world-voice-open-lesson"
+              title="Поставить урок на паузу; незавершённая запись отменится" aria-label="Диалог с ИИ, поставить урок на паузу"
+              onClick={()=>openVoiceConversation('lesson',session.unit.level,session.lesson.title)}>
+              <MessageCircle size={15}/> Диалог с ИИ
+            </button>
+          </div>
           <h2 className="lang-question-title" ref={promptRef} tabIndex={-1}>{curEx.prompt}</h2>
 
           {(curEx.type === 'choice' || curEx.type === 'listen') && (
@@ -692,6 +764,22 @@ export function GenericLanguagePage({
         </div>
       </section>
 
+
+      <section className="card lang-ai-entry" aria-labelledby={'world-ai-title-'+meta.id}>
+        <div className="lang-ai-entry-copy">
+          <span className="lang-ai-entry-icon" aria-hidden="true"><MessageCircle size={25} strokeWidth={1.8}/></span>
+          <div className="lang-section-intro">
+            <span className="lang-kicker">Свободная практика · {currentUnit.level}</span>
+            <h2 id={'world-ai-title-'+meta.id}>Диалог с ИИ</h2>
+            <p>Разговаривайте на изучаемом языке голосом или текстом. Выберите ситуацию и тренируйте живое общение. Результаты уроков и XP не меняются.</p>
+          </div>
+        </div>
+        <button type="button" className="btn btn-primary" data-testid="world-voice-open-overview"
+          onClick={()=>openVoiceConversation('overview',currentUnit.level)}>
+          <MessageCircle size={17}/> Начать диалог
+        </button>
+      </section>
+
       {/* Навигация курса */}
       <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
         <button type="button" className={`segmented-btn ${tab === 'path' ? 'active' : ''}`} aria-pressed={tab === 'path'} onClick={() => setTab('path')}>
@@ -967,6 +1055,13 @@ export function GenericLanguagePage({
             </button>
           </div>
 
+          <div className="card-subtle lang-practice-voice-entry">
+            <div className="lang-section-intro"><h3>Разговорная практика с ИИ</h3><p>Самостоятельный диалог голосом или текстом; уровень можно изменить перед началом.</p></div>
+            <button type="button" className="btn btn-secondary" data-testid="world-voice-open-practice"
+              onClick={()=>openVoiceConversation('practice',practiceTab==='drill'||practiceLevel==='ALL'?currentUnit.level:practiceLevel,practiceTab==='dialogues'?activeDlg?.title:undefined)}>
+              <MessageCircle size={16}/> Диалог с ИИ
+            </button>
+          </div>
           {practiceTab !== 'drill' && <label className="lang-control-row">Уровень практики{' '}
             <select className="input" style={{width: 'auto'}} value={practiceLevel} onChange={e => setPracticeLevel(e.target.value)}>
               <option value="ALL">Все уровни</option>

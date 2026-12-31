@@ -15,6 +15,7 @@
     "test:motion": "node tests/motion-browser.mjs",
     "test:motion-experience": "node tests/motion-experience-browser.mjs",
     "test:speech": "node tests/pronunciation-browser.mjs && node tests/english-speech-browser.mjs && node tests/world-speech-browser.mjs",
+    "test:conversation": "node tests/voice-conversation-browser.mjs && node tests/english-voice-conversation-browser.mjs && node tests/world-voice-conversation-browser.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
