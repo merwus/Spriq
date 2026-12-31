@@ -18,7 +18,7 @@ const post=v=>fetch('/__world_langs_result',{method:'POST',body:JSON.stringify(v
 try{
 // Smoke the real learner routes in a 390px viewport, on an unauthenticated local fixture.
   frame.src='/#/learning';
-  await btn(b=>b.classList.contains('card-interactive')&&b.textContent.includes('Английский, немецкий'),'Language category');
+  await btn(b=>b.dataset.track==='languages'||(b.classList.contains('card-interactive')&&b.textContent.includes('Английский, немецкий')),'Language category');
   for(const [id,moduleName,exportName] of [['de','german','GERMAN_PACK'],['fr','french','FRENCH_PACK'],['es','spanish','SPANISH_PACK'],['zh','chinese','CHINESE_PACK']]){
     const p=(await import('/src/data/languages/'+moduleName+'Pack.ts'))[exportName];
     const first=p.units[0], last=p.units.at(-1), legacy=first.lessons[0];

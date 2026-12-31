@@ -409,7 +409,7 @@ export function ProjectProductView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="project-product" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Панель управления сборкой и выгрузкой */}
       <div
         className="card"
@@ -422,7 +422,7 @@ export function ProjectProductView({
         }}
       >
         <div>
-          <strong style={{ fontSize: 16, display: 'block' }}>{language.petProject.title}</strong>
+          <span className="learning-kicker"><Terminal size={15}/> МАСТЕРСКАЯ ПРОЕКТА</span><strong className="project-product-title">{language.petProject.title}</strong>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
             Каталог <code className="mono">{rootSlug}/</code> •{' '}
             {projectFiles.length === 0
@@ -470,7 +470,7 @@ export function ProjectProductView({
 
       {/* Чек-лист готовности к самостоятельной публикации */}
       {projectFiles.length > 0 && (
-        <div className="card-subtle" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="card-subtle project-readiness" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700 }}>
             <ShieldCheck size={15} color="var(--accent)" /> Чек-лист готовности:
           </span>

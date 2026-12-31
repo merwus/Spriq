@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Loader2, Lock, Mail, User, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, Loader2, Lock, Mail, User, X } from 'lucide-react';
 import { useDialogFocus } from './useDialogFocus';
 import { BrandMark } from './BrandMark';
 import { loginUser, registerUser, type AuthUser } from '../services/authApi';
@@ -34,15 +34,19 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
   const [password2, setPassword2] = useState('');
   const [color, setColor] = useState(defaultColor || COLORS[0]);
   const [loading, setLoading] = useState(false);
+  const [showPassword,setShowPassword]=useState(false);
+  const firstField=useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
 
   const panel = useDialogFocus(open, () => { if (!loading) onClose(); });
+  useEffect(()=>{if(open)firstField.current?.focus({preventScroll:true});},[open,mode]);
   if (!open) return null;
 
   const strength = passwordStrength(password);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if(loading)return;
     setError('');
 
     if (mode === 'register') {
@@ -71,212 +75,64 @@ export function AuthModal({ open, defaultColor, onClose, onSuccess }: AuthModalP
     }
   }
 
+
+  function switchMode(next:'login'|'register') {
+    if(loading||next===mode)return;
+    setMode(next);setError('');setPassword('');setPassword2('');setShowPassword(false);
+  }
+
   return (
-    <div
-      ref={panel}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Вход и регистрация"
-      onClick={loading ? undefined : onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.55)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-        zIndex: 120,
-      }}
-    >
-      <div
-        className="card"
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: '100%', maxWidth: 430, padding: 24, boxShadow: 'var(--shadow-md)' }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <BrandMark size={28} />
-            <strong style={{ fontSize: 18 }}>
-              {mode === 'login' ? 'Вход в Spriq' : 'Регистрация'}
-            </strong>
+    <div className="auth-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!loading)onClose();}}>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="spriq-auth-title" aria-describedby="spriq-auth-description" className="card auth-panel" aria-busy={loading}>
+        <header className="auth-heading">
+          <div className="auth-heading-main"><BrandMark size={39}/><div><div className="eyebrow">Личный аккаунт</div><h2 id="spriq-auth-title">{mode==='login'?'Вход в Spriq':'Регистрация'}</h2></div></div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть" onClick={onClose} disabled={loading}><X size={20}/></button>
+        </header>
+        <p id="spriq-auth-description" className="auth-intro">{mode==='login'?'Войдите, чтобы продолжить обучение и синхронизировать прогресс.':'Сохраняйте прогресс между устройствами и публикуйте свои курсы.'}</p>
+        <div className="segmented" aria-label="Режим аккаунта" style={{width:'100%',display:'grid',gridTemplateColumns:'1fr 1fr',marginBottom:18}}>
+          <button type="button" aria-pressed={mode==='login'} disabled={loading} className={`segmented-btn ${mode==='login'?'active':''}`} onClick={()=>switchMode('login')} style={{justifyContent:'center'}}>Вход</button>
+          <button type="button" aria-pressed={mode==='register'} disabled={loading} className={`segmented-btn ${mode==='register'?'active':''}`} onClick={()=>switchMode('register')} style={{justifyContent:'center'}}>Регистрация</button>
+        </div>
+        <form className="auth-form" onSubmit={e=>void handleSubmit(e)}>
+          {mode==='login'?<div className="auth-label">
+            <label htmlFor="spriq-identifier">Логин или почта</label>
+            <div className="auth-input-wrap"><User size={17} aria-hidden="true"/><input ref={firstField} id="spriq-identifier" className="input" required disabled={loading} value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="username или you@example.com" autoComplete="username"/></div>
+          </div>:<>
+            <div className="auth-label">
+              <label htmlFor="spriq-username">Логин (3–28 символов)</label>
+              <div className="auth-input-wrap"><User size={17} aria-hidden="true"/><input ref={firstField} id="spriq-username" className="input" minLength={3} maxLength={28} required disabled={loading} value={username} onChange={e=>setUsername(e.target.value)} placeholder="alex_dev" autoComplete="username"/></div>
+            </div>
+            <div className="auth-label">
+              <label htmlFor="spriq-email">Электронная почта</label>
+              <div className="auth-input-wrap"><Mail size={17} aria-hidden="true"/><input id="spriq-email" type="email" className="input" required disabled={loading} value={email} onChange={e=>setEmail(e.target.value)} placeholder="alex@example.com" autoComplete="email"/></div>
+            </div>
+          </>}
+          <div className="auth-label">
+            <label htmlFor="spriq-password">Пароль</label>
+            <div className="auth-input-wrap password">
+              <Lock size={17} aria-hidden="true"/>
+              <input id="spriq-password" className="input" type={showPassword?'text':'password'} required minLength={mode==='register'?8:1} disabled={loading} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==='login'?'Введите пароль':'Минимум 8 символов'} autoComplete={mode==='login'?'current-password':'new-password'} aria-describedby={mode==='register'?'password-guidance':undefined}/>
+              <button type="button" className="btn btn-ghost auth-password-toggle" aria-pressed={showPassword} aria-label={showPassword?'Скрыть пароль':'Показать пароль'} onClick={()=>setShowPassword(v=>!v)} disabled={loading}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button>
+            </div>
+            {mode==='register'&&<small id="password-guidance" style={{fontWeight:400,color:'var(--text-muted)'}}>Не меньше 8 символов. Лучше использовать уникальный длинный пароль.</small>}
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={loading} aria-label="Закрыть">
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', marginBottom: 16 }}>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'login' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
-          >
-            Вход
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'register' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('register');
-              setError('');
-            }}
-          >
-            Регистрация
-          </button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {mode === 'login' ? (
-            <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Логин или почта
-              <div style={{ position: 'relative', marginTop: 4 }}>
-                <User size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  className="input"
-                  style={{ paddingLeft: 34 }}
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="username или you@example.com"
-                  autoComplete="username"
-                />
-              </div>
-            </label>
-          ) : (
-            <>
-              <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Логин (3–28 символов)
-                <div style={{ position: 'relative', marginTop: 4 }}>
-                  <User size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
-                  <input
-                    className="input"
-                    style={{ paddingLeft: 34 }}
-                    required
-                    minLength={3}
-                    maxLength={28}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="alex_dev"
-                    autoComplete="username"
-                  />
-                </div>
-              </label>
-
-              <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Электронная почта
-                <div style={{ position: 'relative', marginTop: 4 }}>
-                  <Mail size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
-                  <input
-                    className="input"
-                    style={{ paddingLeft: 34 }}
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="alex@example.com"
-                    autoComplete="email"
-                  />
-                </div>
-              </label>
-            </>
-          )}
-
-          <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Пароль
-            <div style={{ position: 'relative', marginTop: 4 }}>
-              <Lock size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
-              <input
-                className="input"
-                style={{ paddingLeft: 34 }}
-                type="password"
-                required
-                minLength={mode === 'register' ? 8 : 1}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'login' ? 'Введите пароль' : 'Минимум 8 символов'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              />
+          {mode==='register'&&password.length>0&&<div className="auth-strength" aria-live="polite">
+            <div className="progress-track" role="meter" aria-label="Надёжность пароля" aria-valuemin={0} aria-valuemax={4} aria-valuenow={strength.score} style={{flex:1,height:6}}><div className="progress-fill" style={{width:`${(strength.score/4)*100}%`,background:strength.color}}/></div><span style={{fontWeight:660,color:strength.color}}>{strength.label}</span>
+          </div>}
+          {mode==='register'&&<>
+            <div className="auth-label"><label htmlFor="spriq-password-confirm">Повторите пароль</label><input id="spriq-password-confirm" className="input" type="password" required disabled={loading} value={password2} onChange={e=>setPassword2(e.target.value)} autoComplete="new-password"/></div>
+            <div className="auth-label">
+              <span>Цвет аватара</span>
+              <div className="auth-avatars" role="group" aria-label="Цвет аватара">{COLORS.map((value,i)=><button key={value} type="button" aria-label={['Бирюзовый','Синий','Фиолетовый','Оранжевый','Красный','Зелёный'][i]} aria-pressed={color===value} style={{background:value}} onClick={()=>setColor(value)} disabled={loading}/>)}</div>
             </div>
-          </label>
-
-          {mode === 'register' && password.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
-              <div className="progress-track" style={{ flex: 1, height: 5 }}>
-                <div
-                  className="progress-fill"
-                  style={{ width: `${(strength.score / 4) * 100}%`, background: strength.color }}
-                />
-              </div>
-              <span style={{ color: strength.color, fontWeight: 600 }}>{strength.label}</span>
-            </div>
-          )}
-
-          {mode === 'register' && (
-            <>
-              <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Повторите пароль
-                <input
-                  className="input"
-                  style={{ marginTop: 4 }}
-                  type="password"
-                  required
-                  value={password2}
-                  onChange={(e) => setPassword2(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </label>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
-                <span>Цвет аватара:</span>
-                {COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: '50%',
-                      background: c,
-                      border: color === c ? '3px solid var(--text)' : '2px solid transparent',
-                      cursor: 'pointer',
-                    }}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {error && (
-            <div role="alert"
-              style={{
-                padding: '9px 12px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--danger-soft)',
-                border: '1px solid var(--danger-border)',
-                color: 'var(--danger)',
-                fontSize: 12.5,
-              }}
-            >
-              {error}
-            </div>
-          )}
-
-          <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: 4 }}>
-            {loading && <Loader2 size={15} className="spin" />}
-            {mode === 'login' ? 'Войти' : 'Создать аккаунт'}
+          </>}
+          {error&&<div className="auth-error" role="alert">{error}</div>}
+          <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{width:'100%',marginTop:3}}>
+            {loading&&<Loader2 size={17} className="spin" aria-hidden="true"/>}
+            {loading?'Подождите…':mode==='login'?'Войти':'Создать аккаунт'}
           </button>
-
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
-            Аккаунт синхронизирует учебную статистику. Без входа можно заниматься в локальном режиме. Для входа нужен работающий сервер Spriq.
-          </p>
         </form>
+        <p className="auth-footnote">Без аккаунта тоже можно учиться: данные сохраняются локально на этом устройстве.</p>
       </div>
     </div>
   );

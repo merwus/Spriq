@@ -57,10 +57,10 @@ export function CourseTemplatePicker({author,onCreate,onCancel}:CourseTemplatePi
     }
   };
 
-  return <section aria-label="Шаблоны программ" style={{display:'grid',gap:16,minWidth:0}}>
+  return <section aria-label="Шаблоны программ" className="course-template-picker">
     <div style={{display:'flex',flexWrap:'wrap',alignItems:'flex-start',justifyContent:'space-between',gap:10}}>
       <div style={{flex:'1 1 200px',minWidth:0}}>
-        <h2 style={{fontSize:21,margin:0}}>Создать программу по шаблону</h2>
+        <span className="course-eyebrow">Готовый учебный маршрут</span><h2 style={{fontSize:20,margin:'3px 0 0'}}>Создать программу по шаблону</h2>
         <p style={{margin:'6px 0 0',color:'var(--text-secondary)',fontSize:13.5,lineHeight:1.55}}>
           В каждом шаблоне есть готовый учебный маршрут, собственные примеры, практика и проверка результата.
           Выберите подход, адаптируйте цели и откройте новый редактируемый черновик. Другие ваши программы не изменятся.
@@ -73,10 +73,10 @@ export function CourseTemplatePicker({author,onCreate,onCancel}:CourseTemplatePi
       {COURSE_TEMPLATES.map(t=>{
         const active=selectedId===t.id, summary=templateSummary(t);
         const Icon=glyphs[t.icon as keyof typeof glyphs]??BookOpen;
-        return <button type="button" aria-pressed={active} key={t.id} className="card card-interactive"
+        return <button type="button" aria-pressed={active} key={t.id} className={`card card-interactive course-template-card ${active?'is-selected':''}`}
           ref={active?selectedChoice:undefined}
           onClick={()=>{ if(active) previewHeading.current?.focus(); else select(t); }}
-          style={{border:active?'2px solid var(--accent)':'1px solid var(--border)',background:active?'var(--accent-soft)':undefined,textAlign:'left',display:'flex',flexDirection:'column',alignItems:'flex-start',gap:8,padding:14,minWidth:0}}>
+          style={{border:active?'1px solid var(--accent)':'1px solid var(--border)',background:active?'var(--accent-soft)':undefined,textAlign:'left',display:'flex',flexDirection:'column',alignItems:'flex-start',gap:8,padding:14,minWidth:0}}>
           <span style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',width:'100%'}}>
             <span className="icon-box icon-box-accent"><Icon size={20}/></span>
             <strong style={{flex:1,fontSize:14.5,minWidth:100}}>{t.name}</strong>
@@ -93,7 +93,7 @@ export function CourseTemplatePicker({author,onCreate,onCancel}:CourseTemplatePi
       })}
     </div>
 
-    {template&&draft&&structure?<div className="card" style={{display:'grid',gap:16,padding:16,minWidth:0}}>
+    {template&&draft&&structure?<div className="card course-template-preview" style={{display:'grid',gap:16,padding:16,minWidth:0}}>
       <header style={{display:'grid',gap:6}}>
         <span className="badge badge-accent" style={{width:'fit-content'}}>ШАБЛОН · {template.name}</span>
         <h3 ref={previewHeading} tabIndex={-1} style={{fontSize:18,margin:0,scrollMarginTop:90}}>{template.title}</h3>

@@ -11,7 +11,7 @@
  *    так и для полноэкранного раскрытия по клику).
  */
 
-import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
+import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords.ts';
 
 export interface Point2D {
   x: number;
@@ -1023,6 +1023,7 @@ function buildSubVoronoiCells(
 export function buildVoronoiCloudMap(
   demandByCategory: Record<string, number>,
   orientation: MapOrientation = 'landscape',
+  includeSubCells = true,
 ): VoronoiMapLayout {
   const width = orientation === 'portrait' ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
   const height = orientation === 'portrait' ? PORTRAIT_MAP_HEIGHT : MAP_HEIGHT;
@@ -1060,14 +1061,14 @@ export function buildVoronoiCloudMap(
       .filter((_other, j) => j !== rank && shareBorder(poly, polygons[j]))
       .map((other) => other.dom.category);
 
-    const subCells = buildSubVoronoiCells(insetPoly, e.dom.category, e.demand, {
+    const subCells = includeSubCells ? buildSubVoronoiCells(insetPoly, e.dom.category, e.demand, {
       inset: 3.4,
       cornerRadius: 12,
       compactLabels: true,
       maxFont: isPortrait ? 14 : 12.8,
       minFont: isPortrait ? 9 : 7.2,
       orientation,
-    });
+    }) : [];
 
     return {
       category: e.dom.category,

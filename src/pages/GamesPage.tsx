@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { useEffect, useState } from 'react';
 import { Crosshair, Crown } from 'lucide-react';
 import { BattleshipGame } from '../components/BattleshipGame';
@@ -34,9 +35,10 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
   }, [game]);
 
   return (
-    <div>
+    <div className="tools-page games-page">
       <div className="page-header">
         <div>
+          <span className="tools-eyebrow">Стратегия и логика</span>
           <h1 className="page-title">Интеллектуальные мини-игры</h1>
           <p className="page-subtitle">
             Выберите игру: полноценные шахматы по правилам FIDE или морской бой с ручной
@@ -52,7 +54,7 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
         <div className="grid-2">
           <button
             type="button"
-            className="card card-interactive"
+            className="card card-interactive tools-entry-card games-entry-card"
             onClick={() => setGame('chess')}
           >
             <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
@@ -67,7 +69,7 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
 
           <button
             type="button"
-            className="card card-interactive"
+            className="card card-interactive tools-entry-card games-entry-card"
             onClick={() => setGame('battleship')}
           >
             <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>

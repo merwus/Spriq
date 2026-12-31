@@ -20,13 +20,15 @@ function CourseReader({ course }: { course: StudyCourse }) {
   return <section className="study-reader" aria-label={course.title}>
     <p className="study-goal"><b>Результат маршрута.</b> {course.goal}</p>
     <p className="study-prereq"><b>На старте:</b> {course.pre}</p>
+    <div className="study-reader-layout">
+    <aside className="study-rail"><h4>Шаги маршрута</h4>
     <nav className="study-steps" aria-label="Шаги учебного маршрута">
       {course.units.map((u, i) => <button type="button" className={'btn btn-sm ' + (step === i ? 'btn-primary' : 'btn-secondary')} aria-current={step === i ? 'step' : undefined} onClick={() => goTo(i)} key={u.id}>
         {i + 1}. {u.title}{answers[u.id] === u.key ? ' ✓' : ''}
       </button>)}
       <button type="button" className={'btn btn-sm ' + (step === course.units.length ? 'btn-primary' : 'btn-secondary')} aria-current={step === course.units.length ? 'step' : undefined} onClick={() => goTo(course.units.length)}>Итоговая работа</button>
     </nav>
-    <p className="study-counter" aria-live="polite">Верных проверок в этом занятии: {passed} из {course.units.length}.</p>
+    <p className="study-counter" aria-live="polite">Верных проверок в этом занятии: {passed} из {course.units.length}.</p></aside><div className="study-main">
     {unit ? <article className="study-lesson" key={unit.id}>
       <h3 ref={heading} tabIndex={-1}>{step + 1}. {unit.title}</h3>
       <p>{unit.principle}</p>
@@ -42,7 +44,7 @@ function CourseReader({ course }: { course: StudyCourse }) {
       <fieldset className="study-check"><legend>Проверка без конспекта</legend>
         <p>{unit.question}</p>
         <div className="study-options">{unit.options.map((o, i) => <button type="button" className={'btn btn-sm '+(answer === i ? 'btn-primary' : 'btn-secondary')} aria-pressed={answer === i} onClick={() => setAnswers(v => ({...v, [unit.id]:i}))} key={o}>{o}</button>)}</div>
-        {answer !== undefined && <p role="status" className="study-feedback"><b>{answer === unit.key ? 'Верно. ' : 'Пока нет. '}</b>{unit.why}{answer !== unit.key ? ' Выберите вариант ещё раз.' : ''}</p>}
+        {answer !== undefined && <p role="status" className={'study-feedback '+(answer===unit.key?'is-correct':'is-incorrect')}><b>{answer === unit.key ? 'Верно. ' : 'Пока нет. '}</b>{unit.why}{answer !== unit.key ? ' Выберите вариант ещё раз.' : ''}</p>}
       </fieldset>
       <button type="button" className="btn btn-primary btn-sm" onClick={() => goTo(step + 1)}>{step + 1 === course.units.length ? 'К итоговой работе' : 'Следующий шаг'}</button>
     </article> : <article className="study-lesson">
@@ -56,6 +58,7 @@ function CourseReader({ course }: { course: StudyCourse }) {
       </fieldset>
       <p><b>Повторение.</b> На следующем занятии разберите новый пример без подсказок. Если застряли, вернитесь к конкретному шагу, а не перечитывайте всё подряд.</p>
     </article>}
+    </div></div>
     <details className="study-refs"><summary>Источники и методика</summary>
       <p>Примеры, задания и разборы написаны для SPRIQ. Ниже учебные ориентиры, а не банки готовых ответов.</p>
       <ul>{course.sources.map(id=>{const [label,url,method]=STUDY_SOURCES[id]; return <li key={id}><a href={url} target="_blank" rel="noreferrer">{label}</a><span> · {method}</span></li>;})}</ul>

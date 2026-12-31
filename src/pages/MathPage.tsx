@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -457,13 +458,14 @@ export function MathPage({
   const answered = selected !== null;
   const isCorrect = selected === problem.correctAnswer;
 
-  if (section && courseOpen) return <div style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
+  if (section && courseOpen) return <div className="tools-page spriki-learning-page" style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
 
   return (
-    <div style={{ maxWidth: 780 }}>
+    <div className="tools-page spriki-page" style={{ maxWidth: 780 }}>
       <div className="page-header" style={{ marginBottom: 10 }}>
         <div>
-          <h1 className="page-title" style={{ fontSize: 24 }}>Сприки</h1>
+          <span className="tools-eyebrow">Тренировка мышления</span>
+          <h1 className="page-title">Сприки</h1>
           <p className="page-subtitle" style={{ fontSize: 13.5, marginTop: 4 }}>
             Учебные курсы и интеллектуальные тренировки: математика от начальной школы до университета, логика, финансовая и общая грамотность, стратегии мини-игр.
           </p>
@@ -477,28 +479,28 @@ export function MathPage({
       {!section && (
         <>
         <SprikiMathDemo />
-        <div className="grid-2" style={{ gap: 12 }}>
-          <button type="button" className="card card-interactive" style={{ padding: '14px 16px' }} onClick={() => { setSection('math'); setDifficulty(null); }}>
+        <div className="grid-2 tools-entry-grid spriki-entry-grid" style={{ gap: 12 }}>
+          <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => { setSection('math'); setDifficulty(null); }}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Calculator size={18} /></div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>Математика</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>4 уровня сложности: от начальной школы до правила Лопиталя и линейной алгебры.</div>
           </button>
-          <button type="button" className="card card-interactive" style={{ padding: '14px 16px' }} onClick={() => setSection('logic')}>
+          <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => setSection('logic')}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Brain size={18} /></div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>Логика</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>10 видов задач: Судоку, спички, рыцари и лжецы, силлогизмы и др.</div>
           </button>
-          <button type="button" className="card card-interactive" style={{ padding: '14px 16px' }} onClick={() => { setSection('finance'); setTextIdx(0); setTextSelected(null); }}>
+          <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => { setSection('finance'); setTextIdx(0); setTextSelected(null); }}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Coins size={18} /></div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>Финансы</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>Сложный процент, скидки, кэшбэк и оценка выгоды.</div>
           </button>
-          <button type="button" className="card card-interactive" style={{ padding: '14px 16px' }} onClick={() => { setSection('blitz'); setTextIdx(0); setTextSelected(null); }}>
+          <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => { setSection('blitz'); setTextIdx(0); setTextSelected(null); }}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Sparkles size={18} /></div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>Блиц</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>Короткие вопросы по информатике и общей эрудиции.</div>
           </button>
-          <button type="button" className="card card-interactive" style={{ padding: '14px 16px' }} onClick={() => setSection('games')}>
+          <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => setSection('games')}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Gamepad2 size={18} /></div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>Мини-игры</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>Шахматы с реальными правилами и морской бой против бота.</div>
@@ -532,7 +534,7 @@ export function MathPage({
             <button
               key={d.id}
               type="button"
-              className="card card-interactive"
+              className="card card-interactive tools-entry-card"
               onClick={() => {
                 setDifficulty(d.id);
                 nextMath(d.id);

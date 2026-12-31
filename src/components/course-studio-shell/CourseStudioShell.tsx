@@ -44,7 +44,7 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
   const canUpload=authenticated&&Boolean(editing?.baseRevision);
   const confirmedPublic=studio.serverWorking?.hasPublishedVersion&&studio.serverWorking.publishedVisibility==='public';
 
-  return <section aria-label="Студия автора" style={{display:'flex',flexDirection:'column',gap:14,minWidth:0}}>
+  return <section aria-label="Студия автора" className="course-studio-shell">
     {!authenticated&&<div className="card-subtle" style={{...card,borderColor:'var(--warning-border)',background:'var(--warning-soft)'}}>
       <strong><LockKeyhole size={15} style={{verticalAlign:'text-bottom'}}/> Локальная студия</strong>
       <p style={{margin:0,fontSize:13,lineHeight:1.55}}>Создание, редактирование и просмотр доступны без аккаунта. Черновики хранятся только в этом браузере; для публикации и серверной истории войдите в аккаунт.</p>
@@ -56,8 +56,8 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
     </div>}
     {studio.notice&&<div role="status" data-testid="studio-notice" className="card-subtle" style={{padding:12,fontSize:13.5,lineHeight:1.55,overflowWrap:'anywhere'}}>{studio.notice}</div>}
     {studio.localProblem&&<div role="alert" className="card-subtle" style={{borderColor:'var(--danger-border)',background:'var(--danger-soft)',lineHeight:1.5,fontSize:13.5}}>{studio.localProblem} <button type="button" className="btn btn-secondary btn-sm" onClick={()=>studio.reloadLocal()}>Открыть последнюю локальную редакцию</button></div>}
-    {editing ? <section data-testid="studio-editor" style={{...card}}>
-      <div className="card" style={{...card}}>
+    {editing ? <section data-testid="studio-editor" className="studio-author-workspace">
+      <div className="card studio-author-header">
         <div style={{...field,justifyContent:'space-between'}}>
           <button type="button" data-testid="studio-back" className="btn btn-secondary btn-sm" disabled={studio.busy} onClick={()=>studio.closeEditor()}><ArrowLeft size={14}/> К списку курсов</button>
           <div style={{...field}}>
@@ -65,30 +65,31 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
             {(studio.serverWorking?.hasPublishedVersion||editing.course.hasPublishedVersion)&&<span className="badge badge-success">{confirmedPublic?<Globe2 size={12}/>:<LockKeyhole size={12}/>} {confirmedPublic?'Есть открытая версия':'Есть опубликованная версия'}</span>}
           </div>
         </div>
-        <h2 style={{fontSize:21,margin:0,overflowWrap:'anywhere'}}>{editing.course.title.trim()||'Новый курс'}</h2>
-        <div style={{...field,fontSize:12.5,color:'var(--text-secondary)'}} aria-live="polite">
+        <div className="studio-author-identity"><div className="course-intro-icon"><BookOpen size={22}/></div><div><span className="course-eyebrow">Рабочая редакция</span><h2>{editing.course.title.trim()||'Новый курс'}</h2><p>Модулей: {editing.course.modules.length} · шагов: {countCourseSteps(editing.course)}</p></div></div>
+        <div className="studio-save-state" aria-live="polite">
           {studio.localProblem?<AlertCircle size={14}/>:<CheckCircle2 size={14} color="var(--success)"/>}
           {studio.localProblem?'Локальная запись не подтверждена':`Локальное автосохранение: ${new Date(editing.savedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`}
           {editing.baseRevision>0&&<span className="badge mono">Серверная ревизия {editing.baseRevision}</span>}
         </div>
-        <div style={{...field}}>
+        <div className="studio-author-actions">
           <button type="button" data-testid="studio-save-draft" className="btn btn-secondary" disabled={studio.busy} onClick={()=>void studio.saveWorking()}>{studio.busy?<Loader2 size={14} className="spin"/>:<Save size={14}/>} Сохранить черновик</button>
           <button type="button" data-testid="studio-preview" className="btn btn-secondary" disabled={studio.busy||countCourseSteps(editing.course)===0} onClick={()=>onPreview(editing.course)}><Eye size={14}/> Предпросмотр</button>
           <button type="button" data-testid="studio-export" className="btn btn-ghost" onClick={()=>downloadJson(editing.course)} title="JSON переносит структуру и текст; загруженные файлы требуют повторной загрузки"><Download size={14}/> Скачать JSON</button>
           <button type="button" className="btn btn-ghost" disabled={studio.busy} onClick={()=>studio.duplicateActive()}><Copy size={14}/> Дублировать</button>
           {confirmedPublic&&<button type="button" data-testid="studio-share" className="btn btn-secondary" onClick={()=>void copyCourseLink(editing.course.id,()=>{setLinkCopied(true);window.setTimeout(()=>setLinkCopied(false),2500);})}><Link2 size={14}/> {linkCopied?'Ссылка скопирована':'Копировать ссылку'}</button>}
         </div>
-        <div style={{...field,paddingTop:10,borderTop:'1px solid var(--border)'}}>
-          <label htmlFor="studio-visibility" style={{fontSize:13,fontWeight:600}}>Кому доступна публикация</label>
+        <div className="studio-publish-panel">
+          <div className="studio-publish-caption"><strong>Публикация</strong><small>Проверенный материал становится доступен только после подтверждения.</small></div>
+          <div className="studio-author-actions"><label htmlFor="studio-visibility" style={{fontSize:13,fontWeight:600}}>Кому доступна публикация</label>
           <select id="studio-visibility" data-testid="studio-visibility" className="input" style={{width:'auto',maxWidth:'100%'}} value={studio.visibility} disabled={studio.busy} onChange={e=>studio.setVisibility(e.target.value as 'public'|'private')}>
             <option value="public">Открытый каталог</option><option value="private">Только мне</option>
           </select>
           <button type="button" data-testid="studio-publish" className="btn btn-primary" disabled={studio.busy||errors.length>0||!authenticated} onClick={()=>void studio.publishWorking()}><Globe2 size={14}/> Опубликовать</button>
           {(studio.serverWorking?.hasPublishedVersion||editing.course.hasPublishedVersion)&&<button type="button" className="btn btn-secondary" disabled={studio.busy||!authenticated} onClick={()=>void studio.withdrawWorking()}><LockKeyhole size={14}/> Снять с публикации</button>}
-        </div>
-        <p style={{color:'var(--text-secondary)',fontSize:13,margin:0,lineHeight:1.5}}>Изменения здесь не попадут в каталог до отдельного подтверждения публикации. Предпросмотр не засчитывает обучение. JSON не включает файлы с сервера: загрузите их заново после импорта.</p>
-        <p style={{fontSize:12.5,lineHeight:1.55,margin:0,color:'var(--text-secondary)'}}>Результаты уже пройденных шагов сохраняются при новой редакции. Чтобы потребовать повторную проверку у уже прошедших курс, создайте новый шаг или дубликат с новым ID.</p>
-        <div className="card-subtle" style={{padding:12,borderColor:errors.length?'var(--warning-border)':'var(--success-border)'}}>
+        </div></div>
+        <details className="studio-author-note"><summary>Как работают черновики и прогресс</summary><p style={{color:'var(--text-secondary)',fontSize:13,margin:0,lineHeight:1.5}}>Изменения здесь не попадут в каталог до отдельного подтверждения публикации. Предпросмотр не засчитывает обучение. JSON не включает файлы с сервера: загрузите их заново после импорта.</p>
+        <p style={{fontSize:12.5,lineHeight:1.55,margin:0,color:'var(--text-secondary)'}}>Результаты уже пройденных шагов сохраняются при новой редакции. Чтобы потребовать повторную проверку у уже прошедших курс, создайте новый шаг или дубликат с новым ID.</p></details>
+        <div className="card-subtle studio-author-validation" style={{padding:12,borderColor:errors.length?'var(--warning-border)':'var(--success-border)'}}>
           <strong style={{fontSize:14}}>{errors.length?`До публикации: ${errors.length} ошибок`:'Проверка структуры пройдена'}{warnings.length?`, ${warnings.length} рекомендаций`:''}</strong>
           {studio.issues.length>0&&<details style={{marginTop:8}}>
             <summary style={{cursor:'pointer',fontSize:13}}>Показать проверочный список</summary>
@@ -110,12 +111,12 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
       </div>
       <CourseStudioEditor key={editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
     </section>:<>
-      <div className="card" style={{...card}}>
+      <div className="card studio-library-header">
         <div style={{...field,justifyContent:'space-between'}}>
-          <div><h2 style={{margin:'0 0 4px',fontSize:21}}>Ваши программы</h2><p style={{fontSize:13.5,margin:0,color:'var(--text-secondary)'}}>Создавайте уроки, сохраняйте приватные редакции, проверяйте глазами ученика.</p></div>
+          <div><span className="course-eyebrow">Личное пространство</span><h2 style={{margin:'0 0 4px',fontSize:21}}>Ваши программы</h2><p style={{fontSize:13.5,margin:0,color:'var(--text-secondary)'}}>Создавайте уроки, сохраняйте приватные редакции, проверяйте глазами ученика.</p></div>
           <span className="badge mono">{studio.rows.length} программ</span>
         </div>
-        <div style={field}>
+        <div className="studio-author-actions">
           <button type="button" data-testid="studio-new" className="btn btn-primary" disabled={studio.busy} onClick={()=>studio.beginNew()}><Plus size={16}/> Создать курс</button>
           <button type="button" className="btn btn-secondary" disabled={studio.busy} onClick={()=>setPicker(p=>!p)}><FilePlus2 size={15}/> Создать по шаблону</button>
           <button type="button" className="btn btn-secondary" disabled={studio.busy} onClick={()=>importRef.current?.click()}><Upload size={15}/> Импорт JSON</button>
@@ -129,19 +130,20 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
           </select>
         </div>
       </div>
-      <div data-testid="studio-draft-list" style={card}>
+      <div data-testid="studio-draft-list" className="studio-library-grid">
         {studio.mineState==='loading'&&<div role="status" style={{fontSize:13,color:'var(--text-secondary)'}}><Loader2 size={14} className="spin"/> Проверяем серверные курсы…</div>}
-        {rows.length===0&&<div className="card" style={{padding:24,textAlign:'center',color:'var(--text-secondary)'}}>
+        {rows.length===0&&<div className="card studio-library-empty" style={{padding:24,textAlign:'center',color:'var(--text-secondary)'}}>
           <BookOpen size={30} style={{margin:'0 auto 10px',display:'block'}}/><strong>{studio.rows.length?'Курсы не найдены':'Ваша первая учебная программа'}</strong>
           <p>Начните с чистого курса или выберите готовую структуру. Черновики не видны ученикам.</p>
         </div>}
-        {rows.map(row=><article key={row.course.id} className="card" style={{...card,borderTop:`3px solid ${/^#[\da-f]{6}$/i.test(row.course.accent)?row.course.accent:'var(--accent)'}`}}>
+        {rows.map(row=><article key={row.course.id} className="card studio-course-row" style={{...card}}>
           <div style={{...field,justifyContent:'space-between'}}>
-            <h3 style={{fontSize:17,margin:0,overflowWrap:'anywhere'}}>{row.course.title.trim()||'Без названия'}</h3>
+            <h3>{row.course.title.trim()||'Без названия'}</h3>
             <span className="badge badge-info">{publication(row)}</span>
           </div>
-          <div style={{...field,fontSize:12.5,color:'var(--text-secondary)'}}><Layers size={14}/> {row.course.modules.length} модулей · {countCourseSteps(row.course)} шагов <span className="badge">{row.source==='local'?'Локальный черновик':row.source==='server'?'На сервере':'Локально, прежняя версия'}</span></div>
-          <div style={field}>
+          {row.course.description&&<p className="studio-course-description">{row.course.description}</p>}
+          <div style={{...field,fontSize:12.5,color:'var(--text-secondary)'}}><Layers size={14}/> Модулей: {row.course.modules.length} · шагов: {countCourseSteps(row.course)} <span className="badge">{row.source==='local'?'Локальный черновик':row.source==='server'?'На сервере':'Локально, прежняя версия'}</span></div>
+          <div className="studio-course-actions">
             <button type="button" data-testid="studio-edit" aria-label={`Редактировать ${row.course.title||'Без названия'}`} className="btn btn-primary btn-sm" disabled={studio.busy} onClick={()=>studio.openRow(row)}>Редактировать</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={countCourseSteps(row.course)===0||studio.busy} onClick={()=>{if(studio.openRow(row))onPreview(row.course);}}><Eye size={14}/> Предпросмотр</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={countCourseSteps(row.course)===0||studio.busy} onClick={()=>onLearnLocally(row.course)}><BookOpen size={14}/> Пройти для себя</button>

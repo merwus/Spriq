@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import './languages/languageWorkspace.css';
 import {
   Eye,
   EyeOff,
@@ -30,7 +31,7 @@ export function EnglishDialoguesLab({
   onSpeakingReward,
   onToast,
 }: EnglishDialoguesLabProps) {
-  const [selectedId, setSelectedId] = useState(dialogues[0].id);
+  const [selectedId, setSelectedId] = useState(dialogues[0]?.id ?? '');
   const [hideEnglish, setHideEnglish] = useState(false);
   const [hideRu, setHideRu] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -50,6 +51,8 @@ export function EnglishDialoguesLab({
       stopRecRef.current?.();
     };
   }, []);
+
+  if(!dialogue)return <div className="lang-empty">На этой ступени нет диалогов.</div>;
 
   function playLine(idx: number) {
     stopSeqRef.current = true;
@@ -122,14 +125,14 @@ export function EnglishDialoguesLab({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Выбор диалога по уровню CEFR */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <div className="lang-lab">
+      <div className="lang-section-intro"><h2>Диалоги и речь</h2><p>Выберите ситуацию. Сначала послушайте реплики, затем скройте перевод и повторите их сами.</p></div>
+      <div className="lang-index" role="group" aria-label="Выбор диалога">
         {dialogues.map((d) => (
           <button
             key={d.id}
             type="button"
-            className={`btn btn-sm ${d.id === dialogue.id ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm ${d.id === dialogue.id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={d.id===dialogue.id}
             onClick={() => {
               stopSeqRef.current = true;
               stopEnglishSpeech();
@@ -145,12 +148,12 @@ export function EnglishDialoguesLab({
       </div>
 
       {/* Карточка диалога */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="card lang-content-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <span className="badge badge-accent mono">{dialogue.cefr}</span>
-              <strong style={{ fontSize: 19 }}>{dialogue.title}</strong>
+              <span className="badge lang-level mono">{dialogue.cefr}</span>
+              <h3 style={{margin:0}}>{dialogue.title}</h3>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{dialogue.situation}</div>
           </div>
@@ -160,19 +163,19 @@ export function EnglishDialoguesLab({
               {playingLineIdx !== null ? <Square size={13} /> : <Play size={13} fill="currentColor" />}
               {playingLineIdx !== null ? 'Остановить' : 'Весь диалог'}
             </button>
-            <button type="button" className={`btn btn-sm ${slow ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setSlow((s) => !s)}>
+            <button type="button" className={`btn btn-sm ${slow ? 'btn-primary' : 'btn-secondary'}`} aria-label="Медленный темп озвучки" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>
               {slow ? '0.72×' : '1.0×'}
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideEnglish((h) => !h)}>
+            <button type="button" className="btn btn-secondary btn-sm" aria-label={hideEnglish?'Показать английский текст':'Скрыть английский текст'} aria-pressed={hideEnglish} onClick={() => setHideEnglish((h) => !h)}>
               {hideEnglish ? <Eye size={13} /> : <EyeOff size={13} />} EN
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideRu((h) => !h)}>
+            <button type="button" className="btn btn-secondary btn-sm" aria-label={hideRu?'Показать перевод':'Скрыть перевод'} aria-pressed={hideRu} onClick={() => setHideRu((h) => !h)}>
               {hideRu ? <Eye size={13} /> : <EyeOff size={13} />} RU
             </button>
           </div>
         </div>
 
-        <div className="card-subtle" style={{ fontSize: 12.5, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="card-subtle lang-glossary">
           <strong>Ключевые обороты:</strong>
           {dialogue.keyPhrases.map((kp) => (
             <span key={kp.en} className="badge">{kp.en} — {kp.ru}</span>
@@ -180,7 +183,7 @@ export function EnglishDialoguesLab({
         </div>
 
         {/* Реплики */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="lang-dialogue-list">
           {dialogue.lines.map((line, idx) => {
             const active = playingLineIdx === idx;
             const recActive = listeningLineIdx === idx;
@@ -195,7 +198,7 @@ export function EnglishDialoguesLab({
                 }}
               >
                 <div
-                  className="card-subtle"
+                  className="card-subtle lang-dialogue-turn" data-speaker={line.speaker} data-active={active}
                   style={{
                     width: '100%',
                     maxWidth: 620,
@@ -207,8 +210,8 @@ export function EnglishDialoguesLab({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="badge mono" style={{ fontSize: 10.5 }}>{line.name}</span>
-                    <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                    <span className="lang-role">{line.name}</span>
+                    <div className="lang-control-row">
                       {score !== undefined && (
                         <span className={`badge mono ${score >= 60 ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: 10.5 }}>
                           {score}%
@@ -228,7 +231,7 @@ export function EnglishDialoguesLab({
                       </button>
                     </div>
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>
+                  <div className="lang-reply" lang={hideEnglish?'ru':'en'}>
                     {hideEnglish ? '• • • (нажмите «EN», чтобы открыть текст)' : line.en}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>

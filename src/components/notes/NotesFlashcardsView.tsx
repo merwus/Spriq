@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useVisibleNow } from '../useVisibleNow';
 import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   exportCardsToTsv,
@@ -21,11 +22,7 @@ export function NotesFlashcardsView({
   onToast,
 }: NotesFlashcardsViewProps) {
   const [session, setSession] = useState<string[] | null>(null);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const [now] = useVisibleNow();
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [frontInput, setFrontInput] = useState('');
@@ -79,7 +76,7 @@ export function NotesFlashcardsView({
 
   if (session && currentCard) {
     return (
-      <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="tools-flashcard-session" style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSession(null); setFlipped(false); }}>
             ← К списку карточек
@@ -92,7 +89,7 @@ export function NotesFlashcardsView({
         <button
           type="button"
           aria-pressed={flipped}
-          className="card"
+          className="card tools-flashcard-face"
           style={{
             minHeight: 240,
             padding: '28px 24px',
@@ -123,7 +120,7 @@ export function NotesFlashcardsView({
         </button>
 
         {flipped ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+          <div className="tools-flashcard-grades" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
             {([['1 · Снова', 1], ['2 · Трудно', 2], ['3 · Хорошо', 3], ['4 · Легко', 4]] as const).map(([lbl, q]) => (
               <button
                 key={lbl}
@@ -175,15 +172,16 @@ export function NotesFlashcardsView({
 
       {/* Ручное добавление карточки */}
       <div className="card-subtle" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input className="input" style={{ flex: '1 1 200px' }} value={frontInput} onChange={(e) => setFrontInput(e.target.value)} placeholder="Вопрос / термин…" />
-        <input className="input" style={{ flex: '1 1 220px' }} value={backInput} onChange={(e) => setBackInput(e.target.value)} placeholder="Ответ / формула…" />
+        <input className="input" style={{ flex: '1 1 200px' }} aria-label="Вопрос или термин новой карточки" value={frontInput} onChange={(e) => setFrontInput(e.target.value)} placeholder="Вопрос / термин…" />
+        <input className="input" style={{ flex: '1 1 220px' }} aria-label="Ответ или формула новой карточки" value={backInput} onChange={(e) => setBackInput(e.target.value)} placeholder="Ответ / формула…" />
         <button type="button" className="btn btn-secondary btn-sm" disabled={!frontInput.trim() || !backInput.trim()} onClick={handleAddManual}>
           <Plus size={14} /> Добавить
         </button>
       </div>
 
       {/* Список карточек */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
+      <div className="tools-flashcard-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
+        {cards.length === 0 && <div className="card tools-empty"><strong>Пока нет карточек</strong><span>Создайте их из конспекта или добавьте вопрос и ответ выше.</span></div>}
         {cards.map((c) => (
           <div key={c.id} className="card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>

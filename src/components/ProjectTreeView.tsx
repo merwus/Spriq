@@ -47,13 +47,13 @@ export function ProjectTreeView({
       return (
         <div key={node.path}>
           <div
-            className="mono"
+            className="mono project-folder"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 6,
               padding: '4px 8px',
-              paddingLeft: 8 + depth * 16,
+              paddingLeft: 8 + Math.min(depth,5) * 12,
               fontSize: 12.5,
               fontWeight: 600,
               color: 'var(--text)',
@@ -79,16 +79,16 @@ export function ProjectTreeView({
         role={topic && onSelectTopic ? 'button' : undefined}
         tabIndex={topic && onSelectTopic ? 0 : undefined}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && topic && onSelectTopic) onSelectTopic(topic.id);
+          if ((e.key === 'Enter' || e.key === ' ') && topic && onSelectTopic) {e.preventDefault();onSelectTopic(topic.id);}
         }}
-        className="mono"
+        className="mono project-file-row" aria-label={topic?`${node.name}, этап ${(node.topicIndex ?? 0) + 1}${isSolved?', готово':''}`:undefined} title={node.path}
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
           padding: '4px 8px',
-          paddingLeft: 8 + depth * 16,
+          paddingLeft: 8 + Math.min(depth,5) * 12,
           fontSize: 12.5,
           borderRadius: 6,
           cursor: topic && onSelectTopic ? 'pointer' : 'default',
@@ -96,20 +96,20 @@ export function ProjectTreeView({
             ? isSolved
               ? 'var(--success)'
               : addon
-                ? addon.color
+                ? 'var(--text)'
                 : 'var(--text)'
             : 'var(--text-muted)',
           background: isSolved
             ? 'var(--success-soft)'
             : addon
-              ? addon.softBg
+              ? 'var(--surface-subtle)'
               : 'transparent',
           borderLeft: addon ? `3px solid ${addon.color}` : '3px solid transparent',
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <FileIcon fileType={node.fileType} accentColor={addon?.color} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
             {node.name}
           </span>
         </span>
@@ -121,9 +121,9 @@ export function ProjectTreeView({
                 borderRadius: 999,
                 fontSize: 9.5,
                 fontWeight: 700,
-                background: addon.softBg,
+                background: 'var(--surface-subtle)',
                 border: `1px solid ${addon.border}`,
-                color: addon.color,
+                color: 'var(--text)',
               }}
             >
               {addon.name}
@@ -151,7 +151,7 @@ export function ProjectTreeView({
 
   return (
     <div
-      className="card-subtle"
+      className="card-subtle project-tree"
       style={{
         padding: '10px 8px',
         maxHeight: 360,

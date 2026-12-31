@@ -349,10 +349,10 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   const botMaterialDiff = -playerMaterialDiff;
 
   return (
-    <div className="game-split-layout">
+    <div className="game-split-layout tools-game chess-game">
       {/* Доска */}
       <div
-        className="card"
+        className="card game-board-card"
         style={{
           padding: 16,
           display: 'flex',
@@ -386,7 +386,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         </div>
 
         {/* Рамка с идеальными квадратами 8×8 */}
-        <div
+        <div className="game-board-frame"
           style={{
             position: 'relative',
             padding: 8,
@@ -613,7 +613,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
       </div>
 
       {/* Боковая панель партии */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="card game-controls-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <span className={`badge ${game.isCheck() ? 'badge-warning' : game.isCheckmate() ? 'badge-success' : 'badge-accent'}`} style={{ gap: 6 }}>
             {statusText}

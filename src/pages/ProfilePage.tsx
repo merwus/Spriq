@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { useRef, useState } from 'react';
 import {
   BookmarkX,
@@ -107,9 +108,10 @@ export function ProfilePage({
   }
 
   return (
-    <div style={{ maxWidth: 880 }}>
+    <div className="tools-page profile-page" style={{ maxWidth: 880 }}>
       <div className="page-header">
         <div>
+          <span className="tools-eyebrow">Личное пространство</span>
           <h1 className="page-title">Профиль и настройки</h1>
           <p className="page-subtitle">
             Аккаунт и синхронизация с БД, раздельные счётчики успехов, резервное копирование и
@@ -119,9 +121,9 @@ export function ProfilePage({
       </div>
 
       {/* Аккаунт (авторизация / регистрация) и профиль */}
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card profile-identity" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 260 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
             <div
               style={{
                 width: 56,
@@ -139,7 +141,7 @@ export function ProfilePage({
             >
               {initials}
             </div>
-            <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span className={`badge ${authUser ? 'badge-success' : 'badge-info'}`}>
                   {authUser ? `Вход: ${authUser.email}` : 'Локальный режим (без входа)'}
@@ -162,10 +164,12 @@ export function ProfilePage({
                     key={c}
                     type="button"
                     onClick={() => onUpdateIdentity(data.username, c)}
-                    aria-label={c}
+                    className="profile-color-swatch"
+                    aria-label={'Цвет аватара: '+c}
+                    aria-pressed={data.avatarColor === c}
                     style={{
-                      width: 22,
-                      height: 22,
+                      width: 36,
+                      height: 36,
                       borderRadius: '50%',
                       background: c,
                       border: data.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
@@ -209,7 +213,7 @@ export function ProfilePage({
 
       {/* Раздельная сводная статистика */}
       <h2 className="section-title">Раздельная статистика</h2>
-      <div className="grid-3" style={{ gap: 12, marginBottom: 20 }}>
+      <div className="grid-3 profile-stat-grid" style={{ gap: 12, marginBottom: 20 }}>
         <div className="card">
           <div className="stat-value">{data.egeSolved > 0 ? `${egeAcc}%` : '—'}</div>
           <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
@@ -255,7 +259,7 @@ export function ProfilePage({
       </div>
 
       {/* Резервное копирование и полный сброс */}
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card profile-backup" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <strong style={{ fontSize: 15 }}>Резервная копия и сброс данных</strong>
@@ -295,9 +299,9 @@ export function ProfilePage({
       </div>
 
       {/* Дата защиты и планировщик SM-2 */}
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card profile-date" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 240 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
               <CalendarClock size={18} color="var(--accent)" />
               Дата защиты и интервальное повторение (SM-2)
@@ -309,6 +313,7 @@ export function ProfilePage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <input
               type="date"
+              aria-label="Дата защиты или экзамена"
               className="input"
               style={{ width: 170 }}
               value={data.defenseDate ?? ''}

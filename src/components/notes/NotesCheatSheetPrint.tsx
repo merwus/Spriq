@@ -80,7 +80,7 @@ export function NotesCheatSheetPrint({ notes, cards }: NotesCheatSheetPrintProps
                 key={n.id}
                 type="button"
                 className={`btn btn-sm ${on ? 'btn-ink' : 'btn-secondary'}`}
-                onClick={() => toggleNote(n.id)}
+                aria-pressed={on} onClick={() => toggleNote(n.id)}
               >
                 {on ? '✓ ' : ''}{n.title}
               </button>

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarClock, Flame, Play } from 'lucide-react';
-import { BrandMark } from '../components/BrandMark';
+import { ArrowRight, BookOpen, CalendarClock, Calculator, Clock3, Flame, FolderKanban, Play, Sparkles, Target } from 'lucide-react';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
@@ -26,7 +25,13 @@ const CAT_LABELS: Record<ActivityCategory, string> = {
   games: 'Мини-игры',
 };
 
-const WEEKDAY_LABELS = ['Пн', '', 'Ср', '', 'Пт', '', ''];
+const WEEKDAY_LABELS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const QUICK_LINKS: Array<{route:RouteId;title:string;description:string;icon:typeof BookOpen}> = [
+  {route:'learning',title:'Обучение',description:'Экзамены, код и языки',icon:BookOpen},
+  {route:'study_assistant',title:'Помощник в учёбе',description:'Конспекты, защита, интервью',icon:Sparkles},
+  {route:'spriki',title:'Сприки',description:'Математика, логика, игры',icon:Calculator},
+  {route:'custom_courses',title:'Свои программы',description:'Курсы и студия автора',icon:FolderKanban},
+];
 
 export function OverviewPage({
   data,
@@ -39,7 +44,12 @@ export function OverviewPage({
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
+  useEffect(()=>{
+    let timer:number|undefined;
+    const refresh=()=>{if(timer!==undefined)window.clearInterval(timer);timer=undefined;if(!document.hidden){setNow(Date.now());timer=window.setInterval(()=>setNow(Date.now()),60_000);}};
+    refresh();document.addEventListener('visibilitychange',refresh);
+    return()=>{document.removeEventListener('visibilitychange',refresh);if(timer!==undefined)window.clearInterval(timer);};
+  },[]);
   const today = todayKey(new Date(now));
   const [focusedDay, setFocusedDay] = useState(today);
   const todayActions = data.activityByDay[today] ?? 0;
@@ -89,241 +99,111 @@ export function OverviewPage({
     : null;
   const selectedBreakdown = selectedDayKey ? data.activityDetailsByDay[selectedDayKey] : undefined;
 
-  function cellColor(count: number): string {
-    if (count === 0) return 'var(--surface-subtle)';
-    if (count <= 2) return 'rgba(15, 118, 110, 0.30)';
-    if (count <= 5) return 'rgba(15, 118, 110, 0.62)';
-    return 'var(--accent)';
+  function activityLevel(count: number): number {
+    return count===0?0:count<=2?1:count<=5?2:3;
   }
+  const formattedDate=new Date(now).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toLocaleUpperCase('ru-RU'));
+  const firstDay=weeks[0]?.[0]?.key??today;
+  const name=data.username?.trim();
+  const greeting=name&&name.toLocaleLowerCase()!=='студент'?`Привет, ${name}!`:'Ваш учебный день';
+
 
   return (
-    <div
-      style={{
-        maxWidth: 780,
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 18,
-        paddingTop: 8,
-        paddingBottom: 8,
-      }}
-    >
-      {/* Минималистичный Hero с акцентом на логотип и название Spriq */}
-      <section style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-          <BrandMark size={48} />
-          <h1
-            style={{
-              fontSize: 'clamp(36px, 8vw, 48px)',
-              fontWeight: 800,
-              letterSpacing: '-0.045em',
-              lineHeight: 1,
-              margin: 0,
-            }}
-          >
-            Spriq
-          </h1>
+    <div className="overview-workspace">
+      <header className="overview-heading">
+        <div>
+          <div className="eyebrow"><span className="status-dot" /> Личное пространство</div>
+          <h1>{greeting}</h1>
+          <p>Один осмысленный шаг сегодня — ещё один уровень завтра.</p>
         </div>
-
-        <p
-          style={{
-            margin: 0,
-            fontSize: 15,
-            color: 'var(--text-secondary)',
-            maxWidth: 460,
-            lineHeight: 1.48,
-          }}
-        >
-          Спокойное пространство для системного обучения, практики кода и уверенной защиты проектов.
-        </p>
-
-        <div className="overview-metrics" aria-label="Учебная активность"><div><strong>{todayActions}</strong><span>Сегодня</span></div><div><strong>{recentActions}</strong><span>За 7 дней</span></div><div><strong>{dueReviews}</strong><span>К повторению</span></div></div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 2 }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-lg"
-            onClick={() => onResumeLearning(lastSpot)}
-            style={{
-              width: 'min(100%, 300px)',
-              padding: '13px 26px',
-              fontSize: 15.5,
-              fontWeight: 700,
-              borderRadius: 'var(--radius-md)',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            <Play size={18} fill="currentColor" />
-            {lastSpot ? 'Продолжить обучение' : 'Начать обучение'}
-          </button>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            {lastSpot
-              ? `Вы остановились: ${lastSpot.label} — ${lastSpot.subtitle}`
-              : 'Выберите экзамен, программирование или иностранный язык. Spriq сохранит место, на котором вы остановитесь.'}
-          </div>
-
-          {dueReviews > 0 && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onNavigate('profile')}
-              style={{ color: 'var(--warning)', fontSize: 12.5 }}
-            >
-              <CalendarClock size={14} /> К повторению сегодня (SM-2): {dueReviews}
+        <div className="overview-date"><CalendarClock size={17} aria-hidden="true"/><span>{formattedDate}</span></div>
+      </header>
+      <div className="overview-dashboard">
+        <section className="overview-hero" aria-label="Продолжение обучения">
+          <div className="overview-hero-decoration" aria-hidden="true"><div/><div/><div/></div>
+          <div className="overview-hero-content">
+            <div className="overview-hero-kicker"><span className="overview-hero-icon"><BookOpen size={19}/></span>{lastSpot?'Последнее занятие':'Начало маршрута'}</div>
+            <h2>{lastSpot?.label || 'Продолжайте в своём темпе'}</h2>
+            <p>{lastSpot?.subtitle || 'Выберите направление: экзамены, программирование или иностранный язык. Мы сохраним ваше место в маршруте.'}</p>
+            <button type="button" className="btn overview-continue" onClick={()=>onResumeLearning(lastSpot)}>
+              <Play size={16} fill="currentColor" aria-hidden="true"/>{lastSpot?'Продолжить обучение':'Начать обучение'}<ArrowRight size={17} aria-hidden="true"/>
             </button>
-          )}
-        </div>
-      </section>
-
-      {/* Интерактивная сетка посещаемости и успехов (как на GitHub) */}
-      <section className="card" style={{ padding: '20px 22px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            flexWrap: 'wrap',
-            marginBottom: 14,
-          }}
-        >
-          <div>
-            <strong style={{ fontSize: 14.5 }}>Посещаемость и успехи</strong>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              За 20 недель: {totalActionsInWindow} • выберите день для подробностей
-            </div>
           </div>
-          <span className="badge badge-warning tabular">
-            <Flame size={12} /> Серия: {streak} дн.
-          </span>
-        </div>
+        </section>
 
-        <div ref={calendarRef} style={{ overflowX: 'auto', paddingBottom: 4 }} aria-label="Календарь активности; стрелки перемещают между днями" onKeyDown={(e) => {
-          const offsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
-          const offset = offsets[e.key];
-          if (offset === undefined) return;
-          const cells = [...(calendarRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-          const index = cells.indexOf(e.target as HTMLButtonElement);
-          if (index >= 0) { e.preventDefault(); cells[Math.max(0, Math.min(cells.length - 1, index + offset))]?.focus(); }
-        }}>
-          <div style={{ width: 'max-content', margin: '0 auto' }}>
-            {/* Подписи месяцев */}
-            <div style={{ display: 'flex', gap: 4, marginLeft: 24, marginBottom: 4, fontSize: 10, color: 'var(--text-muted)' }}>
-              {monthLabels.map((m, idx) => (
-                <div key={idx} style={{ width: 14, overflow: 'visible', whiteSpace: 'nowrap' }}>
-                  {m}
-                </div>
-              ))}
-            </div>
+        <section className="card overview-rhythm" aria-labelledby="overview-rhythm-title">
+          <div className="overview-panel-heading">
+            <div><div className="eyebrow">В вашем темпе</div><h2 id="overview-rhythm-title">Учебный ритм</h2></div>
+            <Flame size={25} className="overview-flame" aria-hidden="true"/>
+          </div>
+          <div className="overview-streak"><strong>{streak}</strong><span>дн.</span><span className="overview-streak-caption">{streak>0?'Текущая серия занятий':'Начните свою серию'}</span></div>
+          <div className="overview-metrics" aria-label="Учебная активность">
+            <div><strong>{todayActions}</strong><span>Сегодня</span></div>
+            <div><strong>{recentActions}</strong><span>За 7 дней</span></div>
+            <div><strong>{dueReviews}</strong><span>К повторению</span></div>
+          </div>
+          {dueReviews>0?<button type="button" className="overview-review-link" onClick={()=>onNavigate('profile')}><Clock3 size={16}/>Повторить сложные вопросы <ArrowRight size={14}/></button>:<p className="overview-rhythm-note"><Target size={15}/> {todayActions>0?'Сегодня уже есть прогресс.':'Первая задача — хороший старт.'}</p>}
+        </section>
 
-            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-              {/* Подписи дней недели */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 9.5, color: 'var(--text-muted)', width: 18 }}>
-                {WEEKDAY_LABELS.map((wd, i) => (
-                  <div key={i} style={{ height: 14, lineHeight: '14px' }}>{wd}</div>
-                ))}
+        <section className="card overview-activity" aria-labelledby="overview-activity-title">
+          <div className="overview-panel-heading">
+            <div><div className="eyebrow">Последние 20 недель</div><h2 id="overview-activity-title">Активность</h2><p>{totalActionsInWindow} учебных действий · выберите день для подробностей</p></div>
+            <label className="overview-activity-note"><CalendarClock size={15}/><span className="sr-only">Выберите дату активности</span><input aria-label="Выберите дату активности" type="date" min={firstDay} max={today} value={selectedDayKey??today} onChange={event=>{const day=event.target.value;if(day>=firstDay&&day<=today){setSelectedDayKey(day);setFocusedDay(day);}}}/></label>
+          </div>
+          <div ref={calendarRef} className="overview-calendar-scroll" aria-label="Календарь активности; стрелки перемещают между днями" onKeyDown={e=>{
+            const offsets:Record<string,number>={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1};
+            const offset=offsets[e.key];
+            if(offset===undefined)return;
+            const cells=[...(calendarRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[])];
+            const index=cells.indexOf(e.target as HTMLButtonElement);
+            if(index>=0){e.preventDefault();cells[Math.max(0,Math.min(cells.length-1,index+offset))]?.focus();}
+          }}>
+            <div className="overview-calendar">
+              <div className="overview-month-labels" aria-hidden="true">
+                <span/>
+                {monthLabels.map((month,index)=><span key={index}>{month}</span>)}
               </div>
-
-              <div style={{ display: 'flex', gap: 4 }}>
-                {weeks.map((col, wIdx) => (
-                  <div key={wIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {col.map((cell) => {
-                      const active = selectedDayKey === cell.key;
-                      return (
-                        <button
-                          key={cell.key}
-                          type="button"
-                          onClick={() => setSelectedDayKey((prev) => (prev === cell.key ? null : cell.key))}
-                          title={`${cell.label}: ${cell.count}`}
-                          aria-label={`${cell.label}: ${cell.count}`}
-                          disabled={cell.key > today}
-                          tabIndex={cell.key === focusedDay ? 0 : -1}
-                          onFocus={() => setFocusedDay(cell.key)}
-                          aria-current={cell.key === today ? 'date' : undefined}
-                          aria-pressed={active}
-                          style={{
-                            width: 14,
-                            height: 14,
-                            padding: 0,
-                            borderRadius: 3,
-                            background: cellColor(cell.count),
-                            border: active || cell.key === today ? '2px solid var(--accent)' : '1px solid var(--border)',
-                            cursor: 'pointer',
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
+              <div className="overview-calendar-grid">
+                <div className="overview-weekdays" aria-hidden="true">{WEEKDAY_LABELS.map(day=><span key={day}>{day}</span>)}</div>
+                {weeks.map((col,wIdx)=><div className="overview-week" key={wIdx}>{col.map(cell=><button
+                  key={cell.key}
+                  type="button"
+                  className={`overview-day level-${activityLevel(cell.count)}`}
+                  data-activity-level={activityLevel(cell.count)}
+                  disabled={cell.key>today}
+                  title={`${cell.label}: ${cell.count} учебных действий`}
+                  aria-label={`${cell.label}: ${cell.count} учебных действий`}
+                  aria-current={cell.key===today?'date':undefined}
+                  aria-pressed={selectedDayKey===cell.key}
+                  tabIndex={cell.key===focusedDay?0:-1}
+                  onFocus={()=>setFocusedDay(cell.key)}
+                  onClick={()=>setSelectedDayKey(prev=>prev===cell.key?null:cell.key)}
+                />)}</div>)}
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Расшифровка выбранного дня */}
-        {selectedCell && (
-          <div className="card-subtle" style={{ marginTop: 12, fontSize: 12.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div>
-              <strong>{selectedCell.label}</strong> — учебных действий: {selectedCell.count}
-              {selectedBreakdown && Object.keys(selectedBreakdown).length > 0 && (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                  {(Object.entries(selectedBreakdown) as Array<[ActivityCategory, number]>).map(([k, v]) => (
-                    <span key={k} className="badge badge-accent tabular">
-                      {CAT_LABELS[k] ?? k}: {v}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedDayKey(null)}>
-              Скрыть
-            </button>
+          <div className="overview-calendar-footer">
+            <span className="overview-scroll-hint">Прокрутите календарь для истории</span>
+            <div className="overview-legend" aria-label="Интенсивность: от нуля до шести и более действий"><span>Меньше</span>{[0,1,2,3].map(n=><span key={n} className={`overview-legend-swatch level-${n}`}/>)}<span>Больше</span></div>
           </div>
-        )}
+          {selectedCell&&<div className="overview-day-detail" role="status">
+            <div><strong>{selectedCell.label}</strong><p>Учебных действий: {selectedCell.count}</p>
+              {selectedBreakdown&&Object.keys(selectedBreakdown).length>0&&<div className="overview-detail-badges">{(Object.entries(selectedBreakdown) as Array<[ActivityCategory,number]>).map(([k,v])=><span key={k} className="badge badge-accent tabular">{CAT_LABELS[k]??k}: {v}</span>)}</div>}
+            </div><button type="button" className="btn btn-ghost btn-sm" onClick={()=>setSelectedDayKey(null)}>Скрыть</button>
+          </div>}
+        </section>
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 5,
-            marginTop: 10,
-            fontSize: 11,
-            color: 'var(--text-muted)',
-          }}
-        >
-          <span>Меньше</span>
-          {[0, 1, 4, 8].map((n) => (
-            <span
-              key={n}
-              style={{
-                width: 11,
-                height: 11,
-                borderRadius: 2,
-                background: cellColor(n),
-                border: '1px solid var(--border)',
-                display: 'inline-block',
-              }}
-            />
-          ))}
-          <span>Больше</span>
-        </div>
-      </section>
-
-      <section aria-label="Быстрый доступ" className="overview-links">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('learning')}>
-          <span><strong>Обучение</strong><small>Экзамены, код и языки</small></span><ArrowRight size={16} />
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('study_assistant')}>
-          <span><strong>Помощник в учёбе</strong><small>Защита, конспекты и интервью</small></span><ArrowRight size={16} />
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('spriki')}>
-          <span><strong>Сприки и мини-игры</strong><small>Математика, логика и практика</small></span><ArrowRight size={16} />
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate('custom_courses')}>
-          <span><strong>Свои программы</strong><small>Создайте учебный маршрут</small></span><ArrowRight size={16} />
-        </button>
-      </section>
+        <section className="card overview-quick" aria-labelledby="overview-quick-title">
+          <div className="overview-panel-heading"><div><div className="eyebrow">Ваши направления</div><h2 id="overview-quick-title">Быстрый доступ</h2></div></div>
+          <div className="overview-links">
+            {QUICK_LINKS.map(({route,title,description,icon:Icon})=><button key={route} type="button" className="overview-link" onClick={()=>onNavigate(route)}>
+              <span className="overview-link-icon"><Icon size={20} aria-hidden="true"/></span>
+              <span className="overview-link-text"><strong>{title}</strong><small>{description}</small></span><ArrowRight size={17} aria-hidden="true"/>
+            </button>)}
+          </div>
+        </section>
+      </div>
+      <footer className="overview-footer"><span>SPRIQ</span><span>Учитесь регулярно. Отдыхайте вовремя.</span></footer>
     </div>
   );
 }

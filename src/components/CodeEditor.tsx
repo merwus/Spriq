@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { bracketMatching, indentOnInput } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { color as oneDarkColors, oneDarkHighlightStyle, oneDarkTheme } from '@codemirror/theme-one-dark';
+const accessibleDarkHighlight = HighlightStyle.define(oneDarkHighlightStyle.specs.map(spec=>spec.color===oneDarkColors.stone?{...spec,color:'#a2b3bf'}:spec));
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 
 interface CodeEditorProps {
@@ -78,17 +79,19 @@ export function CodeEditor({
       doc: valueRef.current,
       extensions: [
         lineNumbers(),
+        EditorView.contentAttributes.of({ 'aria-label': 'Редактор кода', 'aria-multiline': 'true', 'aria-description': 'Esc, затем Tab для перехода к следующим элементам.' }),
         history(),
         bracketMatching(),
         indentOnInput(),
         langCompartmentRef.current.of([]),
-        oneDark,
+        oneDarkTheme,
+        syntaxHighlighting(accessibleDarkHighlight),
         runShortcut,
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         EditorView.theme({
           '&': {
-            fontSize: '13.5px',
-            backgroundColor: '#111315',
+            fontSize: '14px',
+            backgroundColor: '#131b20',
             minHeight: `${minHeight}px`,
           },
           '.cm-scroller': {
@@ -96,8 +99,9 @@ export function CodeEditor({
             lineHeight: '1.6',
           },
           '.cm-gutters': {
-            backgroundColor: '#15181e',
-            borderRight: '1px solid #262b33',
+            backgroundColor: '#1b262d',
+            color: '#aabac2',
+            borderRight: '1px solid #324049',
           },
           '.cm-content': {
             padding: '10px 0',
@@ -147,5 +151,5 @@ export function CodeEditor({
     }
   }, [value]);
 
-  return <div ref={hostRef} />;
+  return <div className="learning-code-editor"><div ref={hostRef} className="learning-code-editor-host"/><div className="code-editor-keyboard">{onRun?'Ctrl/⌘ + Enter — проверка · ':''}Esc, затем Tab — выход из редактора</div></div>;
 }

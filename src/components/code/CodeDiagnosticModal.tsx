@@ -5,6 +5,7 @@ import {
   PROG_DIAGNOSTICS,
 } from '../../data/programmingDiagnostics';
 import type { ProgLangId } from '../../data/programmingCurriculum';
+import { useDialogFocus } from '../useDialogFocus';
 
 interface CodeDiagnosticModalProps {
   langId: ProgLangId;
@@ -30,6 +31,7 @@ export function CodeDiagnosticModal({
     0,
   );
   const verdict = evaluateDiagnosticLevel(score, questions.length);
+  const panel = useDialogFocus(true,onClose);
 
   return (
     <div
@@ -49,7 +51,7 @@ export function CodeDiagnosticModal({
       onClick={onClose}
     >
       <div
-        className="card"
+        className="card code-diagnostic-panel" ref={panel} tabIndex={-1}
         style={{ width: '100%', maxWidth: 600, maxHeight: '90vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -89,7 +91,7 @@ export function CodeDiagnosticModal({
                   <button
                     key={oi}
                     type="button"
-                    className={`card card-interactive ${selected ? 'selected' : ''}`}
+                    className={`card card-interactive ${selected ? 'selected' : ''}`} aria-pressed={selected}
                     style={{
                       textAlign: 'left',
                       padding: '10px 14px',

@@ -30,3 +30,17 @@
 .cp-choice:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .cp-result:focus{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:480px){.cp-player .btn,.cp-choice{min-height:44px}}
+/* Match the quiet visual language of the author studio. */
+.cp-stack{gap:14px}
+.cp-preview,.cp-problem,.cp-model,.cp-result,.cp-status,.cp-resource,.cp-reveal{border-radius:var(--radius-md);padding:12px 14px;box-shadow:none}
+.cp-preview{background:var(--accent-soft);border-color:var(--accent-border)}
+.cp-model,.cp-result,.cp-resource{background:var(--surface-subtle)}
+.cp-status{background:var(--success-soft);border-color:var(--success-border);border-left:3px solid var(--success)}
+.cp-problem{background:var(--danger-soft);border-color:var(--danger-border);border-left:3px solid var(--danger)}
+.cp-field{border-radius:var(--radius-lg);padding:12px 14px;background:var(--surface)}
+.cp-choice{border-radius:var(--radius-sm);min-height:42px}
+.cp-choice:has(input:checked){background:var(--accent-soft);border-color:var(--accent-border)}
+.cp-field legend{font-size:14px;font-weight:650;line-height:1.5}
+.cp-draft,.cp-input{padding:10px 12px;border-radius:var(--radius-sm)}
+.cp-reveal summary:focus-visible,.cp-player .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:480px){.cp-preview,.cp-problem,.cp-model,.cp-result,.cp-status,.cp-resource,.cp-reveal,.cp-field{padding:10px}}

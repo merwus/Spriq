@@ -38,7 +38,7 @@ import { getAuthHeaders, type AuthUser } from '../services/authApi';
 import { linkedCourseId, copyCourseLink } from '../services/courseLinks';
 import { enforceCourseStdout } from '../services/courseCodeCheck';
 import { CourseCloudMap, type ServerDemandPayload } from '../components/CourseCloudMap';
-import { CoursesBuilderDemo } from '../components/SectionAmbientDemos';
+import '../components/courses/courseExperience.css';
 import {
   countCourseSteps,
   getAllCustomCourses,
@@ -573,11 +573,11 @@ export function CustomCoursesPage({
     const doneInCourse = flatSteps.filter((s) => doneSteps.includes(s.id)).length;
 
     return (
-      <div data-testid={isPreview?'course-player-preview':undefined} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {restrictedPlay&&<div className="card-subtle" role="status" style={{fontSize:13.5,lineHeight:1.55}}>
+      <div data-testid={isPreview?'course-player-preview':undefined} className="course-experience cp-workspace">
+        {restrictedPlay&&<div className="cp-preview-banner" role="status">
           {isPreview?<><Eye size={14} style={{verticalAlign:'text-bottom'}}/> Предпросмотр ученика · прогресс, оценки, комментарии и XP не сохраняются.</>:<><LockKeyhole size={14} style={{verticalAlign:'text-bottom'}}/> Приватное обучение · программа не опубликована в открытом каталоге.</>}
         </div>}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="cp-player-toolbar">
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -599,7 +599,7 @@ export function CustomCoursesPage({
                 </button>
               ))}
             </div>}
-            <span className="badge mono" style={{ borderColor: activeCourse.accent, color: activeCourse.accent }}>
+            <span className="badge badge-accent mono">
               {doneInCourse} / {total} шагов
             </span>
             {!restrictedPlay&&activeCourse.isServerBacked&&activeCourse.status==='published'&&activeCourse.visibility==='public'&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>void copyCourseLink(activeCourse.id,()=>onToast('Ссылка на открытую версию скопирована'))}><Link2 size={13}/> Копировать ссылку</button>}
@@ -613,30 +613,23 @@ export function CustomCoursesPage({
         {(() => {
           const coursePct = total > 0 ? Math.round((doneInCourse / total) * 100) : 0;
           return (
-            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <div
+            <div className="card cp-route-card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div role="progressbar" aria-valuenow={coursePct} aria-valuemin={0} aria-valuemax={100}
                 aria-label={`Прогресс: ${coursePct}%`}
-                style={{ height: 4, width: '100%', background: '#8b95a5' }}
+                className="course-progress-track"
               >
                 {coursePct > 0 && (
-                  <div style={{ height: '100%', width: `${coursePct}%`, background: activeCourse.accent, transition: 'width 260ms ease' }} />
+                  <div style={{ height: '100%', width: `${coursePct}%`, background: 'var(--accent)', transition: 'width 260ms ease' }} />
                 )}
               </div>
-              <div style={{ padding: '14px 16px' }}>
-                <div style={{ marginBottom: 10 }}>
-                  <strong style={{ fontSize: 17 }}>{activeCourse.title}</strong>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    {activeStep.moduleTitle} • автор @{activeCourse.author}
-                    {activeStep.moduleGoal ? ` • Цель: ${activeStep.moduleGoal}` : ''}
-                  </div>
-                  {activeCourse.description && (
-                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '8px 0 0' }}>
-                      {activeCourse.description}
-                    </p>
-                  )}
+              <div className="cp-route-body">
+                <div className="cp-route-heading">
+                  <div><span className="course-eyebrow">Учебный маршрут</span><strong>{activeCourse.title}</strong><small>Автор @{activeCourse.author} · модулей: {activeCourse.modules.length} · шагов: {total}</small></div>
+                  <span className="cp-route-percent mono">{coursePct}%</span>
                 </div>
-
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div className="cp-route-active"><BookOpen size={16}/><div><strong>{activeStep.moduleTitle}</strong>{activeStep.moduleGoal&&<small>Цель: {activeStep.moduleGoal}</small>}</div></div>
+                <details className="cp-route-details"><summary>О программе</summary><p>{activeCourse.description||'Описание не добавлено.'}</p></details>
+                <nav aria-label="Шаги программы" className="cp-route-steps">
             {flatSteps.map((s, idx) => {
               const isCurrent = s.id === activeStep.id;
               const isDone = doneSteps.includes(s.id);
@@ -645,36 +638,25 @@ export function CustomCoursesPage({
                   key={s.id}
                   type="button"
                   title={`${idx + 1}. ${s.title} (${STEP_TYPE_META[s.type].label})`}
+                  aria-label={`${idx + 1}. ${s.title}${isDone?', выполнено':''}`}
+                  aria-current={isCurrent?'step':undefined}
+                  className={`cp-route-step ${isCurrent?'is-current':isDone?'is-complete':''}`}
                   onClick={() => openStep(activeCourse, s)}
-                  style={{
-                    minWidth: 38,
-                    height: 34,
-                    padding: '0 10px',
-                    borderRadius: 8,
-                    border: `1.5px solid ${isCurrent ? activeCourse.accent : isDone ? 'var(--success-border)' : 'var(--border)'}`,
-                    background: isCurrent ? activeCourse.accent : isDone ? 'var(--success-soft)' : 'var(--surface-subtle)',
-                    color: isCurrent ? '#fff' : isDone ? 'var(--success)' : 'var(--text)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
+
                 >
                   <StepTypeIcon type={s.type} />
                   {idx + 1}
                 </button>
               );
             })}
-                </div>
+                </nav>
               </div>
             </div>
           );
         })()}
 
-        {/* Активный шаг (поддержка всех 9 форматов) */}
-        <div className="card" style={{ maxWidth: 940 }}>
+        {/* Активный учебный шаг */}
+        <div className="card cp-lesson-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <span className="badge mono">Шаг {stepIdx + 1} / {total}</span>
             <span className="badge badge-info" style={{ gap: 5 }}>
@@ -685,7 +667,7 @@ export function CustomCoursesPage({
             )}
           </div>
 
-          <h2 style={{ fontSize: 21, fontWeight: 700, margin: '0 0 10px' }}>{activeStep.title}</h2>
+          <h2 className="cp-lesson-title">{activeStep.title}</h2>
           {!isRichCourseStep(activeStep.type)&&<p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '0 0 16px', whiteSpace: 'pre-wrap', overflowWrap:'anywhere' }}>
             {activeStep.body}
           </p>}
@@ -695,8 +677,8 @@ export function CustomCoursesPage({
           {activeStep.type === 'theory' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {activeStep.keyPoints && activeStep.keyPoints.length > 0 && (
-                <div className="card-subtle" style={{ borderLeft: `3px solid ${activeCourse.accent}` }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: activeCourse.accent, marginBottom: 6 }}>
+                <div className="card-subtle" style={{ borderLeft: '3px solid var(--accent)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 6 }}>
                     Главные тезисы
                   </div>
                   <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7 }}>
@@ -740,6 +722,8 @@ export function CustomCoursesPage({
                   <button
                     key={oi}
                     type="button"
+                    className="cp-answer-choice"
+                    aria-pressed={picked}
                     onClick={() => {
                       setQuizChecked(false);
                       if (isMulti) {
@@ -754,7 +738,7 @@ export function CustomCoursesPage({
                       borderRadius: 'var(--radius-sm)',
                       fontSize: 14,
                       cursor: 'pointer',
-                      border: `1.5px solid ${quizChecked ? (isRight ? 'var(--success)' : picked ? 'var(--danger)' : 'var(--border)') : picked ? activeCourse.accent : 'var(--border)'}`,
+                      border: `1.5px solid ${quizChecked ? (isRight ? 'var(--success)' : picked ? 'var(--danger)' : 'var(--border)') : picked ? 'var(--accent)' : 'var(--border)'}`,
                       background: quizChecked ? (isRight ? 'var(--success-soft)' : picked ? 'var(--danger-soft)' : 'var(--surface)') : picked ? 'var(--accent-soft)' : 'var(--surface)',
                     }}
                   >
@@ -1228,16 +1212,17 @@ export function CustomCoursesPage({
         </div>
 
         {/* Комментарии относятся только к опубликованной версии; preview/локальные редакции не имеют запросов. */}
-        {!restrictedPlay&&<div className="card" style={{ maxWidth: 940 }}>
+        {!restrictedPlay&&<div className="card cp-comments-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5, marginBottom: 10 }}>
             <MessageSquare size={16} color="var(--accent)" /> Комментарии к шагу ({comments.length})
           </div>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <div className="cp-comment-input">
             <input
               className="input"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleAddComment()}
+              aria-label="Комментарий к шагу"
               placeholder="Поделитесь мыслью, вопросом или примером…"
             />
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleAddComment()}>
@@ -1271,8 +1256,8 @@ export function CustomCoursesPage({
     (selectedKeyword || selectedSubId ? 1 : 0);
 
   return (
-    <div>
-      <div className="courses-header">
+    <div className="course-experience">
+      <div className="courses-header course-page-header">
         <div className="courses-header-top">
           <h1 className="page-title" style={{ margin: 0 }}>
             <span className="courses-title-full">Пользовательские программы</span>
@@ -1309,9 +1294,7 @@ export function CustomCoursesPage({
             </button>
           </div>
         </div>
-        <p className="page-subtitle">
-          Обучающие программы сообщества и конструктор курсов.
-        </p>
+        <p className="page-subtitle">Выберите учебный маршрут или соберите программу для своих учеников.</p>
       </div>
 
       <input ref={importRef} data-testid="studio-import" type="file" accept=".json,application/json" hidden onChange={handleImportJson} />
@@ -1320,14 +1303,19 @@ export function CustomCoursesPage({
 
       {(tab === 'all' || tab === 'favorites' || tab === 'learning') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {tab === 'all' && <CoursesBuilderDemo />}
+          {tab === 'all' && <section className="course-catalog-intro">
+            <div className="course-intro-icon"><BookOpen size={24}/></div>
+            <div><span className="course-eyebrow">Библиотека знаний</span><h2>Найдите следующую тему</h2><p>Короткие шаги, теория, практика и собственные программы сообщества.</p></div>
+            <button type="button" className="btn btn-primary" onClick={()=>setTab('my')}>Создать программу <ArrowRight size={15}/></button>
+          </section>}
           {/* Компактная строка поиска + раскрываемые по кнопке фильтры */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: '1 1 220px' }}>
+          <div className="course-catalog-tools">
+            <div style={{ position: 'relative', flex: '1 1 220px',minWidth:0 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 className="input"
                 style={{ paddingLeft: 34 }}
+                aria-label="Поиск программ в каталоге"
                 placeholder="Поиск по названию, ключевым словам или автору…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -1481,7 +1469,7 @@ export function CustomCoursesPage({
               </div>
             </div>
           ) : (
-            <div className="grid-3" style={{ gap: 14 }}>
+            <div className="course-catalog-grid">
               {filteredCatalog.map((course) => {
                 const totalSteps = countCourseSteps(course);
                 const done = course.modules.flatMap((m) => m.steps).filter((s) => doneSteps.includes(s.id)).length;
@@ -1491,7 +1479,7 @@ export function CustomCoursesPage({
                 return (
                   <div
                     key={course.id}
-                    className="card"
+                    className="card course-catalog-card"
                     role="button"
                     tabIndex={0}
                     onClick={() => openCourse(course)}
@@ -1509,26 +1497,26 @@ export function CustomCoursesPage({
                       cursor: 'pointer',
                     }}
                   >
-                    {/* Верхняя кайма прогресса: чисто серая при 0%, заполняется цветом курса по мере прохождения */}
+                    {/* Нейтральная шкала прогресса, акцент — только у пройденных шагов. */}
                     <div
                       title={progressPct > 0 ? `Пройдено: ${progressPct}%` : 'Курс ещё не начат (0%)'}
-                      style={{ height: 4, width: '100%', background: '#8b95a5', flexShrink: 0 }}
+                      className="course-progress-track"
                     >
                       {progressPct > 0 && (
                         <div
                           style={{
                             height: '100%',
                             width: `${progressPct}%`,
-                            background: course.accent,
+                            background: 'var(--accent)',
                             transition: 'width 260ms ease',
                           }}
                         />
                       )}
                     </div>
 
-                    <div style={{ padding: '14px 16px 15px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                    <div className="course-catalog-card-body">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.3 }}>{course.title}</div>
+                        <div className="course-card-title">{course.title}</div>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
@@ -1544,18 +1532,25 @@ export function CustomCoursesPage({
                         </button>
                       </div>
 
-                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                        @{course.author}
-                      </div>
+                      <div className="course-card-byline">@{course.author} · {course.category}</div>
+                      <div className="course-card-description">{course.description||'Учебная программа сообщества.'}</div>
+                      <div className="course-card-meta"><span><Layers size={13}/> {course.modules.length} мод.</span><span>Шагов: {totalSteps}</span><span>{course.level}</span>{course.estimatedMinutes&&<span>{course.estimatedMinutes} мин</span>}</div>
 
                       {(course.keywords ?? []).length > 0 && (
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 2 }}>
+                        <div className="course-keywords">
                           {(course.keywords ?? []).slice(0, 5).map((kw) => {
                             const kwActive = selectedKeyword?.toLowerCase() === kw.toLowerCase();
                             return (
                               <button
                                 key={kw}
                                 type="button"
+                                aria-pressed={kwActive}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault(); e.stopPropagation();
+                                    handleSelectKeyword(kwActive ? null : kw);
+                                  }
+                                }}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleSelectKeyword(kwActive ? null : kw);
@@ -1577,6 +1572,7 @@ export function CustomCoursesPage({
                         </div>
                       )}
 
+                      <div className="course-card-footer"><span>{done>0?`${done} из ${totalSteps} шагов`:'Открыть программу'}</span><ArrowRight size={15}/></div>
                       {authUser&&course.authorUserId===authUser.id&&(
                         <button type="button" className="btn btn-ghost btn-sm" onClick={e=>{
                           e.stopPropagation();

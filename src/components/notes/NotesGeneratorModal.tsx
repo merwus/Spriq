@@ -186,6 +186,7 @@ export function NotesGeneratorModal({
   return (
     <div
       ref={panel}
+      className="tools-dialog tools-notes-dialog"
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
@@ -203,7 +204,7 @@ export function NotesGeneratorModal({
       onClick={busy ? undefined : onClose}
     >
       <div
-        className="card"
+        className="card tools-dialog-panel"
         style={{ width: '100%', maxWidth: 680, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -227,6 +228,7 @@ export function NotesGeneratorModal({
                 disabled={busy}
                 type="button"
                 className={`segmented-btn ${sourceKind === t.id ? 'active' : ''}`}
+                aria-pressed={sourceKind === t.id}
                 style={{ flex: '1 1 130px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
                 onClick={() => {
                   recRef.current?.stop(); recRef.current = null; setDictating(false);

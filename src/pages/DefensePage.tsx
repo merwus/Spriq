@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -217,10 +218,11 @@ export function DefensePage({
     : 0;
 
   return (
-    <div>
+    <div className="tools-page defense-page">
       <div className="page-header no-print" style={{ marginBottom: 14 }}>
         <div>
-          <h1 className="page-title" style={{ fontSize: 23 }}>Спринт-защита</h1>
+          <span className="tools-eyebrow">Подготовка к защите</span>
+          <h1 className="page-title">Спринт-защита</h1>
           <p className="page-subtitle" style={{ fontSize: 13 }}>
             Загрузите отчёт, курсовую или код — получите понятное «Объяснение» и тест-тренажёр «Защита».
           </p>
@@ -254,7 +256,7 @@ export function DefensePage({
 
       {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (только показ, без скролла на десктопе) */}
       {!analyzing && !result && (
-        <div className="defense-entry-grid">
+        <div className="defense-entry-grid tools-defense-grid">
           <DefenseBubbleDemo
             docName={docName}
             text={text}

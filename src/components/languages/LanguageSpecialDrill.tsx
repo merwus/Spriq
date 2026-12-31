@@ -2,153 +2,42 @@ import { useState } from 'react';
 import { CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import type { WorldSpecialDrillItem } from '../../data/languages/types';
 import { speakLangText } from '../../services/multiLangSpeech';
+import './languageWorkspace.css';
 
 interface LanguageSpecialDrillProps {
-  title: string;
-  description: string;
-  items: WorldSpecialDrillItem[];
-  accentCode: string;
-  accentColor: string;
-  showReading: boolean;
+  title:string;description:string;items:WorldSpecialDrillItem[];accentCode:string;accentColor:string;showReading:boolean;
 }
 
-export function LanguageSpecialDrill({
-  title,
-  description,
-  items,
-  accentCode,
-  accentColor,
-  showReading,
-}: LanguageSpecialDrillProps) {
-  const [idx, setIdx] = useState(0);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [doneCount, setDoneCount] = useState(0);
-
-  if (items.length === 0) return null;
-  const item = items[idx % items.length];
-
-  return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640, margin: '0 auto', width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-        <div>
-          <strong style={{ fontSize: 16 }}>{title}</strong>
-          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{description}</div>
-        </div>
-        <span className="badge mono tabular">
-          {doneCount > 0 ? `${score}/${doneCount}` : `${idx + 1}/${items.length}`}
-        </span>
-      </div>
-
-      <div
-        className="card-subtle"
-        style={{ textAlign: 'center', padding: '24px 18px', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}
-      >
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.prompt}</div>
-        <div style={{ fontSize: 30, fontWeight: 800, color: item.badgeColor ?? 'var(--text)' }}>{item.word}</div>
-        {showReading && item.reading && (
-          <div className="mono" style={{ fontSize: 14, color: 'var(--text-muted)' }}>{item.reading}</div>
-        )}
-        <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{item.ru}</div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          style={{ marginTop: 4 }}
-          onClick={() => speakLangText(item.word, accentCode, 0.9)}
-        >
-          <Volume2 size={14} /> Прослушать
-        </button>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(item.options.length, 4)}, minmax(0, 1fr))`, gap: 8 }}>
-        {item.options.map((opt, oi) => {
-          const isRight = oi === item.correctIndex;
-          const isPicked = picked === oi;
-          let border = 'var(--border)';
-          let bg = 'var(--surface)';
-          if (picked !== null) {
-            if (isRight) {
-              border = 'var(--success-border)';
-              bg = 'var(--success-soft)';
-            } else if (isPicked) {
-              border = 'var(--danger-border)';
-              bg = 'var(--danger-soft)';
-            }
-          }
-          return (
-            <button
-              key={opt}
-              type="button"
-              disabled={picked !== null}
-              onClick={() => {
-                setPicked(oi);
-                setDoneCount((c) => c + 1);
-                if (oi === item.correctIndex) setScore((s) => s + 1);
-              }}
-              style={{
-                padding: '12px 10px',
-                borderRadius: 'var(--radius-md)',
-                border: `1.5px solid ${border}`,
-                background: bg,
-                fontWeight: 700,
-                fontSize: 14.5,
-                cursor: picked === null ? 'pointer' : 'default',
-              }}
-            >
-              {opt}
-            </button>
-          );
-        })}
-      </div>
-
-      {picked !== null && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            flexWrap: 'wrap',
-            fontSize: 13.5,
-            padding: '10px 12px',
-            borderRadius: 'var(--radius-md)',
-            background: picked === item.correctIndex ? 'var(--success-soft)' : 'var(--danger-soft)',
-            border: `1px solid ${picked === item.correctIndex ? 'var(--success-border)' : 'var(--danger-border)'}`,
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
-            {picked === item.correctIndex ? <CheckCircle2 size={15} color="var(--success)" /> : <XCircle size={15} color="var(--danger)" />}
-            {item.explanation}
-          </span>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ background: accentColor, borderColor: accentColor }}
-            onClick={() => {
-              setPicked(null);
-              setIdx((i) => (i + 1) % items.length);
-            }}
-          >
-            Следующее
-          </button>
-        </div>
-      )}
-
-      {doneCount >= items.length && (
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            setIdx(0);
-            setPicked(null);
-            setScore(0);
-            setDoneCount(0);
-          }}
-        >
-          <RotateCcw size={13} /> Пройти заново
-        </button>
-      )}
+export function LanguageSpecialDrill({title,description,items,accentCode,showReading}:LanguageSpecialDrillProps){
+  const [idx,setIdx]=useState(0),[picked,setPicked]=useState<number|null>(null),[score,setScore]=useState(0),[doneCount,setDoneCount]=useState(0);
+  if(!items.length)return null;
+  const item=items[idx],finished=doneCount>=items.length,correct=picked===item.correctIndex;
+  return <section className="card lang-content-card" aria-label={title} style={{maxWidth:760,marginInline:'auto',width:'100%'}}>
+    <header className="lang-section-intro">
+      <span className="lang-kicker">Короткий тренажёр</span><h3>{title}</h3><p>{description}</p>
+    </header>
+    <div className="lang-control-row" style={{justifyContent:'space-between'}}><span className="badge lang-level">Задание {idx+1}/{items.length}</span><span className="badge">{score} верно из {doneCount}</span></div>
+    <div className="progress-track" role="progressbar" aria-label="Ход тренировки" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={items.length}><div className="progress-fill" style={{width:doneCount/items.length*100+'%'}}/></div>
+    <div className="card-subtle lang-vocab-face" style={{minHeight:180,textAlign:'center',display:'grid',justifyItems:'center',gap:8}}>
+      <span className="lang-kicker">{item.prompt}</span>
+      <strong className="lang-speech-phrase" lang={accentCode} style={{color:'var(--text)',borderBottom:item.badgeColor?'3px solid '+item.badgeColor:undefined,paddingBottom:item.badgeColor?5:0}}>{item.word}</strong>
+      {showReading&&item.reading&&<span className="mono" style={{color:'var(--text-secondary)'}}>{item.reading}</span>}
+      <span style={{color:'var(--text-secondary)'}}>{item.ru}</span>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={()=>speakLangText(item.word,accentCode,0.9)}><Volume2 size={16}/> Прослушать</button>
     </div>
-  );
+    <div className="lang-check-grid">
+      {item.options.map((opt,oi)=>{
+        const isRight=oi===item.correctIndex,isPicked=oi===picked;
+        return <button key={opt} type="button" className="lang-choice" disabled={picked!==null}
+          aria-pressed={isPicked} data-correct={picked!==null&&isRight} data-wrong={picked!==null&&isPicked&&!isRight}
+          onClick={()=>{setPicked(oi);setDoneCount(c=>c+1);if(isRight)setScore(s=>s+1);}}
+          style={{fontWeight:650,border:'1px solid '+(picked!==null&&isRight?'var(--success-border)':isPicked?'var(--danger-border)':'var(--border)'),background:picked!==null&&isRight?'var(--success-soft)':isPicked?'var(--danger-soft)':'var(--surface)'}}>{opt}</button>;
+      })}
+    </div>
+    {picked!==null&&<div className="lang-feedback lang-answer-note" role="status" style={{border:'1px solid '+(correct?'var(--success-border)':'var(--danger-border)'),background:correct?'var(--success-soft)':'var(--danger-soft)',padding:13,borderRadius:12}}>
+      <div><strong className="lang-control-row" style={{color:correct?'var(--success)':'var(--danger)'}}>{correct?<CheckCircle2 size={17}/>:<XCircle size={17}/>} {correct?'Верно':'Разберите ответ'}</strong>{item.explanation}</div>
+      {!finished&&<button type="button" className="btn btn-primary" onClick={()=>{setPicked(null);setIdx(i=>i+1)}}>Следующее</button>}
+    </div>}
+    {finished&&<div className="card-subtle lang-control-row" role="status" style={{justifyContent:'space-between'}}><strong>Тренировка завершена · {score}/{items.length}</strong><button type="button" className="btn btn-secondary" onClick={()=>{setIdx(0);setPicked(null);setScore(0);setDoneCount(0)}}><RotateCcw size={15}/> Пройти заново</button></div>}
+  </section>;
 }

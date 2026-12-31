@@ -157,9 +157,9 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
   }
   return <section className="course-studio">
     <header className="card studio-heading">
-      <div><small className="studio-eyebrow">Рабочая студия автора</small><h2>{course.title||'Новая программа'}</h2><p>{course.modules.length} модулей · {stepsCount} шагов {course.estimatedMinutes?'· '+course.estimatedMinutes+' мин':''}</p></div>
+      <div><small className="studio-eyebrow">Редактор программы</small><h2>Содержание программы</h2><p>Модулей: {course.modules.length} · шагов: {stepsCount} {course.estimatedMinutes?'· '+course.estimatedMinutes+' мин':''}</p></div>
       <div className="studio-actions"><span className={'badge '+(errors.length?'badge-warning':'badge-success')}>{errors.length?'Требуется заполнить: '+errors.length:'Готово к публикации'}</span>
-        <button type="button" className="btn btn-primary" data-testid="builder-preview" disabled={stepsCount===0} onClick={onPreview}><Eye size={16}/> Вид ученика</button>
+        <button type="button" className="btn btn-secondary" data-testid="builder-preview" disabled={stepsCount===0} onClick={onPreview}><Eye size={16}/> Вид ученика</button>
       </div>
     </header>
     <div role="status" className="studio-notice">{notice||'Перемещайте модули и шаги мышью или кнопками со стрелками. Черновики можно редактировать до публикации.'}</div>
@@ -172,7 +172,7 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
             const issueCount=errors.filter(x=>x.moduleId===m.id).length;return <div key={m.id} className="studio-module-row" onDragOver={e=>{if(drag.current)e.preventDefault();}} onDrop={e=>dropModule(e,m.id)}>
               <div className="studio-outline-row">
                 <button className="studio-handle" type="button" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'module',id:m.id})} onDragEnd={()=>drag.current=null} title="Перетащить модуль" aria-label="Ручка переноса модуля"><GripVertical size={18}/></button>
-                <button type="button" data-testid="module-row" aria-pressed={mod?.id===m.id} className={'studio-outline-select '+(mod?.id===m.id&&!step?'is-selected':'')} onClick={()=>select({moduleId:m.id})}><span>{i+1}. {m.title||'Без названия'}</span><small>{m.steps.length} шагов {issueCount?'· ⚠ '+issueCount:'· ✓'}</small></button>
+                <button type="button" data-testid="module-row" aria-pressed={mod?.id===m.id} className={'studio-outline-select '+(mod?.id===m.id&&!step?'is-selected':'')} onClick={()=>select({moduleId:m.id})}><span>{i+1}. {m.title||'Без названия'}</span><small>Шагов: {m.steps.length} {issueCount?'· ⚠ '+issueCount:'· ✓'}</small></button>
               </div>
               <div className="studio-mini-actions">
                 <IconButton testId="move-module-up" label="Модуль выше" disabled={i===0} onClick={()=>moveModule(i,i-1)}><ArrowUp size={14}/></IconButton>

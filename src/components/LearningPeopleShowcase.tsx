@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useMotionEnvironment } from './useMotionEnvironment';
 
 /**
  * Серия из 4 минималистичных 5-секундных сцен с людьми в анфас для вкладки «Обучение»:
@@ -256,12 +257,9 @@ const CODE_LINES = [
 function SceneCode({ t }: { t: number }) {
   const totalChars = CODE_LINES.reduce((s, l) => s + l.length, 0);
   const typedTotal = Math.min(totalChars, Math.floor(t * (totalChars + 8)));
-  let left = typedTotal;
-  const shownLines = CODE_LINES.map((line) => {
-    if (left <= 0) return '';
-    const slice = line.slice(0, left);
-    left -= line.length;
-    return slice;
+  const shownLines=CODE_LINES.map((line,i)=>{
+    const prior=CODE_LINES.slice(0,i).reduce((total,part)=>total+part.length,0);
+    return line.slice(0,Math.max(0,typedTotal-prior));
   });
 
   const fingerTap = Math.sin(t * Math.PI * 22) * 1.4;
@@ -490,142 +488,65 @@ function SceneLanguages({ t }: { t: number }) {
 /* -------------------------------------------------------------------------- */
 
 export function LearningPeopleShowcase() {
-  const [elapsedTotal, setElapsedTotal] = useState(0);
-  const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const panel=useRef<HTMLDivElement>(null);
+  const {visible,reduced}=useMotionEnvironment(panel);
+  const [sceneIdx,setSceneIdx]=useState(0);
+  const [playing,setPlaying]=useState(false);
+  const current=SCENES[sceneIdx];
+  const running=playing&&visible&&!reduced;
+  useEffect(()=>{
+    const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const stop=(event:MediaQueryListEvent)=>{if(event.matches)setPlaying(false);};
+    mq.addEventListener('change',stop);
+    return ()=>mq.removeEventListener('change',stop);
+  },[]);
 
-  useEffect(() => {
-    if (paused) return;
-    let raf = 0;
-    let last = performance.now();
-    function tick(now: number) {
-      if (now - last >= 33) {
-        const delta = Math.min(now - last, 100);
-        last = now;
-        if (!document.hidden) setElapsedTotal((prev) => prev + delta);
-      }
-      raf = window.requestAnimationFrame(tick);
-    }
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [paused]);
+  // Only an explicit play action enables a single walkthrough. No per-frame
+  // React updates, no hidden scene trees, and no repeating timer at the end.
+  useEffect(()=>{
+    if(!running)return;
+    const timer=window.setTimeout(()=>{
+      if(sceneIdx>=SCENES.length-1){setPlaying(false);return;}
+      setSceneIdx(i=>Math.min(SCENES.length-1,i+1));
+    },SCENE_DURATION_MS);
+    return ()=>window.clearTimeout(timer);
+  },[running,sceneIdx]);
 
-  const totalCycle = SCENE_DURATION_MS * SCENES.length;
-  const cyclePos = elapsedTotal % totalCycle;
-  const sceneIdx = Math.floor(cyclePos / SCENE_DURATION_MS) % SCENES.length;
-  const t = (cyclePos % SCENE_DURATION_MS) / SCENE_DURATION_MS;
-
-  function jumpToScene(idx: number) {
-    setElapsedTotal(idx * SCENE_DURATION_MS + (paused ? SCENE_DURATION_MS * 0.4 : 0));
+  function select(index:number) {
+    setPlaying(false);
+    setSceneIdx(index);
+  }
+  function toggle() {
+    if(reduced)return;
+    if(playing){setPlaying(false);return;}
+    if(sceneIdx===SCENES.length-1)setSceneIdx(0);
+    setPlaying(true);
   }
 
-  return (
-    <div
-      className="card"
-      style={{
-        padding: '8px 14px 10px',
-        marginBottom: 14,
-        overflow: 'hidden',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>Предпросмотр учебных разделов</span><button type="button" className="btn btn-ghost btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>{paused ? 'Воспроизвести' : 'Пауза'}</button></div>
-      {/* Все 4 сцены смонтированы одновременно — плавный перекрёстный fade + glide без рывков */}
-      <div
-        style={{
-          position: 'relative',
-          height: 126,
-          width: '100%',
-        }}
-      >
-        {SCENES.map((sc, i) => {
-          const isCur = i === sceneIdx;
-          const sceneT = isCur ? t : i === (sceneIdx - 1 + SCENES.length) % SCENES.length ? 1 : 0;
-          return (
-            <div
-              key={sc.id}
-              aria-hidden={!isCur}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                opacity: isCur ? 1 : 0,
-                transform: isCur ? 'translateY(0) scale(1)' : 'translateY(8px) scale(0.985)',
-                transition: 'opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), transform 680ms cubic-bezier(0.22, 1, 0.36, 1)',
-                pointerEvents: 'none',
-              }}
-            >
-              {sc.id === 'oge' && <SceneOge t={sceneT} />}
-              {sc.id === 'ege' && <SceneEge t={sceneT} />}
-              {sc.id === 'code' && <SceneCode t={sceneT} />}
-              {sc.id === 'languages' && <SceneLanguages t={sceneT} />}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Подписи по порядку с плавным 5-секундным индикатором */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '0.72fr 0.72fr 1.66fr 0.9fr',
-          gap: 6,
-          marginTop: 6,
-          paddingTop: 8,
-          borderTop: '1px solid var(--border)',
-        }}
-      >
-        {SCENES.map((sc, i) => {
-          const isCur = i === sceneIdx;
-          return (
-            <button
-              key={sc.id}
-              type="button"
-              aria-label={`Предпросмотр: ${sc.label}`}
-              aria-pressed={isCur}
-              onClick={() => jumpToScene(i)}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                padding: '2px 0 0',
-                cursor: 'pointer',
-                textAlign: 'center',
-                minWidth: 0,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 'clamp(10px, 2.7vw, 12px)',
-                  fontWeight: isCur ? 700 : 500,
-                  color: isCur ? 'var(--accent)' : 'var(--text-muted)',
-                  marginBottom: 5,
-                  whiteSpace: 'nowrap',
-                  transition: 'color 260ms ease',
-                }}
-              >
-                {sc.label}
-              </div>
-              <div
-                style={{
-                  height: 3,
-                  borderRadius: 999,
-                  background: 'var(--surface-subtle)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    borderRadius: 999,
-                    background: 'var(--accent)',
-                    width: isCur ? `${(t * 100).toFixed(1)}%` : i < sceneIdx ? '100%' : '0%',
-                  }}
-                />
-              </div>
-            </button>
-          );
-        })}
-      </div>
+  return <div ref={panel} className="card motion-learning-preview" data-testid="learning-preview"
+    data-playing={running?'true':'false'} data-scene={current.id}
+    style={{padding:'12px 14px',marginBottom:14,overflow:'hidden'}}>
+    <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      <strong style={{fontSize:13.5}}>Предпросмотр учебных разделов</strong>
+      {!reduced&&<button type="button" className="btn btn-ghost btn-sm" aria-pressed={playing} onClick={toggle}>
+        {playing?'Пауза':'Воспроизвести'}
+      </button>}
+    </header>
+    <div key={current.id} className={reduced?'motion-scene':'motion-scene motion-enter'} style={{display:'flex',justifyContent:'center',alignItems:'center',height:126,width:'100%'}} aria-live="off">
+      {current.id==='oge'&&<SceneOge t={0.29}/>}
+      {current.id==='ege'&&<SceneEge t={0.91}/>}
+      {current.id==='code'&&<SceneCode t={0.94}/>}
+      {current.id==='languages'&&<SceneLanguages t={0.22}/>}
     </div>
-  );
+    <div role="group" aria-label="Учебные разделы для предпросмотра"
+      style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6,paddingTop:8,borderTop:'1px solid var(--border)'}}>
+      {SCENES.map((sc,i)=><button type="button" key={sc.id} aria-label={'Предпросмотр: '+sc.label} aria-pressed={sceneIdx===i}
+        className={'btn btn-sm '+(sceneIdx===i?'btn-primary':'btn-secondary')}
+        onClick={()=>select(i)}
+        style={{minWidth:0,minHeight:38,whiteSpace:'normal',fontSize:12}}>{sc.label}</button>)}
+    </div>
+    <div style={{fontSize:11.5,color:'var(--text-muted)',marginTop:7,lineHeight:1.5}}>
+      {reduced?'Неподвижные иллюстрации. Выберите раздел.':playing&&!visible?'Предпросмотр приостановлен вне видимой области.':playing?'Один проход, 4 раздела. Нажмите «Пауза», чтобы остановить.':'Выберите раздел или запустите один короткий обзор.'}
+    </div>
+  </div>;
 }

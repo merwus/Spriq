@@ -1,3 +1,4 @@
+import { WORLD_OTHER_LESSON_TOTALS } from '../src/components/languages/worldCourseTotals.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -14,6 +15,7 @@ function checkQuestion(q){
 }
 for (const p of packs) test(p.meta.name + ': заявленные уровни, входы, ключи и образцы', async () => {
   const claimed = new Set(p.meta.levels);
+  assert.equal(p.units.reduce((n,u)=>n+u.lessons.length,0),WORLD_OTHER_LESSON_TOTALS[p.meta.id],'Lightweight catalog count');
   assert.deepEqual(new Set(p.units.map(u=>u.level)),claimed);
   for (const list of [p.dialogues,p.readings,p.writings,p.placement,p.themeVocab])
     assert.deepEqual(new Set(list.map(x=>x.level)),claimed);

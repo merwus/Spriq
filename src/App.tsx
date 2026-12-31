@@ -2,6 +2,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Calculator,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  CircleAlert,
+  UserRound,
   FolderKanban,
   LayoutDashboard,
   Loader2,
@@ -109,9 +114,10 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem(SIDEBAR_PIN_KEY) === '1';
+      const saved=window.localStorage.getItem(SIDEBAR_PIN_KEY);
+      return saved===null?window.innerWidth>=1100:saved==='1';
     } catch {
-      return false;
+      return window.innerWidth>=1100;
     }
   });
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
@@ -197,14 +203,14 @@ export function App() {
   // Глобальный Ctrl+K / Cmd+K для командной палитры
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (!authOpen && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [authOpen]);
 
   function showToast(message: string) {
     setToast(message);
@@ -467,7 +473,7 @@ export function App() {
     { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
     {
       id: 'custom_courses',
-      label: 'Пользовательские программы',
+      label: 'Свои программы',
       icon: <FolderKanban size={19} strokeWidth={1.8} />,
     },
   ];
@@ -480,11 +486,20 @@ export function App() {
     { id: 'custom_courses', label: 'Курсы', icon: <FolderKanban size={19} strokeWidth={1.8} /> },
   ];
 
-  const avatarInitials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
+  const avatarInitials = (data.username || 'У').trim().slice(0, 2).toUpperCase() || 'У';
+  const avatarBackground=/^#[\da-f]{6}$/i.test(data.avatarColor||'')?data.avatarColor:'#075b59';
+  const rgb=avatarBackground.slice(1).match(/.{2}/g)?.map(x=>parseInt(x,16)/255)??[0,0,0];
+  const lin=rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  const luminance=.2126*lin[0]+.7152*lin[1]+.0722*lin[2];
+  const avatarInk=luminance>.179?'#000000':'#ffffff';
+  const sectionName=route==='profile'?'Профиль и настройки':navItems.find(item=>item.id===route)?.label??'Spriq';
+  const status=authUser?({loading:{label:'Подключение',tone:'neutral',icon:Cloud},ready:{label:'Синхронизировано',tone:'ok',icon:CheckCircle2},pending:{label:'Сохраняем',tone:'neutral',icon:Cloud},offline:{label:'Офлайн',tone:'warning',icon:CloudOff},conflict:{label:'Нужно сверить данные',tone:'warning',icon:CircleAlert},'storage-full':{label:'Нет места для копии',tone:'warning',icon:CircleAlert}} as const)[syncStatus]:{label:'Локальный режим',tone:'neutral',icon:CloudOff};
+  const StatusIcon=status.icon;
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar — раскрывается по наведению или закрепляется кнопкой */}
+      <button type="button" className="skip-link" onClick={()=>document.getElementById('main-content')?.focus()}>Перейти к содержимому</button>
+      {/* Desktop navigation: stable rail, explicit pinning. */}
       <aside className={`sidebar ${sidebarPinned ? 'pinned' : ''}`} aria-label="Боковая панель">
         <button
           type="button"
@@ -496,16 +511,18 @@ export function App() {
           <BrandMark size={34} />
           <div className="sidebar-label">
             <div className="brand-title">Spriq</div>
-            <div className="brand-sub">Учёба и практика</div>
+            <div className="brand-sub">Учитесь в своём темпе</div>
           </div>
         </button>
 
-        <nav aria-label="Основная навигация" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="nav-section-label sidebar-label">Рабочее пространство</div>
+        <nav aria-label="Основная навигация" className="sidebar-nav">
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
               title={item.label}
+              aria-label={item.label}
               aria-current={route === item.id ? 'page' : undefined}
               className={`nav-item ${route === item.id ? 'active' : ''}`}
               onClick={() => handleNavClick(item.id)}
@@ -517,27 +534,27 @@ export function App() {
           ))}
         </nav>
 
-        <div className="sidebar-footer" style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="sidebar-footer">
+          <span className="sidebar-footer-caption sidebar-label">Личное</span>
+          <button type="button" className={`nav-item ${route==='profile'?'active':''}`} title="Профиль и настройки" aria-label="Профиль и настройки" aria-current={route==='profile'?'page':undefined} onClick={()=>handleNavClick('profile')}><UserRound size={19} strokeWidth={1.8}/><span className="sidebar-label">Профиль и настройки</span></button>
           <button
             type="button"
             className="nav-item"
-            title={sidebarPinned ? 'Открепить панель' : 'Закрепить панель'}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setSidebarPinned((p) => !p);
-            }}
+            title={sidebarPinned ? 'Свернуть панель' : 'Закрепить панель'}
+            aria-label={sidebarPinned ? 'Свернуть панель' : 'Закрепить панель'} aria-pressed={sidebarPinned}
+            onClick={() => setSidebarPinned((p) => !p)}
           >
             {sidebarPinned ? <PinOff size={18} strokeWidth={1.8} /> : <Pin size={18} strokeWidth={1.8} />}
             <span className="sidebar-label">
-              {sidebarPinned ? 'Режим наведения' : 'Закрепить панель'}
+              {sidebarPinned ? 'Свернуть панель' : 'Закрепить панель'}
             </span>
           </button>
           <button
             type="button"
             className="nav-item"
             title={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-            onClick={(e) => {
-              e.currentTarget.blur();
+            aria-pressed={data.theme==='dark'}
+            onClick={() => {
               setData((prev) => ({
                 ...prev,
                 theme: prev.theme === 'dark' ? 'light' : 'dark',
@@ -561,25 +578,26 @@ export function App() {
           onClick={() => handleNavClick('overview')}
         >
           <BrandMark size={28} />
-          <strong style={{ fontSize: 17, letterSpacing: '-0.02em' }}>Spriq</strong>
+          <strong style={{ fontSize: 19, letterSpacing: '-0.03em' }}>Spriq</strong>
         </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 6 }} aria-label="Поиск" onClick={() => setPaletteOpen(true)}>
+        <div className="mobile-actions">
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Поиск" onClick={() => setPaletteOpen(true)}>
             <Search size={17} />
           </button>
           <button type="button" className="btn btn-ghost btn-sm" aria-label={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} onClick={() => setData((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }))}>{data.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <button type="button" className="profile-chip" onClick={() => setRoute('profile')} aria-label="Профиль">
-            <span className="profile-avatar" style={{ background: data.avatarColor || '#0f766e' }}>
+          <button type="button" className="profile-chip" onClick={() => setRoute('profile')} aria-label={authUser?'Профиль':'Гостевой профиль и вход'}>
+            <span className="profile-avatar" style={{ background: avatarBackground,color:avatarInk }}>
               {avatarInitials}
             </span>
-            <span>{data.username || 'Студент'}</span>
+            <span className="profile-name">{data.username || 'Студент'}</span>
           </button>
         </div>
       </header>
 
       {/* Main Content */}
       <div className={`main-area ${sidebarPinned ? 'sidebar-pinned' : ''}`}>
-        <div className="desktop-topbar no-print" style={{ justifyContent: 'space-between' }}>
+        <header className="desktop-topbar no-print">
+          <div className="desktop-context"><small>Пространство обучения</small><strong>{sectionName}</strong></div>
           <button
             type="button"
             className="search-trigger"
@@ -587,29 +605,28 @@ export function App() {
             aria-expanded={paletteOpen}
             onClick={() => setPaletteOpen((prev) => !prev)}
           >
-            <Search size={14} />
-            <span>Поиск по Spriq…</span>
+            <Search size={17} />
+            <span>Поиск по Spriq…</span><kbd className="search-shortcut">Ctrl K</kbd>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="desktop-actions">
+            <button type="button" className={`sync-chip ${status.tone==='ok'?'is-ok':status.tone==='warning'?'is-warning':''}`} title={status.label} aria-label={`${status.label}. Открыть профиль`} onClick={()=>setRoute('profile')}><StatusIcon size={15}/><span>{status.label}</span></button>
             {!authUser && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAuthOpen(true)}>
                 Войти
               </button>
             )}
             <button type="button" className="profile-chip" onClick={() => setRoute('profile')}>
-              <span className="profile-avatar" style={{ background: data.avatarColor || '#0f766e' }}>
+              <span className="profile-avatar" style={{ background:avatarBackground,color:avatarInk }}>
                 {avatarInitials}
               </span>
-              <span>{data.username || 'Студент'}</span>
-              <span className={`badge ${data.isPro ? 'badge-accent' : ''}`} style={{ padding: '1px 6px', fontSize: 10 }}>
-                {data.isPro ? 'PRO' : 'FREE'}
-              </span>
+              <span className="profile-name">{data.username || 'Студент'}</span>
+              {data.isPro&&<span className="badge badge-accent" style={{padding:'1px 5px',fontSize:10}}>PRO</span>}
             </button>
           </div>
-        </div>
+        </header>
 
-        <main className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
+        <main id="main-content" tabIndex={-1} aria-label={sectionName} className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
           {route === 'overview' && (
             <OverviewPage
               data={data}
@@ -748,7 +765,7 @@ export function App() {
             className={`mobile-nav-btn ${route === t.id ? 'active' : ''}`}
             onClick={() => handleNavClick(t.id)}
           >
-            {t.icon}
+            <span className="mobile-nav-icon">{t.icon}{t.id==='study_assistant'&&data.hardQuestions.length>0&&<span className="mobile-nav-count" aria-label={`${data.hardQuestions.length} сложных вопросов`}>{Math.min(99,data.hardQuestions.length)}</span>}</span>
             <span>{t.label}</span>
           </button>
         ))}

@@ -32,7 +32,7 @@ export function CodePracticeModeBar({
         marginBottom: 10,
       }}
     >
-      <div className="segmented">
+      <div className="segmented code-mode-segment" aria-label="Режим практики">
         {MODES.map((m) => {
           const Icon = m.icon;
           return (
@@ -40,7 +40,7 @@ export function CodePracticeModeBar({
               key={m.id}
               type="button"
               className={`segmented-btn ${mode === m.id ? 'active' : ''}`}
-              onClick={() => onChangeMode(m.id)}
+              aria-pressed={mode===m.id} onClick={() => onChangeMode(m.id)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Icon size={13} /> {m.label}

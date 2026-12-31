@@ -335,7 +335,7 @@ export function LogicSection({ onResult }: LogicSectionProps) {
   const current = quizItems[index % Math.max(1, quizItems.length)] ?? null;
 
   return (
-    <div>
+    <div className="tools-logic">
       {/* 3 уровня сложности */}
       <div className="segmented" style={{ marginBottom: 12 }}>
         {(
@@ -348,7 +348,7 @@ export function LogicSection({ onResult }: LogicSectionProps) {
           <button
             key={id}
             type="button"
-            className={`segmented-btn ${difficulty === id ? 'active' : ''}`}
+            className={`segmented-btn ${difficulty === id ? 'active' : ''}`} aria-pressed={difficulty === id}
             onClick={() => {
               setDifficulty(id);
               setIndex(0);
@@ -361,12 +361,12 @@ export function LogicSection({ onResult }: LogicSectionProps) {
       </div>
 
       {/* Выбор из 10 видов логических заданий */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="tools-logic-filters" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
         {LOGIC_TYPE_META.map((t) => (
           <button
             key={t.id}
             type="button"
-            className={`btn btn-sm ${taskType === t.id ? 'btn-ink' : 'btn-secondary'}`}
+            className={`btn btn-sm ${taskType === t.id ? 'btn-ink' : 'btn-secondary'}`} aria-pressed={taskType === t.id}
             onClick={() => {
               setTaskType(t.id);
               setIndex(0);

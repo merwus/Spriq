@@ -90,7 +90,7 @@ export function CsHubSection({
     );
 
     return (
-      <div key={activeLesson.id} style={{ width: '100%', maxWidth: 880, minWidth: 0, overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="cs-lesson" key={activeLesson.id} style={{ width: '100%', maxWidth: 960, minWidth: 0, overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -99,14 +99,14 @@ export function CsHubSection({
           >
             <ArrowLeft size={14} /> К списку ({meta.title})
           </button>
-          <span className="badge mono" style={{ background: meta.softBg, borderColor: meta.border, color: meta.color }}>
+          <span className="badge mono" style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)', color: 'var(--accent)' }}>
             Глава {idx + 1} / {lessons.length}
           </span>
         </div>
 
-        <div className="card" style={{ borderColor: meta.border, borderTop: `4px solid ${meta.color}` }}>
+        <div className="card code-theory-sheet cs-lesson-sheet" style={{ borderColor: 'var(--border)' }}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <span className="badge" style={{ background: meta.color, color: '#fff', borderColor: meta.color }}>
+            <span className="badge" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }}>
               {activeLesson.group}
             </span>
             <span className="badge">{activeLesson.level}</span>
@@ -120,8 +120,8 @@ export function CsHubSection({
 
           <p style={{ lineHeight: 1.6 }}><strong>После главы вы сможете:</strong> {workshop.goal}</p>
 
-          <div className="card-subtle" style={{ marginBottom: 16, background: meta.softBg, borderColor: meta.border }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: meta.color, marginBottom: 8 }}>
+          <div className="card-subtle" style={{ marginBottom: 16, background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent)', marginBottom: 8 }}>
               <BookOpen size={13} /> 1. Основная идея
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -142,7 +142,7 @@ export function CsHubSection({
 
           {activeLesson.complexityOrTradeoffs && (
             <div className="card-subtle" style={{ marginBottom: 16, borderColor: meta.border }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: meta.color, marginBottom: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 4 }}>
                 Сложность и компромиссы
               </div>
               <div className="mono" style={{ fontSize: 13 }}>{activeLesson.complexityOrTradeoffs}</div>
@@ -212,7 +212,7 @@ export function CsHubSection({
           </div>}
 
           {activeLesson.realWorldCases.length > 0 && <div className="card-subtle" style={{ marginBottom: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: meta.color, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>
               <Layers size={14} /> Где применяется в продакшене
             </div>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
@@ -252,7 +252,7 @@ export function CsHubSection({
 
           {/* Практическая проверка понимания */}
           <div className="card-subtle" style={{ marginBottom: 16, borderColor: meta.border }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: meta.color, marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 10 }}>
               <HelpCircle size={14} /> Проверка понимания: короткий ответ и выбор вариантов
             </div>
 
@@ -316,7 +316,7 @@ export function CsHubSection({
                                     ? 'var(--danger-soft)'
                                     : 'var(--surface)'
                                 : isPicked
-                                  ? meta.softBg
+                                  ? 'var(--accent-soft)'
                                   : 'var(--surface)',
                             }}
                           >
@@ -340,7 +340,7 @@ export function CsHubSection({
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ background: meta.color, borderColor: meta.color }}
+                style={{}}
                 disabled={!ready}
                 onClick={() => checkQuiz(activeLesson.id)}
               >
@@ -387,20 +387,20 @@ export function CsHubSection({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+    <div className="cs-catalog" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="learning-lesson-nav" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onBackToHub}>
           <ArrowLeft size={14} /> К разделам программирования
         </button>
-        <span className="badge tabular" style={{ background: meta.softBg, borderColor: meta.border, color: meta.color }}>
+        <span className="badge tabular" style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)', color: 'var(--accent)' }}>
           Освоено: {solvedCount} / {lessons.length}
         </span>
       </div>
 
-      <div>
-        <h2 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 4px' }}>{meta.title}</h2>
-        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0 }}>{meta.description}</p>
-      </div>
+      <article className="card learning-course-summary cs-course-summary">
+        <span className="learning-kicker"><BookOpen size={16}/> УЧЕБНЫЙ МАРШРУТ</span><h2>{meta.title}</h2>
+        <p>{meta.description}</p><progress aria-label={`Прогресс — ${meta.title}`} max={Math.max(1,lessons.length)} value={solvedCount}/><div className="learning-section-head"><span className="learning-muted">{solvedCount} из {lessons.length} глав освоено</span>{lessons.length>0&&<button type="button" className="btn btn-primary" onClick={()=>onSelectLesson((lessons.find(l=>!solvedIds.includes(l.id))??lessons[0]).id)}>{solvedCount===0?'Начать обучение':solvedCount===lessons.length?'Повторить раздел':'Продолжить обучение'} <ArrowRight size={16}/></button>}</div>
+      </article>
 
       <section className="card-subtle" style={{ lineHeight: 1.65 }}>
         <strong>Перед началом:</strong> {courseGuides[section].before}
@@ -433,7 +433,7 @@ export function CsHubSection({
                 key={lesson.id}
                 type="button"
                 onClick={() => onSelectLesson(lesson.id)}
-                className="card-interactive"
+                className="card-interactive code-topic-row cs-lesson-row"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -457,8 +457,8 @@ export function CsHubSection({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      background: isSolved ? 'var(--success)' : meta.softBg,
-                      color: isSolved ? '#fff' : meta.color,
+                      background: isSolved ? 'var(--success-soft)' : 'var(--accent-soft)',
+                      color: isSolved ? 'var(--success)' : 'var(--accent)',
                       fontSize: 12,
                       fontWeight: 700,
                       flexShrink: 0,

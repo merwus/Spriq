@@ -1,3 +1,5 @@
+import './languageWorkspace.css';
+import { useDialogFocus } from '../useDialogFocus';
 import { worldMethod } from '../../data/languages/worldMethod.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -81,11 +83,21 @@ export function GenericLanguagePage({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showPlacement, setShowPlacement] = useState(false);
   const [grammarModalUnit, setGrammarModalUnit] = useState<WorldLevelUnit | null>(null);
+  const grammarDialog = useDialogFocus(Boolean(grammarModalUnit), () => setGrammarModalUnit(null));
+  const placementDialog = useDialogFocus(showPlacement, () => setShowPlacement(false));
+  const [grammarLevel,setGrammarLevel] = useState('ALL');
+  const [grammarQuery,setGrammarQuery] = useState('');
+  const grammarUnits = units.filter(u=>grammarLevel==='ALL'||u.level===grammarLevel)
+    .map(u=>({...u,grammarGuide:u.grammarGuide.filter(r=>(r.title+' '+r.explanation+' '+(r.formula??'')).toLowerCase().includes(grammarQuery.trim().toLowerCase()))}))
+    .filter(u=>u.grammarGuide.length>0);
 
   // Vocab JSON
   const [vocab, setVocab] = useState<WorldVocabItem[]>(pack.themeVocab ?? []);
   const [vocabLevel, setVocabLevel] = useState<string>('ALL');
   const [vocabQuery, setVocabQuery] = useState('');
+  const [vocabTopic,setVocabTopic]=useState('ALL');
+  const [vocabPage,setVocabPage]=useState(0);
+  const topics = useMemo(()=>Array.from(new Set(vocab.map(v=>v.topic).filter((t):t is string=>Boolean(t)))).sort((a,b)=>a.localeCompare(b,'ru')),[vocab]);
   const [vocabMode, setVocabMode] = useState<'list' | 'cards'>('list');
   const [dueOnly, setDueOnly] = useState(false);
   const [cardIdx, setCardIdx] = useState(0);
@@ -164,6 +176,7 @@ export function GenericLanguagePage({
     const q = vocabQuery.trim().toLowerCase();
     return vocab.filter((v) => {
       if (vocabLevel !== 'ALL' && v.level !== vocabLevel) return false;
+      if(vocabTopic!=='ALL' && v.topic!==vocabTopic)return false;
       if (!q) return true;
       return (
         v.word.toLowerCase().includes(q) || (v.topic ?? '').toLowerCase().includes(q) ||
@@ -171,7 +184,10 @@ export function GenericLanguagePage({
         (v.reading ?? '').toLowerCase().includes(q)
       );
     });
-  }, [vocab, vocabLevel, vocabQuery]);
+  }, [vocab, vocabLevel, vocabQuery,vocabTopic]);
+  const vocabPages=Math.max(1,Math.ceil(filteredVocab.length/24));
+  const safeVocabPage=Math.min(vocabPage,vocabPages-1);
+  const shownVocab=filteredVocab.slice(safeVocabPage*24,safeVocabPage*24+24);
 
   const dueCards = filteredVocab.filter(w => srsMap[w.id]?.dueAt <= Date.now()).sort((a,b) => srsMap[a.id].dueAt - srsMap[b.id].dueAt);
   const cardQueue = dueOnly ? dueCards : filteredVocab;
@@ -193,6 +209,8 @@ export function GenericLanguagePage({
   }
 
   const curEx: WorldExercise | undefined = session?.lesson.exercises[session.idx];
+  const promptRef=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(curEx&&!session?.finished)promptRef.current?.focus();},[curEx?.id,session?.finished]);
   const orderBank = useMemo(() => {
     if (!curEx || curEx.type !== 'order') return [];
     return [...curEx.tokens, ...(curEx.distractors ?? [])].sort((a, b) => a.localeCompare(b));
@@ -247,7 +265,7 @@ export function GenericLanguagePage({
     if (session.finished) {
       const acc = Math.round((session.correct / session.lesson.exercises.length) * 100);
       return (
-        <div className="card" style={{ maxWidth: 500, margin: '24px auto', textAlign: 'center', padding: '36px 24px', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
+        <div className="language-workspace lang-result card" style={{ maxWidth: 500, margin: '24px auto', textAlign: 'center', padding: '36px 24px', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
           <Award size={40} color="var(--success)" />
           <span className="badge badge-accent mono">{session.unit.level} • Урок завершён</span>
           <h2 style={{ margin: 0, fontSize: 22 }}>{session.lesson.title}</h2>
@@ -271,19 +289,20 @@ export function GenericLanguagePage({
     const pct = Math.round(((session.idx) / session.lesson.exercises.length) * 100);
 
     return (
-      <div style={{ maxWidth: 680, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="language-workspace lang-session">
+        <div className="lang-session-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSession(null)} aria-label="Закрыть">
             <X size={20} />
           </button>
-          <div className="progress-track" style={{ flex: 1, height: 8 }}>
+          <div className="progress-track" role="progressbar" aria-label="Ход урока" aria-valuenow={session.idx} aria-valuemin={0} aria-valuemax={session.lesson.exercises.length} style={{ flex: 1, height: 8 }}>
             <div style={{ height: '100%', width: `${Math.max(6, pct)}%`, background: meta.accentColor, borderRadius: 999 }} />
           </div>
           <span className="badge mono">{session.idx + 1}/{session.lesson.exercises.length}</span>
         </div>
 
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 22px' }}>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>{curEx.prompt}</div>
+        <div className="card lang-exercise" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 22px' }}>
+          <div className="lang-control-row"><span className="badge lang-level">{session.unit.level}</span><span className="lang-kicker">{session.lesson.title}</span></div>
+          <h2 className="lang-question-title" ref={promptRef} tabIndex={-1}>{curEx.prompt}</h2>
 
           {(curEx.type === 'choice' || curEx.type === 'listen') && (
             <>
@@ -314,15 +333,15 @@ export function GenericLanguagePage({
                 {curEx.options.map((opt, oi) => (
                   <button
                     key={oi}
-                    type="button"
+                    type="button" className="lang-choice" aria-pressed={choice===oi} data-correct={Boolean(feedback)&&oi===curEx.correctIndex} data-wrong={Boolean(feedback)&&choice===oi&&!feedback?.ok}
                     disabled={Boolean(feedback)}
                     onClick={() => setChoice(oi)}
                     style={{
                       textAlign: 'left',
                       padding: '12px 14px',
                       borderRadius: 'var(--radius-md)',
-                      border: `1.5px solid ${choice === oi ? meta.accentColor : 'var(--border)'}`,
-                      background: choice === oi ? meta.softBg : 'var(--surface)',
+                      border: `1.5px solid ${feedback&&oi===curEx.correctIndex?'var(--success-border)':feedback&&choice===oi&&!feedback.ok?'var(--danger-border)':choice===oi?'var(--accent)':'var(--border)'}`,
+                      background: feedback&&oi===curEx.correctIndex?'var(--success-soft)':feedback&&choice===oi&&!feedback.ok?'var(--danger-soft)':choice===oi?'var(--accent-soft)':'var(--surface)',
                       cursor: feedback ? 'default' : 'pointer',
                       fontSize: 14.5,
                     }}
@@ -340,7 +359,7 @@ export function GenericLanguagePage({
               <div className="card-subtle" style={{ fontSize: 18, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span>{curEx.sentence.split('___')[0]}</span>
                 <input
-                  className="input mono"
+                  className="input mono" aria-label="Пропущенное слово" lang={meta.id}
                   style={{ width: 160, fontSize: 16, fontWeight: 700 }}
                   value={typed}
                   disabled={Boolean(feedback)}
@@ -367,7 +386,7 @@ export function GenericLanguagePage({
                       disabled={Boolean(feedback)}
                       className="btn btn-secondary btn-sm"
                       onClick={() => setPickedOrder((prev) => prev.filter((x) => x !== bi))}
-                      style={{ background: meta.softBg, borderColor: meta.border, color: meta.accentColor }}
+                      style={{ background: meta.softBg, borderColor: meta.border, color: 'var(--accent)' }}
                     >
                       {orderBank[bi]}
                     </button>
@@ -392,7 +411,7 @@ export function GenericLanguagePage({
           )}
 
           {curEx.type === 'match' && (
-            <div className="grid-2" style={{ gap: 10 }}>
+            <div className="grid-2 lang-match-grid" style={{ gap: 10 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {curEx.pairs.map((p) => {
                   const done = matchedKeys.includes(p.target);
@@ -457,7 +476,7 @@ export function GenericLanguagePage({
           {curEx.type === 'speak' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', textAlign: 'center' }}>
               <div className="card-subtle" style={{ width: '100%', padding: '20px 18px' }}>
-                <div style={{ fontSize: 24, fontWeight: 800 }}>{curEx.phrase}</div>
+                <div className="lang-speech-phrase" lang={meta.id} style={{ fontSize: 24, fontWeight: 800 }}>{curEx.phrase}</div>
                 {progress.showReading && curEx.reading && (
                   <div className="mono" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 4 }}>{curEx.reading}</div>
                 )}
@@ -524,7 +543,7 @@ export function GenericLanguagePage({
 
         {feedback ? (
           <div
-            className="card"
+            className="card lang-feedback" role="status" aria-live="polite"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -579,17 +598,21 @@ export function GenericLanguagePage({
   const activeDlg: WorldDialogue | undefined = levelDialogues.find((d) => d.id === activeDlgId) ?? levelDialogues[0];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Компактная 1-строчная шапка + 1 кнопка настроек */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div className="language-workspace lang-course">
+      {/* Заголовок курса и персональная цель */}
+      <header className="lang-course-header">
+        <div className="lang-course-intro">
           <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
             <ArrowLeft size={14} /> Все языки
           </button>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{meta.name}</h1>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {currentUnit.level} • {progress.streakDays} дн. • {completedLessonsCount}/{allLessonsCount} уроков • {vocab.length} слов
+          <div className="lang-course-identity">
+            <span className="lang-kicker"><span lang={meta.id}>{meta.nativeName}</span> · {meta.frameworkLabel}</span>
+            <h1 className="lang-display">{meta.name}</h1>
+            <div className="lang-course-meta">
+              <span className="badge lang-level mono">{currentUnit.level}</span>
+              <span>Уроки <strong>{completedLessonsCount}/{allLessonsCount}</strong></span>
+              <span>Словарь <strong>{vocab.length}</strong></span>
+              <span>Серия <strong>{progress.streakDays} дн.</strong></span>
             </div>
           </div>
         </div>
@@ -598,14 +621,14 @@ export function GenericLanguagePage({
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => setSettingsOpen((o) => !o)}
-          aria-expanded={settingsOpen}
+          aria-expanded={settingsOpen} aria-controls="world-lang-settings"
         >
           <Settings2 size={14} /> Параметры
         </button>
 
         {settingsOpen && (
           <div
-            className="card"
+            id="world-lang-settings" role="region" aria-label="Параметры курса" className="card lang-settings"
             style={{
               position: 'absolute',
               right: 0,
@@ -659,16 +682,17 @@ export function GenericLanguagePage({
             </button>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Спокойная карточка дня: 1 шкала + 1 главное действие */}
-      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap', padding: '16px 20px' }}>
-        <div style={{ flex: '1 1 240px', minWidth: 200 }}>
+      <section className="card lang-today" aria-label="План на сегодня">
+        <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{dailyPct>=100?'Цель дня выполнена':'Вернитесь к своему маршруту'}</h2><p>Продвигайтесь небольшими уроками и возвращайтесь к словам, когда подходит срок повторения.</p></div>
+        <div className="lang-today-main">
+        <div className="lang-today-progress">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
             <span style={{ fontWeight: 700 }}>Цель дня: {progress.dailyXp} / {progress.dailyGoal} XP</span>
             <span className="mono" style={{ color: 'var(--text-muted)' }}>{dailyPct}%</span>
           </div>
-          <div className="progress-track" style={{ height: 6 }}>
+          <div className="progress-track" role="progressbar" aria-label="Дневная цель" aria-valuenow={dailyPct} aria-valuemin={0} aria-valuemax={100} style={{ height: 6 }}>
             <div style={{ height: '100%', width: `${dailyPct}%`, background: meta.accentColor, borderRadius: 999 }} />
           </div>
         </div>
@@ -681,27 +705,35 @@ export function GenericLanguagePage({
         >
           <Sparkles size={15} /> Продолжить: {nextLessonPair.lesson.title}
         </button>
-      </div>
+        </div>
+        <div className="lang-stat-grid">
+          <div><div className="lang-kicker">Чтение</div><strong>{progress.completedReadings.length}/{readings.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Тексты</div></div>
+          <div><div className="lang-kicker">Письмо</div><strong>{progress.completedWritings.length}/{writings.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Задания</div></div>
+          <div><div className="lang-kicker">Повтор</div><strong>{srsSummary.due}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>На сегодня</div></div>
+          <div><div className="lang-kicker">Словарь</div><strong>{srsSummary.mastered}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Освоено</div></div>
+        </div>
+      </section>
 
-      {/* Ровно 4 чистые вкладки */}
-      <div className="segmented" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
-        <button type="button" className={`segmented-btn ${tab === 'path' ? 'active' : ''}`} onClick={() => setTab('path')}>
+      {/* Навигация курса */}
+      <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
+        <button type="button" className={`segmented-btn ${tab === 'path' ? 'active' : ''}`} aria-pressed={tab === 'path'} onClick={() => setTab('path')}>
           Путь
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'vocab' ? 'active' : ''}`} onClick={() => setTab('vocab')}>
+        <button type="button" className={`segmented-btn ${tab === 'vocab' ? 'active' : ''}`} aria-pressed={tab === 'vocab'} onClick={() => setTab('vocab')}>
           Словарь ({vocab.length})
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'practice' ? 'active' : ''}`} onClick={() => setTab('practice')}>
+        <button type="button" className={`segmented-btn ${tab === 'practice' ? 'active' : ''}`} aria-pressed={tab === 'practice'} onClick={() => setTab('practice')}>
           Практика
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'grammar' ? 'active' : ''}`} onClick={() => setTab('grammar')}>
+        <button type="button" className={`segmented-btn ${tab === 'grammar' ? 'active' : ''}`} aria-pressed={tab === 'grammar'} onClick={() => setTab('grammar')}>
           Грамматика
         </button>
       </div>
 
       {/* 1. ПУТЬ */}
       {tab === 'path' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="lang-path">
+          <div className="lang-section-intro"><span className="lang-kicker">Маршрут</span><h2>Уроки по уровням</h2><p>Выберите открытый урок. Пройденные задания сохраняются; к ним можно возвращаться.</p></div>
           {worldMethod[meta.id] && <details className="card-subtle"><summary style={{cursor: 'pointer',fontWeight: 700}}>О маршруте и методике</summary>
             <p>{worldMethod[meta.id].scope}</p>
             <p>На каждой ступени: базовый урок, два ситуационных урока, чтение, диалог и письмо. В «Практике» можно выбрать любой уровень. Это авторский тренажёр, не сертификационная программа.</p>
@@ -710,9 +742,9 @@ export function GenericLanguagePage({
           {units.map((u, uIdx) => {
             const unlocked = uIdx <= progress.unlockedUnitIndex;
             return (
-              <section key={u.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <section key={u.id} className="lang-unit">
                 <div
-                  className="card-subtle"
+                  className="card-subtle lang-unit-heading" data-unlocked={unlocked}
                   style={{
                     background: u.softBg,
                     borderColor: u.border,
@@ -725,8 +757,8 @@ export function GenericLanguagePage({
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="badge mono" style={{ background: u.color, color: '#fff', borderColor: 'transparent' }}>{u.level}</span>
-                      <strong style={{ fontSize: 16 }}>{u.title}</strong>
+                      <span className="badge mono lang-level">{u.level}</span>
+                      <h2 style={{ margin:0,fontSize: 19 }}>{u.title}</h2>
                       {!unlocked && <Lock size={13} color="var(--text-muted)" />}
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{u.subtitle}</div>
@@ -747,7 +779,7 @@ export function GenericLanguagePage({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 10 }}>
+                <div className="lang-unit-lessons">
                   {u.lessons.map((l) => {
                     const doneScore = progress.completedLessons[l.id];
                     const isDone = doneScore !== undefined;
@@ -757,7 +789,7 @@ export function GenericLanguagePage({
                         type="button"
                         disabled={!unlocked}
                         onClick={() => startLesson(u, l)}
-                        className="card card-interactive"
+                        className="card card-interactive lang-lesson-card" data-done={isDone}
                         style={{
                           textAlign: 'left',
                           display: 'flex',
@@ -767,7 +799,7 @@ export function GenericLanguagePage({
                           borderColor: isDone ? 'var(--success-border)' : undefined,
                         }}
                       >
-                        <div
+                        <div className="lang-lesson-icon"
                           style={{
                             width: 38,
                             height: 38,
@@ -799,30 +831,32 @@ export function GenericLanguagePage({
 
       {/* 2. СЛОВАРЬ (с родом/артиклями и пиньинем/ключами/счётными словами) */}
       {tab === 'vocab' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="lang-vocab">
+          <div className="lang-section-intro"><span className="lang-kicker">Слова в контексте</span><h2>Словарь и повторение</h2><p>Ищите слово, перевод или тему, изучайте примеры и оценивайте карточки. Срок следующего повторения учитывается автоматически.</p></div>
+          <div className="lang-filterbar" style={{justifyContent:'space-between'}}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input
-                className="input"
+                className="input" aria-label="Поиск по словарю"
                 style={{ width: 220, height: 38 }}
                 value={vocabQuery}
-                onChange={(e) => { setVocabQuery(e.target.value); setCardIdx(0); setCardFlipped(false); }}
+                onChange={(e) => { setVocabQuery(e.target.value); setVocabPage(0); setCardIdx(0); setCardFlipped(false); }}
                 placeholder="Слово, перевод или тема…"
               />
               <select
-                className="input"
+                className="input" aria-label="Уровень словаря"
                 style={{ width: 'auto', minWidth: 120, height: 38 }}
                 value={vocabLevel}
-                onChange={(e) => { setVocabLevel(e.target.value); setCardIdx(0); setCardFlipped(false); }}
+                onChange={(e) => { setVocabLevel(e.target.value); setVocabPage(0); setCardIdx(0); setCardFlipped(false); }}
               >
                 <option value="ALL">Все уровни</option>
                 {meta.levels.map((lv) => (
                   <option key={lv} value={lv}>{lv}</option>
                 ))}
               </select>
+              {topics.length>0&&<select className="input" aria-label="Тема словаря" value={vocabTopic} onChange={e=>{setVocabTopic(e.target.value);setVocabPage(0);setCardIdx(0);setCardFlipped(false);}}><option value="ALL">Все темы</option>{topics.map(t=><option key={t}>{t}</option>)}</select>}
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={!dueCards.length} title={'Во всём словаре к повтору: ' + srsSummary.due}
+            <div className="lang-control-row">
+              <button type="button" className={`btn btn-sm ${dueCards.length?'btn-primary':'btn-secondary'}`} disabled={!dueCards.length} title={'Во всём словаре к повтору: ' + srsSummary.due}
                 onClick={() => {setDueOnly(true); setVocabMode('cards'); setCardFlipped(false); setCardIdx(0);}}>Повторить по сроку ({dueCards.length})</button>
               <button
                 type="button"
@@ -838,14 +872,14 @@ export function GenericLanguagePage({
             const w = cardQueue[cardIdx % cardQueue.length];
             const gInfo = w.gender ? GENDER_COLORS[w.gender] : null;
             return (
-              <div className="card" style={{ maxWidth: 480, margin: '0 auto', width: '100%', textAlign: 'center', padding: '28px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="card lang-vocab-card lang-vocab-face" style={{ maxWidth: 480, margin: '0 auto', width: '100%', textAlign: 'center', padding: '28px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)' }}>
-                  <span className="badge mono">{w.level}</span>
+                  <span className="badge mono lang-level">{w.level}{gInfo?' · '+gInfo.label:''}</span>
                   <span>{dueOnly ? 'Осталось: ' + cardQueue.length : ((cardIdx % cardQueue.length) + 1) + ' / ' + cardQueue.length}</span>
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 800 }}>
+                <div className="lang-word-title" lang={meta.id} style={{ fontSize: 32, fontWeight: 800 }}>
                   {w.article && (
-                    <span style={{ color: gInfo?.color ?? meta.accentColor, fontWeight: 700, fontSize: 22, marginRight: 6 }}>
+                    <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 22, marginRight: 6 }}>
                       {w.article}
                     </span>
                   )}
@@ -863,7 +897,7 @@ export function GenericLanguagePage({
                   </button>
                 ) : (
                   <>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: meta.accentColor }}>{w.ru}</div>
+                    <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{w.ru}</div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{w.example}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{w.exampleRu}</div>
                     {(w.measureWord || w.radical) && (
@@ -872,7 +906,7 @@ export function GenericLanguagePage({
                         {w.radical && <span className="badge">Ключ: {w.radical}</span>}
                       </div>
                     )}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 6 }}>
+                    <div className="lang-review-grid" style={{ marginTop: 6 }}>
                       {([['Снова', 1], ['Трудно', 2], ['Хорошо', 3], ['Легко', 4]] as const).map(([lbl, q]) => (
                         <button
                           key={lbl}
@@ -893,15 +927,17 @@ export function GenericLanguagePage({
               </div>
             );
           })() : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 10 }}>
-              {filteredVocab.map((w) => {
+            <>
+            <div className="lang-control-row" style={{fontSize:13,color:'var(--text-secondary)',justifyContent:'space-between'}}><span>Найдено: <strong>{filteredVocab.length}</strong> · {vocab.length} всего</span><span>Страница {safeVocabPage+1} / {vocabPages}</span></div>
+            {!filteredVocab.length?<div className="lang-empty"><p>По выбранным условиям слов нет.</p><button className="btn btn-secondary" type="button" onClick={()=>{setVocabQuery('');setVocabTopic('ALL');setVocabLevel('ALL');setVocabPage(0);}}>Сбросить фильтры</button></div>:<div className="lang-vocab-grid">
+              {shownVocab.map((w) => {
                 const gInfo = w.gender ? GENDER_COLORS[w.gender] : null;
                 return (
-                  <div key={w.id} className="card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div key={w.id} className="card lang-word-card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div style={{ fontSize: 16, fontWeight: 700 }}>
+                      <div className="lang-word-title" lang={meta.id} style={{ fontSize: 16, fontWeight: 700 }}>
                         {w.article && (
-                          <span style={{ color: gInfo?.color ?? meta.accentColor, marginRight: 5 }}>{w.article}</span>
+                          <span style={{ color: 'var(--accent)', marginRight: 5 }}>{w.article}</span>
                         )}
                         {w.word}
                       </div>
@@ -912,24 +948,27 @@ export function GenericLanguagePage({
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
                       <span className="badge mono" style={{ fontSize: 10 }}>{w.level}</span>{w.topic && <span>{w.topic}</span>}
                       {progress.showReading && w.reading && <span className="mono" style={{ color: 'var(--text-muted)' }}>{w.reading}</span>}
-                      {gInfo && <span style={{ color: gInfo.color, fontWeight: 600 }}>{gInfo.label}</span>}
+                      {gInfo && <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{gInfo.label}</span>}
                       {w.measureWord && <span style={{ color: 'var(--text-muted)' }}>сч. {w.measureWord}</span>}
                       {w.radical && <span style={{ color: 'var(--text-muted)' }}>ключ {w.radical}</span>}
                     </div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: meta.accentColor }}>{w.ru}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{w.example}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)' }}>{w.ru}</div>
+                    <div className="lang-example" lang={meta.id}>{w.example}</div><div>{w.exampleRu}</div>
                   </div>
                 );
               })}
-            </div>
+            </div>}
+            {vocabPages>1&&<div className="lang-pagination"><button type="button" className="btn btn-secondary" disabled={safeVocabPage===0} onClick={()=>setVocabPage(safeVocabPage-1)}>Назад</button><span className="badge mono">{safeVocabPage+1} / {vocabPages}</span><button type="button" className="btn btn-secondary" disabled={safeVocabPage>=vocabPages-1} onClick={()=>setVocabPage(safeVocabPage+1)}>Вперёд</button></div>}
+            </>
           )}
         </div>
       )}
 
       {/* 3. ПРАКТИКА (спец-тренажёр + чтение + диалоги + письмо) */}
       {tab === 'practice' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="lang-practice">
+          <div className="lang-section-intro"><span className="lang-kicker">Применяйте изученное</span><h2>Практика языка</h2><p>Выберите навык и ступень. Тексты, диалоги и письма доступны независимо от основного маршрута.</p></div>
+          <div className="lang-practice-controls">
             {specialDrill && specialDrill.length > 0 && (
               <button type="button" className={`btn btn-sm ${practiceTab === 'drill' ? 'btn-primary' : 'btn-secondary'}`} style={practiceTab === 'drill' ? { background: meta.accentColor, borderColor: meta.accentColor } : undefined} onClick={() => setPracticeTab('drill')}>
                 {meta.specialDrillTitle ?? 'Тренажёр'}
@@ -946,7 +985,7 @@ export function GenericLanguagePage({
             </button>
           </div>
 
-          {practiceTab !== 'drill' && <label>Уровень практики{' '}
+          {practiceTab !== 'drill' && <label className="lang-control-row">Уровень практики{' '}
             <select className="input" style={{width: 'auto'}} value={practiceLevel} onChange={e => setPracticeLevel(e.target.value)}>
               <option value="ALL">Все уровни</option>
               {meta.levels.map(lv => <option key={lv}>{lv}</option>)}
@@ -1003,32 +1042,35 @@ export function GenericLanguagePage({
           )}
 
           {practiceTab === 'dialogues' && activeDlg && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="card lang-content-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <div>
-                  <span className="badge mono" style={{ background: meta.accentColor, color: '#fff', borderColor: 'transparent', marginRight: 6 }}>{activeDlg.level}</span>
+                  <span className="badge mono" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)', marginRight: 6 }}>{activeDlg.level}</span>
                   <strong>{activeDlg.title}</strong>
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div className="lang-index" aria-label="Выбор диалога">
                   {levelDialogues.length > 1 && levelDialogues.map((d) => (
                     <button key={d.id} type="button" style={{maxWidth:'100%',whiteSpace:'normal',height:'auto'}} className={`btn btn-sm ${d.id === activeDlg.id ? 'btn-ink' : 'btn-secondary'}`} onClick={() => setActiveDlgId(d.id)}>
                       {d.level} · {d.title}
                     </button>
                   ))}
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideDlgText((v) => !v)}>
+                </div>
+                <div className="lang-control-row">
+                  <button type="button" className="btn btn-secondary btn-sm" aria-pressed={hideDlgText} onClick={() => setHideDlgText((v) => !v)}>
                     {hideDlgText ? 'Показать текст' : 'Скрыть текст'}
                   </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideDlgRu((v) => !v)}>
+                  <button type="button" className="btn btn-secondary btn-sm" aria-pressed={hideDlgRu} onClick={() => setHideDlgRu((v) => !v)}>
                     {hideDlgRu ? 'Показать перевод' : 'Скрыть перевод'}
                   </button>
                 </div>
               </div>
-              <p style={{margin: 0}}>{activeDlg.situation}</p>
+              <p style={{margin: 0,color:'var(--text-secondary)',lineHeight:1.55}}>{activeDlg.situation}</p>
+              {activeDlg.keyPhrases.length>0&&<div className="lang-glossary"><strong>Опорные фразы</strong>{activeDlg.keyPhrases.map(p=><span className="badge" key={p.text}><span lang={meta.id}>{p.text}</span> · {p.ru}</span>)}</div>}
               {activeDlg.lines.map((ln, i) => (
-                <div key={i} className="card-subtle" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+                <div key={i} className="card-subtle lang-dialogue-turn" data-speaker={ln.speaker} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
                   <div>
-                    <div style={{ fontSize: 11.5, fontWeight: 700, color: meta.accentColor }}>{ln.name}</div>
-                    {!hideDlgText && <div style={{ fontSize: 15.5, fontWeight: 600 }}>{ln.text}</div>}
+                    <div className="lang-role">{ln.name}</div>
+                    {!hideDlgText && <div className="lang-reply" lang={meta.id}>{ln.text}</div>}
                     {!hideDlgText && progress.showReading && ln.reading && (
                       <div className="mono" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{ln.reading}</div>
                     )}
@@ -1046,30 +1088,33 @@ export function GenericLanguagePage({
 
       {/* 4. ГРАММАТИКА */}
       {tab === 'grammar' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {units.map((u) => (
+        <div className="lang-grammar">
+          <div className="lang-section-intro"><span className="lang-kicker">Справочник</span><h2>Грамматика по уровням</h2><p>Найдите нужное правило, изучите формулу и послушайте примеры.</p></div>
+          <div className="lang-filterbar"><label>Поиск правила <input className="input" type="search" value={grammarQuery} onChange={e=>setGrammarQuery(e.target.value)} placeholder="Название или конструкция…"/></label><label>Уровень <select className="input" value={grammarLevel} onChange={e=>setGrammarLevel(e.target.value)}><option value="ALL">Все уровни</option>{meta.levels.map(lv=><option key={lv}>{lv}</option>)}</select></label></div>
+          {!grammarUnits.length&&<div className="lang-empty"><p>Таких правил не найдено.</p><button type="button" className="btn btn-secondary" onClick={()=>{setGrammarQuery('');setGrammarLevel('ALL')}}>Сбросить фильтры</button></div>}
+          {grammarUnits.map((u) => (
             <div key={u.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="badge mono" style={{ background: u.color, color: '#fff', borderColor: 'transparent' }}>{u.level}</span>
+                <span className="badge mono lang-level">{u.level}</span>
                 <strong style={{ fontSize: 16 }}>{u.title}</strong>
               </div>
               {u.grammarGuide.map((rule) => (
-                <div key={rule.title} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>{rule.title}</div>
+                <div key={rule.title} className="card lang-grammar-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <h3 style={{margin:0}}>{rule.title}</h3>
                   {rule.formula && (
-                    <code className="mono" style={{ fontSize: 12.5, padding: '6px 10px', borderRadius: 8, background: 'var(--surface-subtle)' }}>
+                    <code className="mono lang-formula" style={{ fontSize: 12.5, padding: '6px 10px', borderRadius: 8, background: 'var(--surface-subtle)' }}>
                       {rule.formula}
                     </code>
                   )}
                   <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>{rule.explanation}</div>
                   {rule.examples.map((ex, ei) => (
-                    <div key={ei} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+                    <div key={ei} className="lang-grammar-example card-subtle" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
                       <div>
-                        <strong>{ex.target}</strong>
+                        <strong lang={meta.id}>{ex.target}</strong>
                         {progress.showReading && ex.reading && <span className="mono" style={{ color: 'var(--text-muted)', marginLeft: 6 }}>{ex.reading}</span>}
                         <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{ex.ru}</div>
                       </div>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => speakLangText(ex.target, progress.accentCode, 0.9)}>
+                      <button type="button" className="btn btn-ghost btn-sm" aria-label="Озвучить пример" onClick={() => speakLangText(ex.target, progress.accentCode, 0.9)}>
                         <Volume2 size={14} />
                       </button>
                     </div>
@@ -1089,13 +1134,13 @@ export function GenericLanguagePage({
       {/* Модальное окно грамматики уровня */}
       {grammarModalUnit && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1200 }}
+          className="lang-modal" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1200 }}
           onClick={() => setGrammarModalUnit(null)}
         >
-          <div className="card" style={{ maxWidth: 560, width: '100%', maxHeight: '85vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }} onClick={(e) => e.stopPropagation()}>
+          <div className="card lang-modal-panel" ref={grammarDialog} role="dialog" aria-modal="true" aria-label="Справочник грамматики" tabIndex={-1} style={{ maxWidth: 560, width: '100%', maxHeight: '85vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>{grammarModalUnit.level} • {grammarModalUnit.title}</strong>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGrammarModalUnit(null)}><X size={16} /></button>
+              <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть справочник" onClick={() => setGrammarModalUnit(null)}><X size={16} /></button>
             </div>
             {grammarModalUnit.grammarGuide.map((rule) => (
               <div key={rule.title} className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1111,13 +1156,13 @@ export function GenericLanguagePage({
       {/* Модальное окно теста уровня */}
       {showPlacement && placement.length > 0 && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1200 }}
+          className="lang-modal" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1200 }}
           onClick={() => setShowPlacement(false)}
         >
-          <div className="card" style={{ maxWidth: 520, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }} onClick={(e) => e.stopPropagation()}>
+          <div className="card lang-modal-panel" ref={placementDialog} role="dialog" aria-modal="true" aria-label="Тест уровня" tabIndex={-1} style={{ maxWidth: 520, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Тест уровня • {meta.name}</strong>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPlacement(false)}><X size={16} /></button>
+              <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть тест уровня" onClick={() => setShowPlacement(false)}><X size={16} /></button>
             </div>
             {!plDone ? (() => {
               const q = placement[plIdx];
@@ -1131,7 +1176,7 @@ export function GenericLanguagePage({
                       <button
                         key={oi}
                         type="button"
-                        className="btn btn-secondary"
+                        className="btn btn-secondary lang-choice" aria-pressed={plAnswers[q.id]===oi}
                         style={{
                           justifyContent: 'flex-start',
                           borderColor: plAnswers[q.id] === oi ? meta.accentColor : undefined,

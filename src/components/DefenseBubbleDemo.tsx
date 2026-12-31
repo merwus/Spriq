@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMotionEnvironment } from './useMotionEnvironment';
 import {
   CheckCircle2,
   Terminal,
@@ -191,52 +192,53 @@ export function DefenseBubbleDemo({
   const steps = useMemo(() => buildBubbleSortSteps(INITIAL_DATA), []);
   const [stepIdx, setStepIdx] = useState(0);
 
-  useEffect(() => {
-    const isLast = stepIdx >= steps.length - 1;
-    const delay = isLast ? 1800 : steps[stepIdx].swapped ? 520 : 380;
-    const timer = window.setTimeout(() => {
-      setStepIdx((prev) => (prev + 1 >= steps.length ? 0 : prev + 1));
-    }, delay);
-    return () => window.clearTimeout(timer);
-  }, [stepIdx, steps]);
+  const previewRef=useRef<HTMLDivElement>(null);
+  const {visible,reduced}=useMotionEnvironment(previewRef);
+  const [playing,setPlaying]=useState(false);
+  const running=playing&&visible&&!reduced;
+  useEffect(()=>{
+    const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const stop=(event:MediaQueryListEvent)=>{if(event.matches)setPlaying(false);};
+    mq.addEventListener('change',stop);
+    return ()=>mq.removeEventListener('change',stop);
+  },[]);
+  useEffect(()=>{
+    if(!running||stepIdx>=steps.length-1)return;
+    const timer=window.setTimeout(()=>{
+      if(stepIdx+1>=steps.length-1)setPlaying(false);
+      setStepIdx(prev=>Math.min(steps.length-1,prev+1));
+    },steps[stepIdx].swapped?560:420);
+    return ()=>window.clearTimeout(timer);
+  },[running,stepIdx,steps]);
+  function move(delta:number) {
+    setPlaying(false);
+    setStepIdx(i=>Math.max(0,Math.min(steps.length-1,i+delta)));
+  }
+  function toggle() {
+    if(reduced)return;
+    if(playing){setPlaying(false);return;}
+    if(stepIdx>=steps.length-1)setStepIdx(0);
+    setPlaying(true);
+  }
 
   const curStep = steps[stepIdx] ?? steps[0];
 
-  // Заготовленная анимация вопросов и ответов (по очереди: верный -> неверный)
+  // Разбор примеров вопросов по запросу ученика
   const [qaIdx, setQaIdx] = useState(0);
-  const [typedLen, setTypedLen] = useState(0);
-  const [qaPhase, setQaPhase] = useState<'typing' | 'options' | 'answered'>('typing');
+  const [qaPhase, setQaPhase] = useState<'options' | 'answered'>('options');
 
   const curQa = PRESET_QA[qaIdx];
   const isCorrectDemo = curQa.demoPickIdx === curQa.correctIdx;
 
-  useEffect(() => {
-    if (qaPhase === 'typing') {
-      if (typedLen < curQa.q.length) {
-        const t = window.setTimeout(() => setTypedLen((n) => n + 1), 36);
-        return () => window.clearTimeout(t);
-      }
-      const t = window.setTimeout(() => setQaPhase('options'), 420);
-      return () => window.clearTimeout(t);
-    }
-
-    if (qaPhase === 'options') {
-      const t = window.setTimeout(() => setQaPhase('answered'), 1050);
-      return () => window.clearTimeout(t);
-    }
-
-    const t = window.setTimeout(() => {
-      setQaIdx((i) => (i + 1) % PRESET_QA.length);
-      setTypedLen(0);
-      setQaPhase('typing');
-    }, 2900);
-    return () => window.clearTimeout(t);
-  }, [qaPhase, typedLen, curQa.q.length]);
+  function moveQuestion(delta:number) {
+    setQaPhase('options');
+    setQaIdx(i=>Math.max(0,Math.min(PRESET_QA.length-1,i+delta)));
+  }
 
   const isCustomContent = docName !== BUBBLE_SORT_FILENAME || text !== BUBBLE_SORT_CODE;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+    <div className="tools-defense-demo" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
       {/* 1. Компактный терминал с кодом сортировки пузырьком (или загруженным текстом) */}
       <div
         style={{
@@ -292,7 +294,7 @@ export function DefenseBubbleDemo({
                   padding: '0 10px 0 0',
                 }}
               >
-                <span style={{ textAlign: 'right', paddingRight: 9, color: '#484f58', userSelect: 'none' }}>
+                <span style={{ textAlign: 'right', paddingRight: 9, color: '#8b949e', userSelect: 'none' }}>
                   {i + 1}
                 </span>
                 <span style={{ whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -312,8 +314,8 @@ export function DefenseBubbleDemo({
         </div>
       </div>
 
-      {/* 2. Компактная анимация-визуализация сортировки пузырьком (автопоказ) */}
-      <div className="card" style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {/* 2. Управляемая пошаговая визуализация сортировки пузырьком */}
+      <div ref={previewRef} className="card" data-testid="defense-sort-preview" data-playing={running?'true':'false'} data-step={stepIdx} style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 7 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 12.5 }}>Визуализация</strong>
@@ -323,7 +325,12 @@ export function DefenseBubbleDemo({
             {curStep.comparisons} / {curStep.swaps}
           </span>
         </div>
-
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6}}>
+          <button type="button" className="btn btn-secondary btn-sm" aria-label="Предыдущий шаг сортировки" disabled={stepIdx===0} onClick={()=>move(-1)}>Назад</button>
+          {!reduced&&<button type="button" className="btn btn-secondary btn-sm" aria-pressed={playing} onClick={toggle}>{playing?'Пауза':'Воспроизвести'}</button>}
+          <button type="button" className="btn btn-secondary btn-sm" aria-label="Следующий шаг сортировки" disabled={stepIdx===steps.length-1} onClick={()=>move(1)}>Далее</button>
+          <span className="badge mono">Шаг {stepIdx+1}/{steps.length}</span>
+        </div>
         <div
           style={{
             height: 68,
@@ -372,12 +379,8 @@ export function DefenseBubbleDemo({
                     height: `${heightPct}%`,
                     borderRadius: '5px 5px 2px 2px',
                     background: bg,
-                    transform: isSwapping
-                      ? 'translateY(-2px) scaleX(1.04)'
-                      : isComparing
-                        ? 'translateY(-1px)'
-                        : 'translateY(0)',
-                    transition: 'height 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms ease, background 180ms ease',
+                    // Discrete bar values carry the algorithm state. No layout interpolation.
+                    transition: 'none',
                   }}
                 />
               </div>
@@ -386,7 +389,7 @@ export function DefenseBubbleDemo({
         </div>
       </div>
 
-      {/* 3. Компактная анимация вопросов и автоответов (2×2 сетка вариантов без скачка высоты) */}
+      {/* 3. Разбор вопросов и ответов по выбору пользователя */}
       <div
         className="card"
         style={{
@@ -417,20 +420,19 @@ export function DefenseBubbleDemo({
           )}
         </div>
 
-        {/* Печатающийся вопрос */}
+        {/* Вопрос целиком, без декоративной печати */}
         <div style={{ fontSize: 13, fontWeight: 700, minHeight: 20, lineHeight: 1.3 }}>
-          <span>{curQa.q.slice(0, typedLen)}</span>
-          {qaPhase === 'typing' && <span className="typing-cursor">|</span>}
+          <span>{curQa.q}</span>
         </div>
 
         {/* Варианты ответа — компактная сетка 2×2 */}
-        {qaPhase !== 'typing' && (
+        {(
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 5,
-              animation: 'fadeSlide 0.18s ease',
+              animation: 'none',
             }}
           >
             {curQa.options.map((opt, idx) => {
@@ -463,7 +465,7 @@ export function DefenseBubbleDemo({
                         ? 'var(--danger-soft)'
                         : 'var(--surface-subtle)',
                     fontWeight: isCorrect || isWrongPicked ? 600 : 400,
-                    transition: 'all 200ms ease',
+                    transition: 'none',
                   }}
                 >
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -480,6 +482,11 @@ export function DefenseBubbleDemo({
           </div>
         )}
 
+        <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={qaIdx===0} onClick={()=>moveQuestion(-1)}>Предыдущий вопрос</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={()=>setQaPhase(p=>p==='answered'?'options':'answered')}>{qaPhase==='answered'?'Скрыть разбор':'Показать разбор'}</button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={qaIdx===PRESET_QA.length-1} onClick={()=>moveQuestion(1)}>Следующий вопрос</button>
+        </div>
         {/* Компактное пояснение */}
         {qaPhase === 'answered' && (
           <div
@@ -491,7 +498,7 @@ export function DefenseBubbleDemo({
               fontSize: 11,
               lineHeight: 1.35,
               color: 'var(--text)',
-              animation: 'fadeSlide 0.2s ease',
+              animation: 'none',
             }}
           >
             <strong>{isCorrectDemo ? 'Верно: ' : 'Неверно: '}</strong>

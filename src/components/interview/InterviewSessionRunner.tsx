@@ -217,22 +217,22 @@ export function InterviewSessionRunner({
   const pct = Math.round((idx / queue.length) * 100);
 
   return (
-    <div style={{ maxWidth: 820, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="tools-interview-session" style={{ maxWidth: 850, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Прогресс */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="tools-question-progress" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onExit} aria-label="Выйти">
           <X size={20} />
         </button>
         <div className="progress-track" style={{ flex: 1, height: 8 }}>
-          <div style={{ height: '100%', width: `${Math.max(5, pct)}%`, background: track.accent, borderRadius: 999 }} />
+          <div style={{ height: '100%', width: `${Math.max(5, pct)}%`, background: 'var(--accent)', borderRadius: 999 }} />
         </div>
         <span className="badge mono">{idx + 1} / {queue.length}</span>
       </div>
 
       {/* Карточка вопроса */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '22px 24px' }}>
+      <div className="card tools-interview-question" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '22px 24px' }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="badge mono" style={{ background: track.softBg, borderColor: track.border, color: track.accent }}>
+          <span className="badge badge-accent mono">
             {TYPE_LABELS[q.type]}
           </span>
           <span className="badge">{q.competency}</span>
@@ -248,14 +248,16 @@ export function InterviewSessionRunner({
               <button
                 key={oi}
                 type="button"
+                className="tools-answer"
+                aria-pressed={singlePick === oi}
                 disabled={Boolean(feedback)}
                 onClick={() => setSinglePick(oi)}
                 style={{
                   textAlign: 'left',
                   padding: '12px 14px',
                   borderRadius: 'var(--radius-md)',
-                  border: `1.5px solid ${singlePick === oi ? track.accent : 'var(--border)'}`,
-                  background: singlePick === oi ? track.softBg : 'var(--surface)',
+                  border: `1.5px solid ${singlePick === oi ? 'var(--accent)' : 'var(--border)'}`,
+                  background: singlePick === oi ? 'var(--accent-soft)' : 'var(--surface)',
                   cursor: feedback ? 'default' : 'pointer',
                   fontSize: 14.5,
                 }}
@@ -281,8 +283,8 @@ export function InterviewSessionRunner({
                     gap: 10,
                     padding: '11px 14px',
                     borderRadius: 'var(--radius-md)',
-                    border: `1.5px solid ${checked ? track.accent : 'var(--border)'}`,
-                    background: checked ? track.softBg : 'var(--surface)',
+                    border: `1.5px solid ${checked ? 'var(--accent)' : 'var(--border)'}`,
+                    background: checked ? 'var(--accent-soft)' : 'var(--surface)',
                     cursor: feedback ? 'default' : 'pointer',
                     fontSize: 14.5,
                   }}
@@ -326,8 +328,8 @@ export function InterviewSessionRunner({
                       minHeight: 42,
                       padding: '8px 12px',
                       opacity: done ? 0.55 : 1,
-                      borderColor: selectedLeft === p.left ? track.accent : undefined,
-                      background: selectedLeft === p.left ? track.softBg : undefined,
+                      borderColor: selectedLeft === p.left ? 'var(--accent)' : undefined,
+                      background: selectedLeft === p.left ? 'var(--accent-soft)' : undefined,
                     }}
                   >
                     {done ? '✓ ' : ''}{p.left}
@@ -389,7 +391,7 @@ export function InterviewSessionRunner({
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px' }}
               >
                 <span style={{ fontSize: 14 }}>
-                  <strong className="mono" style={{ marginRight: 8, color: track.accent }}>{oi + 1}.</strong>
+                  <strong className="mono" style={{ marginRight: 8, color: 'var(--accent)' }}>{oi + 1}.</strong>
                   {item}
                 </span>
                 {!feedback && (
@@ -519,7 +521,7 @@ export function InterviewSessionRunner({
             <button
               type="button"
               className="btn btn-primary"
-              style={{ background: track.accent, borderColor: track.accent }}
+              style={{ background: 'var(--accent)', borderColor: 'var(--accent)' }}
               disabled={
                 codeRunning ||
                 (q.type === 'single' && singlePick === null) ||

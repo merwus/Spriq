@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -105,9 +106,10 @@ export function StudyAssistantPage({
 
   if (!section) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="tools-page assistant-home" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div className="page-header" style={{ marginBottom: 0 }}>
           <div>
+            <span className="tools-eyebrow">Учебные инструменты</span>
             <h1 className="page-title">Помощник в учёбе</h1>
             <p className="page-subtitle">
               Инструменты для понимания сложных тем, оформления конспектов, подготовки к защите работ и прохождения собеседований.
@@ -115,16 +117,16 @@ export function StudyAssistantPage({
           </div>
         </div>
 
-        <div
+        <div className="tools-entry-grid assistant-entry-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
             gap: 16,
           }}
         >
           <button
             type="button"
-            className="card card-interactive"
+            className="card card-interactive tools-entry-card"
             onClick={() => setSection('defense')}
             style={{
               textAlign: 'left',
@@ -132,7 +134,7 @@ export function StudyAssistantPage({
               flexDirection: 'column',
               gap: 12,
               padding: '20px 22px',
-              borderTop: '3px solid #0b5d6b',
+              borderTop: '1px solid var(--border)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -144,7 +146,7 @@ export function StudyAssistantPage({
               )}
             </div>
             <div>
-              <div style={{ fontSize: 18.5, fontWeight: 700, marginBottom: 4 }}>Спринт-защита</div>
+              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Спринт-защита</div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                 Загрузите отчёт, курсовую или код — получите простое объяснение разделов и тренировку с вопросами комиссии.
               </div>
@@ -156,7 +158,7 @@ export function StudyAssistantPage({
 
           <button
             type="button"
-            className="card card-interactive"
+            className="card card-interactive tools-entry-card"
             onClick={() => setSection('notes')}
             style={{
               textAlign: 'left',
@@ -164,7 +166,7 @@ export function StudyAssistantPage({
               flexDirection: 'column',
               gap: 12,
               padding: '20px 22px',
-              borderTop: '3px solid #0284c7',
+              borderTop: '1px solid var(--border)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -173,7 +175,7 @@ export function StudyAssistantPage({
                 style={{
                   background: 'rgba(2,132,199,0.11)',
                   border: '1px solid rgba(2,132,199,0.32)',
-                  color: '#0284c7',
+                  color: 'var(--accent)',
                 }}
               >
                 <FileText size={22} />
@@ -181,19 +183,19 @@ export function StudyAssistantPage({
               <span className="badge badge-info mono">Текст · Документы · Фото</span>
             </div>
             <div>
-              <div style={{ fontSize: 18.5, fontWeight: 700, marginBottom: 4 }}>Конспекты</div>
+              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Конспекты</div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                 Структурируйте текст и документы, фото (при доступном OCR) или расшифровку записи. Создавайте карточки и печатные шпаргалки.
               </div>
             </div>
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: '#0284c7' }}>
+            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
               Открыть <ArrowRight size={14} />
             </div>
           </button>
 
           <button
             type="button"
-            className="card card-interactive"
+            className="card card-interactive tools-entry-card"
             onClick={() => setSection('interview')}
             style={{
               textAlign: 'left',
@@ -201,7 +203,7 @@ export function StudyAssistantPage({
               flexDirection: 'column',
               gap: 12,
               padding: '20px 22px',
-              borderTop: '3px solid #7c3aed',
+              borderTop: '1px solid var(--border)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -210,22 +212,22 @@ export function StudyAssistantPage({
                 style={{
                   background: 'rgba(124,58,237,0.11)',
                   border: '1px solid rgba(124,58,237,0.32)',
-                  color: '#7c3aed',
+                  color: 'var(--accent)',
                 }}
               >
                 <Briefcase size={22} />
               </div>
-              <span className="badge mono" style={{ background: 'rgba(124,58,237,0.11)', color: '#7c3aed', borderColor: 'rgba(124,58,237,0.32)' }}>
+              <span className="badge mono" style={{ background: 'rgba(124,58,237,0.11)', color: 'var(--accent)', borderColor: 'rgba(124,58,237,0.32)' }}>
                 6 отраслей + Live Code
               </span>
             </div>
             <div>
-              <div style={{ fontSize: 18.5, fontWeight: 700, marginBottom: 4 }}>Тренажёр собеседований</div>
+              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Тренажёр собеседований</div>
               <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                 Тренируйтесь по шести направлениям: выбор, пары, порядок, STAR и задачи с кодом. Получите ориентиры по описанию вакансии.
               </div>
             </div>
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: '#7c3aed' }}>
+            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
               Открыть <ArrowRight size={14} />
             </div>
           </button>
@@ -235,8 +237,8 @@ export function StudyAssistantPage({
   }
 
   return (
-    <div>
-      <div className="no-print" style={{ marginBottom: 12 }}>
+    <div className="tools-page assistant-inner">
+      <div className="no-print tools-backbar" style={{ marginBottom: 12 }}>
         <button
           type="button"
           className="btn btn-secondary btn-sm"

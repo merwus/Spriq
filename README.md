@@ -110,3 +110,8 @@ python -B -m unittest discover -s tests -p 'test_*.py' -v
 ### Студия авторских курсов
 
 [Руководство по созданию, черновикам и публикации](COURSE_STUDIO.md) · [Вложения](COURSE_ASSETS.md) · [Сравнение LMS и UX-проверки](COURSE_BUILDER_UX.md).
+
+## Дизайн и доступность
+
+- [Дизайн-система, адаптивность и тестирование](DESIGN_SYSTEM.md)
+- [Фирменный стиль и студия автора](SPRIQ_BRAND_AND_COURSES.md)

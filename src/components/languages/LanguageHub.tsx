@@ -1,5 +1,6 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, BookOpen, Headphones, PenLine } from 'lucide-react';
 import { WORLD_LANGS_META, type WorldLangId } from '../../data/languages/types';
+import './languageWorkspace.css';
 
 interface LanguageHubProps {
   onSelect: (langId: WorldLangId) => void;
@@ -8,105 +9,64 @@ interface LanguageHubProps {
   otherStats: Record<Exclude<WorldLangId, 'en'>, { done: number; total: number }>;
 }
 
+const descriptions: Record<WorldLangId, string> = {
+  en: 'Повседневная речь, академический английский и рабочее общение. От первых фраз до свободной аргументации.',
+  de: 'Знакомство, жизнь в Германии, грамматика падежей и точный деловой язык.',
+  fr: 'Живые ситуации, связная речь и письмо. От приветствий до анализа нескольких источников.',
+  es: 'Общение в путешествиях, бытовых и рабочих ситуациях; аргументация и нюансы речи.',
+  zh: 'Путунхуа: тоны, пиньинь, иероглифы, счётные слова и практические ситуации HSK.',
+};
+
 export function LanguageHub({
-  onSelect,
-  enLessonsDone,
-  enLessonsTotal,
-  otherStats,
+  onSelect, enLessonsDone, enLessonsTotal, otherStats,
 }: LanguageHubProps) {
+  const started = (enLessonsDone > 0 ? 1 : 0) + Object.values(otherStats).filter(s => s.done > 0).length;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div>
-        <h1 className="page-title" style={{ marginBottom: 4 }}>Иностранные языки</h1>
-        <p className="page-subtitle" style={{ margin: 0 }}>
-          Пять языков: интерактивные уроки, интервальный словарь, чтение, письмо, диалоги и произношение.
-        </p>
+    <section className="language-workspace lang-hub" aria-label="Каталог иностранных языков">
+      <header className="lang-hub-hero">
+        <span className="lang-kicker">Учебная студия · языки</span>
+        <h1 className="lang-display">Иностранные языки</h1>
+        <p>Пять самостоятельных маршрутов: короткие уроки, лексика в контексте, чтение, письмо и речевая практика.</p>
+        <div className="lang-hub-meta" aria-label="Что доступно в языковой студии">
+          <span><BookOpen size={15}/> Грамматика и словарь</span>
+          <span><Headphones size={15}/> Диалоги и аудирование</span>
+          <span><PenLine size={15}/> Самостоятельная практика</span>
+        </div>
+      </header>
+
+      <div className="lang-section-intro">
+        <h2>Выберите язык</h2>
+        <p>{started > 0 ? `Начато маршрутов: ${started} из 5. Продолжайте с сохранённого результата или откройте новый курс.` : 'Начните с вводной ступени или определите стартовый уровень в курсе.'}</p>
       </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))',
-          gap: 14,
-        }}
-      >
-        {WORLD_LANGS_META.map((lang) => {
-          const stats =
-            lang.id === 'en'
-              ? { done: enLessonsDone, total: enLessonsTotal }
-              : otherStats[lang.id];
-          const pct = stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0;
-
+      <div className="lang-hub-grid">
+        {WORLD_LANGS_META.map(lang => {
+          const stats = lang.id === 'en' ? { done: enLessonsDone, total: enLessonsTotal } : otherStats[lang.id];
+          const pct = stats.total > 0 ? Math.min(100, Math.round(stats.done / stats.total * 100)) : 0;
           return (
-            <button
-              key={lang.id}
-              type="button"
-              className="card card-interactive"
-              onClick={() => onSelect(lang.id)}
-              style={{
-                textAlign: 'left',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-                padding: '18px 20px',
-                borderTop: `3px solid ${lang.accentColor}`,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span
-                  className="mono"
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    background: lang.softBg,
-                    border: `1px solid ${lang.border}`,
-                    color: lang.accentColor,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 13.5,
-                    fontWeight: 800,
-                  }}
-                >
-                  {lang.codeBadge}
-                </span>
-                <span className="badge mono" style={{ fontSize: 11 }}>{lang.frameworkLabel}</span>
+            <button type="button" className="card card-interactive lang-catalog-card" key={lang.id} onClick={() => onSelect(lang.id)}
+              aria-label={`${lang.name}, ${lang.frameworkLabel}, ${stats.done} из ${stats.total} уроков завершено`}>
+              <div className="lang-catalog-top">
+                <span className="lang-code" aria-hidden="true">{lang.codeBadge}</span>
+                <span className="badge lang-level mono">{lang.frameworkLabel}</span>
               </div>
-
               <div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{lang.name}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 1 }}>{lang.nativeName}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.48 }}>
-                  {lang.tagline}
-                </div>
+                <div className="lang-native" lang={lang.id}>{lang.nativeName}</div>
+                <div className="lang-catalog-ru">{lang.name}</div>
               </div>
-
-              <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div className="progress-track" style={{ height: 5 }}>
-                  <div
-                    style={{
-                      height: '100%',
-                      borderRadius: 999,
-                      width: `${pct}%`,
-                      background: lang.accentColor,
-                      transition: 'width 240ms ease',
-                    }}
-                  />
+              <p className="lang-catalog-desc">{descriptions[lang.id]}</p>
+              <div className="lang-catalog-bottom">
+                <div className="progress-track" role="progressbar" aria-label={`Прогресс — ${lang.name}`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="progress-fill" style={{width: pct+'%'}}/>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-                  <span className="tabular">
-                    {stats.done > 0 ? `${stats.done} / ${stats.total} уроков` : 'Готов к старту'}
-                  </span>
-                  <span style={{ color: lang.accentColor, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    {stats.done > 0 ? 'Продолжить' : 'Начать'} <ArrowRight size={13} />
-                  </span>
+                <div className="lang-catalog-foot">
+                  <span>{stats.done > 0 ? `${stats.done}/${stats.total} уроков · ${pct}%` : `${stats.total} уроков · готов к старту`}</span>
+                  <span className="lang-catalog-link">{stats.done > 0 ? 'Продолжить' : 'Начать'} <ArrowRight size={15}/></span>
                 </div>
               </div>
             </button>
-          );
+          )
         })}
       </div>
-    </div>
+    </section>
   );
 }

@@ -259,10 +259,10 @@ export function AlgoVisualizer() {
   }
 
   return (
-    <div className="card" style={{ borderColor: 'rgba(2, 132, 199, 0.36)' }}>
+    <div className="card learning-widget algo-visualizer">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
-          <strong style={{ fontSize: 15 }}>Интерактивный визуализатор</strong>
+          <span className="learning-kicker">ИНТЕРАКТИВНАЯ ПРАКТИКА</span><strong className="learning-widget-title">Интерактивный визуализатор</strong>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             Пошаговый разбор алгоритмов и структур данных
           </div>
@@ -281,7 +281,7 @@ export function AlgoVisualizer() {
             <button
               key={id}
               type="button"
-              className={`btn btn-sm ${mode === id ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn btn-sm ${mode === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mode===id}
               onClick={() => {
                 setMode(id);
                 setStepIdx(0);
@@ -301,7 +301,7 @@ export function AlgoVisualizer() {
               <button
                 key={v}
                 type="button"
-                className={`btn btn-sm ${target === v ? 'btn-ink' : 'btn-secondary'}`}
+                className={`btn btn-sm ${target === v ? 'btn-ink' : 'btn-secondary'}`} aria-pressed={target===v}
                 onClick={() => {
                   setTarget(v);
                   setStepIdx(0);
@@ -311,14 +311,14 @@ export function AlgoVisualizer() {
               </button>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+          <div className="algo-array" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {BSEARCH_ARR.map((val, idx) => {
               const inRange = idx >= curSearch.l && idx <= curSearch.r;
               const isMid = idx === curSearch.mid;
               return (
                 <div
                   key={idx}
-                  className="mono"
+                  className="mono algo-cell" data-state={isMid?'current':inRange?'candidate':'excluded'} aria-label={`${val}, индекс ${idx}${isMid?', текущий':inRange?', в диапазоне':', исключён'}`}
                   style={{
                     minWidth: 42,
                     padding: '7px 6px',
@@ -326,7 +326,7 @@ export function AlgoVisualizer() {
                     textAlign: 'center',
                     border: `1.5px solid ${isMid ? (curSearch.found ? 'var(--success)' : '#0284c7') : 'var(--border)'}`,
                     background: isMid ? (curSearch.found ? 'var(--success-soft)' : 'rgba(2,132,199,0.14)') : 'var(--surface-subtle)',
-                    opacity: inRange ? 1 : 0.35,
+                    opacity: 1,
                   }}
                 >
                   <div style={{ fontSize: 14, fontWeight: 700 }}>{val}</div>
@@ -335,7 +335,7 @@ export function AlgoVisualizer() {
               );
             })}
           </div>
-          <div className="card-subtle" style={{ fontSize: 13, marginBottom: 12 }}>
+          <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
             <strong>Шаг {clampedIdx + 1}/{searchSteps.length}:</strong> {curSearch.note}
           </div>
         </div>
@@ -359,13 +359,13 @@ export function AlgoVisualizer() {
                         : idx <= curSort.i
                           ? 'rgba(2,132,199,0.38)'
                           : 'var(--border-strong)',
-                    transition: 'height 0.18s ease',
+                    transition: 'none',
                   }}
                 />
               </div>
             ))}
           </div>
-          <div className="card-subtle" style={{ fontSize: 13, marginBottom: 12 }}>
+          <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
             <strong>Шаг {clampedIdx + 1}/{sortSteps.length}:</strong> {curSort.note}
           </div>
         </div>
@@ -374,7 +374,7 @@ export function AlgoVisualizer() {
       {(mode === 'bfs' || mode === 'dfs' || mode === 'dijkstra') && (
         <div>
           <div style={{ overflowX: 'auto', marginBottom: 10 }}>
-            <svg width="510" height="220" style={{ display: 'block', margin: '0 auto', maxWidth: '100%' }}>
+            <svg viewBox="0 0 510 220" role="img" aria-label={`Граф ${mode}: текущая вершина ${curGraph.current??'нет'}, посещены ${curGraph.visited.join(', ')||'нет'}`} className="algo-graph" style={{ display: 'block', margin: '0 auto', width: '100%', maxWidth: 510, height: 'auto' }}>
               {GRAPH_EDGES.map((e) => {
                 const n1 = GRAPH_NODES.find((n) => n.id === e.from)!;
                 const n2 = GRAPH_NODES.find((n) => n.id === e.to)!;
@@ -438,7 +438,7 @@ export function AlgoVisualizer() {
               })}
             </svg>
           </div>
-          <div className="card-subtle" style={{ fontSize: 13, marginBottom: 12 }}>
+          <div className="card-subtle algo-step-note" role="status" style={{ fontSize: 13, marginBottom: 12 }}>
             <strong>Шаг {clampedIdx + 1}/{stepListLen}:</strong> {curGraph.note}
           </div>
         </div>
@@ -453,7 +453,7 @@ export function AlgoVisualizer() {
               value={hashInput}
               onChange={(e) => setHashInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && insertHashKey()}
-              placeholder="Новый ключ…"
+              aria-label="Ключ для хэш-таблицы" placeholder="Новый ключ…"
             />
             <button type="button" className="btn btn-primary btn-sm" onClick={insertHashKey}>
               Вставить (hash % 7)

@@ -7,15 +7,15 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'sql-wasm.wasm'],
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'sql-wasm.wasm'],
       manifest: {
         name: 'Spriq — Интеллектуальные спринты',
         short_name: 'Spriq',
         description:
           'Платформа интеллектуальных спринтов, микрообучения и подготовки к защите проектов.',
         lang: 'ru',
-        theme_color: '#0B5D6B',
-        background_color: '#F3F5F8',
+        theme_color: '#075b59',
+        background_color: '#f7f8f4',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -23,19 +23,22 @@ export default defineConfig({
             src: '/favicon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,wasm,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
             urlPattern: /\/data\/vocab\/.*\.json$/i,
-            handler: 'CacheFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'spriq-vocab-cache',
+              cacheName: 'spriq-vocab-v2',
               expiration: {
                 maxEntries: 16,
                 maxAgeSeconds: 60 * 60 * 24 * 90,
@@ -50,7 +53,15 @@ export default defineConfig({
     chunkSizeWarningLimit: 550,
     rolldownOptions: {
       output: {
-        manualChunks(id) {
+        manualChunks(rawId) {
+          const id=rawId.replaceAll(String.fromCharCode(92),'/');
+          // Course-specific data is cacheable independently from the interactive
+          // shell, and each dynamic pack import can request just its own data.
+          if (/src\/data\/(english[^/]*\.ts|languages\/englishExtraContent\.ts)$/.test(id)) return 'english-curriculum';
+          // Four world packs are imported dynamically by OtherLanguageRoute.
+          // Let Rolldown split those entry graphs naturally: forcing a pack group
+          // can capture shared metadata recursively and fetch German data eagerly.
+
           if (id.includes('node_modules/@codemirror/lang-')) return undefined;
           if (id.includes('node_modules/@codemirror') || id.includes('node_modules/@lezer/common')) {
             return 'codemirror-core';

@@ -5,7 +5,7 @@ import type { ApplicationCase, LessonWorkshop } from '../../data/programming-wor
 const codeStyle = { whiteSpace: 'pre-wrap' as const, overflowWrap: 'anywhere' as const, padding: 14, margin: '8px 0', background: '#111315', color: '#f3f4f6', borderRadius: 'var(--radius-md)', lineHeight: 1.65, fontSize: 13.5, maxWidth: '100%', overflowX: 'auto' as const };
 
 export function ApplicationCasePanel({ item, heading = 'Самостоятельная проверка' }: { item: ApplicationCase; heading?: string }) {
-  return <section className="card-subtle" style={{ marginBottom: 14, minWidth: 0 }}>
+  return <section className="card-subtle learning-reading-section" style={{ marginBottom: 14, minWidth: 0 }}>
     <h3 style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 15, margin: '0 0 8px' }}><Lightbulb size={17} /> {heading}</h3>
     <p style={{ margin: '0 0 10px', lineHeight: 1.65 }}>{item.challenge}</p>
     <details style={{ borderTop: '1px solid var(--border)', paddingTop: 9 }}>
@@ -23,7 +23,7 @@ export function LessonWorkshopPanel({ item, lang }: { item: LessonWorkshop; lang
     : lang === 'sql' ? 'Пример использует собственные учебные данные через VALUES; сокращения в решениях относятся к этому набору.'
     : 'В примере и самостоятельном упражнении используются указанные входные данные. Сначала предскажите результат.';
   return <>
-    <section className="card-subtle" style={{ marginBottom: 14, minWidth: 0 }}>
+    <section className="card-subtle learning-reading-section" style={{ marginBottom: 14, minWidth: 0 }}>
       <h3 style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 8px', fontSize: 15 }}><BookOpen size={17} /> Как это работает</h3>
       <p style={{ margin: '0 0 10px', lineHeight: 1.75 }}>{item.concept}</p>
       <h4 style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, margin: '14px 0 5px' }}><Code2 size={16}/> Разберите пример</h4>
@@ -46,7 +46,7 @@ export function LessonWorkshopPanel({ item, lang }: { item: LessonWorkshop; lang
 export function ExternalReviewPanel({ item, complete, onComplete, deployed = false }: { item: ApplicationCase; complete: boolean; onComplete: () => void; deployed?: boolean }) {
   const [draft, setDraft] = useState('');
   const [revealed, setRevealed] = useState(false);
-  return <section className="card" style={{ maxWidth: 880, minWidth: 0 }}>
+  return <section className="card code-theory-sheet external-lab" style={{ maxWidth: 880, minWidth: 0 }}>
     <span className="badge badge-info">Лабораторная работа · самопроверка</span>
     <h3 style={{ margin: '12px 0 8px', fontSize: 18 }}>Решите инженерный сценарий</h3>
     <p style={{ lineHeight: 1.65 }}>{item.challenge}</p>

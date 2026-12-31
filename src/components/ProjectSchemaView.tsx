@@ -134,7 +134,7 @@ export function ProjectSchemaView({
     '';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="project-schema" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Сводка */}
       <div
         className="card-subtle"
@@ -172,9 +172,9 @@ export function ProjectSchemaView({
 
       {/* Горизонтальное дерево развития слева направо (ВЫШЕ проводника) */}
       <div>
-        <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
+        <h3 className="section-title" style={{ marginBottom: 8 }}>
           Дерево развития технологий ({language.name} → дополнения курса)
-        </div>
+        </h3>
         <SkillTreeView
           language={language}
           addons={addons}
@@ -187,9 +187,7 @@ export function ProjectSchemaView({
 
       {/* Проводник файлов */}
       <div>
-        <div className="section-title" style={{ fontSize: 13, marginBottom: 8 }}>
-          Проводник файлов пет-проекта (нажмите на любой файл, чтобы открыть код ниже)
-        </div>
+        <h3 className="section-title" style={{ marginBottom: 8 }}>Проводник файлов пет-проекта</h3><p className="learning-muted">Выберите файл, чтобы увидеть его код и продолжить работу.</p>
         <ProjectTreeView
           language={language}
           solvedIds={solvedIds}
@@ -242,9 +240,9 @@ export function ProjectSchemaView({
                     fontWeight: 700,
                     padding: '2px 8px',
                     borderRadius: 999,
-                    background: selectedViewer.addon.softBg,
+                    background: '#263840',
                     border: `1px solid ${selectedViewer.addon.border}`,
-                    color: selectedViewer.addon.color,
+                    color: '#e5f1f0',
                   }}
                 >
                   {selectedViewer.addon.name}

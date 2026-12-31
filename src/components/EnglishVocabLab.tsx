@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import './languages/languageWorkspace.css';
 import {
   Check,
   ChevronLeft,
@@ -51,6 +52,7 @@ export function EnglishVocabLab({
   const [items, setItems] = useState<EnglishVocabItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt,setLoadAttempt]=useState(0);
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -89,7 +91,7 @@ export function EnglishVocabLab({
     return () => {
       active = false;
     };
-  }, [level]);
+  }, [level,loadAttempt]);
 
   const learnedSet = useMemo(() => new Set(learnedIds), [learnedIds]);
   const srsSummary = useMemo(() => getEnglishSrsSummary(srsMap, level), [srsMap, level]);
@@ -123,7 +125,7 @@ export function EnglishVocabLab({
   useEffect(() => {
     if (!flashcardMode || filtered.length === 0) return;
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if(e.defaultPrevented || (e.target instanceof Element && e.target.closest('button,input,textarea,select,a,summary,[contenteditable=true]')))return;
       const item = filtered[cardIdx % filtered.length];
       if (!item) return;
       if (e.key === ' ') {
@@ -135,7 +137,7 @@ export function EnglishVocabLab({
         const map: ReviewQuality[] = ['again', 'hard', 'good', 'easy'];
         onGradeWord(item, map[Number(e.key) - 1]);
         setCardFlipped(false);
-        setCardIdx((i) => i + 1);
+        setCardIdx((i) => statusFilter==='due'?i:i+1);
       } else if (e.key === 'ArrowRight') {
         setCardFlipped(false);
         setCardIdx((i) => i + 1);
@@ -143,14 +145,14 @@ export function EnglishVocabLab({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flashcardMode, filtered, cardIdx, cardFlipped, onSpeak, onGradeWord]);
+  }, [flashcardMode, filtered, cardIdx, cardFlipped, onSpeak, onGradeWord,statusFilter]);
 
   const levelMeta = manifest.levels[level];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Сводка SRS + быстрый запуск сессий из 8 501 слова */}
-      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '14px 18px' }}>
+    <div className="lang-vocab">
+      <div className="lang-section-intro"><span className="lang-kicker">Слова в контексте</span><h2>Словарь и повторение</h2><p>Выберите уровень, найдите нужные слова или начните тренировку. Оценивайте карточки, чтобы планировать следующие повторения.</p></div>
+      <div className="card lang-vocab-overview" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '14px 18px' }}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <span className="badge badge-accent mono">Всего слов: {manifest.total.toLocaleString('ru-RU')}</span>
           <span className="badge badge-warning tabular"><Flame size={12} /> К повтору (SRS): {srsSummary.due}</span>
@@ -191,7 +193,7 @@ export function EnglishVocabLab({
           <button
             key={lvl}
             type="button"
-            className={`btn btn-sm mono ${level === lvl ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm mono ${level === lvl ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={level===lvl}
             onClick={() => { if (lvl !== level) { setLoading(true); setLoadError(null); setLevel(lvl); } }}
           >
             {lvl} <span style={{ opacity: 0.78, fontSize: 11 }}>{manifest.levels[lvl]?.count ?? 0}</span>
@@ -200,14 +202,14 @@ export function EnglishVocabLab({
       </div>
 
       {/* Панель поиска и фильтров */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 360px' }}>
+      <div className="lang-filterbar" style={{justifyContent:'space-between'}}>
+        <div className="lang-control-row" style={{flex:'1 1 360px'}}>
           <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 280 }}>
             <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 11 }} />
             <input
               className="input"
               style={{ paddingLeft: 32 }}
-              value={queryInput}
+              aria-label="Поиск по английскому словарю" value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder={`Поиск среди ${levelMeta?.count ?? 0} слов ${level}…`}
             />
@@ -216,7 +218,7 @@ export function EnglishVocabLab({
           <select
             className="input"
             style={{ width: 'auto', minWidth: 162, height: 38, whiteSpace: 'nowrap' }}
-            value={statusFilter}
+            aria-label="Статус изучения" value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value as StatusFilter);
               setPage(0);
@@ -234,7 +236,7 @@ export function EnglishVocabLab({
           <select
             className="input"
             style={{ width: 'auto', minWidth: 170, height: 38, whiteSpace: 'nowrap' }}
-            value={posFilter}
+            aria-label="Часть речи" value={posFilter}
             onChange={(e) => {
               setPosFilter(e.target.value);
               setPage(0);
@@ -252,7 +254,7 @@ export function EnglishVocabLab({
 
         <button
           type="button"
-          className={`btn btn-sm ${flashcardMode ? 'btn-primary' : 'btn-secondary'}`}
+          className={`btn btn-sm ${flashcardMode ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={flashcardMode}
           onClick={() => {
             setFlashcardMode((m) => !m);
             setCardFlipped(false);
@@ -264,24 +266,22 @@ export function EnglishVocabLab({
       </div>
 
       {loading ? (
-        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 48, color: 'var(--text-secondary)' }}>
+        <div className="card lang-empty" role="status">
           <Loader2 size={18} className="spin" /> Загрузка словаря {level}…
         </div>
       ) : loadError ? (
-        <div className="card" style={{ color: 'var(--danger)' }}>{loadError}</div>
+        <div className="lang-empty" role="alert"><p>{loadError}</p><button className="btn btn-primary" type="button" onClick={()=>{setLoading(true);setLoadError(null);setLoadAttempt(n=>n+1)}}>Повторить загрузку</button></div>
       ) : filtered.length === 0 ? (
-        <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-          По текущим фильтрам слов не найдено. Сбросьте поиск или выберите другой статус.
-        </div>
+        <div className="lang-empty" role="status"><p>По текущим фильтрам слов не найдено. Сбросьте поиск или выберите другой статус.</p><button className="btn btn-secondary" type="button" onClick={()=>{setQueryInput('');setQuery('');setStatusFilter('all');setPosFilter('ALL');setPage(0);setCardIdx(0);setCardFlipped(false);}}>Сбросить фильтры</button></div>
       ) : flashcardMode ? (() => {
         const safeIdx = cardIdx % filtered.length;
         const item = filtered[safeIdx];
         const rec = srsMap[item.id];
         return (
-          <div style={{ maxWidth: 560, margin: '8px auto', width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="lang-vocab-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <button
               type="button"
-              className="card"
+              className="card lang-vocab-face" aria-pressed={cardFlipped} aria-label={cardFlipped?'Показать английское слово':'Показать перевод: '+item.word}
               onClick={() => setCardFlipped((f) => !f)}
               style={{
                 minHeight: 250,
@@ -301,7 +301,7 @@ export function EnglishVocabLab({
                 {rec && <span className="badge">{rec.status === 'mastered' ? 'Освоено' : `Интервал: ${rec.interval} дн.`}</span>}
               </div>
 
-              <div style={{ fontSize: 32, fontWeight: 800 }}>
+              <div className="lang-word-title" lang={cardFlipped?'ru':'en'}>
                 {cardFlipped ? item.translation : item.word}
               </div>
 
@@ -313,13 +313,13 @@ export function EnglishVocabLab({
 
               {cardFlipped && item.example && (
                 <div style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 440, marginTop: 6, lineHeight: 1.55 }}>
-                  <div>«{item.example}»</div>
+                  <div lang="en">«{item.example}»</div>
                   {item.exampleRu && <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>{item.exampleRu}</div>}
                 </div>
               )}
 
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
-                Пробел — перевернуть • A — озвучить • 1–4 — оценка ({safeIdx + 1}/{filtered.length})
+                Нажмите карточку, чтобы {cardFlipped?'вернуться к слову':'увидеть перевод'} · {safeIdx + 1}/{filtered.length}
               </div>
             </button>
 
@@ -338,7 +338,7 @@ export function EnglishVocabLab({
             </div>
 
             {cardFlipped && (
-              <div className="grid-4" style={{ gap: 8 }}>
+              <div className="lang-review-grid">
                 {(
                   [
                     ['again', '1. Снова', 'var(--danger)'],
@@ -355,7 +355,7 @@ export function EnglishVocabLab({
                     onClick={() => {
                       onGradeWord(item, q);
                       setCardFlipped(false);
-                      setCardIdx((i) => i + 1);
+                      setCardIdx((i) => statusFilter==='due'?i:i+1);
                     }}
                   >
                     <strong style={{ color, fontSize: 12.5 }}>{label}</strong>
@@ -377,7 +377,7 @@ export function EnglishVocabLab({
             <span>Страница {safePage + 1} / {totalPages}</span>
           </div>
 
-          <div className="grid-3" style={{ gap: 10 }}>
+          <div className="lang-vocab-grid">
             {pageItems.map((item) => {
               const rec = srsMap[item.id];
               const isLearned = learnedSet.has(item.id) || rec?.status === 'mastered';
@@ -385,7 +385,7 @@ export function EnglishVocabLab({
               return (
                 <div
                   key={item.id}
-                  className="card"
+                  className="card lang-word-card"
                   style={{
                     padding: '12px 14px',
                     display: 'flex',
@@ -397,7 +397,7 @@ export function EnglishVocabLab({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 15 }}>{item.word}</strong>
+                        <strong lang="en" className="lang-word-title">{item.word}</strong>
                         <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>{item.transcription}</span>
                       </div>
                       <div style={{ fontSize: 13.5, color: 'var(--accent)', fontWeight: 600 }}>
@@ -414,7 +414,7 @@ export function EnglishVocabLab({
                         className={`btn btn-sm ${isLearned ? 'btn-primary' : 'btn-ghost'}`}
                         style={{ padding: 5 }}
                         onClick={() => onToggleLearned(item.id)}
-                        aria-label={isLearned ? 'Снять отметку' : 'Отметить выученным'}
+                        aria-pressed={isLearned} aria-label={isLearned ? 'Снять отметку' : 'Отметить выученным'}
                       >
                         <Check size={13} />
                       </button>
@@ -426,9 +426,7 @@ export function EnglishVocabLab({
                     </div>
                   )}
                   {item.example && (
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                      {item.example}
-                    </div>
+                    <><div className="lang-example" lang="en">{item.example}</div>{item.exampleRu&&<div>{item.exampleRu}</div>}</>
                   )}
                   {rec && (
                     <div style={{ fontSize: 10.5, color: due ? 'var(--warning)' : 'var(--text-muted)' }}>
@@ -441,7 +439,7 @@ export function EnglishVocabLab({
           </div>
 
           {totalPages > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 6 }}>
+            <div className="lang-pagination">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

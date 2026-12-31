@@ -19,7 +19,7 @@ let progress={customStepSolvedIds:[legacy.modules[0].steps[0].id],mathSolved:12}
 const result=new Promise(r=>done=r);
 
 // Everything inside testClient runs in a real browser, not in Node or a synthetic component.
-async function testClient(legacy,user){
+async function testClient(legacy,user,captureEnabled,reducedMotion){
  const frame=document.querySelector('iframe');
  const doc=()=>frame.contentDocument, w=()=>frame.contentWindow, txt=()=>doc()?.body?.innerText??'';
  const checks=[],sleep=ms=>new Promise(r=>setTimeout(r,ms)),json=async (url,opts)=>(await fetch(url,opts)).json();
@@ -40,6 +40,19 @@ async function testClient(legacy,user){
    e.dispatchEvent(new (w().Event)(e.tagName==='SELECT'?'change':'input',{bubbles:true}));await sleep(30);
  }
  async function setIf(id,value){if(visible(query(id)))await set(id,value)}
+ async function capture(name,size,height,theme,selector){
+   if(!captureEnabled)return;
+   const oldWidth=frame.style.width,oldHeight=frame.style.height,oldTheme=doc().documentElement.dataset.theme;
+   frame.style.width=size+'px';frame.style.height=height+'px';
+   doc().documentElement.dataset.theme=theme;await sleep(300);
+   if(selector)doc().querySelector(selector)?.scrollIntoView({block:'start'});else w().scrollTo(0,0);
+   await doc().fonts.ready;await sleep(220);
+   const rect=frame.getBoundingClientRect();
+   const response=await fetch('/__studio_capture',{method:'POST',body:JSON.stringify({name,x:rect.left+window.scrollX,y:rect.top+window.scrollY,width:size,height})});
+   if(!response.ok)throw Error('Screenshot '+name+' was not captured');
+   frame.style.width=oldWidth;frame.style.height=oldHeight;if(oldTheme)doc().documentElement.dataset.theme=oldTheme;else delete doc().documentElement.dataset.theme;
+   await sleep(120);
+ }
  async function width(size,label){
    frame.style.width=size+'px';await sleep(200);
    const max=doc().documentElement.clientWidth,actual=doc().documentElement.scrollWidth;
@@ -99,6 +112,16 @@ async function testClient(legacy,user){
    await reload();
    await wait(()=>txt().includes('Другой опубликованный курс'),'public course fixture');
    check(txt().includes('Личные финансы и грамотное планирование'),'Built-in preexisting course still in catalog');
+   if(reducedMotion)check(w().matchMedia('(prefers-reduced-motion: reduce)').matches,'Reduced motion media preference active in actual Edge UI');
+   const tags=[...doc().querySelectorAll('.course-keywords button')].filter(visible);
+   check(tags.length>0&&tags.every(t=>t.getBoundingClientRect().height>=39&&t.tabIndex===0),'Catalog keyword chips use 40px mobile hit targets and native keyboard tab order');
+   if(captureEnabled){
+     const key=tags[0];key.focus();check(doc().activeElement===key,'Catalog keyword chip receives keyboard focus');
+     await fetch('/__studio_enter',{method:'POST'});
+     await wait(()=>[...doc().querySelectorAll('button')].some(b=>b.textContent.trim()==='Сбросить'),'Keyboard Enter selects a catalog keyword');
+     check(true,'Real keyboard Enter activates the focused keyword chip');await btn('Сбросить');
+   }
+   if(captureEnabled){await btn('Скрыть карту');await capture('catalog-desktop',1280,1000,'light','.course-page-header');await btn('Карта направлений');}
    await showStudio();await wait(()=>txt().includes(legacy.title),'legacy author studio row');check(true,'Existing local authored course visible to owner');await click('studio-new');await need('studio-editor');
    check((await need('studio-visibility')).value==='private','New course defaults to private publication');
    await width(320,'New editor');await width(390,'New editor');await width(1280,'New editor');
@@ -123,6 +146,7 @@ async function testClient(legacy,user){
    for(const [t,name,body] of filled.slice(7))await add(t,name,body);
    const fields=[...(await need('studio-editor')).querySelectorAll('input:not([type=hidden]),textarea,select')].filter(visible);
    check(fields.length>10&&fields.every(f=>f.labels?.length||f.hasAttribute('aria-label')||f.hasAttribute('aria-labelledby')),'Dense assessment editor form controls have labels');
+   await capture('studio-desktop',1280,1020,'light','.studio-selected-step');
    await width(320,'Populated multi-question editor');await width(390,'Populated multi-question editor');await width(1280,'Populated multi-question editor');await width(390,'Populated editor restored');
    await click('module-row','Модуль B');
    // Moving back and forth exercises both bounds and confirms the final structure.
@@ -166,6 +190,7 @@ async function testClient(legacy,user){
    await click('studio-preview');await need('course-player-preview');
    await width(320,'Learner preview');await width(390,'Learner preview');await width(1280,'Learner preview');await width(390,'Learner preview after resize');
    const preview=await need('course-player-preview');
+   await capture('player-mobile-dark',390,900,'dark','.cp-workspace');
    await btn('Далее',preview);
    await wait(()=>txt().includes('Контрольный дубликат')||txt().includes('Два плюс два'),'Preview moved to next step');
    await btn('Ровно четыре',preview);await btn('Проверить',preview);await wait(()=>txt().includes('Сравните ответ с ожидаемым результатом.'),'Preview quiz feedback');
@@ -254,15 +279,39 @@ async function testClient(legacy,user){
    await fetch('/__studio_result',{method:'POST',body:JSON.stringify({ok:true,checks})});
  }catch(error){await fetch('/__studio_result',{method:'POST',body:JSON.stringify({ok:false,checks,error:String(error),screen:txt().slice(0,2600),controls:[...(doc()?.querySelectorAll('[data-testid]')??[])].filter(visible).map(x=>[x.getAttribute('data-testid'),x.tagName,x.textContent.slice(0,45)]).slice(0,75)})})}
 }
-const html='<!doctype html><meta charset="utf-8"><title>SPRIQ studio acceptance</title><iframe style="width:390px;height:780px;border:0"></iframe><script type="module">('+testClient.toString()+')('+JSON.stringify(legacy)+','+JSON.stringify(user)+')</script>';
+const captureEnabled=process.env.SPRIQ_CAPTURE_DESIGN==='1';
+const reducedMotion=process.env.SPRIQ_REDUCED_MOTION==='1';
+const html='<!doctype html><meta charset="utf-8"><title>SPRIQ studio acceptance</title><iframe style="width:390px;height:780px;border:0"></iframe><script type="module">('+testClient.toString()+')('+JSON.stringify(legacy)+','+JSON.stringify(user)+','+JSON.stringify(captureEnabled)+','+JSON.stringify(reducedMotion)+')</script>';
 const body=async req=>{const data=[];for await(const chunk of req)data.push(chunk);return JSON.parse(Buffer.concat(data).toString('utf8')||'{}')};
 const dir=await fs.mkdtemp(path.join(tmpdir(),'spriq-studio-test-'));
-let edge,server,timeout;
+let edge,server,timeout,debugSocket;
+let msgId=0;const resolvers=new Map();
+const captureNames=new Set(['catalog-desktop','studio-desktop','player-mobile-dark']);
+async function cdp(){
+ if(debugSocket)return debugSocket;
+ const debugFile=path.join(dir,'DevToolsActivePort');let port;
+ for(let i=0;i<100&&!port;i++){try{port=Number((await fs.readFile(debugFile,'utf8')).split(/\r?\n/)[0]);}catch{await new Promise(r=>setTimeout(r,50));}}
+ assert.ok(port,'local DevTools port');
+ const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();const target=targets.find(t=>t.type==='page'&&t.url.includes('/__studio'));assert.ok(target?.webSocketDebuggerUrl);
+ debugSocket=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{debugSocket.addEventListener('open',resolve,{once:true});debugSocket.addEventListener('error',reject,{once:true});});
+ debugSocket.addEventListener('message',event=>{const message=JSON.parse(event.data),r=resolvers.get(message.id);if(r){resolvers.delete(message.id);if(message.error)r.reject(new Error(message.error.message));else r.resolve(message.result);}});
+ return debugSocket;
+}
+async function cdpCall(method,params){const socket=await cdp(),id=++msgId;const result=new Promise((resolve,reject)=>{resolvers.set(id,{resolve,reject});setTimeout(()=>{if(resolvers.delete(id))reject(new Error('CDP timeout: '+method));},5000).unref();});socket.send(JSON.stringify({id,method,params}));return result;
+}
+async function captureImage({name,x,y,width,height}){
+ assert.ok(captureNames.has(name)&&width<=1400&&height<=1100&&x>=0&&y>=0);
+ const result=await cdpCall('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x,y,width,height,scale:1}});
+ const out=path.join(root,'docs','design-previews');await fs.mkdir(out,{recursive:true});await fs.writeFile(path.join(out,name+'.png'),Buffer.from(result.data,'base64'));
+}
 try{
  server=await createServer({root,logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{name:'studio-isolated-fixture',configureServer(v){v.middlewares.use(async(req,res,next)=>{
    const u=new URL(req.url,'http://fixture.invalid'),method=req.method??'GET';
    const send=(value,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value));};
    if(u.pathname==='/__studio'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
+   if(captureEnabled&&u.pathname==='/__studio_enter'&&method==='POST'){await cdpCall('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});await cdpCall('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});send({ok:true});return;}
+   if(captureEnabled&&u.pathname==='/__studio_capture'){try{await captureImage(await body(req));send({ok:true});}catch(e){console.error(e);send({error:String(e)},500);}return;}
    if(u.pathname==='/__studio_result'){const value=await body(req);send({ok:true});done(value);return;}
    if(u.pathname==='/__studio_stats'){send({working:[...working.values()],published:[...published.values()],calls,assets,progressWrites:progressWrites.length});return;}
    if(u.pathname==='/__studio_control'){const flags=await body(req);rejectPublish=Boolean(flags.rejectPublish);guestAuth=Boolean(flags.guestAuth);send({ok:true});return;}
@@ -292,7 +341,7 @@ try{
        if(published.has(incoming.id)&&published.get(incoming.id).authorUserId!==user.id){send({detail:'Forbidden'},403);return;}
        if(Number(incoming.expectedRevision??0)!==(old?.revision??0)){send({detail:{code:'revision_conflict',currentRevision:old?.revision??0}},409);return;}
        if(typeof incoming.title!=='string'||!Array.isArray(incoming.modules)){send({detail:'Invalid schema'},422);return;}
-       const {expectedRevision,...content}=incoming;
+       const {expectedRevision:_expectedRevision,...content}=incoming;
        const next={...content,status:'draft',visibility:'private',author:user.username,authorUserId:user.id,revision:(old?.revision??0)+1,hasPublishedVersion:old?.hasPublishedVersion??published.has(incoming.id),publishedRevision:old?.publishedRevision??published.get(incoming.id)?.revision??null,publishedAt:old?.publishedAt??published.get(incoming.id)?.publishedAt??null,publishedVisibility:old?.publishedVisibility??published.get(incoming.id)?.visibility??null,isServerBacked:true,createdAt:old?.createdAt??'2026-12-31T12:00:00Z',ratingAvg:null,ratingCount:0,commentsCount:0};
        working.set(next.id,next);send({course:next});return;
      }
@@ -316,11 +365,11 @@ try{
    next();
  });}}]});
  await server.listen(0);
- edge=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--user-data-dir='+dir,'http://127.0.0.1:'+server.httpServer.address().port+'/__studio'],{windowsHide:true,stdio:'ignore'});
+ edge=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions',...(reducedMotion?['--force-prefers-reduced-motion']:[]),...(captureEnabled?['--remote-debugging-port=0','--window-size=1440,1120']:[]),'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--user-data-dir='+dir,'http://127.0.0.1:'+server.httpServer.address().port+'/__studio'],{windowsHide:true,stdio:'ignore'});
  edge.on('error',e=>done({ok:false,error:String(e)}));
  timeout=setTimeout(()=>done({ok:false,error:'Browser timeout',calls}),160000);
- const outcome=await result;console.log(JSON.stringify(outcome,null,2));assert.equal(outcome.ok,true);
+ const outcome=await result;console.log(JSON.stringify({...outcome,checkCount:outcome.checks?.length??0,reducedMotion},null,2));assert.equal(outcome.ok,true);
 }finally{
- clearTimeout(timeout);if(edge&&edge.exitCode===null)edge.kill();if(server)await server.close();
+ clearTimeout(timeout);if(debugSocket)debugSocket.close();if(edge&&edge.exitCode===null)edge.kill();if(server)await server.close();
  const p=await fs.realpath(dir),t=await fs.realpath(tmpdir());if(path.dirname(p)===t&&path.basename(p).startsWith('spriq-studio-test-'))await fs.rm(p,{recursive:true,force:true,maxRetries:5,retryDelay:300}).catch(()=>{});
 }

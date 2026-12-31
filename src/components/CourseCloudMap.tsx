@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 import { getAuthHeaders } from '../services/authApi';
-import {
-  applyWaterImpulse,
-  buildVoronoiCloudMap,
-  createFluidVoronoiState,
-  stepFluidVoronoi,
-  type FluidVoronoiState,
-  type VoronoiMapLayout,
-  type VoronoiSubCell,
-} from '../services/voronoiCloudEngine';
+import { buildVoronoiCloudMap } from '../services/voronoiCloudEngine';
 
 export interface ServerDemandPayload {
   days: number;
@@ -32,13 +24,6 @@ interface CloudMapSnapshot {
   combinedDemandByCategory?: Record<string, number>;
   coursesByCategory: Record<string, number>;
   demandByKeyword: Record<string, number>;
-}
-
-interface WaterRipple {
-  id: number;
-  x: number;
-  y: number;
-  bornAt: number;
 }
 
 interface CourseCloudMapProps {
@@ -217,713 +202,131 @@ function formatShortDate(iso: string | null | undefined): string {
 }
 
 export function CourseCloudMap({
-  courses,
-  matchingCourses,
-  serverDemand,
-  userRole = 'user',
-  onToast,
-  searchQuery,
-  selectedCategory,
-  selectedSubId,
-  selectedKeyword,
-  selectedLevel,
-  selectedStepType,
-  onSelectCategory,
-  onSelectSubDomain,
-  onSelectKeyword,
-  onResetFilters,
-  resetSignal = 0,
+  courses, matchingCourses, serverDemand, userRole='user', onToast,
+  searchQuery, selectedCategory, selectedSubId, selectedKeyword, selectedLevel, selectedStepType,
+  onSelectCategory, onSelectSubDomain, onSelectKeyword, onResetFilters,
 }: CourseCloudMapProps) {
-  const isDark = useIsDarkTheme();
-  const isMobile = useIsMobileMap();
-  const orientation = isMobile ? 'portrait' : 'landscape';
-  const isAdmin = userRole === 'admin';
+  const isDark=useIsDarkTheme(), isMobile=useIsMobileMap();
+  const orientation=isMobile?'portrait':'landscape';
+  const [snapshot,setSnapshot]=useState<CloudMapSnapshot|null>(null);
+  const [rebuilding,setRebuilding]=useState(false);
 
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const simRef = useRef<FluidVoronoiState | null>(null);
-  const focusedCatRef = useRef<string | null>(null);
-  const lastCursorRef = useRef<{ x: number; y: number; t: number } | null>(null);
-  const lastRippleAtRef = useRef<number>(0);
-  const rippleSeqRef = useRef<number>(1);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void fetch('/api/courses/cloud-map?days=90',{signal:controller.signal})
+      .then(r=>r.ok?r.json():null)
+      .then((data:CloudMapSnapshot|null)=>{if(!controller.signal.aborted&&data?.demandByCategory)setSnapshot(data);})
+      .catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
 
-  const [snapshot, setSnapshot] = useState<CloudMapSnapshot | null>(null);
-  const [rebuilding, setRebuilding] = useState(false);
-  const [focusedCat, setFocusedCat] = useState<string | null>(null);
-  const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
-  const [cursorSpot, setCursorSpot] = useState<{ x: number; y: number } | null>(null);
-  const [ripples, setRipples] = useState<WaterRipple[]>([]);
-
-  useEffect(() => {
-    focusedCatRef.current = focusedCat;
-  }, [focusedCat]);
-
-  useEffect(() => {
-    if (!resetSignal) return;
-    setFocusedCat(null);
-    setHoveredSubId(null);
-    setCursorSpot(null);
-    setRipples([]);
-  }, [resetSignal]);
-
-  // Выход из раскрытого наведения по Escape
-  useEffect(() => {
-    if (!focusedCat) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setFocusedCat(null);
-        setHoveredSubId(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [focusedCat]);
-
-  useEffect(() => {
-    let active = true;
-    void fetch('/api/courses/cloud-map?days=90')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: CloudMapSnapshot | null) => {
-        if (active && data?.demandByCategory) setSnapshot(data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleAdminRebuild = useCallback(async () => {
-    if (!isAdmin || rebuilding) return;
+  const handleAdminRebuild=useCallback(async()=>{
+    if(userRole!=='admin'||rebuilding)return;
     setRebuilding(true);
     try {
-      const res = await fetch('/api/courses/cloud-map/rebuild?days=90', {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders(),
+      const res=await fetch('/api/courses/cloud-map/rebuild?days=90',{
+        method:'POST',credentials:'include',headers:getAuthHeaders(),
       });
-      const data = (await res.json().catch(() => ({}))) as CloudMapSnapshot & { detail?: string };
-      if (!res.ok) {
-        onToast?.(data.detail ?? 'Не удалось перестроить карту.');
-        return;
-      }
-      setSnapshot(data);
-      onToast?.(`Карта обновлена (v${data.version}).`);
-    } catch {
-      onToast?.('Не удалось связаться с сервером.');
-    } finally {
-      setRebuilding(false);
-    }
-  }, [isAdmin, rebuilding, onToast]);
+      const data=await res.json().catch(()=>({})) as CloudMapSnapshot&{detail?:string};
+      if(!res.ok){onToast?.(data.detail??'Не удалось перестроить карту.');return;}
+      setSnapshot(data);onToast?.('Карта обновлена (v'+data.version+').');
+    }catch{onToast?.('Не удалось связаться с сервером.');}
+    finally{setRebuilding(false);}
+  },[userRole,rebuilding,onToast]);
 
-  const hasActiveFilter = Boolean(
-    searchQuery.trim() ||
-      selectedCategory !== 'Все' ||
-      selectedSubId ||
-      selectedKeyword ||
-      selectedLevel !== 'ALL' ||
-      selectedStepType !== 'ALL',
-  );
+  // Geometry is an immutable snapshot. Its cache key follows values, not the
+  // parent array's reference. Hovering, scrolling and selecting never rerun the solver.
+  const demandKey=JSON.stringify(Object.fromEntries(CLOUD_DOMAINS.map(dom=>{
+    const combined=snapshot?.combinedDemandByCategory?.[dom.category];
+    const server=snapshot?.demandByCategory?.[dom.category]??serverDemand?.demandByCategory?.[dom.category]??0;
+    const local=courses.filter(c=>c.category===dom.category).reduce((n,c)=>n+Math.min(250,c.learnersCount),0);
+    return [dom.category,combined??dom.demand3m+server+Math.round(local*0.25)];
+  })));
+  const layout=useMemo(()=>buildVoronoiCloudMap(JSON.parse(demandKey) as Record<string,number>,orientation,false),[demandKey,orientation]);
+  const filterActive=Boolean(searchQuery.trim()||selectedCategory!=='Все'||selectedSubId||selectedKeyword||selectedLevel!=='ALL'||selectedStepType!=='ALL');
+  const matchingCategories=new Set(matchingCourses.map(c=>c.category));
+  const selectedDomain=CLOUD_DOMAINS.find(d=>d.category===selectedCategory);
+  const selectedCell=layout.cells.find(c=>c.category===selectedCategory);
+  const selectedSub=selectedDomain?.subdomains.find(s=>s.id===selectedSubId);
+  const terms=selectedSub?.keywords??selectedDomain?.keywords??[];
+  const toggleCategory=(category:string)=>onSelectCategory(selectedCategory===category&&!selectedSubId&&!selectedKeyword?'Все':category);
 
-  const demandByCat = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const dom of CLOUD_DOMAINS) {
-      if (snapshot?.combinedDemandByCategory?.[dom.category] !== undefined) {
-        out[dom.category] = snapshot.combinedDemandByCategory[dom.category];
-        continue;
-      }
-      const serverVal =
-        snapshot?.demandByCategory?.[dom.category] ??
-        serverDemand?.demandByCategory?.[dom.category] ??
-        0;
-      const localVal = courses
-        .filter((c) => c.category === dom.category)
-        .reduce((s, c) => s + Math.min(250, c.learnersCount), 0);
-      out[dom.category] = dom.demand3m + serverVal + Math.round(localVal * 0.25);
-    }
-    return out;
-  }, [snapshot, courses, serverDemand]);
-
-  // Начальный расчёт покоя для мгновенного первого рендера без вспышек
-  const [liveLayout, setLiveLayout] = useState<VoronoiMapLayout>(() =>
-    buildVoronoiCloudMap(demandByCat, orientation),
-  );
-
-  // Пересоздаём физическое состояние при изменении спроса или ориентации
-  useEffect(() => {
-    const state = createFluidVoronoiState(demandByCat, orientation);
-    simRef.current = state;
-    const { layout } = stepFluidVoronoi(state, 0.016, 0, focusedCatRef.current, true);
-    setLiveLayout(layout);
-  }, [demandByCat, orientation]);
-
-  // Главный цикл «водяной» физики и плавного расширения ячейки под курсором (работает постоянно, без блокировки системным флагом)
-  useEffect(() => {
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    function tick(ts: number) {
-      const state = simRef.current;
-      if (state) {
-        const dt = Math.min(0.032, Math.max(0.004, (ts - lastTs) / 1000));
-        lastTs = ts;
-        const { layout } = stepFluidVoronoi(state, dt, ts / 1000, focusedCatRef.current, false);
-        setLiveLayout(layout);
-      } else {
-        lastTs = ts;
-      }
-      rafId = window.requestAnimationFrame(tick);
-    }
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, []);
-
-  // Очистка старых затухших кругов на воде
-  useEffect(() => {
-    if (ripples.length === 0) return;
-    const timer = window.setTimeout(() => {
-      const now = performance.now();
-      setRipples((prev) => prev.filter((r) => now - r.bornAt < 900));
-    }, 920);
-    return () => window.clearTimeout(timer);
-  }, [ripples]);
-
-  const toSvgPoint = useCallback((clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    const state = simRef.current;
-    if (!svg || !state) return null;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    return {
-      x: ((clientX - rect.left) / rect.width) * state.width,
-      y: ((clientY - rect.top) / rect.height) * state.height,
-    };
-  }, []);
-
-  const spawnRipple = useCallback((x: number, y: number, force = false) => {
-    const now = performance.now();
-    if (!force && now - lastRippleAtRef.current < 95) return;
-    lastRippleAtRef.current = now;
-    const id = rippleSeqRef.current++;
-    setRipples((prev) => [...prev.slice(-4), { id, x, y, bornAt: now }]);
-  }, []);
-
-  const handleSvgMouseMove = useCallback(
-    (e: React.MouseEvent<SVGSVGElement>) => {
-      if (isMobile) return;
-      const pt = toSvgPoint(e.clientX, e.clientY);
-      const state = simRef.current;
-      if (!pt || !state) return;
-
-      setCursorSpot(pt);
-      const now = performance.now();
-      const prev = lastCursorRef.current;
-      if (prev) {
-        const dt = Math.max(0.008, (now - prev.t) / 1000);
-        const dx = pt.x - prev.x;
-        const dy = pt.y - prev.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist >= 1.0) {
-          const vx = Math.max(-160, Math.min(160, (dx / dt) * 0.2));
-          const vy = Math.max(-160, Math.min(160, (dy / dt) * 0.2));
-          applyWaterImpulse(state, pt.x, pt.y, vx, vy);
-          if (dist >= 10) spawnRipple(pt.x, pt.y);
-        }
-      } else {
-        applyWaterImpulse(state, pt.x, pt.y, 0, 0);
-        spawnRipple(pt.x, pt.y, true);
-      }
-      lastCursorRef.current = { x: pt.x, y: pt.y, t: now };
-    },
-    [isMobile, toSvgPoint, spawnRipple],
-  );
-
-  // Какие направления подсвечены
-  const brightCats = useMemo(() => {
-    const set = new Set<string>();
-    if (focusedCat) {
-      set.add(focusedCat);
-      return set;
-    }
-    if (!hasActiveFilter) {
-      for (const c of liveLayout.cells) set.add(c.category);
-      return set;
-    }
-
-    const q = searchQuery.trim().toLowerCase();
-    const kwFilter = selectedKeyword?.trim().toLowerCase() ?? '';
-    const matchingCourseCats = new Set(matchingCourses.map((c) => c.category));
-    const levelOrTypeActive = selectedLevel !== 'ALL' || selectedStepType !== 'ALL';
-
-    for (const cell of liveLayout.cells) {
-      const dom = CLOUD_DOMAINS.find((d) => d.category === cell.category);
-      if (!dom) continue;
-
-      const ownsSelectedSub = Boolean(
-        selectedSubId && dom.subdomains.some((s) => s.id === selectedSubId),
-      );
-      if (ownsSelectedSub) {
-        set.add(dom.category);
-        continue;
-      }
-      if (selectedCategory !== 'Все' && selectedCategory !== dom.category) continue;
-
-      const queryHits =
-        !q ||
-        dom.category.toLowerCase().includes(q) ||
-        dom.keywords.some((k) => k.toLowerCase().includes(q));
-      const kwHits =
-        !kwFilter || dom.keywords.some((k) => k.toLowerCase().includes(kwFilter));
-      const hasCourse = matchingCourseCats.has(dom.category);
-
-      if (
-        selectedCategory === dom.category ||
-        (levelOrTypeActive && hasCourse) ||
-        ((q || kwFilter) && (hasCourse || (queryHits && kwHits)))
-      ) {
-        set.add(dom.category);
-      }
-    }
-    return set;
-  }, [
-    focusedCat,
-    hasActiveFilter,
-    liveLayout.cells,
-    matchingCourses,
-    searchQuery,
-    selectedCategory,
-    selectedSubId,
-    selectedKeyword,
-    selectedLevel,
-    selectedStepType,
-  ]);
-
-  function handleSubCellClick(category: string, cell: VoronoiSubCell) {
-    if (cell.kind === 'sub' && cell.subObj) {
-      const already = selectedSubId === cell.subObj.id;
-      onSelectSubDomain(category, already ? null : cell.subObj);
-    } else if (cell.kind === 'kw' && cell.keyword) {
-      const already =
-        selectedKeyword?.toLowerCase() === cell.keyword.toLowerCase() &&
-        selectedCategory === category;
-      onSelectKeyword(already ? null : cell.keyword, category);
-    }
-  }
-
-  // Компактная нижняя строка деталей при наведении или активном фильтре
-  const inspector = useMemo(() => {
-    const focusCat = focusedCat ?? (selectedCategory !== 'Все' ? selectedCategory : null);
-    if (!focusCat) return null;
-    const cell = liveLayout.cells.find((c) => c.category === focusCat);
-    const dom = CLOUD_DOMAINS.find((d) => d.category === focusCat);
-    if (!cell || !dom) return null;
-    const style = DOMAIN_STYLES[focusCat] ?? DOMAIN_STYLES.Программирование;
-    const subCell =
-      (hoveredSubId ? cell.subCells.find((s) => s.id === hoveredSubId) : null) ??
-      cell.subCells.find(
-        (s) =>
-          (s.kind === 'sub' && s.subObj?.id === selectedSubId) ||
-          (s.kind === 'kw' && s.keyword && selectedKeyword?.toLowerCase() === s.keyword.toLowerCase()),
-      ) ??
-      null;
-
-    return {
-      category: focusCat,
-      title: subCell ? `${cell.shortLabel} › ${subCell.fullLabel}` : dom.category,
-      meta: subCell
-        ? `${subCell.demand.toLocaleString('ru-RU')} уч. · ${subCell.sharePct}% раздела`
-        : `${cell.demand.toLocaleString('ru-RU')} уч. · ${cell.sharePct}% · нажмите на подраздел`,
-      color: style.accent,
-      keywords: (subCell?.subObj?.keywords ?? dom.keywords).slice(0, 5),
-    };
-  }, [focusedCat, hoveredSubId, selectedCategory, selectedSubId, selectedKeyword, liveLayout.cells]);
-
-  const anyDim = focusedCat !== null || hasActiveFilter;
-
-  return (
-    <div
-      className="card"
-      style={{
-        padding: 0,
-        overflow: 'hidden',
-        border: '1px solid var(--border)',
-      }}
-    >
-      {/* Минималистичная шапка в одну строку */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-          flexWrap: 'wrap',
-          padding: '10px 16px',
-          borderBottom: '1px solid var(--border)',
-          background: 'var(--surface)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 14 }}>Карта направлений</strong>
-          <span
-            title={
-              snapshot
-                ? `Версия v${snapshot.version} · обновлено ${formatShortDate(snapshot.builtAt)}`
-                : 'Автообновление раз в неделю'
-            }
-            style={{
-              fontSize: 11.5,
-              color: 'var(--text-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <CalendarClock size={12} />
-            {snapshot ? `до ${formatShortDate(snapshot.nextRebuildAt)}` : 'раз в неделю'}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {isAdmin && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => void handleAdminRebuild()}
-              disabled={rebuilding}
-              title="Перестроить карту по текущему спросу"
-            >
-              {rebuilding ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
-              Перестроить
-            </button>
-          )}
-          {(hasActiveFilter || (isMobile && focusedCat)) && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setFocusedCat(null);
-                setHoveredSubId(null);
-                onResetFilters();
-              }}
-            >
-              <RotateCcw size={13} /> Сброс
-            </button>
-          )}
-        </div>
+  return <section className="card cloud-map" aria-label="Карта направлений курсов"
+    data-layout-orientation={orientation} style={{padding:0,overflow:'hidden',border:'1px solid var(--border)'}}>
+    <header className="cloud-map-head" style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:10,padding:'12px 16px',borderBottom:'1px solid var(--border)'}}>
+      <div>
+        <strong style={{fontSize:15}}>Карта направлений</strong>
+        <p style={{fontSize:12,margin:'4px 0 0',color:'var(--text-secondary)',display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'}}>
+          <CalendarClock size={12}/>{snapshot?'Следующее обновление '+formatShortDate(snapshot.nextRebuildAt):'Оценка спроса · обновление раз в неделю'}
+        </p>
       </div>
-
-      {/* Единая «водяная» интерактивная карта направлений: наведение расширяет ячейку и открывает все разделы прямо на месте */}
-      <div
-        style={{
-          padding: 0,
-          overflow: 'hidden',
-          background: isDark ? '#0b1017' : '#e6edf4',
-          display: isMobile ? 'flex' : 'block',
-          justifyContent: isMobile ? 'center' : undefined,
-          position: 'relative',
-        }}
-      >
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${liveLayout.width} ${liveLayout.height}`}
-          width="100%"
-          role="img"
-          aria-label="Интерактивная карта востребованных направлений с эффектом воды"
-          onMouseMove={handleSvgMouseMove}
-          onMouseLeave={() => {
-            setFocusedCat(null);
-            setHoveredSubId(null);
-            setCursorSpot(null);
-            lastCursorRef.current = null;
-          }}
-          style={{
-            display: 'block',
-            maxWidth: isMobile ? 480 : undefined,
-            aspectRatio: isMobile ? '1 / 1' : undefined,
-            userSelect: 'none',
-            touchAction: 'manipulation',
-          }}
-        >
-          <defs>
-            {liveLayout.cells.map((cell) => (
-              <clipPath key={`vc_${cell.category}`} id={`voronoiCellClip_${cell.rank}`}>
-                <path d={cell.clipPath} />
-              </clipPath>
-            ))}
-            {cursorSpot && (
-              <radialGradient
-                id="spriqWaterSheen"
-                cx={cursorSpot.x}
-                cy={cursorSpot.y}
-                r={isMobile ? 120 : 190}
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop offset="0%" stopColor={isDark ? '#5eead4' : '#ffffff'} stopOpacity={isDark ? 0.14 : 0.34} />
-                <stop offset="55%" stopColor={isDark ? '#0e7490' : '#bae6fd'} stopOpacity={isDark ? 0.05 : 0.12} />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-              </radialGradient>
-            )}
-          </defs>
-
-          <g>
-            {liveLayout.cells.map((cell) => {
-              const style = DOMAIN_STYLES[cell.category] ?? DOMAIN_STYLES.Программирование;
-              const isFocused = focusedCat === cell.category;
-              const isBright = !anyDim || brightCats.has(cell.category);
-              const fill = isDark ? style.fillDark : style.fillLight;
-              const shades = isDark ? style.subShadesDark : style.subShadesLight;
-              const stroke = isDark ? style.strokeDark : style.strokeLight;
-              const textColor = isDark ? style.textDark : style.textLight;
-
-              return (
-                <g
-                  key={cell.category}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${cell.category} (${cell.sharePct}%)`}
-                  style={{
-                    cursor: 'pointer',
-                    opacity: isBright ? 1 : focusedCat ? (isDark ? 0.52 : 0.62) : 0.25,
-                    filter: isBright || focusedCat ? 'none' : 'grayscale(0.55)',
-                    transition: 'opacity 180ms ease, filter 180ms ease',
-                    outline: 'none',
-                  }}
-                  onMouseEnter={() => {
-                    if (!isMobile) setFocusedCat(cell.category);
-                  }}
-                  onFocus={() => {
-                    if (!isMobile) setFocusedCat(cell.category);
-                  }}
-                  onClick={(e) => {
-                    const pt = toSvgPoint(e.clientX, e.clientY);
-                    if (pt && simRef.current) {
-                      applyWaterImpulse(simRef.current, pt.x, pt.y, 0, 0);
-                      spawnRipple(pt.x, pt.y, true);
-                    }
-                    if (isMobile && focusedCat !== cell.category) {
-                      // На телефоне первый тап расширяет направление на месте, открывая все подразделы
-                      setFocusedCat(cell.category);
-                      setHoveredSubId(null);
-                      return;
-                    }
-                    const next = selectedCategory === cell.category && !selectedSubId && !selectedKeyword
-                      ? 'Все'
-                      : cell.category;
-                    onSelectCategory(next);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (focusedCat !== cell.category) {
-                        setFocusedCat(cell.category);
-                      } else {
-                        onSelectCategory(selectedCategory === cell.category ? 'Все' : cell.category);
-                      }
-                    }
-                  }}
-                >
-                  {!isFocused && (
-                    <>
-                      <path
-                        d={cell.softPath}
-                        fill={fill}
-                        stroke={stroke}
-                        strokeWidth={isDark ? 2.0 : 1.6}
-                        strokeLinejoin="round"
-                      />
-                      <text
-                        x={cell.titleX}
-                        y={cell.titleY}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill={textColor}
-                        fontSize={cell.titleFont}
-                        fontWeight={800}
-                        letterSpacing="-0.02em"
-                        fontFamily="Inter, system-ui, sans-serif"
-                        style={{ pointerEvents: 'none' }}
-                      >
-                        {cell.shortLabel}
-                      </text>
-                    </>
-                  )}
-
-                  {isFocused && (
-                    <g>
-                      <path
-                        d={cell.softPath}
-                        fill={fill}
-                        stroke={stroke}
-                        strokeWidth={2.6}
-                        strokeLinejoin="round"
-                      />
-                      <g clipPath={`url(#voronoiCellClip_${cell.rank})`}>
-                        {cell.subCells.map((sc) => {
-                          const isSubHot =
-                            hoveredSubId === sc.id ||
-                            (sc.kind === 'sub' && selectedSubId === sc.subObj?.id) ||
-                            (sc.kind === 'kw' &&
-                              sc.keyword &&
-                              selectedKeyword?.toLowerCase() === sc.keyword.toLowerCase());
-                          const anySubActive =
-                            hoveredSubId !== null ||
-                            Boolean(selectedSubId) ||
-                            Boolean(selectedKeyword);
-                          const showShare = sc.labelFont >= 11.2;
-
-                          return (
-                            <g
-                              key={sc.id}
-                              onMouseEnter={() => {
-                                if (!isMobile) setHoveredSubId(sc.id);
-                              }}
-                              onMouseLeave={() => {
-                                if (!isMobile) setHoveredSubId((prev) => (prev === sc.id ? null : prev));
-                              }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const pt = toSvgPoint(e.clientX, e.clientY);
-                                if (pt) spawnRipple(pt.x, pt.y, true);
-                                handleSubCellClick(cell.category, sc);
-                              }}
-                            >
-                              <path
-                                d={sc.softPath}
-                                fill={shades[sc.shadeStep % shades.length]}
-                                stroke={isSubHot ? stroke : isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.5)'}
-                                strokeWidth={isSubHot ? 2.4 : 1.0}
-                                strokeLinejoin="round"
-                                style={{
-                                  opacity: anySubActive && !isSubHot ? 0.58 : 1,
-                                  filter: isSubHot
-                                    ? isDark ? 'brightness(1.12)' : 'saturate(1.09)'
-                                    : 'none',
-                                  transition: 'opacity 140ms ease, filter 140ms ease',
-                                }}
-                              />
-                              <text
-                                x={sc.labelX}
-                                y={showShare ? sc.labelY - Math.min(6, sc.labelFont * 0.34) : sc.labelY}
-                                textAnchor="middle"
-                                dominantBaseline="central"
-                                fill={textColor}
-                                fontSize={sc.labelFont}
-                                fontWeight={isSubHot ? 800 : 700}
-                                letterSpacing="-0.015em"
-                                fontFamily="Inter, system-ui, sans-serif"
-                                opacity={anySubActive && !isSubHot ? 0.72 : 1}
-                                style={{ pointerEvents: 'none' }}
-                              >
-                                {sc.label}
-                              </text>
-                              {showShare && (
-                                <text
-                                  x={sc.labelX}
-                                  y={sc.labelY + Math.max(9.5, sc.labelFont * 0.68)}
-                                  textAnchor="middle"
-                                  dominantBaseline="central"
-                                  fill={textColor}
-                                  fontSize={Math.max(9, Math.min(11.5, sc.labelFont * 0.6))}
-                                  fontWeight={600}
-                                  fontFamily="JetBrains Mono, monospace"
-                                  opacity={anySubActive && !isSubHot ? 0.5 : 0.72}
-                                  style={{ pointerEvents: 'none' }}
-                                >
-                                  {sc.sharePct}%
-                                </text>
-                              )}
-                            </g>
-                          );
-                        })}
-                      </g>
-                      <path
-                        d={cell.softPath}
-                        fill="none"
-                        stroke={stroke}
-                        strokeWidth={2.6}
-                        strokeLinejoin="round"
-                        style={{ pointerEvents: 'none' }}
-                      />
-                    </g>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-
-          {/* Деликатный блик воды под курсором */}
-          {cursorSpot && (
-            <rect
-              x={0}
-              y={0}
-              width={liveLayout.width}
-              height={liveLayout.height}
-              fill="url(#spriqWaterSheen)"
-              style={{ pointerEvents: 'none' }}
-            />
-          )}
-
-          {/* Расходящиеся круги на воде при движении и кликах */}
-          {ripples.map((rp) => (
-            <circle
-              key={rp.id}
-              cx={rp.x}
-              cy={rp.y}
-              r={7}
-              fill="none"
-              stroke={isDark ? 'rgba(94, 234, 212, 0.7)' : 'rgba(11, 93, 107, 0.42)'}
-              className="water-ripple-ring"
-            />
-          ))}
-        </svg>
+      <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
+        {userRole==='admin'&&<button type="button" className="btn btn-primary btn-sm" disabled={rebuilding} onClick={()=>void handleAdminRebuild()}>
+          {rebuilding?<Loader2 size={13} className="spin"/>:<RefreshCw size={13}/>} Перестроить
+        </button>}
+        {filterActive&&<button type="button" className="btn btn-secondary btn-sm" onClick={onResetFilters}><RotateCcw size={13}/> Сброс фильтров</button>}
       </div>
-
-      {/* Компактная нижняя строка деталей — появляется при наведении или активном фильтре */}
-      {inspector && (
-        <div
-          style={{
-            padding: '8px 16px',
-            borderTop: '1px solid var(--border)',
-            background: 'var(--surface)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span
-              style={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: inspector.color,
-                flexShrink: 0,
-              }}
-            />
-            <strong style={{ fontSize: 13 }}>{inspector.title}</strong>
-            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {inspector.meta}
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            {inspector.keywords.map((kw) => {
-              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-              return (
-                <button
-                  key={kw}
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
-                  onClick={() => onSelectKeyword(active ? null : kw, inspector.category)}
-                >
-                  #{kw}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+    </header>
+    <div style={{padding:'12px 16px 0',color:'var(--text-secondary)',fontSize:12.5,lineHeight:1.55}}>
+      Нажмите на направление или выберите его в списке. Размер области отражает оценку спроса.
+      {filterActive&&<span className="badge" style={{marginLeft:6}}>{matchingCourses.length} по фильтрам</span>}
     </div>
-  );
+    <div style={{padding:'10px 12px',background:'var(--surface-subtle)',margin:'12px 16px',borderRadius:'var(--radius-md)',display:'flex',justifyContent:'center'}}>
+      <svg viewBox={'0 0 '+layout.width+' '+layout.height} width="100%" aria-hidden="true" focusable="false"
+        data-testid="cloud-map-geometry" style={{display:'block',maxWidth:isMobile?480:undefined,userSelect:'none',touchAction:'manipulation'}}>
+        {layout.cells.map(cell=>{
+          const style=DOMAIN_STYLES[cell.category]??DOMAIN_STYLES.Программирование;
+          const active=selectedCategory===cell.category;
+          const bright=!filterActive||active||(selectedCategory==='Все'&&matchingCategories.has(cell.category));
+          const stroke=isDark?style.strokeDark:style.strokeLight;
+          return <g key={cell.category} onClick={()=>toggleCategory(cell.category)}
+            className="cloud-map-cell" style={{cursor:'pointer',opacity:bright?1:0.62}}>
+            <path d={cell.softPath} fill={isDark?style.fillDark:style.fillLight} stroke={stroke} strokeWidth={active?3.5:1.4} strokeLinejoin="round"/>
+            <text x={cell.titleX} y={cell.titleY} textAnchor="middle" dominantBaseline="central"
+              fill={isDark?style.textDark:style.textLight} fontSize={cell.titleFont} fontWeight={active?800:700}
+              fontFamily="system-ui,sans-serif" style={{pointerEvents:'none'}}>{cell.shortLabel}</text>
+          </g>;
+        })}
+      </svg>
+    </div>
+    <div style={{padding:'0 16px 14px',display:'grid',gap:8}}>
+      <div role="group" aria-label="Направления" className="cloud-category-list"
+        style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 218px),1fr))',gap:7}}>
+        {layout.cells.map(c=><button type="button" key={c.category} aria-pressed={selectedCategory===c.category}
+          className={'btn btn-sm '+(selectedCategory===c.category?'btn-primary':'btn-secondary')}
+          onClick={()=>toggleCategory(c.category)}
+          style={{whiteSpace:'normal',justifyContent:'space-between',textAlign:'left',minHeight:40,gap:8,padding:'7px 9px'}}>
+          <span style={{wordBreak:'normal',overflowWrap:'normal',hyphens:'manual'}}>{c.category}</span><span className="mono" style={{flexShrink:0}}>{c.sharePct}%</span>
+        </button>)}
+      </div>
+      {selectedDomain&&selectedCell&&<div className="card-subtle" style={{display:'grid',gap:12,padding:12,minWidth:0}}>
+        <div>
+          <strong style={{fontSize:14.5}}>{selectedDomain.category}</strong>
+          <p style={{margin:'4px 0 0',fontSize:12,color:'var(--text-secondary)'}}>Оценка доли направления: {selectedCell.sharePct}% · Уточните подраздел.</p>
+        </div>
+        <div role="group" aria-label="Подразделы" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+          {selectedDomain.subdomains.map(sub=><button type="button" key={sub.id}
+            aria-pressed={selectedSubId===sub.id}
+            className={'btn btn-sm '+(selectedSubId===sub.id?'btn-primary':'btn-secondary')}
+            style={{whiteSpace:'normal',maxWidth:'100%'}}
+            onClick={()=>onSelectSubDomain(selectedDomain.category,selectedSubId===sub.id?null:sub)}>{sub.label}</button>)}
+        </div>
+        {terms.length>0&&<div style={{display:'grid',gap:6}}>
+          <span style={{fontSize:12.5,fontWeight:700,color:'var(--text-secondary)'}}>Ключевые слова{selectedSub?' · '+selectedSub.label:''}</span>
+          <div role="group" aria-label="Ключевые слова" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+            {terms.slice(0,8).map(kw=><button type="button" key={kw} aria-pressed={selectedKeyword?.toLowerCase()===kw.toLowerCase()}
+              className={'btn btn-sm '+(selectedKeyword?.toLowerCase()===kw.toLowerCase()?'btn-primary':'btn-secondary')}
+              onClick={()=>onSelectKeyword(selectedKeyword?.toLowerCase()===kw.toLowerCase()?null:kw,selectedDomain.category)}>#{kw}</button>)}
+          </div>
+          {terms.length>8&&<details><summary style={{fontSize:12.5,cursor:'pointer'}}>Все остальные ({terms.length-8})</summary>
+            <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:8}}>
+              {terms.slice(8).map(kw=><button type="button" key={kw} aria-pressed={selectedKeyword?.toLowerCase()===kw.toLowerCase()}
+                className={'btn btn-sm '+(selectedKeyword?.toLowerCase()===kw.toLowerCase()?'btn-primary':'btn-secondary')}
+                onClick={()=>onSelectKeyword(selectedKeyword?.toLowerCase()===kw.toLowerCase()?null:kw,selectedDomain.category)}>#{kw}</button>)}
+            </div>
+          </details>}
+        </div>}
+      </div>}
+    </div>
+  </section>;
 }

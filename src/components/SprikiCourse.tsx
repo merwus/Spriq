@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useVisibleNow } from './useVisibleNow';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock3, RotateCcw, Target, XCircle } from 'lucide-react';
 import { SPRIKI_LESSONS, type SprikiCourseArea, type SprikiLesson } from '../data/sprikiLessons';
 import { scheduleSprikiReview, type SprikiResult as Result } from '../services/sprikiReview';
@@ -32,8 +33,7 @@ export function SprikiCourse({ area, onBack, onResult }: Props) {
   const [group, setGroup] = useState('all');
   const [dueOnly, setDueOnly] = useState(false);
   const [storageError, setStorageError] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),60_000); return ()=>window.clearInterval(timer);},[]);
+  const [now,setNow]=useVisibleNow();
   const selected = lessons.find(lesson => lesson.id === selectedId);
   const complete = lessons.filter(l => results[l.id]).length;
   const due = lessons.filter(l => results[l.id]?.dueAt <= now).length;
@@ -53,14 +53,14 @@ export function SprikiCourse({ area, onBack, onResult }: Props) {
     setSelectedId(i >= 0 ? visible[i + 1]?.id ?? null : dueOnly ? visible[0]?.id ?? null : null);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  return <section style={{ display: 'grid', gap: 14, minWidth: 0 }}>
+  return <section className="spriki-course" style={{ display: 'grid', gap: 14, minWidth: 0 }}>
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <button type="button" className="btn btn-secondary btn-sm" onClick={selected ? () => setSelectedId(null) : onBack}><ArrowLeft size={14}/> {selected ? 'К урокам' : 'К тренажёру'}</button>
       <span className="badge badge-accent tabular">Пройдено: {complete}/{lessons.length} · без ошибок: {perfect}</span>
     </div>
     {storageError && <p role="alert" className="card-subtle">Браузер не смог сохранить учебный прогресс. Не закрывайте страницу, пока не закончите работу.</p>}
     {selected ? <LessonView key={selected.id} lesson={selected} previous={results[selected.id]} onResult={onResult} onFinish={score=>finish(selected,score)} onNext={nextLesson} /> : <>
-      <div className="card" style={{ display: 'grid', gap: 10 }}>
+      <div className="card spriki-hero" style={{ display: 'grid', gap: 10 }}>
         <div className="icon-box icon-box-accent"><BookOpen size={22}/></div>
         <h2 className="page-title" style={{ margin: 0 }}>{AREA_LABELS[area]}: учебный курс</h2>
         <p className="page-subtitle" style={{ margin: 0 }}>Изучите правило, разберите пример, решите вопросы без подсказки и примените умение на новой задаче. Повторяйте материал по рекомендации системы.</p>
@@ -72,8 +72,8 @@ export function SprikiCourse({ area, onBack, onResult }: Props) {
       </div>
       <label style={{ display: 'grid', gap: 5, maxWidth: 360 }}>Тема курса<select className="input" value={group} onChange={e=>setGroup(e.target.value)}><option value="all">Все темы</option>{groups.map(g=><option key={g} value={g}>{g}</option>)}</select></label>
       {visible.length === 0 && <p className="card-subtle" role="status">В этом разделе пока нет уроков к повторению.</p>}
-      <div className="grid-2">
-        {visible.map(lesson => <button key={lesson.id} type="button" className="card card-interactive" style={{ display: 'grid', gap: 6, textAlign: 'left', minWidth: 0 }} onClick={()=>{setSelectedId(lesson.id);window.scrollTo({top:0,behavior:'instant'});}}>
+      <div className="grid-2 spriki-lesson-list">
+        {visible.map(lesson => <button key={lesson.id} type="button" className="card card-interactive spriki-lesson-card" style={{ display: 'grid', gap: 6, textAlign: 'left', minWidth: 0 }} onClick={()=>{setSelectedId(lesson.id);window.scrollTo({top:0,behavior:'instant'});}}>
           <span className="badge" style={{ justifySelf: 'start' }}>{lesson.group}</span>
           <strong style={{ fontSize: 15 }}>{lesson.title}</strong>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{lesson.goals.join(' · ')}</span>
@@ -98,7 +98,7 @@ function LessonView({lesson,previous,onResult,onFinish,onNext}:{lesson:SprikiLes
   const [finished,setFinished]=useState(false);
   const completed = Object.keys(answers).length === lesson.questions.length;
   const score = lesson.questions.filter((q,i)=>answers[i]===q.correctIndex).length;
-  return <div style={{display:'grid',gap:12,minWidth:0}}>
+  return <div className="spriki-lesson-view" style={{display:'grid',gap:12,minWidth:0}}>
     <div className="card" style={{display:'grid',gap:10}}>
       <span className="badge badge-accent" style={{justifySelf:'start'}}>{lesson.group}</span>
       <h2 className="page-title" style={{margin:0}}>{lesson.title}</h2>
@@ -116,7 +116,7 @@ function LessonView({lesson,previous,onResult,onFinish,onNext}:{lesson:SprikiLes
     </div>
     <div className="card" style={{display:'grid',gap:14}}>
       <h3 className="section-title" style={{margin:0}}>Самостоятельная практика</h3>
-      {lesson.questions.map((q,qi)=><article key={qi} style={{display:'grid',gap:8}}>
+      {lesson.questions.map((q,qi)=><article className="spriki-question" key={qi} style={{display:'grid',gap:8}}>
         <strong>{qi+1}. {q.prompt}</strong>
         <div style={{display:'grid',gap:6}}>
           {optionOrder[qi].map(oi=><button key={oi} type="button" className="btn btn-secondary" aria-pressed={answers[qi]===oi} disabled={answers[qi]!==undefined} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start',background:answers[qi]!==undefined?(oi===q.correctIndex?'var(--success-soft)':answers[qi]===oi?'var(--danger-soft)':undefined):undefined}} onClick={()=>{setAnswers(prev=>({...prev,[qi]:oi}));onResult(oi===q.correctIndex);}}>

@@ -1,3 +1,4 @@
+import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useState } from 'react';
 import {
@@ -76,7 +77,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
   }
 
   if (guide) {
-    return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    return <div className="tools-page interview-guide" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGuide(null)}>← К отраслям</button>
         <button type="button" className="btn btn-primary btn-sm" aria-label={'Начать тренировку: ' + guide.title} onClick={() => setActiveTrack(guide)}>Перейти к тренировке</button>
@@ -103,9 +104,10 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="tools-page interview-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
+          <span className="tools-eyebrow">Подготовка к карьере</span>
           <h1 className="page-title">Тренажёр собеседований</h1>
           <p className="page-subtitle">
             Шесть отраслей с тестами, сопоставлением, очерёдностью, STAR-кейсами и живыми задачами с кодом — плюс разбор любой своей вакансии.
@@ -119,10 +121,10 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
       </div>
 
       <div className="segmented" style={{ width: 'fit-content' }}>
-        <button type="button" className={`segmented-btn ${tab === 'tracks' ? 'active' : ''}`} onClick={() => setTab('tracks')}>
+        <button type="button" className={`segmented-btn ${tab === 'tracks' ? 'active' : ''}`} aria-pressed={tab === 'tracks'} onClick={() => setTab('tracks')}>
           Отрасли ({INTERVIEW_TRACKS.length})
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'custom' ? 'active' : ''}`} onClick={() => setTab('custom')}>
+        <button type="button" className={`segmented-btn ${tab === 'custom' ? 'active' : ''}`} aria-pressed={tab === 'custom'} onClick={() => setTab('custom')}>
           Своя вакансия
         </button>
       </div>
@@ -136,18 +138,18 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
                 <div className="study-track-actions" key={tr.id}>
                 <button
                   type="button"
-                  className="card card-interactive"
+                  className="card card-interactive tools-entry-card interview-track-card"
                   onClick={() => setActiveTrack(tr)}
                   style={{
                     textAlign: 'left',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 10,
-                    borderTop: `3px solid ${tr.accent}`,
+                    borderTop: `1px solid var(--border)`,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span className="badge mono" style={{ background: tr.softBg, borderColor: tr.border, color: tr.accent }}>
+                    <span className="badge mono" style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)', color: 'var(--accent)' }}>
                       {tr.questions.length} заданий
                     </span>
                     {hasCode && <span className="badge badge-info">Live Code</span>}
@@ -158,7 +160,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
                       {tr.subtitle}
                     </div>
                   </div>
-                  <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end', fontSize: 13, fontWeight: 600, color: tr.accent, alignItems: 'center', gap: 4 }}>
+                  <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end', fontSize: 13, fontWeight: 600, color: 'var(--accent)', alignItems: 'center', gap: 4 }}>
                     Начать тренировку <ArrowRight size={14} />
                   </div>
                 </button>

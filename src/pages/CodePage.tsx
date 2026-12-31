@@ -664,27 +664,19 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   }
 
   return (
-    <div>
+    <div className="code-workspace learning-workspace">
       {hubTab !== null && <Breadcrumbs items={breadcrumbs} />}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Программирование</h1>
+      {hubTab===null?<header className="learning-page-hero">
+        <div className="learning-page-hero-copy">
+          <span className="learning-kicker"><Code2 size={17}/> ИНЖЕНЕРНАЯ ПРОГРАММА</span><h1 className="page-title">Программирование</h1>
           <p className="page-subtitle">
-            Полная инженерная программа: 7 языков ({TOTAL_PROG_TOPICS} базовых тем + ветки
-            дополнений), алгоритмы, принципы ООП/SOLID, паттерны, системный дизайн и практика.
+            7 языков · {TOTAL_PROG_TOPICS} базовых тем и дополнения · алгоритмы, ООП/SOLID, паттерны, системный дизайн.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {hubTab === 'languages' && language?.id === 'sql' && (
-            <span className="badge badge-info">
-              <Database size={12} /> SQLite WASM
-            </span>
-          )}
-          <span className="badge badge-accent tabular">
-            Освоено: {totalAllSolved} / {totalAllCount}
-          </span>
+        <div className="learning-score code-score">
+          <strong className="tabular">{totalAllSolved}<small>/{totalAllCount}</small></strong><span>Освоено глав</span><progress aria-label="Освоено глав программирования" max={Math.max(1,totalAllCount)} value={totalAllSolved}/>
         </div>
-      </div>
+      </header>:<header className="code-context"><div><span className="learning-kicker"><Code2 size={14}/> ПРОГРАММИРОВАНИЕ</span><h1 className="page-title">{hubTab==='languages'?(baseLanguage?.name??'Языки программирования'):(CS_HUB_SECTIONS.find(s=>s.id===hubTab)?.title??'Инженерные направления')}</h1></div><div className="code-context-badges">{language?.id==='sql'&&<span className="badge badge-info"><Database size={12}/> SQLite WASM</span>}{language&&<span className="badge badge-accent tabular">{solvedInLang}/{language.topics.length} тем</span>}</div></header>}
 
       {/* Главное меню вкладки «Программирование» (6 разделов) */}
       {hubTab === null && (
@@ -738,7 +730,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           </div>
 
           <h2 className="section-title">Выберите язык программирования</h2>
-          <div className="grid-3">
+          <div className="grid-3 code-language-grid">
             {PROGRAMMING_LANGUAGES.map((lang) => {
               const langAddonList = getAddonsForLanguage(lang.id);
               const activeIds = selectedAddonsMap[lang.id] ?? [];
@@ -761,7 +753,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <button
                   key={lang.id}
                   type="button"
-                  className="card card-interactive"
+                  className="card card-interactive code-language-card"
                   onClick={() => openLanguage(lang.id)}
                   style={{
                     position: 'relative',
@@ -792,7 +784,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       marginBottom: 10,
                     }}
                   >
-                    <strong style={{ fontSize: 18 }}>{lang.name}</strong>
+                    <strong className="code-language-title"><span className="learning-track-icon"><Code2 size={19}/></span>{lang.name}</strong>
                     <span className="badge badge-accent mono">
                       {done}/{totalInLang}
                     </span>
@@ -822,9 +814,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                             fontWeight: 600,
                             padding: '2px 7px',
                             borderRadius: 999,
-                            background: addon.softBg,
+                            background: 'var(--surface-subtle)',
                             border: `1px solid ${addon.border}`,
-                            color: addon.color,
+                            color: 'var(--text)',
                           }}
                         >
                           <span
@@ -854,7 +846,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     {savedPet ? savedPet.title : lang.capstoneTitle}
                   </div>
 
-                  <div className="progress-track">
+                  <div className="progress-track" role="progressbar" aria-label={`${lang.name}: освоено тем`} aria-valuemin={0} aria-valuemax={totalInLang} aria-valuenow={done}>
                     <div
                       className="progress-fill"
                       style={{
@@ -864,6 +856,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       }}
                     />
                   </div>
+                  <div className="exam-topic-foot"><span>К учебной программе</span><ArrowRight size={17}/></div>
                 </button>
               );
             })}
@@ -1109,9 +1102,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                               fontWeight: 600,
                               padding: '1px 7px',
                               borderRadius: 999,
-                              background: addon.softBg,
+                              background: 'var(--surface-subtle)',
                               border: `1px solid ${addon.border}`,
-                              color: addon.color,
+                              color: 'var(--text)',
                             }}
                           >
                             {addon.name}
@@ -1202,9 +1195,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       fontWeight: 600,
                       padding: '2px 9px',
                       borderRadius: 999,
-                      background: addon.softBg,
+                      background: 'var(--surface-subtle)',
                       border: `1px solid ${addon.border}`,
-                      color: addon.color,
+                      color: 'var(--text)',
                     }}
                   >
                     <span
@@ -1364,21 +1357,21 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <div className="segmented">
                   <button
                     type="button"
-                    className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`}
+                    className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`} aria-pressed={langSubTab==='learn'}
                     onClick={() => setLangSubTab('learn')}
                   >
                     <BookOpen size={14} /> Обучение
                   </button>
                   <button
                     type="button"
-                    className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`}
+                    className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`} aria-pressed={langSubTab==='progress'}
                     onClick={() => setLangSubTab('progress')}
                   >
                     <GitBranch size={14} /> Прогресс
                   </button>
                   <button
                     type="button"
-                    className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`}
+                    className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`} aria-pressed={langSubTab==='product'}
                     onClick={() => setLangSubTab('product')}
                   >
                     <Rocket size={14} /> Продукт
@@ -1420,8 +1413,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 onOpenTopicPractice={(id) => openTopic(id, 'practice')}
               />
             ) : (
-              <div className="card">
-                <div
+              <div className="card code-curriculum">
+                <div className="code-curriculum-toolbar"
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -1463,7 +1456,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     )}
                     <input
                       className="input"
-                      style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 260, height: 38 }}
+                      type="search" aria-label="Поиск темы, уровня или раздела"
+                      style={{ flex: '1 1 220px', minWidth: 0, maxWidth: 260, height: 38 }}
                       placeholder="Поиск темы, уровня или раздела…"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -1484,7 +1478,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     }}
                   >
                     <Target size={14} color="var(--warning)" style={{ flexShrink: 0 }} />
-                    Полупрозрачные темы необязательны для «{language.petProject.title}», но входят в
+                    Темы с пунктирной рамкой необязательны для «{language.petProject.title}», но входят в
                     полную программу мастерства {language.name}.
                   </div>
                 )}
@@ -1494,7 +1488,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     <button
                       type="button"
                       onClick={() => setViewingPetProject(true)}
-                      className="card-interactive"
+                      className="card-interactive code-topic-row code-project-row"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -1547,7 +1541,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         key={t.id}
                         type="button"
                         onClick={() => openTopic(t.id)}
-                        className={`card-interactive ${optional && !isSolved ? 'optional-dim' : ''}`}
+                        className={`card-interactive code-topic-row ${optional && !isSolved ? 'optional-dim' : ''}`}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1657,7 +1651,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                             key={t.id}
                             type="button"
                             onClick={() => openTopic(t.id)}
-                            className={`card-interactive ${optional && !isSolved ? 'optional-dim' : ''}`}
+                            className={`card-interactive code-topic-row ${optional && !isSolved ? 'optional-dim' : ''}`}
                             style={{
                               display: 'flex',
                               alignItems: 'center',
@@ -1667,7 +1661,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                               borderRadius: 'var(--radius-md)',
                               border: `1.5px ${optional ? 'dashed' : 'solid'} ${addon.border}`,
                               borderLeft: `4px solid ${addon.color}`,
-                              background: addon.softBg,
+                              background: 'var(--surface-subtle)',
                               textAlign: 'left',
                             }}
                           >
@@ -1681,8 +1675,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  background: addon.color,
-                                  color: '#ffffff',
+                                  background: 'var(--accent-soft)', color: 'var(--accent)',
                                   fontSize: 12,
                                   fontWeight: 700,
                                   flexShrink: 0,
@@ -1709,7 +1702,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                                   borderRadius: 999,
                                   background: 'var(--surface)',
                                   border: `1px solid ${addon.border}`,
-                                  color: addon.color,
+                                  color: 'var(--text)',
                                 }}
                               >
                                 {addon.name}
@@ -1892,8 +1885,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Внутри темы — глубокая книжная Теория / Практика */}
       {hubTab === 'languages' && language && !needsPetSelection && topic && expandedTheory && (
-        <div>
-          <div
+        <div className="code-lesson">
+          <div className="learning-lesson-nav"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -1914,14 +1907,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             <div className="segmented">
               <button
                 type="button"
-                className={`segmented-btn ${topicTab === 'theory' ? 'active' : ''}`}
+                className={`segmented-btn ${topicTab === 'theory' ? 'active' : ''}`} aria-pressed={topicTab==='theory'}
                 onClick={() => setTopicTab('theory')}
               >
                 <BookOpen size={14} /> Теория
               </button>
               <button
                 type="button"
-                className={`segmented-btn ${topicTab === 'practice' ? 'active' : ''}`}
+                className={`segmented-btn ${topicTab === 'practice' ? 'active' : ''}`} aria-pressed={topicTab==='practice'}
                 onClick={() => setTopicTab('practice')}
               >
                 <Code2 size={14} /> Практика
@@ -1931,7 +1924,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
           {topicTab === 'theory' && (
             <div
-              className="card"
+              className="card code-theory-sheet"
               style={{
                 maxWidth: 880,
                 borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
@@ -1946,9 +1939,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   style={
                     activeTopicAddon
                       ? {
-                          background: activeTopicAddon.softBg,
+                          background: 'var(--accent-soft)',
                           borderColor: activeTopicAddon.border,
-                          color: activeTopicAddon.color,
+                          color: 'var(--accent)',
                         }
                       : undefined
                   }
@@ -1965,8 +1958,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       borderRadius: 999,
                       fontSize: 11.5,
                       fontWeight: 700,
-                      background: activeTopicAddon.color,
-                      color: '#ffffff',
+                      background: 'var(--accent-soft)', color: 'var(--accent)',
                     }}
                   >
                     <Sparkles size={11} /> Дополнение: {activeTopicAddon.name}
@@ -2045,7 +2037,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 style={{
                   marginBottom: 14,
                   borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
-                  background: activeTopicAddon ? activeTopicAddon.softBg : undefined,
+                  background: activeTopicAddon ? 'var(--surface-subtle)' : undefined,
                 }}
               >
                 <div
@@ -2054,7 +2046,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     fontWeight: 700,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
+                    color: activeTopicAddon ? 'var(--accent)' : 'var(--accent)',
                     marginBottom: 6,
                   }}
                 >
@@ -2079,7 +2071,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     fontWeight: 700,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: activeTopicAddon ? activeTopicAddon.color : 'var(--text-muted)',
+                    color: activeTopicAddon ? 'var(--accent)' : 'var(--text-muted)',
                     marginBottom: 6,
                   }}
                 >
@@ -2131,7 +2123,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   className="card-subtle"
                   style={{
                     borderColor: activeTopicAddon ? activeTopicAddon.border : 'var(--success-border)',
-                    background: activeTopicAddon ? activeTopicAddon.softBg : 'var(--success-soft)',
+                    background: activeTopicAddon ? 'var(--surface-subtle)' : 'var(--success-soft)',
                   }}
                 >
                   <div
@@ -2139,7 +2131,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       fontSize: 11,
                       fontWeight: 700,
                       textTransform: 'uppercase',
-                      color: activeTopicAddon ? activeTopicAddon.color : 'var(--success)',
+                      color: activeTopicAddon ? 'var(--accent)' : 'var(--success)',
                       marginBottom: 6,
                     }}
                   >
@@ -2240,7 +2232,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       gap: 6,
                       fontSize: 12,
                       fontWeight: 700,
-                      color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
+                      color: activeTopicAddon ? 'var(--accent)' : 'var(--accent)',
                       marginBottom: 8,
                     }}
                   >
@@ -2298,7 +2290,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     gap: 6,
                     fontSize: 12,
                     fontWeight: 700,
-                    color: activeTopicAddon ? activeTopicAddon.color : 'var(--accent)',
+                    color: activeTopicAddon ? 'var(--accent)' : 'var(--accent)',
                     marginBottom: 4,
                   }}
                 >
@@ -2344,7 +2336,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   className="btn btn-primary"
                   style={
                     activeTopicAddon
-                      ? { background: activeTopicAddon.color, borderColor: activeTopicAddon.color }
+                      ? { background: 'var(--accent)', borderColor: 'var(--accent)' }
                       : undefined
                   }
                   onClick={() => setTopicTab('practice')}
@@ -2362,9 +2354,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           }} />}
           {topicTab === 'practice' && !addonLab && (
             <div
-              className="card"
+              className="card code-practice-shell"
               style={{
-                maxWidth: 880,
+                maxWidth: '100%',
                 borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
                 borderTop: activeTopicAddon
                   ? `4px solid ${activeTopicAddon.color}`
@@ -2387,8 +2379,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     style={
                       activeTopicAddon
                         ? {
-                            background: activeTopicAddon.color,
-                            color: '#ffffff',
+                            background: 'var(--accent-soft)', color: 'var(--accent)',
                             borderColor: activeTopicAddon.color,
                           }
                         : undefined
@@ -2403,9 +2394,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         fontWeight: 700,
                         padding: '2px 8px',
                         borderRadius: 999,
-                        background: activeTopicAddon.softBg,
+                        background: 'var(--accent-soft)',
                         border: `1px solid ${activeTopicAddon.border}`,
-                        color: activeTopicAddon.color,
+                        color: 'var(--accent)',
                       }}
                     >
                       {activeTopicAddon.name}
@@ -2416,6 +2407,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <span className="badge">{language.capstoneTitle}</span>
               </div>
 
+              <div className="code-practice-left">
               {carriedFromFile && (
                 <div
                   className="card-subtle"
@@ -2437,15 +2429,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               )}
 
               <div
-                className="card-subtle"
+                className="card-subtle code-practice-brief"
                 style={{
                   fontSize: 14.5,
                   lineHeight: 1.6,
                   marginBottom: 14,
-                  borderColor: activeTopicAddon ? activeTopicAddon.border : undefined,
-                  background: activeTopicAddon ? activeTopicAddon.softBg : undefined,
                 }}
-              >
+              ><div className="learning-kicker"><Target size={15}/> ЗАДАНИЕ И КРИТЕРИИ</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
                   <span className="badge badge-warning">Создайте файл</span>
                   <code
@@ -2558,9 +2548,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     </button>
                   </div>
                 )}
-              </div>
+              </div></div>
 
-              <div
+              <div className="code-editor-column"><div className="code-editor-chrome"
                 style={{
                   borderRadius: 'var(--radius-md)',
                   overflow: 'hidden',
@@ -2643,7 +2633,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <CodeEditor
                   value={code}
                   lang={language.id}
-                  minHeight={240}
+                  minHeight={310}
                   onChange={(next) => {
                     setCode(next);
                     if (status !== 'idle') setStatus('idle');
@@ -2653,7 +2643,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               </div>
 
               {runLog && (
-                <div
+                <div className="code-run-log"
                   style={{
                     marginTop: 10,
                     borderRadius: 'var(--radius-sm)',
@@ -2675,7 +2665,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
               )}
 
-              <div
+              <div className="code-editor-actions"
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -2868,7 +2858,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   <div>{feedback}</div>
                 </div>
               )}
-            </div>
+            </div></div>
           )}
         </div>
       )}

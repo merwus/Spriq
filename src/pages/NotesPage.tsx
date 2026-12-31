@@ -1,5 +1,7 @@
+import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useVisibleNow } from '../components/useVisibleNow';
 import {
   Camera,
   Download,
@@ -52,8 +54,7 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
   const [query, setQuery] = useState('');
   const [editMode, setEditMode] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
+  const [now] = useVisibleNow();
   const editorRef = useRef<HTMLDivElement>(null);
 
   function revealEditorOnMobile() {
@@ -137,15 +138,16 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="tools-page notes-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="page-header no-print" style={{ marginBottom: 0 }}>
         <div>
+          <span className="tools-eyebrow">Личная библиотека</span>
           <h1 className="page-title">Конспекты</h1>
           <p className="page-subtitle">
             Структурируйте лекции и документы, создавайте карточки повторения и шпаргалки. Для аудио и видео добавьте расшифровку; для фото доступность OCR зависит от сервера.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="tools-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={createEmptyNote}>
             <Plus size={14} /> Пустой конспект
           </button>
@@ -159,13 +161,13 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
       {tab === 'notes' && <StudyPlaybook courseId="notes" />}
       {/* Рабочие вкладки */}
       <div className="segmented no-print" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
-        <button type="button" className={`segmented-btn ${tab === 'notes' ? 'active' : ''}`} onClick={() => setTab('notes')}>
+        <button type="button" className={`segmented-btn ${tab === 'notes' ? 'active' : ''}`} aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>
           <FileText size={13} /> Конспекты ({notes.length})
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'cards' ? 'active' : ''}`} onClick={() => setTab('cards')}>
+        <button type="button" className={`segmented-btn ${tab === 'cards' ? 'active' : ''}`} aria-pressed={tab === 'cards'} onClick={() => setTab('cards')}>
           <Layers size={13} /> Карточки ({dueCount > 0 ? `${dueCount} к повтору` : cards.length})
         </button>
-        <button type="button" className={`segmented-btn ${tab === 'print' ? 'active' : ''}`} onClick={() => setTab('print')}>
+        <button type="button" className={`segmented-btn ${tab === 'print' ? 'active' : ''}`} aria-pressed={tab === 'print'} onClick={() => setTab('print')}>
           <Printer size={13} /> Печать шпаргалок
         </button>
       </div>
@@ -184,12 +186,13 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
       {tab === 'notes' && (
         <div className="notes-workspace">
           {/* Список конспектов */}
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12 }}>
+          <div className="card notes-list" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12 }}>
+            <div className="tools-list-heading"><strong>Ваши конспекты</strong><span className="badge tabular">{filtered.length}</span></div>
             <div style={{ position: 'relative' }}>
               <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 11 }} />
               <input
                 className="input"
-                style={{ paddingLeft: 32, height: 36 }}
+                style={{ paddingLeft: 34, height: 42 }}
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setEditMode(false); }}
                 aria-label="Поиск по названию, предмету, тексту и тегам"
@@ -205,6 +208,7 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
                   <button
                     key={n.id}
                     type="button"
+                    className="notes-list-item"
                     aria-pressed={active}
                     onClick={() => { setSelectedId(n.id); setEditMode(false); revealEditorOnMobile(); }}
                     style={{
@@ -297,7 +301,7 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
                   onChange={(e) => updateActiveNote({ content: e.target.value })}
                 />
               ) : (
-                <div style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text)' }}>
+                <div className="notes-reading" style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text)' }}>
                   {activeNote.content.split('\n').map((raw, idx) => {
                     const ln = raw.trim();
                     if (!ln) return <div key={idx} style={{ height: 6 }} />;
@@ -325,7 +329,8 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
               )}
             </div>
           ) : (
-            <div className="card" style={{ textAlign: 'center', padding: 36 }}>
+            <div className="card tools-empty" style={{ textAlign: 'center', padding: 36 }}>
+              <div className="icon-box icon-box-accent"><FileText size={24}/></div>
               {query.trim() ? 'По этому запросу нет конспектов.' : 'Начните с нового конспекта или добавьте готовые учебные примеры.'}
               {!query.trim() && <div style={{ marginTop: 16 }}><button type="button" className="btn btn-primary" onClick={createEmptyNote}>Создать конспект</button></div>}
             </div>

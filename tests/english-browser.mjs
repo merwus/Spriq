@@ -20,7 +20,7 @@ try{
   const legacy={a0_l1:90,a0_l2:100,a0_l3:85,a0_l4:95,en_spk_a0:100};
   localStorage.setItem('spriq_english_progress_v1',JSON.stringify({completedLessons:legacy,unlockedUnitIndex:1}));
   frame.src='/#/learning';
-  await btn(b=>b.classList.contains('card-interactive')&&b.textContent.includes('Английский, немецкий'),'Language category');
+  await btn(b=>b.dataset.track==='languages'||(b.classList.contains('card-interactive')&&b.textContent.includes('Английский, немецкий')),'Language category');
   await btn(b=>b.classList.contains('card-interactive')&&b.textContent.includes('Английский'),'English');
   await wait(()=>t().includes('Практикум: Бейдж и нужная дверь'),'Integrated lesson');
   check(t().includes('Продолжить: Present Simple: мой день'),'Returning learner stays on their unlocked level');

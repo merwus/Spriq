@@ -815,7 +815,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="tools-game battleship-game" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Панель статуса */}
       <div
         className="card"
@@ -855,14 +855,14 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
 
       {phase === 'setup' ? (
         <div className="game-split-layout">
-          <div className="card" style={{ padding: 16 }}>
+          <div className="card game-board-card" style={{ padding: 16 }}>
             <div className="section-title" style={{ fontSize: 13.5, marginBottom: 10 }}>
               Ваше поле — расставьте корабли ({playerShips.length}/10)
             </div>
             {renderOceanBoard(false)}
           </div>
 
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="card game-controls-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 15 }}>Док флота</strong>
               <button
@@ -963,7 +963,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         </div>
       ) : (
         <div className="grid-2" style={{ gap: 16 }}>
-          <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="card game-board-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div className="section-title" style={{ fontSize: 13.5, margin: 0 }}>
                 Акватория соперника
@@ -973,7 +973,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
             {renderOceanBoard(true)}
           </div>
 
-          <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="card game-board-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div className="section-title" style={{ fontSize: 13.5, margin: 0 }}>
                 Ваш флот

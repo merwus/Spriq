@@ -1,15 +1,5 @@
-import {
-  Boxes,
-  Code2,
-  Cpu,
-  Gauge,
-  Layers,
-  Wrench,
-} from 'lucide-react';
-import {
-  CS_HUB_SECTIONS,
-  getLessonsForSection,
-} from '../../data/cs/csHubCatalog';
+import { ArrowRight, Boxes, Code2, Cpu, Gauge, Layers, Wrench } from 'lucide-react';
+import { CS_HUB_SECTIONS, getLessonsForSection } from '../../data/cs/csHubCatalog';
 import type { ProgrammingHubTab } from '../../data/cs/csTypes';
 import { TOTAL_PROG_TOPICS } from '../../data/programmingCurriculum';
 
@@ -20,112 +10,40 @@ interface CodeHubMenuProps {
   onOpenLanguages: () => void;
   onOpenCsSection: (id: Exclude<ProgrammingHubTab, 'languages'>) => void;
 }
-
-function HubIcon({
-  id,
-  color,
-}: {
-  id: Exclude<ProgrammingHubTab, 'languages'>;
-  color: string;
-}) {
-  if (id === 'algorithms') return <Cpu size={22} color={color} />;
-  if (id === 'principles') return <Layers size={22} color={color} />;
-  if (id === 'patterns') return <Boxes size={22} color={color} />;
-  if (id === 'system_design') return <Gauge size={22} color={color} />;
-  return <Wrench size={22} color={color} />;
+const IK = {algorithms:Cpu, principles:Layers, patterns:Boxes, system_design:Gauge, engineering:Wrench};
+function HubIcon({id}:{id:Exclude<ProgrammingHubTab, 'languages'>}) {
+  const Icon=IK[id as keyof typeof IK]??Wrench;
+  return <Icon size={24} strokeWidth={1.8}/>;
 }
 
-export function CodeHubMenu({
-  langSolvedCount,
-  totalVisibleLangTopics,
-  solvedIds,
-  onOpenLanguages,
-  onOpenCsSection,
-}: CodeHubMenuProps) {
+export function CodeHubMenu({langSolvedCount,totalVisibleLangTopics,solvedIds,onOpenLanguages,onOpenCsSection}:CodeHubMenuProps) {
   return (
-    <div>
-      <h2 className="section-title">Выберите раздел</h2>
-      <div className="grid-3" style={{ gap: 14 }}>
-        <button
-          type="button"
-          className="card card-interactive"
-          onClick={onOpenLanguages}
-          style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="icon-box icon-box-accent">
-              <Code2 size={22} />
-            </div>
-            <span className="badge badge-accent mono">{TOTAL_PROG_TOPICS} тем + доп.</span>
-          </div>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-              Языки программирования
-            </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Python, SQL, TypeScript, Go, Rust, C++ и Java: от фундамента до internals, 35 целевых
-              пет-проектов, дерево дополнений (по 6 глав), диагностика, 4 режима практики и Pyodide.
-            </div>
-          </div>
-          <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
-            Пройдено: {langSolvedCount} / {totalVisibleLangTopics}
-          </div>
-        </button>
-
-        {CS_HUB_SECTIONS.map((sec) => {
-          const secLessons = getLessonsForSection(sec.id);
-          const done = secLessons.filter((l) => solvedIds.includes(l.id)).length;
-          return (
-            <button
-              key={sec.id}
-              type="button"
-              className="card card-interactive"
-              onClick={() => onOpenCsSection(sec.id)}
-              style={{
-                textAlign: 'left',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                borderColor: sec.border,
-                borderTop: `3px solid ${sec.color}`,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <div
-                  className="icon-box"
-                  style={{
-                    background: sec.softBg,
-                    border: `1px solid ${sec.border}`,
-                  }}
-                >
-                  <HubIcon id={sec.id} color={sec.color} />
-                </div>
-                <span
-                  className="badge mono"
-                  style={{
-                    background: sec.softBg,
-                    borderColor: sec.border,
-                    color: sec.color,
-                  }}
-                >
-                  {sec.badge}
-                </span>
-              </div>
-              <div>
-                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-                  {sec.title}
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  {sec.description}
-                </div>
-              </div>
-              <div style={{ marginTop: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>
-                Освоено: {done} / {secLessons.length} глав
-              </div>
-            </button>
-          );
+    <section className="code-hub" aria-label="Разделы программирования">
+      <div className="learning-section-head"><h2 className="section-title">Выберите раздел</h2><span className="learning-muted">Практика с постепенным усложнением</span></div>
+      <button type="button" className="card card-interactive code-hub-feature" onClick={onOpenLanguages}>
+        <div className="learning-track-icon"><Code2 size={29} strokeWidth={1.8}/></div>
+        <div className="code-hub-feature-copy">
+          <span className="learning-kicker">ОСНОВНОЙ МАРШРУТ · {TOTAL_PROG_TOPICS} тем + дополнения</span>
+          <strong>Языки программирования</strong>
+          <p>Python, SQL, TypeScript, Go, Rust, C++ и Java. Выберите язык, изучайте темы и собирайте собственный пет-проект.</p>
+          <progress aria-label="Прогресс по языкам программирования" max={Math.max(1,totalVisibleLangTopics)} value={langSolvedCount}/>
+          <span className="learning-muted">Пройдено: {langSolvedCount} / {totalVisibleLangTopics}</span>
+        </div>
+        <span className="learning-track-cta">Выбрать язык <ArrowRight size={19}/></span>
+      </button>
+      <div className="learning-section-head code-hub-subhead"><h2 className="section-title">Инженерные направления</h2></div>
+      <div className="grid-3 code-hub-grid">
+        {CS_HUB_SECTIONS.map(sec=>{
+          const lessons=getLessonsForSection(sec.id);
+          const done=lessons.filter(l=>solvedIds.includes(l.id)).length;
+          return <button key={sec.id} type="button" className="card card-interactive code-hub-card" onClick={()=>onOpenCsSection(sec.id)}>
+            <div className="learning-track-top"><span className="learning-track-icon" style={{borderColor:sec.color}}><HubIcon id={sec.id}/></span><span className="badge tabular">{sec.badge}</span></div>
+            <strong>{sec.title}</strong><p>{sec.description}</p>
+            <progress aria-label={`Прогресс: ${sec.title}`} max={Math.max(1,lessons.length)} value={done}/>
+            <div className="exam-topic-foot"><span>Освоено: {done} / {lessons.length} глав</span><ArrowRight size={17}/></div>
+          </button>;
         })}
       </div>
-    </div>
+    </section>
   );
 }

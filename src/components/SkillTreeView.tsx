@@ -138,9 +138,9 @@ export function SkillTreeView({
   const activeAddons = addons.filter((a) => selectedSet.has(a.id));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="skill-tree" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div
-        className="card"
+        className="card skill-tree-panel"
         style={{
           padding: 0,
           overflowX: 'auto',
@@ -148,7 +148,7 @@ export function SkillTreeView({
             'radial-gradient(var(--border-strong) 1px, transparent 1px) 0 0 / 20px 20px var(--surface-subtle)',
         }}
       >
-        <div
+        <div className="skill-tree-canvas"
           style={{
             position: 'relative',
             width: layout.width,
@@ -157,7 +157,7 @@ export function SkillTreeView({
           }}
         >
           {/* Горизонтальные Bezier-связи слева направо */}
-          <svg
+          <svg aria-hidden="true" className="skill-tree-edges"
             width={layout.width}
             height={layout.height}
             style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
@@ -196,7 +196,7 @@ export function SkillTreeView({
           </svg>
 
           {/* Корневой узел слева (сам язык) */}
-          <div
+          <div className="skill-tree-root"
             style={{
               position: 'absolute',
               left: layout.rootX,
@@ -244,7 +244,7 @@ export function SkillTreeView({
               <button
                 key={node.id}
                 type="button"
-                className={isOptional && !isSelected ? 'optional-dim' : undefined}
+                className={`skill-tree-node ${isOptional && !isSelected ? 'optional-dim' : ''}`} data-depth={node.col} aria-pressed={isSelected} aria-label={`${addon.name}${addon.parentId?' — дочерняя ветка':''}, ${isSelected?'добавлено':'не добавлено'}`}
                 onClick={() => onToggleAddon(addon.id)}
                 title={
                   isSelected
@@ -264,7 +264,7 @@ export function SkillTreeView({
                   border: `1.8px ${isSelected ? 'solid' : 'dashed'} ${
                     isSelected ? addon.color : 'var(--border-strong)'
                   }`,
-                  background: isSelected ? addon.softBg : 'var(--surface)',
+                  background: isSelected ? 'var(--accent-soft)' : 'var(--surface)',
                   boxShadow: isSelected
                     ? `0 0 0 2px ${addon.border}, var(--shadow-xs)`
                     : 'var(--shadow-xs)',
@@ -273,8 +273,7 @@ export function SkillTreeView({
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  transition: 'all 0.16s ease',
-                  opacity: isOptional && isSelected ? 0.82 : undefined,
+                  transition: 'border-color 0.16s ease, box-shadow 0.16s ease',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -292,7 +291,7 @@ export function SkillTreeView({
                     <strong
                       style={{
                         fontSize: 14,
-                        color: isSelected ? addon.color : 'var(--text)',
+                        color: 'var(--text)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -310,8 +309,8 @@ export function SkillTreeView({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      background: isSelected ? addon.color : 'var(--surface-subtle)',
-                      color: isSelected ? '#ffffff' : 'var(--text-muted)',
+                      background: isSelected ? 'var(--accent-soft)' : 'var(--surface-subtle)',
+                      color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
                       border: isSelected ? 'none' : '1px solid var(--border)',
                       flexShrink: 0,
                     }}
@@ -339,7 +338,7 @@ export function SkillTreeView({
                     style={{
                       fontSize: 10.5,
                       fontWeight: 700,
-                      color: isSelected ? addon.color : 'var(--text-muted)',
+                      color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
                     }}
                   >
                     {isSelected
@@ -357,9 +356,9 @@ export function SkillTreeView({
                         fontWeight: 700,
                         padding: '1px 6px',
                         borderRadius: 999,
-                        background: isSelected ? addon.softBg : 'var(--warning-soft)',
+                        background: isSelected ? 'var(--accent-soft)' : 'var(--warning-soft)',
                         border: `1px solid ${isSelected ? addon.border : 'var(--warning-border)'}`,
-                        color: isSelected ? addon.color : 'var(--warning)',
+                        color: isSelected ? 'var(--accent)' : 'var(--warning)',
                       }}
                     >
                       <Sparkles size={9} /> для проекта
@@ -417,9 +416,9 @@ export function SkillTreeView({
                   borderRadius: 999,
                   fontSize: 11.5,
                   fontWeight: 600,
-                  background: addon.softBg,
+                  background: 'var(--surface-subtle)',
                   border: `1px solid ${addon.border}`,
-                  color: addon.color,
+                  color: 'var(--text)',
                 }}
               >
                 <span

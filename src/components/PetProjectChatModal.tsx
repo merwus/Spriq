@@ -1,4 +1,6 @@
+import '../learningTools.css';
 import { useEffect, useRef, useState } from 'react';
+import { useDialogFocus } from './useDialogFocus';
 import {
   Bot,
   CheckCircle2,
@@ -54,6 +56,7 @@ export function PetProjectChatModal({
   const [engineLabel, setEngineLabel] = useState<string>('ИИ-архитектор');
   const [selectedBlueprintIdx, setSelectedBlueprintIdx] = useState(0);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const dialogPanel = useDialogFocus(open,onClose);
 
   useEffect(() => {
     setDraft(initialPreset);
@@ -105,6 +108,9 @@ export function PetProjectChatModal({
 
   return (
     <div
+      className="tools-dialog tools-pet-dialog"
+      ref={dialogPanel}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Чат с ИИ: свой целевой пет-проект"
@@ -122,7 +128,7 @@ export function PetProjectChatModal({
       }}
     >
       <div
-        className="card"
+        className="card tools-dialog-panel tools-pet-panel"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
@@ -136,7 +142,7 @@ export function PetProjectChatModal({
         }}
       >
         {/* Шапка модального окна */}
-        <div
+        <div className="tools-dialog-header"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -179,7 +185,7 @@ export function PetProjectChatModal({
         </div>
 
         {/* Тело: чат слева, живой паспорт проекта справа */}
-        <div
+        <div className="tools-pet-body"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
@@ -189,7 +195,7 @@ export function PetProjectChatModal({
           }}
         >
           {/* ЛЕВАЯ ЧАСТЬ: ЧАТ С ИИ */}
-          <div
+          <div className="tools-pet-chat"
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -218,7 +224,7 @@ export function PetProjectChatModal({
                       justifyContent: isUser ? 'flex-end' : 'flex-start',
                     }}
                   >
-                    <div
+                    <div className="tools-pet-bubble"
                       style={{
                         maxWidth: '88%',
                         padding: '10px 14px',
@@ -296,6 +302,7 @@ export function PetProjectChatModal({
             >
               <textarea
                 className="input"
+                aria-label="Сообщение архитектору проекта"
                 rows={2}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
