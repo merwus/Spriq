@@ -55,17 +55,26 @@ from auth_db import (
     verify_password,
 )
 from courses_db import (
+    CourseConflict,
     add_comment,
     delete_course,
     get_cloud_map_snapshot,
+    get_course,
     get_demand_map,
     init_courses_db,
     list_comments,
+    list_course_history,
     list_courses,
+    publish_course,
     rate_course,
     rebuild_cloud_map_snapshot,
+    rollback_course,
     upsert_course,
+    withdraw_course,
 )
+from course_validation import CourseTooLarge, CourseValidationError, MAX_COURSE_BYTES, decode_course_payload
+from course_assets import router as course_assets_router
+from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
 from ege_parser import sync_subject_sources
@@ -83,6 +92,8 @@ app = FastAPI(
     description="API платформы интеллектуальных спринтов на базе Hugging Face Transformers",
     version="1.1.0",
 )
+
+app.include_router(course_assets_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -225,27 +236,28 @@ class ProgressSaveRequest(BaseModel):
     expectedUpdatedAt: str | None
 
 
-class CustomCourseUpsertRequest(BaseModel):
-    id: str = Field(..., min_length=3, max_length=80)
-    title: str = Field(..., min_length=3, max_length=140)
-    author: str = Field(default="Автор", max_length=60)
-    description: str = Field(default="", max_length=1500)
-    category: str = Field(default="Программирование", max_length=60)
-    level: str = Field(default="Базовый", max_length=32)
-    accent: str = Field(default="#0891b2", max_length=16)
-    modules: list[dict]
-    keywords: list[str] = Field(default_factory=list)
-    learnersCount: int = 1
+class CourseRevisionRequest(BaseModel):
+    expectedRevision: int = Field(..., ge=1, le=9007199254740991, strict=True)
+
+
+class CoursePublishRequest(CourseRevisionRequest):
+    visibility: Literal["public", "private"]
+
+
+class CourseRollbackRequest(CourseRevisionRequest):
+    targetRevision: int = Field(..., ge=1, le=9007199254740991, strict=True)
 
 
 class CourseCommentRequest(BaseModel):
-    stepId: str | None = None
+    stepId: str | None = Field(default=None, max_length=80)
     author: str | None = None
     text: str = Field(..., min_length=2, max_length=1200)
 
 
 class CourseRateRequest(BaseModel):
-    rating: int = Field(..., ge=1, le=5)
+    rating: int = Field(..., ge=1, le=5, strict=True)
+
+
 
 
 class NoteGenerateRequest(BaseModel):
@@ -350,20 +362,65 @@ def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
     return {"ok": True, "updatedAt": updated_at}
 
 
-# --- Пользовательские программы (серверное хранение, комментарии, рейтинги) ---
+# --- Пользовательские программы: приватное редактирование и явная публикация ---
+
+def _course_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, CourseConflict):
+        return HTTPException(status_code=409, detail={"code": exc.code, "currentRevision": exc.current_revision,
+                                                      "message": str(exc)})
+    if isinstance(exc, CourseTooLarge):
+        return HTTPException(status_code=413, detail=str(exc))
+    if isinstance(exc, CourseValidationError):
+        return HTTPException(status_code=422, detail={"code": "validation_error", "path": exc.path,
+                                                      "message": exc.message})
+    if isinstance(exc, PermissionError):
+        return HTTPException(status_code=403, detail=str(exc))
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail=str(exc.args[0]))
+    raise exc
+
+
+COURSE_ERRORS = (CourseConflict, CourseTooLarge, CourseValidationError, PermissionError, KeyError)
+
+
+async def _read_course_request(request: Request) -> dict:
+    header = request.headers.get("content-length")
+    if header is not None:
+        try:
+            if int(header) > MAX_COURSE_BYTES:
+                raise CourseTooLarge("Размер JSON превышает 1 МиБ.")
+        except ValueError as exc:
+            if isinstance(exc, CourseTooLarge):
+                raise
+            raise CourseValidationError("json", "Некорректный Content-Length.") from exc
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > MAX_COURSE_BYTES:
+            raise CourseTooLarge("Размер JSON превышает 1 МиБ.")
+        payload.extend(chunk)
+    return decode_course_payload(bytes(payload))
+
 
 @app.get("/api/courses")
-def courses_list(q: str | None = None) -> dict:
-    return {"courses": list_courses(search=q)}
+def courses_list(request: Request, response: Response, q: str | None = None,
+                 scope: Literal["public", "mine", "accessible"] = "public") -> dict:
+    user = require_current_user(request) if scope == "mine" else get_optional_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return {"courses": list_courses(search=q, viewer_user_id=user["id"] if user else None, scope=scope)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
 
 
 @app.get("/api/courses/demand-map")
-def courses_demand_map(days: int = 90) -> dict:
+def courses_demand_map(response: Response, days: int = 90) -> dict:
+    response.headers["Cache-Control"] = "no-store"
     return get_demand_map(days=days)
 
 
 @app.get("/api/courses/cloud-map")
-def courses_cloud_map_get(days: int = 90) -> dict:
+def courses_cloud_map_get(response: Response, days: int = 90) -> dict:
+    response.headers["Cache-Control"] = "no-store"
     return get_cloud_map_snapshot(days=days)
 
 
@@ -382,39 +439,89 @@ def courses_cloud_map_rebuild(request: Request, days: int = 90) -> dict:
     )
 
 
-@app.post("/api/courses")
-def courses_upsert(req: CustomCourseUpsertRequest, request: Request) -> dict:
-    user = require_current_user(request)
-    check_rate_limit(request, "courses_upsert", limit=20, window_seconds=300)
+@app.get("/api/courses/{course_id}")
+def courses_get(course_id: str, request: Request, response: Response) -> dict:
+    user = get_optional_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
     try:
-        saved = upsert_course(
-            {
-                **req.model_dump(),
-                "author": user["username"],
-                "accent": validate_avatar_color(req.accent),
-            },
-            author_user_id=user["id"],
-        )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"course": get_course(course_id, user["id"] if user else None)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
+
+@app.post("/api/courses")
+async def courses_upsert(request: Request, response: Response) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    user = await run_in_threadpool(require_current_user, request)
+    await run_in_threadpool(check_rate_limit, request, "courses_upsert", limit=20, window_seconds=300)
+    try:
+        payload = await _read_course_request(request)
+        saved = await run_in_threadpool(upsert_course, payload, author_user_id=user["id"], author=user["username"])
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
     return {"course": saved}
 
 
+@app.post("/api/courses/{course_id}/publish")
+def courses_publish(course_id: str, req: CoursePublishRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    check_rate_limit(request, "courses_publish", limit=20, window_seconds=300)
+    try:
+        return {"course": publish_course(course_id, user["id"], req.expectedRevision, req.visibility)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
+
+@app.post("/api/courses/{course_id}/withdraw")
+def courses_withdraw(course_id: str, req: CourseRevisionRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    check_rate_limit(request, "courses_withdraw", limit=20, window_seconds=300)
+    try:
+        return {"course": withdraw_course(course_id, user["id"], req.expectedRevision)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
+
+@app.get("/api/courses/{course_id}/history")
+def courses_history(course_id: str, request: Request, response: Response) -> dict:
+    user = require_current_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return {"versions": list_course_history(course_id, user["id"])}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
+
+@app.post("/api/courses/{course_id}/rollback")
+def courses_rollback(course_id: str, req: CourseRollbackRequest, request: Request) -> dict:
+    user = require_current_user(request)
+    check_rate_limit(request, "courses_rollback", limit=20, window_seconds=300)
+    try:
+        return {"course": rollback_course(course_id, user["id"], req.expectedRevision, req.targetRevision)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
+
 @app.delete("/api/courses/{course_id}")
-def courses_delete(course_id: str, request: Request) -> dict:
+def courses_delete(course_id: str, request: Request, expectedRevision: int | None = None) -> dict:
     user = require_current_user(request)
     try:
-        ok = delete_course(course_id, user["id"])
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        ok = delete_course(course_id, user["id"], expectedRevision)
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
     if not ok:
         raise HTTPException(status_code=404, detail="Программа не найдена.")
     return {"ok": True}
 
 
 @app.get("/api/courses/{course_id}/comments")
-def courses_comments_list(course_id: str, stepId: str | None = None) -> dict:
-    return {"comments": list_comments(course_id, step_id=stepId)}
+def courses_comments_list(course_id: str, request: Request, response: Response, stepId: str | None = None) -> dict:
+    user = get_optional_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return {"comments": list_comments(course_id, step_id=stepId, viewer_user_id=user["id"] if user else None)}
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
 
 
 @app.post("/api/courses/{course_id}/comments")
@@ -422,26 +529,21 @@ def courses_comments_add(course_id: str, req: CourseCommentRequest, request: Req
     user = require_current_user(request)
     check_rate_limit(request, "courses_comment", limit=30, window_seconds=300)
     try:
-        comment = add_comment(
-            course_id=course_id,
-            author=user["username"],
-            text=req.text.strip(),
-            user_id=user["id"],
-            step_id=req.stepId,
-        )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        comment = add_comment(course_id, user["username"], req.text, user["id"], req.stepId)
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
     return {"comment": comment}
 
 
 @app.post("/api/courses/{course_id}/rate")
 def courses_rate(course_id: str, req: CourseRateRequest, request: Request) -> dict:
     user = require_current_user(request)
+    check_rate_limit(request, "courses_rate", limit=30, window_seconds=300)
     try:
-        stats = rate_course(course_id, user["id"], req.rating)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return stats
+        return rate_course(course_id, user["id"], req.rating)
+    except COURSE_ERRORS as exc:
+        raise _course_http_error(exc) from exc
+
 
 
 @app.get("/api/health")

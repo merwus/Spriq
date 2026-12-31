@@ -332,7 +332,7 @@ export function CourseCloudMap({
       }
       const serverVal =
         snapshot?.demandByCategory?.[dom.category] ??
-        serverDemand?.demandByCategory[dom.category] ??
+        serverDemand?.demandByCategory?.[dom.category] ??
         0;
       const localVal = courses
         .filter((c) => c.category === dom.category)

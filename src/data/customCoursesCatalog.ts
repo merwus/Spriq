@@ -1,5 +1,5 @@
 import type { SandboxLang } from '../services/codeSandbox';
-import { EXTRA_CUSTOM_COURSES } from './customCoursesExtra';
+import { EXTRA_CUSTOM_COURSES } from './customCoursesExtra.ts';
 
 export type CustomStepType =
   | 'theory'
@@ -10,7 +10,11 @@ export type CustomStepType =
   | 'ordering'
   | 'fill_blank'
   | 'checklist'
-  | 'code';
+  | 'code'
+  | 'media'
+  | 'resource'
+  | 'assignment'
+  | 'assessment';
 
 export const STEP_TYPE_META: Record<CustomStepType, { label: string; desc: string }> = {
   theory: { label: 'Теория / Лекция', desc: 'Текст, тезисы, ссылки и разбор материала' },
@@ -21,6 +25,10 @@ export const STEP_TYPE_META: Record<CustomStepType, { label: string; desc: strin
   ordering: { label: 'Порядок / Хронология', desc: 'Расставить события, шаги или слова по порядку' },
   fill_blank: { label: 'Пропуски в тексте', desc: 'Вставить слова прямо внутрь текста ({{ответ}})' },
   checklist: { label: 'Практика / Чек-лист', desc: 'Пошаговый кейс или лабораторная с отметками' },
+  media: { label: 'Мультимедиа', desc: 'Изображение, видео, аудио или внешняя ссылка с текстовым пояснением' },
+  resource: { label: 'Материал и ссылка', desc: 'Учебный источник, конспект или внешнее чтение' },
+  assignment: { label: 'Самостоятельная работа', desc: 'Открытый ответ с критериями и образцом для самопроверки' },
+  assessment: { label: 'Итоговая проверка', desc: 'Несколько вопросов и проходной балл' },
   code: { label: 'Задача с кодом', desc: 'Редактор кода, проверка и терминал (JS / SQL / Python)' },
 };
 
@@ -41,6 +49,16 @@ export const COURSE_CATEGORIES = [
 export interface PairItem {
   left: string;
   right: string;
+}
+
+export interface CustomAssessmentQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndices: number[];
+  explanation: string;
+  kind?: 'single' | 'multi' | 'short';
+  acceptedAnswers?: string[];
 }
 
 export interface CustomCourseStep {
@@ -73,6 +91,16 @@ export interface CustomCourseStep {
   starterCode?: string;
   expectedOutput?: string;
   sqlSolution?: string;
+  mediaUrl?: string;
+  mediaKind?: 'image' | 'audio' | 'video' | 'link';
+  mediaAlt?: string;
+  transcript?: string;
+  resourceLabel?: string;
+  rubric?: string[];
+  sampleAnswer?: string;
+  questions?: CustomAssessmentQuestion[];
+  passPercent?: number;
+  estimatedMinutes?: number;
 }
 
 export interface CustomCourseModule {
@@ -92,6 +120,19 @@ export interface CustomCourse {
   level: 'Базовый' | 'Средний' | 'Продвинутый';
   accent: string;
   isUserCreated?: boolean;
+  status?: 'draft' | 'published';
+  visibility?: 'private' | 'public';
+  revision?: number;
+  publishedRevision?: number | null;
+  publishedAt?: string | null;
+  publishedVisibility?: 'public' | 'private' | null;
+  authorUserId?: number | null;
+  isServerBacked?: boolean;
+  hasPublishedVersion?: boolean;
+  objectives?: string[];
+  prerequisites?: string[];
+  audience?: string;
+  estimatedMinutes?: number;
   learnersCount: number;
   updatedAt: string;
   modules: CustomCourseModule[];

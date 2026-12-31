@@ -4,11 +4,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Eye,
+  LockKeyhole,
   BookOpen,
   CheckCircle2,
   CheckSquare,
   Code2,
-  Copy,
   Download,
   HelpCircle,
   Layers,
@@ -18,24 +19,28 @@ import {
   Loader2,
   MessageSquare,
   Play,
-  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Star,
   Terminal,
-  Trash2,
   Type,
-  Upload,
   XCircle,
 } from 'lucide-react';
 import { CodeEditor } from '../components/CodeEditor';
+import { useCourseStudio } from '../components/course-studio-shell/useCourseStudio';
+import { CourseStudioShell } from '../components/course-studio-shell/CourseStudioShell';
+import { RichCourseStep } from '../components/course-player/RichCourseStep';
+import { isRichCourseStep } from '../services/coursePlayer';
+import { fetchCourses } from '../services/customCoursesApi';
+import { exportCourseJson, isCourseUrl } from '../services/courseBuilder';
+import { getAuthHeaders, type AuthUser } from '../services/authApi';
+import { linkedCourseId, copyCourseLink } from '../services/courseLinks';
+import { enforceCourseStdout } from '../services/courseCodeCheck';
 import { CourseCloudMap, type ServerDemandPayload } from '../components/CourseCloudMap';
 import { CoursesBuilderDemo } from '../components/SectionAmbientDemos';
 import {
   countCourseSteps,
-  COURSE_CATEGORIES,
-  deleteUserCourse,
   getAllCustomCourses,
   getDoneCustomStepIds,
   getEnrolledCourseIds,
@@ -44,24 +49,23 @@ import {
   STEP_TYPE_META,
   toggleEnrollCourse,
   toggleFavoriteCourse,
-  upsertUserCourse,
   type CustomCourse,
-  type CustomCourseModule,
   type CustomCourseStep,
   type CustomStepType,
-  type PairItem,
 } from '../data/customCoursesCatalog';
 import {
-  CATEGORY_SUGGESTED_KEYWORDS,
   collectAllPopularKeywords,
   type CloudSubDomain,
 } from '../data/programKeywords';
-import { runSandboxCode, type SandboxLang, type SandboxRunResult } from '../services/codeSandbox';
+import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
 import { saveLastLearningSpot } from '../services/resumeTracker';
 
 interface CustomCoursesPageProps {
   username: string;
   userRole?: string;
+  authUser?: AuthUser | null;
+  solvedStepIds?: string[];
+  onOpenAuth?: () => void;
   onStepSolved: (stepId: string) => void;
   onToast: (message: string) => void;
   resetSignal?: number;
@@ -74,8 +78,7 @@ interface CourseComment {
   createdAt: string;
 }
 
-type CoursesTab = 'all' | 'favorites' | 'my' | 'builder';
-const ACCENTS = ['#0d9488', '#0891b2', '#7c3aed', '#ea580c', '#16a34a', '#2563eb', '#e11d48'];
+type CoursesTab = 'all' | 'favorites' | 'learning' | 'my';
 const LOCAL_COMMENTS_KEY = 'spriq_course_comments_v1';
 
 function StepTypeIcon({ type, size = 12 }: { type: CustomStepType; size?: number }) {
@@ -93,110 +96,45 @@ function normText(s: string): string {
   return s.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
 }
 
-function createEmptyStep(type: CustomStepType): CustomCourseStep {
-  const id = `step_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  if (type === 'theory') {
-    return { id, title: 'Новая лекция', type, body: 'Подробное объяснение темы...', keyPoints: ['Ключевой вывод 1'] };
-  }
-  if (type === 'quiz') {
-    return {
-      id,
-      title: 'Тестовый вопрос',
-      type,
-      body: 'Сформулируйте вопрос',
-      options: ['Вариант A', 'Вариант B', 'Вариант C'],
-      correctIndex: 0,
-      multiSelect: false,
-      correctIndices: [0],
-      explanation: 'Пояснение правильного ответа.',
-    };
-  }
-  if (type === 'short_answer') {
-    return {
-      id,
-      title: 'Краткий ответ',
-      type,
-      body: 'Задайте вопрос, на который нужно ввести точное слово или число.',
-      acceptedAnswers: ['ответ'],
-      explanation: 'Почему этот ответ верен.',
-    };
-  }
-  if (type === 'flashcards') {
-    return {
-      id,
-      title: 'Карточки запоминания',
-      type,
-      body: 'Нажимайте на карточку, чтобы перевернуть её и проверить себя.',
-      pairs: [
-        { left: 'Термин 1', right: 'Определение 1' },
-        { left: 'Термин 2', right: 'Определение 2' },
-      ],
-    };
-  }
-  if (type === 'matching') {
-    return {
-      id,
-      title: 'Сопоставление пар',
-      type,
-      body: 'Соедините каждый элемент слева с верным значением справа.',
-      pairs: [
-        { left: 'Понятие A', right: 'Значение A' },
-        { left: 'Понятие B', right: 'Значение B' },
-      ],
-    };
-  }
-  if (type === 'ordering') {
-    return {
-      id,
-      title: 'Порядок / Хронология',
-      type,
-      body: 'Расставьте элементы в правильной последовательности (сверху вниз).',
-      orderedItems: ['Первый шаг', 'Второй шаг', 'Третий шаг'],
-      explanation: 'Пояснение верного порядка.',
-    };
-  }
-  if (type === 'fill_blank') {
-    return {
-      id,
-      title: 'Пропуски в тексте',
-      type,
-      body: 'Заполните пропуски по смыслу.',
-      blankTemplate: 'Столица Франции — {{Париж}}, а Японии — {{Токио}}.',
-    };
-  }
-  if (type === 'checklist') {
-    return {
-      id,
-      title: 'Практический чек-лист',
-      type,
-      body: 'Выполните пункты задания и отметьте каждый готовый шаг.',
-      checklistItems: ['Изучить материал', 'Выполнить упражнение', 'Проверить результат'],
-    };
-  }
-  return {
-    id,
-    title: 'Задача с кодом',
-    type: 'code',
-    body: 'Опишите задание и ожидаемый вывод терминала.',
-    lang: 'javascript',
-    starterCode: 'console.log("OK");',
-    expectedOutput: 'OK',
-    hint: 'Проверьте вывод в stdout.',
-  };
-}
-
 export function CustomCoursesPage({
   username,
   userRole = 'user',
+  authUser = null,
+  solvedStepIds = [],
+  onOpenAuth,
   onStepSolved,
   onToast,
   resetSignal = 0,
 }: CustomCoursesPageProps) {
   const importRef = useRef<HTMLInputElement | null>(null);
-  const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses());
+  const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses().filter(c=>!c.isUserCreated));
+  const publicRequest = useRef(0);
+  const [catalogOnline,setCatalogOnline] = useState(false);
+  const [catalogLoaded,setCatalogLoaded] = useState(false);
+  const [deepLinkId,setDeepLinkId]=useState(()=>linkedCourseId(window.location.hash));
+  async function refreshPublic() {
+    const request=++publicRequest.current;
+    try {
+      const available=await fetchCourses('public');
+      if(request!==publicRequest.current)return;
+      const server=available.filter(c=>c.status==='published'&&c.visibility==='public');
+      const ids=new Set(server.map(c=>c.id));
+      setCourses([...server,...getAllCustomCourses().filter(c=>!c.isUserCreated&&!ids.has(c.id))]);
+      setCatalogOnline(true);
+    } catch { if(request===publicRequest.current)setCatalogOnline(false); }
+    finally{if(request===publicRequest.current)setCatalogLoaded(true);}
+  }
+  const studio=useCourseStudio({authUser,username,onToast,onPublicChanged:()=>{void refreshPublic();}});
   const [enrolledIds, setEnrolledIds] = useState<string[]>(() => getEnrolledCourseIds());
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => getFavoriteCourseIds());
-  const [doneSteps, setDoneSteps] = useState<string[]>(() => getDoneCustomStepIds());
+  const [guestDone, setGuestDone] = useState<string[]>(() => getDoneCustomStepIds());
+  const [previewCourse,setPreviewCourse] = useState<CustomCourse|null>(null);
+  const [privateCourse,setPrivateCourse] = useState<CustomCourse|null>(null);
+  const [previewDone,setPreviewDone] = useState<string[]>([]);
+  const isPreview=Boolean(previewCourse);
+  const restrictedPlay=Boolean(previewCourse||privateCourse);
+  const doneSteps=isPreview?previewDone:authUser?solvedStepIds:guestDone;
+  const runEpoch=useRef(0);
   const [tab, setTab] = useState<CoursesTab>('all');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('Все');
@@ -216,6 +154,7 @@ export function CustomCoursesPage({
     setTab('all');
     setActiveCourseId(null);
     setActiveStepId(null);
+    setPreviewCourse(null);setPrivateCourse(null);++runEpoch.current;
     setSearch('');
     setCatFilter('Все');
     setSelectedSubId(null);
@@ -258,48 +197,27 @@ export function CustomCoursesPage({
   const [commentText, setCommentText] = useState('');
   const [myRating, setMyRating] = useState(0);
 
-  // Универсальный многомодульный конструктор
-  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
-  const [bTitle, setBTitle] = useState('');
-  const [bDesc, setBDesc] = useState('');
-  const [bCategory, setBCategory] = useState(COURSE_CATEGORIES[0]);
-  const [bKeywords, setBKeywords] = useState('');
-  const [bLevel, setBLevel] = useState<'Базовый' | 'Средний' | 'Продвинутый'>('Базовый');
-  const [bAccent, setBAccent] = useState(ACCENTS[0]);
-  const [bModules, setBModules] = useState<CustomCourseModule[]>([
-    {
-      id: 'mod_init_1',
-      title: 'Модуль 1. Введение',
-      goal: 'Познакомиться с базовыми понятиями программы',
-      steps: [createEmptyStep('theory'), createEmptyStep('flashcards')],
-    },
-  ]);
-
   useEffect(() => {
     let active = true;
-    void fetch('/api/courses')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { courses?: CustomCourse[] } | null) => {
-        if (!active || !data?.courses?.length) return;
-        const local = getAllCustomCourses();
-        const serverIds = new Set(data.courses.map((c) => c.id));
-        setCourses([...data.courses, ...local.filter((c) => !serverIds.has(c.id))]);
-      })
-      .catch(() => {});
+    void refreshPublic();
     void fetch('/api/courses/demand-map?days=90')
       .then((r) => (r.ok ? r.json() : null))
       .then((data: ServerDemandPayload | null) => {
-        if (active && data) setServerDemand(data);
+        if (active && data && data.demandByCategory && data.coursesByCategory && data.demandByKeyword) setServerDemand(data);
       })
       .catch(() => {});
     return () => {
       active = false;
+      ++publicRequest.current;
+      ++runEpoch.current;
     };
+  // Account changes remount this page.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const activeCourse = useMemo(
-    () => (activeCourseId ? courses.find((c) => c.id === activeCourseId) ?? null : null),
-    [courses, activeCourseId],
+    () => previewCourse ?? privateCourse ?? (activeCourseId ? courses.find((c) => c.id === activeCourseId) ?? null : null),
+    [courses, activeCourseId, previewCourse, privateCourse],
   );
 
   const flatSteps = useMemo(() => {
@@ -346,7 +264,7 @@ export function CustomCoursesPage({
   }, [activeStep]);
 
   useEffect(() => {
-    if (!activeCourse || !activeStep) {
+    if (!activeCourse || !activeStep || restrictedPlay) {
       setComments([]);
       return;
     }
@@ -371,20 +289,44 @@ export function CustomCoursesPage({
     return () => {
       active = false;
     };
-  }, [activeCourse, activeStep]);
+  }, [activeCourse, activeStep, restrictedPlay]);
 
-  function openCourse(course: CustomCourse, stepId?: string) {
+  function openCourse(course: CustomCourse, stepId?: string, enroll=true) {
+    setPreviewCourse(null);setPrivateCourse(null);setMyRating(0);
     setActiveCourseId(course.id);
     const first =
       course.modules.flatMap((m) => m.steps).find((s) => s.id === stepId) ??
-      course.modules[0]?.steps[0];
+      course.modules.flatMap(m=>m.steps)[0];
     if (first) openStep(course, first);
-    if (!enrolledIds.includes(course.id)) {
+    if (enroll && !enrolledIds.includes(course.id)) {
       setEnrolledIds(toggleEnrollCourse(course.id));
     }
   }
 
-  function openStep(course: CustomCourse, step: CustomCourseStep) {
+  function openPreview(course:CustomCourse) {
+    const snapshot=structuredClone(course);
+    const first=snapshot.modules.flatMap(m=>m.steps)[0];
+    if(!first){onToast('Добавьте шаг для предпросмотра.');return;}
+    setPrivateCourse(null);setActiveCourseId(null);setPreviewDone([]);setPreviewCourse(snapshot);
+    openStep(snapshot,first,true);
+  }
+  function openLocalLearning(course:CustomCourse) {
+    const snapshot=structuredClone(course);
+    const first=snapshot.modules.flatMap(m=>m.steps).find(s=>!doneSteps.includes(s.id))??snapshot.modules.flatMap(m=>m.steps)[0];
+    if(!first){onToast('Добавьте шаг для обучения.');return;}
+    setPreviewCourse(null);setActiveCourseId(null);setPrivateCourse(snapshot);
+    openStep(snapshot,first,false);
+    if(!enrolledIds.includes(course.id))setEnrolledIds(toggleEnrollCourse(course.id));
+  }
+  function closePlayer() {
+    if(deepLinkId){window.history.replaceState(null,'','#/custom_courses');setDeepLinkId(null);}
+    ++runEpoch.current;setRunning(false);setActiveCourseId(null);setActiveStepId(null);
+    if(restrictedPlay)setTab('my');
+    setPreviewCourse(null);setPrivateCourse(null);setPreviewDone([]);
+  }
+
+  function openStep(course: CustomCourse, step: CustomCourseStep, suppressResume=isPreview) {
+    ++runEpoch.current;setRunning(false);
     setActiveStepId(step.id);
     setEditorCode(step.starterCode ?? '');
     setRunResult(null);
@@ -403,7 +345,7 @@ export function CustomCoursesPage({
       // Детерминированное перемешивание, чтобы не совпадало сразу с ответом
       if (items.length > 1) {
         const rotated = [...items.slice(1), items[0]];
-        setOrderList(rotated.reverse());
+        setOrderList(rotated);
       } else {
         setOrderList(items);
       }
@@ -415,7 +357,7 @@ export function CustomCoursesPage({
     setBlankChecked('idle');
     setCheckedItems(new Set());
 
-    saveLastLearningSpot({
+    if(!suppressResume)saveLastLearningSpot({
       route: 'custom_courses',
       label: course.title,
       subtitle: step.title,
@@ -423,18 +365,24 @@ export function CustomCoursesPage({
   }
 
   function markDone(stepId: string) {
-    setDoneSteps(markCustomStepDone(stepId));
+    if(isPreview){setPreviewDone(old=>old.includes(stepId)?old:[...old,stepId]);return;}
+    if(doneSteps.includes(stepId))return;
+    if(activeCourse&&!enrolledIds.includes(activeCourse.id))setEnrolledIds(toggleEnrollCourse(activeCourse.id));
+    if(!authUser)setGuestDone(markCustomStepDone(stepId));
     onStepSolved(stepId);
   }
 
   async function handleRunCode() {
     if (!activeStep || activeStep.type !== 'code') return;
+    const epoch=++runEpoch.current;
     setRunning(true);
     let res: SandboxRunResult;
     try { res = await runSandboxCode(
       activeStep.lang ?? 'javascript', editorCode, activeStep.expectedOutput,
       { sqlSolution: activeStep.sqlSolution },
     ); } catch { res = { ok: false, stdout: '', stderr: 'Среда выполнения недоступна. Повторите попытку.', exitCode: 1, durationMs: 0, engine: 'Среда недоступна' }; }
+    if(epoch!==runEpoch.current)return;
+    res=enforceCourseStdout(activeStep.lang??'javascript',activeStep.expectedOutput,res);
     setRunResult(res);
     setRunning(false);
     if (res.passedTest) {
@@ -444,7 +392,7 @@ export function CustomCoursesPage({
   }
 
   async function handleAddComment() {
-    if (!activeCourse || !activeStep || commentText.trim().length < 2) return;
+    if (!activeCourse || !activeStep || restrictedPlay || commentText.trim().length < 2) return;
     const text = commentText.trim();
     const localKey = `${activeCourse.id}::${activeStep.id}`;
     const optimistic: CourseComment = {
@@ -459,7 +407,7 @@ export function CustomCoursesPage({
     try {
       const resp = await fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json',...getAuthHeaders() },
         credentials: 'include',
         body: JSON.stringify({ stepId: activeStep.id, author: username || 'Гость', text }),
       });
@@ -487,147 +435,23 @@ export function CustomCoursesPage({
   }
 
   async function handleRate(stars: number) {
-    if (!activeCourse) return;
-    setMyRating(stars);
+    if (!activeCourse || restrictedPlay) return;
+    if(!authUser){onToast('Войдите в аккаунт, чтобы оставить оценку.');onOpenAuth?.();return;}
+    if(activeCourse.authorUserId===authUser.id){onToast('Нельзя оценить собственный курс.');return;}
     try {
       const resp = await fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/rate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json',...getAuthHeaders() },
         credentials: 'include',
         body: JSON.stringify({ rating: stars }),
       });
-      if (resp.ok) onToast(`Оценка ${stars}/5 сохранена`);
-      else onToast(`Оценка ${stars}/5 учтена локально`);
-    } catch {
-      onToast(`Оценка ${stars}/5 учтена локально`);
-    }
-  }
-
-  function moveModule(idx: number, dir: -1 | 1) {
-    setBModules((prev) => {
-      const target = idx + dir;
-      if (target < 0 || target >= prev.length) return prev;
-      const copy = [...prev];
-      const tmp = copy[idx];
-      copy[idx] = copy[target];
-      copy[target] = tmp;
-      return copy;
-    });
-  }
-
-  function moveStep(modIdx: number, stepIdx: number, dir: -1 | 1) {
-    setBModules((prev) =>
-      prev.map((m, i) => {
-        if (i !== modIdx) return m;
-        const target = stepIdx + dir;
-        if (target < 0 || target >= m.steps.length) return m;
-        const arr = [...m.steps];
-        const tmp = arr[stepIdx];
-        arr[stepIdx] = arr[target];
-        arr[target] = tmp;
-        return { ...m, steps: arr };
-      }),
-    );
-  }
-
-  function duplicateStep(modIdx: number, stepIdx: number) {
-    setBModules((prev) =>
-      prev.map((m, i) => {
-        if (i !== modIdx) return m;
-        const src = m.steps[stepIdx];
-        const clone: CustomCourseStep = {
-          ...JSON.parse(JSON.stringify(src)) as CustomCourseStep,
-          id: `step_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          title: `${src.title} (копия)`,
-        };
-        const nextSteps = [...m.steps];
-        nextSteps.splice(stepIdx + 1, 0, clone);
-        return { ...m, steps: nextSteps };
-      }),
-    );
-  }
-
-  function patchStep(modIdx: number, stepIdx: number, patch: Partial<CustomCourseStep>) {
-    setBModules((prev) =>
-      prev.map((m, i) =>
-        i === modIdx
-          ? { ...m, steps: m.steps.map((st, si) => (si === stepIdx ? { ...st, ...patch } : st)) }
-          : m,
-      ),
-    );
-  }
-
-  async function handleSaveCourse() {
-    if (bTitle.trim().length < 3) {
-      onToast('Укажите название программы (минимум 3 символа).');
-      return;
-    }
-    if (bModules.reduce((s, m) => s + m.steps.length, 0) === 0) {
-      onToast('Добавьте хотя бы один шаг в модуль.');
-      return;
-    }
-    const parsedKeywords = Array.from(
-      new Set(
-        bKeywords
-          .split(/[,;#]+/)
-          .map((k) => k.trim().toLowerCase())
-          .filter((k) => k.length >= 2),
-      ),
-    ).slice(0, 16);
-
-    const course: CustomCourse = {
-      id: editingCourseId ?? `user_cc_${Date.now()}`,
-      title: bTitle.trim(),
-      author: username || 'Автор',
-      description: bDesc.trim() || 'Авторская образовательная программа на Spriq.',
-      category: bCategory,
-      keywords:
-        parsedKeywords.length > 0
-          ? parsedKeywords
-          : (CATEGORY_SUGGESTED_KEYWORDS[bCategory] ?? []).slice(0, 5),
-      level: bLevel,
-      accent: bAccent,
-      isUserCreated: true,
-      learnersCount: 1,
-      updatedAt: new Date().toISOString().slice(0, 10),
-      modules: bModules,
-    };
-    upsertUserCourse(course);
-    try {
-      const resp = await fetch('/api/courses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(course),
-      });
-      if (resp.ok) onToast(`Программа «${course.title}» сохранена в БД и локально`);
-      else onToast(`Программа «${course.title}» сохранена локально`);
-    } catch {
-      onToast(`Программа «${course.title}» сохранена локально`);
-    }
-    setCourses(getAllCustomCourses());
-    if (!enrolledIds.includes(course.id)) setEnrolledIds(toggleEnrollCourse(course.id));
-    setEditingCourseId(null);
-    setBTitle('');
-    setBDesc('');
-    setBKeywords('');
-    setTab('my');
-  }
-
-  function startEditCourse(course: CustomCourse) {
-    setEditingCourseId(course.id);
-    setBTitle(course.title);
-    setBDesc(course.description);
-    setBCategory(course.category);
-    setBKeywords((course.keywords ?? []).join(', '));
-    setBLevel(course.level);
-    setBAccent(course.accent);
-    setBModules(JSON.parse(JSON.stringify(course.modules)) as CustomCourseModule[]);
-    setTab('builder');
+      if (resp.ok){setMyRating(stars);onToast(`Оценка ${stars}/5 сохранена`);}
+      else onToast('Сервер не подтвердил оценку.');
+    } catch {onToast('Сервер недоступен. Оценка не отправлена.');}
   }
 
   function handleExportCourse(course: CustomCourse) {
-    const blob = new Blob([JSON.stringify(course, null, 2)], { type: 'application/json' });
+    const blob = new Blob([exportCourseJson(course)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -638,27 +462,13 @@ export function CustomCoursesPage({
 
   async function handleImportJson(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if(file.size > 2 * 1024 * 1024) { onToast('JSON превышает размер 2 МБ.'); return; }
     try {
-      const parsed = JSON.parse(await file.text()) as CustomCourse;
-      if (!parsed.title || !Array.isArray(parsed.modules)) throw new Error('Неверный формат файла');
-      const imported: CustomCourse = {
-        ...parsed,
-        id: `imp_${Date.now()}`,
-        isUserCreated: true,
-        updatedAt: new Date().toISOString().slice(0, 10),
-      };
-      upsertUserCourse(imported);
-      setCourses(getAllCustomCourses());
-      setTab('my');
-      onToast(`Импортирована программа «${imported.title}»`);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Ошибка импорта JSON');
-    } finally {
-      if (importRef.current) importRef.current.value = '';
-    }
+      if (studio.importText(await file.text())) setTab('my');
+    }catch(error){onToast(error instanceof Error?error.message:'Ошибка чтения файла');}
   }
-
   const availableCats = useMemo(
     () => ['Все', ...Array.from(new Set(courses.map((c) => c.category)))],
     [courses],
@@ -711,8 +521,8 @@ export function CustomCoursesPage({
     let base =
       tab === 'favorites'
         ? courses.filter((c) => favoriteIds.includes(c.id))
-        : tab === 'my'
-          ? courses.filter((c) => c.isUserCreated)
+        : tab === 'learning'
+          ? courses.filter((c) => enrolledIds.includes(c.id))
           : courses;
     if (catFilter !== 'Все') base = base.filter((c) => c.category === catFilter);
     if (levelFilter !== 'ALL') base = base.filter((c) => c.level === levelFilter);
@@ -741,7 +551,20 @@ export function CustomCoursesPage({
         c.category.toLowerCase().includes(q) ||
         (c.keywords ?? []).some((k) => k.toLowerCase().includes(q)),
     );
-  }, [courses, favoriteIds, search, tab, catFilter, levelFilter, stepTypeFilter, selectedKeyword]);
+  }, [courses, favoriteIds, enrolledIds, search, tab, catFilter, levelFilter, stepTypeFilter, selectedKeyword]);
+
+  useEffect(()=>{
+    const update=()=>setDeepLinkId(linkedCourseId(window.location.hash));
+    window.addEventListener('hashchange',update);window.addEventListener('popstate',update);
+    return()=>{window.removeEventListener('hashchange',update);window.removeEventListener('popstate',update);};
+  },[]);
+  useEffect(()=>{
+    if(!deepLinkId||!catalogLoaded||!catalogOnline||previewCourse||privateCourse)return;
+    const linked=courses.find(c=>c.id===deepLinkId&&c.isServerBacked&&c.status==='published'&&c.visibility==='public');
+    if(linked&&activeCourseId!==linked.id){setTab('all');openCourse(linked,undefined,false);}
+  // Link handling depends on the public snapshots only, never on Studio drafts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[deepLinkId,catalogLoaded,catalogOnline,courses]);
 
   // Плеер открытой программы
   if (activeCourse && activeStep) {
@@ -750,20 +573,21 @@ export function CustomCoursesPage({
     const doneInCourse = flatSteps.filter((s) => doneSteps.includes(s.id)).length;
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div data-testid={isPreview?'course-player-preview':undefined} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {restrictedPlay&&<div className="card-subtle" role="status" style={{fontSize:13.5,lineHeight:1.55}}>
+          {isPreview?<><Eye size={14} style={{verticalAlign:'text-bottom'}}/> Предпросмотр ученика · прогресс, оценки, комментарии и XP не сохраняются.</>:<><LockKeyhole size={14} style={{verticalAlign:'text-bottom'}}/> Приватное обучение · программа не опубликована в открытом каталоге.</>}
+        </div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setActiveCourseId(null);
-              setActiveStepId(null);
-            }}
+            data-testid={isPreview?'studio-exit-preview':undefined}
+            onClick={closePlayer}
           >
-            <ArrowLeft size={14} /> К списку программ
+            <ArrowLeft size={14} /> {isPreview?'Вернуться в редактор':restrictedPlay?'К студии':'К списку программ'}
           </button>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title="Оценить программу">
+            {!restrictedPlay&&!isPreview&&authUser?.id!==activeCourse.authorUserId&&<div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title="Оценить программу">
               {[1, 2, 3, 4, 5].map((st) => (
                 <button
                   key={st}
@@ -774,13 +598,14 @@ export function CustomCoursesPage({
                   <Star size={15} color={st <= myRating ? '#f59e0b' : 'var(--text-muted)'} fill={st <= myRating ? '#f59e0b' : 'none'} />
                 </button>
               ))}
-            </div>
+            </div>}
             <span className="badge mono" style={{ borderColor: activeCourse.accent, color: activeCourse.accent }}>
               {doneInCourse} / {total} шагов
             </span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleExportCourse(activeCourse)}>
+            {!restrictedPlay&&activeCourse.isServerBacked&&activeCourse.status==='published'&&activeCourse.visibility==='public'&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>void copyCourseLink(activeCourse.id,()=>onToast('Ссылка на открытую версию скопирована'))}><Link2 size={13}/> Копировать ссылку</button>}
+            {!isPreview&&<button type="button" className="btn btn-ghost btn-sm" onClick={() => handleExportCourse(activeCourse)}>
               <Download size={13} /> JSON
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -861,9 +686,10 @@ export function CustomCoursesPage({
           </div>
 
           <h2 style={{ fontSize: 21, fontWeight: 700, margin: '0 0 10px' }}>{activeStep.title}</h2>
-          <p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '0 0 16px', whiteSpace: 'pre-wrap' }}>
+          {!isRichCourseStep(activeStep.type)&&<p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '0 0 16px', whiteSpace: 'pre-wrap', overflowWrap:'anywhere' }}>
             {activeStep.body}
-          </p>
+          </p>}
+          {isRichCourseStep(activeStep.type)&&<RichCourseStep key={activeStep.id} courseId={activeCourse.id} step={activeStep} preview={isPreview} onPreviewComplete={()=>markDone(activeStep.id)} completed={doneSteps.includes(activeStep.id)} learnerScope={authUser?`account:${authUser.id}`:'guest'} onComplete={()=>markDone(activeStep.id)}/>}
 
           {/* 1. THEORY */}
           {activeStep.type === 'theory' && (
@@ -878,7 +704,7 @@ export function CustomCoursesPage({
                   </ul>
                 </div>
               )}
-              {activeStep.resourceUrl && (
+              {activeStep.resourceUrl && isCourseUrl(activeStep.resourceUrl) && (
                 <a href={activeStep.resourceUrl} target="_blank" rel="noreferrer" className="badge badge-info" style={{ width: 'fit-content', textDecoration: 'none' }}>
                   Дополнительный материал
                 </a>
@@ -1401,8 +1227,8 @@ export function CustomCoursesPage({
           )}
         </div>
 
-        {/* Комментарии */}
-        <div className="card" style={{ maxWidth: 940 }}>
+        {/* Комментарии относятся только к опубликованной версии; preview/локальные редакции не имеют запросов. */}
+        {!restrictedPlay&&<div className="card" style={{ maxWidth: 940 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5, marginBottom: 10 }}>
             <MessageSquare size={16} color="var(--accent)" /> Комментарии к шагу ({comments.length})
           </div>
@@ -1433,7 +1259,7 @@ export function CustomCoursesPage({
               ))
             )}
           </div>
-        </div>
+        </div>}
       </div>
     );
   }
@@ -1471,14 +1297,15 @@ export function CustomCoursesPage({
             >
               Избранное{favoriteIds.length > 0 ? ` (${favoriteIds.length})` : ''}
             </button>
+            <button type="button" role="tab" aria-selected={tab==='learning'} className={`segmented-btn ${tab==='learning'?'active':''}`} onClick={()=>setTab('learning')}>Моё обучение</button>
             <button
-              type="button"
+              type="button" data-testid="studio-open"
               role="tab"
-              aria-selected={tab === 'my' || tab === 'builder'}
-              className={`segmented-btn ${tab === 'my' || tab === 'builder' ? 'active' : ''}`}
+              aria-selected={tab === 'my'}
+              className={`segmented-btn ${tab === 'my' ? 'active' : ''}`}
               onClick={() => setTab('my')}
             >
-              Мои курсы
+              Студия автора
             </button>
           </div>
         </div>
@@ -1487,33 +1314,13 @@ export function CustomCoursesPage({
         </p>
       </div>
 
-      <input ref={importRef} type="file" accept=".json" hidden onChange={handleImportJson} />
+      <input ref={importRef} data-testid="studio-import" type="file" accept=".json,application/json" hidden onChange={handleImportJson} />
+      {deepLinkId&&catalogLoaded&&catalogOnline&&!courses.some(c=>c.id===deepLinkId&&c.isServerBacked&&c.status==='published'&&c.visibility==='public')&&<div className="card-subtle" role="status" style={{marginBottom:12}}>По этой ссылке нет доступной опубликованной программы. Возможно, автор снял её с публикации или ограничил доступ. <button className="btn btn-ghost btn-sm" onClick={()=>{window.history.replaceState(null,'','#/custom_courses');setDeepLinkId(null);}}>К каталогу</button></div>}
+      {catalogLoaded&&!catalogOnline&&tab!=='my'&&<div className="card-subtle" role="status" style={{marginBottom:12,fontSize:13}}>Серверный каталог недоступен. Показаны встроенные программы и ранее полученные данные. <button type="button" className="btn btn-ghost btn-sm" onClick={()=>void refreshPublic()}>Повторить</button></div>}
 
-      {(tab === 'all' || tab === 'favorites' || tab === 'my') && (
+      {(tab === 'all' || tab === 'favorites' || tab === 'learning') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {tab === 'all' && <CoursesBuilderDemo />}
-          {/* Действия создания и импорта доступны прямо внутри вкладки «Мои курсы» */}
-          {tab === 'my' && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setEditingCourseId(null);
-                  setBTitle('');
-                  setBDesc('');
-                  setBKeywords('');
-                  setTab('builder');
-                }}
-              >
-                <Plus size={14} /> Создать программу
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => importRef.current?.click()}>
-                <Upload size={14} /> Импорт JSON
-              </button>
-            </div>
-          )}
-
           {/* Компактная строка поиска + раскрываемые по кнопке фильтры */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ position: 'relative', flex: '1 1 220px' }}>
@@ -1668,25 +1475,10 @@ export function CustomCoursesPage({
               <div style={{ fontSize: 14 }}>
                 {tab === 'favorites'
                   ? 'Пока нет избранных программ. Нажмите ☆ на карточке курса, чтобы сохранить его сюда.'
-                  : tab === 'my'
-                    ? 'Вы ещё не создали ни одной собственной программы.'
+                  : tab === 'learning'
+                    ? 'Пока нет начатых программ в каталоге. Локальные курсы доступны из студии автора.'
                     : 'По заданным фильтрам программы не найдены.'}
               </div>
-              {tab === 'my' && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setEditingCourseId(null);
-                    setBTitle('');
-                    setBDesc('');
-                    setBKeywords('');
-                    setTab('builder');
-                  }}
-                >
-                  <Plus size={14} /> Создать первую программу
-                </button>
-              )}
             </div>
           ) : (
             <div className="grid-3" style={{ gap: 14 }}>
@@ -1704,7 +1496,7 @@ export function CustomCoursesPage({
                     tabIndex={0}
                     onClick={() => openCourse(course)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.target===e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         openCourse(course);
                       }
@@ -1785,33 +1577,12 @@ export function CustomCoursesPage({
                         </div>
                       )}
 
-                      {course.isUserCreated && (
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', paddingTop: 4 }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startEditCourse(course);
-                            }}
-                          >
-                            Изм.
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ color: 'var(--danger)', padding: '4px 6px' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteUserCourse(course.id);
-                              void fetch(`/api/courses/${encodeURIComponent(course.id)}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
-                              setCourses(getAllCustomCourses());
-                              onToast('Программа удалена');
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                      {authUser&&course.authorUserId===authUser.id&&(
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={e=>{
+                          e.stopPropagation();
+                          const row=studio.rows.find(r=>r.course.id===course.id);
+                          if(row&&studio.openRow(row))setTab('my');
+                        }}>Открыть в студии</button>
                       )}
                     </div>
                   </div>
@@ -1822,303 +1593,7 @@ export function CustomCoursesPage({
         </div>
       )}
 
-      {/* Универсальный многомодульный конструктор (9 форматов шагов) */}
-      {tab === 'builder' && (
-        <div className="card" style={{ maxWidth: 940, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('my')}>
-                <ArrowLeft size={13} /> К моим курсам
-              </button>
-              <h2 className="section-title" style={{ margin: 0 }}>
-                {editingCourseId ? 'Редактирование программы' : 'Конструктор обучающей программы'}
-              </h2>
-            </div>
-            {editingCourseId && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingCourseId(null)}>
-                Создать как новую
-              </button>
-            )}
-          </div>
-
-          <div className="grid-2" style={{ gap: 12 }}>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Название программы
-              <input className="input" style={{ marginTop: 4 }} value={bTitle} onChange={(e) => setBTitle(e.target.value)} placeholder="Например: Основы анатомии, История кино или Испанский A1" />
-            </label>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Предмет / направление
-              <select className="input" style={{ marginTop: 4 }} value={bCategory} onChange={(e) => setBCategory(e.target.value)}>
-                {COURSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </label>
-          </div>
-
-          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Описание программы
-            <textarea className="textarea" style={{ marginTop: 4, minHeight: 70 }} value={bDesc} onChange={(e) => setBDesc(e.target.value)} placeholder="Для кого эта программа и к какому результату она ведёт?" />
-          </label>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Ключевые слова для поиска (через запятую)
-              <input
-                className="input"
-                style={{ marginTop: 4 }}
-                value={bKeywords}
-                onChange={(e) => setBKeywords(e.target.value)}
-                placeholder="Например: python, fastapi, api, тесты"
-              />
-            </label>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Подсказки:</span>
-              {(CATEGORY_SUGGESTED_KEYWORDS[bCategory] ?? []).map((kw) => (
-                <button
-                  key={kw}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--border)' }}
-                  onClick={() =>
-                    setBKeywords((prev) => {
-                      const list = prev
-                        .split(/[,;#]+/)
-                        .map((x) => x.trim().toLowerCase())
-                        .filter(Boolean);
-                      if (list.includes(kw)) return prev;
-                      return [...list, kw].join(', ');
-                    })
-                  }
-                >
-                  + {kw}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid-2" style={{ gap: 12, alignItems: 'end' }}>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Уровень
-              <select className="input" style={{ marginTop: 4 }} value={bLevel} onChange={(e) => setBLevel(e.target.value as 'Базовый' | 'Средний' | 'Продвинутый')}>
-                <option value="Базовый">Базовый</option>
-                <option value="Средний">Средний</option>
-                <option value="Продвинутый">Продвинутый</option>
-              </select>
-            </label>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Цвет:</span>
-              {ACCENTS.map((c) => (
-                <button key={c} type="button" onClick={() => setBAccent(c)} style={{ width: 24, height: 24, borderRadius: '50%', background: c, border: bAccent === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' }} />
-              ))}
-            </div>
-          </div>
-
-          {bModules.map((mod, mIdx) => (
-            <div key={mod.id} className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: `4px solid ${bAccent}` }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="input"
-                  value={mod.title}
-                  onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, title: e.target.value } : m)))}
-                  style={{ fontWeight: 700, flex: 1, minWidth: 200 }}
-                  placeholder="Название модуля"
-                />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveModule(mIdx, -1)} disabled={mIdx === 0}><ArrowUp size={14} /></button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveModule(mIdx, 1)} disabled={mIdx === bModules.length - 1}><ArrowDown size={14} /></button>
-                {bModules.length > 1 && (
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setBModules((prev) => prev.filter((_, i) => i !== mIdx))}>
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-
-              <input
-                className="input"
-                value={mod.goal ?? ''}
-                onChange={(e) => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, goal: e.target.value } : m)))}
-                placeholder="Цель модуля (необязательно)"
-                style={{ fontSize: 12.5 }}
-              />
-
-              {mod.steps.map((s, sIdx) => (
-                <div key={s.id} style={{ padding: 12, borderRadius: 'var(--radius-sm)', background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="badge mono" style={{ gap: 5 }}>
-                      <StepTypeIcon type={s.type} /> Шаг {sIdx + 1} • {STEP_TYPE_META[s.type].label}
-                    </span>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <button type="button" className="btn btn-ghost btn-sm" title="Дублировать" onClick={() => duplicateStep(mIdx, sIdx)}><Copy size={13} /></button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, -1)} disabled={sIdx === 0}><ArrowUp size={13} /></button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => moveStep(mIdx, sIdx, 1)} disabled={sIdx === mod.steps.length - 1}><ArrowDown size={13} /></button>
-                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: m.steps.filter((_, si) => si !== sIdx) } : m)))}>
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <input className="input" value={s.title} onChange={(e) => patchStep(mIdx, sIdx, { title: e.target.value })} placeholder="Название шага" />
-                  <textarea className="textarea" style={{ minHeight: 54 }} value={s.body} onChange={(e) => patchStep(mIdx, sIdx, { body: e.target.value })} placeholder="Текст / условие" />
-
-                  {s.type === 'theory' && (
-                    <textarea
-                      className="textarea"
-                      style={{ minHeight: 54, fontSize: 12.5 }}
-                      value={(s.keyPoints ?? []).join('\n')}
-                      onChange={(e) => patchStep(mIdx, sIdx, { keyPoints: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
-                      placeholder="Ключевые тезисы (по одному на строку)"
-                    />
-                  )}
-
-                  {s.type === 'quiz' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <label style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(s.multiSelect)}
-                          onChange={(e) => patchStep(mIdx, sIdx, { multiSelect: e.target.checked })}
-                        />
-                        Несколько правильных ответов
-                      </label>
-                      {(s.options ?? []).map((opt, oi) => (
-                        <div key={oi} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          <input
-                            type={s.multiSelect ? 'checkbox' : 'radio'}
-                            checked={s.multiSelect ? (s.correctIndices ?? []).includes(oi) : (s.correctIndex ?? 0) === oi}
-                            onChange={() => {
-                              if (s.multiSelect) {
-                                const cur = s.correctIndices ?? [];
-                                patchStep(mIdx, sIdx, { correctIndices: cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi] });
-                              } else {
-                                patchStep(mIdx, sIdx, { correctIndex: oi });
-                              }
-                            }}
-                          />
-                          <input
-                            className="input"
-                            value={opt}
-                            onChange={(e) => {
-                              const nextOpts = [...(s.options ?? [])];
-                              nextOpts[oi] = e.target.value;
-                              patchStep(mIdx, sIdx, { options: nextOpts });
-                            }}
-                          />
-                        </div>
-                      ))}
-                      <button type="button" className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => patchStep(mIdx, sIdx, { options: [...(s.options ?? []), 'Новый вариант'] })}>
-                        <Plus size={12} /> Вариант ответа
-                      </button>
-                    </div>
-                  )}
-
-                  {s.type === 'short_answer' && (
-                    <input
-                      className="input"
-                      value={(s.acceptedAnswers ?? []).join(', ')}
-                      onChange={(e) => patchStep(mIdx, sIdx, { acceptedAnswers: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })}
-                      placeholder="Верные ответы через запятую (например: 1961, тысяча девятьсот шестьдесят первый)"
-                    />
-                  )}
-
-                  {(s.type === 'flashcards' || s.type === 'matching') && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {(s.pairs ?? []).map((p: PairItem, pi) => (
-                        <div key={pi} className="grid-2" style={{ gap: 6 }}>
-                          <input className="input" value={p.left} placeholder="Левая сторона / термин" onChange={(e) => {
-                            const next = [...(s.pairs ?? [])];
-                            next[pi] = { ...p, left: e.target.value };
-                            patchStep(mIdx, sIdx, { pairs: next });
-                          }} />
-                          <input className="input" value={p.right} placeholder="Правая сторона / определение" onChange={(e) => {
-                            const next = [...(s.pairs ?? [])];
-                            next[pi] = { ...p, right: e.target.value };
-                            patchStep(mIdx, sIdx, { pairs: next });
-                          }} />
-                        </div>
-                      ))}
-                      <button type="button" className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => patchStep(mIdx, sIdx, { pairs: [...(s.pairs ?? []), { left: '', right: '' }] })}>
-                        <Plus size={12} /> Добавить пару
-                      </button>
-                    </div>
-                  )}
-
-                  {s.type === 'ordering' && (
-                    <textarea
-                      className="textarea"
-                      style={{ minHeight: 68, fontSize: 12.5 }}
-                      value={(s.orderedItems ?? []).join('\n')}
-                      onChange={(e) => patchStep(mIdx, sIdx, { orderedItems: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
-                      placeholder="Элементы в ПРАВИЛЬНОМ порядке (по одному на строку)"
-                    />
-                  )}
-
-                  {s.type === 'fill_blank' && (
-                    <textarea
-                      className="textarea"
-                      style={{ minHeight: 64, fontSize: 13 }}
-                      value={s.blankTemplate ?? ''}
-                      onChange={(e) => patchStep(mIdx, sIdx, { blankTemplate: e.target.value })}
-                      placeholder="Используйте двойные скобки: Столица Италии — {{Рим}}."
-                    />
-                  )}
-
-                  {s.type === 'checklist' && (
-                    <textarea
-                      className="textarea"
-                      style={{ minHeight: 68, fontSize: 12.5 }}
-                      value={(s.checklistItems ?? []).join('\n')}
-                      onChange={(e) => patchStep(mIdx, sIdx, { checklistItems: e.target.value.split('\n').filter((x) => x.trim().length > 0) })}
-                      placeholder="Пункты практического задания (по одному на строку)"
-                    />
-                  )}
-
-                  {s.type === 'code' && (
-                    <div className="grid-2" style={{ gap: 8 }}>
-                      <select className="input" value={s.lang ?? 'javascript'} onChange={(e) => patchStep(mIdx, sIdx, { lang: e.target.value as SandboxLang })}>
-                        <option value="javascript">JavaScript (Web Worker)</option>
-                        <option value="sql">SQL (SQLite WASM)</option>
-                        <option value="python">Python (Backend / Preview)</option>
-                      </select>
-                      <input className="input mono" placeholder="Ожидаемый вывод stdout" value={s.expectedOutput ?? ''} onChange={(e) => patchStep(mIdx, sIdx, { expectedOutput: e.target.value })} />
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {/* Палитра из 9 типов шагов */}
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 4 }}>
-                {(Object.keys(STEP_TYPE_META) as CustomStepType[]).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    title={STEP_TYPE_META[st].desc}
-                    onClick={() => setBModules((prev) => prev.map((m, i) => (i === mIdx ? { ...m, steps: [...m.steps, createEmptyStep(st)] } : m)))}
-                  >
-                    <StepTypeIcon type={st} /> + {STEP_TYPE_META[st].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() =>
-                setBModules((prev) => [
-                  ...prev,
-                  { id: `mod_${Date.now()}`, title: `Модуль ${prev.length + 1}`, goal: '', steps: [] },
-                ])
-              }
-            >
-              <Plus size={14} /> Добавить модуль
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void handleSaveCourse()}>
-              {editingCourseId ? 'Сохранить изменения' : 'Опубликовать программу'}
-            </button>
-          </div>
-        </div>
-      )}
+      {tab === 'my' && <CourseStudioShell studio={studio} authenticated={Boolean(authUser)} onOpenAuth={onOpenAuth} importRef={importRef} onPreview={openPreview} onLearnLocally={openLocalLearning}/>}
     </div>
   );
 }

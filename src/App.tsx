@@ -59,7 +59,7 @@ const VALID_ROUTES: RouteId[] = [
 ];
 
 function routeFromHash(): RouteId | null {
-  const id = window.location.hash.replace(/^#\/?/, '');
+  const id = window.location.hash.replace(/^#\/?/, '').split('?')[0];
   return VALID_ROUTES.includes(id as RouteId) ? id as RouteId : null;
 }
 
@@ -215,6 +215,7 @@ export function App() {
 
   function handleNavClick(targetRoute: RouteId) {
     if (targetRoute === route) {
+      if(targetRoute==='custom_courses'&&window.location.hash.includes('?'))window.history.replaceState(null,'','#/custom_courses');
       if (targetRoute === 'learning') {
         saveLearningSection(null);
         setRequestedLearningSection(null);
@@ -410,6 +411,11 @@ export function App() {
       if (prev.codeSolvedIds.includes(taskId)) return prev;
       return bumpActivity({ ...prev, codeSolvedIds: [...prev.codeSolvedIds, taskId] }, 'lang');
     });
+    showToast('Прогресс засчитан');
+  }
+
+  function handleCustomCourseStepSolve(stepId: string) {
+    setData(prev=>prev.customStepSolvedIds.includes(stepId)?prev:bumpActivity({...prev,customStepSolvedIds:[...prev.customStepSolvedIds,stepId]},'custom'));
     showToast('Прогресс засчитан');
   }
 
@@ -666,9 +672,13 @@ export function App() {
 
             {route === 'custom_courses' && (
               <CustomCoursesPage
-                username={data.username || 'Студент'}
+                key={authUser?.id ?? 'guest'}
+                username={authUser?.username || data.username || 'Студент'}
                 userRole={authUser?.role ?? 'user'}
-                onStepSolved={handleCodeSolve}
+                authUser={authUser}
+                solvedStepIds={data.customStepSolvedIds}
+                onOpenAuth={()=>setAuthOpen(true)}
+                onStepSolved={handleCustomCourseStepSolve}
                 onToast={showToast}
               />
             )}

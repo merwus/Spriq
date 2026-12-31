@@ -4,8 +4,18 @@
 
 import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
 const PREFIX = 'spriq_';
+const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
+const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:'];
 function inScope(key: string, id?: number) {
-  return key.startsWith(PREFIX) && (!key.startsWith(ACCOUNT_CACHE_PREFIX) || (id !== undefined && key === accountCacheKey(id)));
+  if (!key.startsWith(PREFIX)) return false;
+  if (key.startsWith(ACCOUNT_CACHE_PREFIX)) return id !== undefined && key === accountCacheKey(id);
+  if (key.startsWith(COURSE_DRAFT_PREFIX)) return key.startsWith(`${COURSE_DRAFT_PREFIX}${id === undefined ? 'guest' : id}_`);
+  const learnerPrefix = LEARNER_PREFIXES.find(prefix => key.startsWith(prefix));
+  if (learnerPrefix) {
+    try { const parts: unknown = JSON.parse(key.slice(learnerPrefix.length)); return Array.isArray(parts) && parts.length === 3 && parts.every(p => typeof p === 'string') && parts[0] === (id === undefined ? 'guest' : `account:${id}`); }
+    catch { return false; }
+  }
+  return true;
 }
 
 export interface SpriqBackupPayload {
@@ -59,6 +69,18 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
       const draft = JSON.parse(v);
       if (!draft?.state || typeof draft.state !== 'object' || Array.isArray(draft.state)) throw new Error('В копии повреждена статистика аккаунта.');
       next = JSON.stringify({ ...draft, dirty: true });
+    } else if (k.startsWith(COURSE_DRAFT_PREFIX)) {
+      const draft = JSON.parse(v);
+      const scopePrefix = `${COURSE_DRAFT_PREFIX}${id === undefined ? 'guest' : id}_`;
+      if (!draft?.course || typeof draft.course.title !== 'string' || typeof draft.course.id !== 'string' || k !== scopePrefix + draft.course.id || !Array.isArray(draft.course.modules) || !draft.course.modules.every((m: unknown) => m && typeof m === 'object' && Array.isArray((m as { steps?: unknown }).steps)) || !Number.isInteger(draft.baseRevision) || draft.baseRevision < 0 || !Number.isInteger(draft.localRevision) || draft.localRevision < 1) throw new Error('В копии повреждён черновик курса.');
+      let localRevision = draft.localRevision;
+      try { const current = JSON.parse(window.localStorage.getItem(k) ?? 'null'); if (Number.isInteger(current?.localRevision)) localRevision = Math.max(localRevision, current.localRevision + 1); } catch { /* malformed prior data will be replaced by explicitly restored draft */ }
+      next = JSON.stringify({ ...draft, localRevision, course: { ...draft.course, isUserCreated: true, status: 'draft', visibility: 'private' } });
+    } else if (k.startsWith(LEARNER_PREFIXES[0])) {
+      if (v.length > 20000) throw new Error('Черновик ответа превышает допустимую длину.');
+    } else if (k.startsWith(LEARNER_PREFIXES[1])) {
+      const draft = JSON.parse(v);
+      if (!draft || typeof draft.revision !== 'string' || !draft.answers || typeof draft.answers !== 'object' || Array.isArray(draft.answers) || v.length > 200000) throw new Error('В копии повреждён черновик теста.');
     }
     changes.push([k, next, window.localStorage.getItem(k)]);
   }

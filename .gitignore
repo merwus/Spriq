@@ -32,3 +32,6 @@ backend/*.db-wal
 backend/*.db-shm
 backend/.venv/
 
+
+# Private course media
+backend/course_assets_storage/
