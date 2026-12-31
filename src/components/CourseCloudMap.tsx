@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { Compass, Layers, Loader2, RefreshCw } from 'lucide-react';
 import type { CustomCourse, CustomStepType } from '../data/customCoursesCatalog';
 import { CLOUD_DOMAINS, type CloudSubDomain } from '../data/programKeywords';
 import { getAuthHeaders } from '../services/authApi';
 import { setMotionPreference, useMotionPreference } from '../services/motionPreference';
+import { ATLAS_TONES } from './courseAtlasVisuals';
+import { AtlasIndex } from './CourseAtlasIndex';
 import './cloudMapMotion.css';
 import {
   applyWaterImpulse,
@@ -61,119 +63,8 @@ interface CourseCloudMapProps {
   resetSignal?: number;
 }
 
-interface DomainStyle {
-  fillLight: string;
-  fillDark: string;
-  subShadesLight: [string, string, string, string, string];
-  subShadesDark: [string, string, string, string, string];
-  strokeLight: string;
-  strokeDark: string;
-  textLight: string;
-  textDark: string;
-  accent: string;
-}
-
-const DOMAIN_STYLES: Record<string, DomainStyle> = {
-  Программирование: {
-    fillLight: '#c8f09c',
-    fillDark: '#365928',
-    subShadesLight: ['#ddf7bd', '#bfe98d', '#a3dc62', '#87cc3f', '#6eb829'],
-    subShadesDark: ['#457031', '#3b612a', '#325224', '#29441e', '#4f8533'],
-    strokeLight: '#2f6f1b',
-    strokeDark: '#d9f99d',
-    textLight: '#16380b',
-    textDark: '#f4fce3',
-    accent: '#15803d',
-  },
-  'Иностранные языки': {
-    fillLight: '#bfd9ff',
-    fillDark: '#233f6b',
-    subShadesLight: ['#d8e8ff', '#b2d1ff', '#8dbbff', '#6ba4fc', '#4e8df2'],
-    subShadesDark: ['#2f538c', '#284778', '#223d69', '#1c3357', '#3864a8'],
-    strokeLight: '#1d4f9e',
-    strokeDark: '#93c5fd',
-    textLight: '#102a59',
-    textDark: '#eff6ff',
-    accent: '#1d4ed8',
-  },
-  'Бизнес и финансы': {
-    fillLight: '#fde6a3',
-    fillDark: '#5e4516',
-    subShadesLight: ['#fef0c7', '#fce08a', '#f9cf5b', '#f2bd34', '#e0a514'],
-    subShadesDark: ['#7d5c1e', '#6d501a', '#5f4616', '#503b12', '#8c6620'],
-    strokeLight: '#a6620a',
-    strokeDark: '#fcd34d',
-    textLight: '#4a2b04',
-    textDark: '#fffbeb',
-    accent: '#b45309',
-  },
-  'Математика и наука': {
-    fillLight: '#b3e6fb',
-    fillDark: '#1c4c66',
-    subShadesLight: ['#d1f0fd', '#a3dff8', '#79d0f4', '#50beeb', '#2fa9dc'],
-    subShadesDark: ['#256385', '#205573', '#1c4a63', '#173e54', '#2c749c'],
-    strokeLight: '#0c6694',
-    strokeDark: '#7dd3fc',
-    textLight: '#07354d',
-    textDark: '#f0f9ff',
-    accent: '#0369a1',
-  },
-  'Подготовка к экзаменам': {
-    fillLight: '#ffd3b6',
-    fillDark: '#633219',
-    subShadesLight: ['#ffe4d1', '#fcc49f', '#f8ab78', '#f29050', '#e37732'],
-    subShadesDark: ['#824221', '#733a1d', '#633219', '#542a15', '#914923'],
-    strokeLight: '#b54516',
-    strokeDark: '#fdba74',
-    textLight: '#4f1b06',
-    textDark: '#fff7ed',
-    accent: '#c2410c',
-  },
-  'История и гуманитарные': {
-    fillLight: '#ddd0fd',
-    fillDark: '#422c6b',
-    subShadesLight: ['#ece5fe', '#d3c2fc', '#bba1f9', '#a282f4', '#8b66ea'],
-    subShadesDark: ['#563a8a', '#4b3378', '#412c69', '#372559', '#61419e'],
-    strokeLight: '#5a2ca8',
-    strokeDark: '#c4b5fd',
-    textLight: '#2c1257',
-    textDark: '#f5f3ff',
-    accent: '#6d28d9',
-  },
-  'Личная эффективность': {
-    // Уникальный фуксиево-сливовый оттенок: серый цвет зарезервирован исключительно для неначатых курсов (0%).
-    fillLight: '#f5cafc',
-    fillDark: '#571f61',
-    subShadesLight: ['#fae1fe', '#f1b9fb', '#e896f7', '#dc75ee', '#cc55e0'],
-    subShadesDark: ['#6e287a', '#5f2269', '#511c59', '#43174a', '#7c2f8a'],
-    strokeLight: '#931ca8',
-    strokeDark: '#f0abfc',
-    textLight: '#470a52',
-    textDark: '#fdf4ff',
-    accent: '#a21caf',
-  },
-  'Дизайн и творчество': {
-    fillLight: '#fec9de',
-    fillDark: '#5c263d',
-    subShadesLight: ['#ffe0ec', '#fbb5d0', '#f691b8', '#ed6fa1', '#df508a'],
-    subShadesDark: ['#7a3351', '#6b2c47', '#5c263d', '#4f2034', '#8c3a5d'],
-    strokeLight: '#ad1846',
-    strokeDark: '#f9a8d4',
-    textLight: '#520a21',
-    textDark: '#fdf2f8',
-    accent: '#be123c',
-  },
-  'Медицина и здоровье': {
-    fillLight: '#b3efe2',
-    fillDark: '#194f45',
-    subShadesLight: ['#d2f7ef', '#9fe8d7', '#71d9c1', '#46c7ab', '#24b093'],
-    subShadesDark: ['#226b5e', '#1e5c51', '#1a4f45', '#15423a', '#277a6b'],
-    strokeLight: '#0c6e62',
-    strokeDark: '#6ee7b7',
-    textLight: '#063b34',
-    textDark: '#ecfdf5',
-    accent: '#0f766e',
-  },
+const NARROW_LABEL: Record<string,string> = {
+  'Программирование':'Код', 'Математика':'Наука', 'Экзамены':'Экз.', 'Здоровье':'Мед.', 'История':'Ист.',
 };
 
 function useIsDarkTheme(): boolean {
@@ -259,15 +150,18 @@ export function CourseCloudMap({
   const [focusedCat, setFocusedCat] = useState<string | null>(null);
   const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
   const [cursorSpot, setCursorSpot] = useState<{ x: number; y: number } | null>(null);
+  const [lastDirection, setLastDirection] = useState<string | null>(null);
   const [ripples, setRipples] = useState<WaterRipple[]>([]);
 
   useEffect(() => {
     focusedCatRef.current = focusedCat;
+    if (focusedCat) setLastDirection(focusedCat);
     wakeRef.current();
   }, [focusedCat]);
 
   useEffect(() => {
     if (!resetSignal) return;
+    setLastDirection(null);
     setFocusedCat(null);
     setHoveredSubId(null);
     setCursorSpot(null);
@@ -586,33 +480,26 @@ export function CourseCloudMap({
     }
   }
 
-  // Компактная нижняя строка деталей при наведении или активном фильтре
-  const inspector = useMemo(() => {
-    const focusCat = focusedCat ?? (selectedCategory !== 'Все' ? selectedCategory : null);
-    if (!focusCat) return null;
-    const cell = liveLayout.cells.find((c) => c.category === focusCat);
-    const dom = CLOUD_DOMAINS.find((d) => d.category === focusCat);
-    if (!cell || !dom) return null;
-    const style = DOMAIN_STYLES[focusCat] ?? DOMAIN_STYLES.Программирование;
-    const subCell =
-      (hoveredSubId ? cell.subCells.find((s) => s.id === hoveredSubId) : null) ??
-      cell.subCells.find(
-        (s) =>
-          (s.kind === 'sub' && s.subObj?.id === selectedSubId) ||
-          (s.kind === 'kw' && s.keyword && selectedKeyword?.toLowerCase() === s.keyword.toLowerCase()),
-      ) ??
-      null;
+  // The atlas inspector is independent of the animation loop. It remains usable
+  // after crossing from the drawing into its controls.
+  const previewCategory = focusedCat ?? (selectedCategory !== 'Все' ? selectedCategory : lastDirection);
+  const previewDomain = CLOUD_DOMAINS.find(d => d.category === previewCategory);
+  const previewTheme = focusedCat && hoveredSubId
+    ? liveLayout.cells.find(c => c.category === focusedCat)?.subCells.find(sc => sc.id === hoveredSubId)?.fullLabel
+    : undefined;
 
-    return {
-      category: focusCat,
-      title: subCell ? `${cell.shortLabel} › ${subCell.fullLabel}` : dom.category,
-      meta: subCell
-        ? `${subCell.demand.toLocaleString('ru-RU')} уч. · ${subCell.sharePct}% раздела`
-        : `${cell.demand.toLocaleString('ru-RU')} уч. · ${cell.sharePct}% · нажмите на подраздел`,
-      color: style.accent,
-      keywords: (subCell?.subObj?.keywords ?? dom.keywords).slice(0, 5),
-    };
-  }, [focusedCat, hoveredSubId, selectedCategory, selectedSubId, selectedKeyword, liveLayout.cells]);
+  const handleIndexCategory = useCallback((next: string) => {
+    // When the list selects a different direction on a touch screen, release the
+    // old expanded region so the inspector and catalog always describe the same filter.
+    if (focusedCatRef.current !== next) {
+      setFocusedCat(null); setHoveredSubId(null);
+    }
+    setLastDirection(next === 'Все' ? null : next);
+    onSelectCategory(next);
+  },[onSelectCategory]);
+  const handleAtlasReset = useCallback(() => {
+    setFocusedCat(null); setHoveredSubId(null); setLastDirection(null); onResetFilters();
+  },[onResetFilters]);
 
   const anyDim = focusedCat !== null || hasActiveFilter;
 
@@ -621,88 +508,27 @@ export function CourseCloudMap({
       className="card cloud-map"
       aria-label="Карта направлений курсов"
       data-layout-orientation={orientation}
-      style={{
-        padding: 0,
-        overflow: 'hidden',
-        border: '1px solid var(--border)',
-      }}
     >
-      {/* Минималистичная шапка в одну строку */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-          flexWrap: 'wrap',
-          padding: '10px 16px',
-          borderBottom: '1px solid var(--border)',
-          background: 'var(--surface)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 14 }}>Карта направлений</strong>
-          <span
-            title={
-              snapshot
-                ? `Версия v${snapshot.version} · обновлено ${formatShortDate(snapshot.builtAt)}`
-                : 'Автообновление раз в неделю'
-            }
-            style={{
-              fontSize: 11.5,
-              color: 'var(--text-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <CalendarClock size={12} />
-            {snapshot ? `до ${formatShortDate(snapshot.nextRebuildAt)}` : 'раз в неделю'}
-          </span>
+      <header className="atlas-header">
+        <div className="atlas-heading">
+          <div className="atlas-mark" aria-hidden="true"><Compass size={28} strokeWidth={1.4} /></div>
+          <div>
+            <p className="atlas-eyebrow">Атлас программ<span className="atlas-count-inline"> · {CLOUD_DOMAINS.length} направлений</span></p>
+            <h2>Карта направлений</h2>
+          </div>
         </div>
+        <div className="atlas-tools">
+          <span className="atlas-stat" title={snapshot ? `Обновлено: ${formatShortDate(snapshot.builtAt)}` : undefined}><Layers size={13} aria-hidden="true" />{CLOUD_DOMAINS.length} направлений</span>
+          {motion.reducedMotion && <button type="button" className="atlas-control" title="Включить анимации только в SPRIQ" onClick={()=>setMotionPreference("full")}>Включить плавное движение</button>}
+          {isAdmin && <button type="button" className="atlas-control" onClick={() => void handleAdminRebuild()} disabled={rebuilding} title="Перестроить карту по текущему спросу">
+            {rebuilding ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Перестроить
+          </button>}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {motion.reducedMotion && <button type="button" className="btn btn-secondary btn-sm" title="Включить анимации только в SPRIQ" onClick={()=>setMotionPreference("full")}>Включить плавное движение</button>}
-          {isAdmin && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => void handleAdminRebuild()}
-              disabled={rebuilding}
-              title="Перестроить карту по текущему спросу"
-            >
-              {rebuilding ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
-              Перестроить
-            </button>
-          )}
-          {(hasActiveFilter || (isMobile && focusedCat)) && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              aria-label="Сброс фильтров"
-              onClick={() => {
-                setFocusedCat(null);
-                setHoveredSubId(null);
-                onResetFilters();
-              }}
-            >
-              <RotateCcw size={13} /> Сброс
-            </button>
-          )}
         </div>
-      </div>
+        <p className="atlas-caption">Чем крупнее область, тем выше оценочный спрос за последние 90 дней.</p>
+      </header>
 
-      {/* Единая «водяная» интерактивная карта направлений: наведение расширяет ячейку и открывает все разделы прямо на месте */}
-      <div
-        style={{
-          padding: 0,
-          overflow: 'hidden',
-          background: isDark ? '#0b1017' : '#e6edf4',
-          display: isMobile ? 'flex' : 'block',
-          justifyContent: isMobile ? 'center' : undefined,
-          position: 'relative',
-        }}
-      >
+      <div className="atlas-surface">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${liveLayout.width} ${liveLayout.height}`}
@@ -714,6 +540,11 @@ export function CourseCloudMap({
           className="original-water-map"
           aria-label="Интерактивная карта востребованных направлений с эффектом воды"
           onPointerMove={handleSvgMouseMove}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !lastPointer.current) {
+              setFocusedCat(null); setHoveredSubId(null);
+            }
+          }}
           style={{
             display: 'block',
             maxWidth: isMobile ? 480 : undefined,
@@ -723,6 +554,9 @@ export function CourseCloudMap({
           }}
         >
           <defs>
+            <pattern id={clipPrefix+"-grain"} width="18" height="18" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r=".75" fill={isDark ? '#edf9f2' : '#1f4b39'} opacity={isDark ? .16 : .18} />
+            </pattern>
             {liveLayout.cells.filter(cell=>cell.category===focusedCat).map((cell) => (
               <clipPath key={`vc_${cell.category}`} id={clipPrefix+"-cell-"+cell.rank}>
                 <path d={cell.clipPath} />
@@ -745,13 +579,27 @@ export function CourseCloudMap({
 
           <g>
             {liveLayout.cells.map((cell) => {
-              const style = DOMAIN_STYLES[cell.category] ?? DOMAIN_STYLES.Программирование;
+              const style = ATLAS_TONES[cell.category] ?? ATLAS_TONES.Программирование;
+              const Icon = style.icon;
               const isFocused = focusedCat === cell.category;
               const isBright = !anyDim || brightCats.has(cell.category);
               const fill = isDark ? style.fillDark : style.fillLight;
               const shades = isDark ? style.subShadesDark : style.subShadesLight;
               const stroke = isDark ? style.strokeDark : style.strokeLight;
               const textColor = isDark ? style.textDark : style.textLight;
+
+              // A long word should never shrink to pin-sized type. For narrow
+              // regions use the readable short title or a symbol + atlas index.
+              const fitted = cell.titleFont;
+              const threshold = isMobile ? 17 : 13;
+              const short = cell.category === 'Личная эффективность' ? 'Навыки'
+                : fitted < threshold ? (NARROW_LABEL[cell.shortLabel] ?? cell.shortLabel) : cell.shortLabel;
+              const font = Math.min(23, fitted * cell.shortLabel.length / short.length);
+              const indexed = font < (isMobile ? 16 : 12.5);
+              const index = String(cell.rank + 1).padStart(2, '0');
+              const textSize = indexed ? (isMobile ? 18 : 14) : font;
+              const glyphSize = isMobile ? 24 : 21;
+              const showGlyph = cell.actualAreaRatio > (isMobile ? .075 : .057);
 
               return (
                 <g
@@ -763,9 +611,8 @@ export function CourseCloudMap({
                   aria-label={`${cell.category} (${cell.sharePct}%)`}
                   style={{
                     cursor: 'pointer',
-                    opacity: isBright ? 1 : focusedCat ? (isDark ? 0.52 : 0.62) : 0.25,
-                    filter: isBright || focusedCat ? 'none' : 'grayscale(0.55)',
-                    transition: 'opacity 180ms ease, filter 180ms ease',
+                    opacity: isBright ? 1 : focusedCat ? 0.76 : 0.48,
+                    transition: 'opacity 160ms ease',
 
                   }}
                   onFocus={(e) => {
@@ -805,9 +652,10 @@ export function CourseCloudMap({
                         d={cell.softPath}
                         fill={fill}
                         stroke={stroke}
-                        strokeWidth={isDark ? 2.0 : 1.6}
+                        strokeWidth={1}
                         strokeLinejoin="round"
                       />
+                      {showGlyph && <Icon aria-hidden="true" x={cell.titleX - glyphSize / 2} y={cell.titleY - (isMobile ? 39 : 36)} width={glyphSize} height={glyphSize} color={textColor} opacity={0.76} strokeWidth={1.6} pointerEvents="none" />}
                       <text
                         data-water-label={cell.rank}
                         data-water-category={cell.category}
@@ -816,13 +664,18 @@ export function CourseCloudMap({
                         textAnchor="middle"
                         dominantBaseline="central"
                         fill={textColor}
-                        fontSize={cell.titleFont}
-                        fontWeight={800}
-                        letterSpacing="-0.02em"
+                        fontSize={textSize}
+                        fontWeight={680}
+                        letterSpacing="-0.025em"
                         fontFamily="Inter, system-ui, sans-serif"
                         style={{ pointerEvents: 'none' }}
                       >
-                        {cell.shortLabel}
+                        {indexed ? index : short}
+                      </text>
+                      <text x={cell.titleX} y={cell.titleY + textSize * .65 + (isMobile ? 11 : 10)}
+                        fill={textColor} textAnchor="middle" dominantBaseline="central" pointerEvents="none"
+                        fontSize={isMobile ? 16 : 14} fontWeight={550} opacity={.88} className="atlas-share">
+                        {cell.sharePct}%
                       </text>
                     </>
                   )}
@@ -838,7 +691,7 @@ export function CourseCloudMap({
                         strokeLinejoin="round"
                       />
                       <g aria-label="Подразделы" clipPath={"url(#"+clipPrefix+"-cell-"+cell.rank+")"}>
-                        {cell.subCells.map((sc) => {
+                        {cell.subCells.map((sc, sectionIndex) => {
                           const isSubHot =
                             hoveredSubId === sc.id ||
                             (sc.kind === 'sub' && selectedSubId === sc.subObj?.id) ||
@@ -849,7 +702,12 @@ export function CourseCloudMap({
                             hoveredSubId !== null ||
                             Boolean(selectedSubId) ||
                             Boolean(selectedKeyword);
-                          const showShare = sc.labelFont >= 11.2;
+                          const minimum = isMobile ? 16 : 13;
+                          const shortSub = sc.labelFont < minimum && sc.compactLabel ? sc.compactLabel : sc.label;
+                          const fittedSub = Math.min(19,sc.labelFont * sc.label.length / shortSub.length);
+                          const indexedSub = fittedSub < minimum * .83;
+                          const subFont = indexedSub ? minimum : fittedSub;
+                          const showShare = !indexedSub && sc.labelFont >= (isMobile ? 15 : 12.5);
 
                           return (
                             <g
@@ -891,27 +749,27 @@ export function CourseCloudMap({
                               />
                               <text
                                 x={sc.labelX}
-                                y={showShare ? sc.labelY - Math.min(6, sc.labelFont * 0.34) : sc.labelY}
+                                y={showShare ? sc.labelY - Math.min(6, subFont * 0.34) : sc.labelY}
                                 textAnchor="middle"
                                 dominantBaseline="central"
                                 fill={textColor}
-                                fontSize={sc.labelFont}
+                                fontSize={subFont}
                                 fontWeight={isSubHot ? 800 : 700}
                                 letterSpacing="-0.015em"
                                 fontFamily="Inter, system-ui, sans-serif"
                                 opacity={anySubActive && !isSubHot ? 0.72 : 1}
                                 style={{ pointerEvents: 'none' }}
                               >
-                                {sc.label}
+                                {indexedSub ? 'Т' + (sectionIndex + 1) : shortSub}
                               </text>
                               {showShare && (
                                 <text
                                   x={sc.labelX}
-                                  y={sc.labelY + Math.max(9.5, sc.labelFont * 0.68)}
+                                  y={sc.labelY + Math.max(11, subFont * 0.72)}
                                   textAnchor="middle"
                                   dominantBaseline="central"
                                   fill={textColor}
-                                  fontSize={Math.max(9, Math.min(11.5, sc.labelFont * 0.6))}
+                                  fontSize={isMobile ? 14 : 12}
                                   fontWeight={600}
                                   fontFamily="JetBrains Mono, monospace"
                                   opacity={anySubActive && !isSubHot ? 0.5 : 0.72}
@@ -938,6 +796,8 @@ export function CourseCloudMap({
               );
             })}
           </g>
+
+          <rect aria-hidden="true" pointerEvents="none" width="100%" height="100%" fill={"url(#"+clipPrefix+"-grain)"} />
 
           {/* Деликатный блик воды под курсором */}
           {cursorSpot && (
@@ -970,53 +830,12 @@ export function CourseCloudMap({
         </svg>
       </div>
 
-      {/* Компактная нижняя строка деталей — появляется при наведении или активном фильтре */}
-      {inspector && (
-        <div
-          style={{
-            padding: '8px 16px',
-            borderTop: '1px solid var(--border)',
-            background: 'var(--surface)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span
-              style={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: inspector.color,
-                flexShrink: 0,
-              }}
-            />
-            <strong style={{ fontSize: 13 }}>{inspector.title}</strong>
-            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {inspector.meta}
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            {inspector.keywords.map((kw) => {
-              const active = selectedKeyword?.toLowerCase() === kw.toLowerCase();
-              return (
-                <button
-                  key={kw}
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999 }}
-                  onClick={() => onSelectKeyword(active ? null : kw, inspector.category)}
-                >
-                  #{kw}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <AtlasIndex
+        domain={previewDomain} theme={previewTheme} isDark={isDark} tapToOpen={isMobile || motion.reducedMotion}
+        demand={demandByCat} selectedCategory={selectedCategory} selectedSubId={selectedSubId} selectedKeyword={selectedKeyword}
+        canReset={hasActiveFilter || Boolean(isMobile && focusedCat)} onReset={handleAtlasReset}
+        onCategory={handleIndexCategory} onSub={onSelectSubDomain} onKeyword={onSelectKeyword}
+      />
     </section>
   );
 }

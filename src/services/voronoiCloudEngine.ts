@@ -33,6 +33,7 @@ export interface VoronoiSubCell {
   labelX: number;
   labelY: number;
   labelFont: number;
+  compactLabel?: string;
   areaRatio: number;
 }
 
@@ -823,7 +824,7 @@ interface SectionEntry {
   keyword?: string;
 }
 
-function collectDomainSections(category: string, domainDemand: number, compact: boolean): SectionEntry[] {
+export function collectDomainSections(category: string, domainDemand: number, compact: boolean): SectionEntry[] {
   const dom = CLOUD_DOMAINS.find((d) => d.category === category);
   const subs = [...(dom?.subdomains ?? [])].sort((a, b) => b.demand3m - a.demand3m);
 
@@ -1011,6 +1012,7 @@ function buildSubVoronoiCells(
       labelX: box.x,
       labelY: box.y,
       labelFont: box.font,
+      compactLabel: COMPACT_SUB_LABELS[e.id] ?? (e.keyword === 'typescript' ? 'TS' : undefined),
       areaRatio: Number((actualArea / totalPolyArea).toFixed(4)),
     };
   });

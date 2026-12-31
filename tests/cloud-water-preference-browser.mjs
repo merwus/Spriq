@@ -24,7 +24,7 @@ async function mouse(map,type,u,v){
   const p=coordinates(map,u,v),r=await fetch('/__pointer',{method:'POST',body:JSON.stringify({type,x:p.x,y:p.y})});
   if(!r.ok)throw Error('CDP pointer input failed');
 }
-async function capture(map,label){const a=frame.getBoundingClientRect(),b=map.getBoundingClientRect();return (await (await fetch('/__capture',{method:'POST',body:JSON.stringify({label,clip:{x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scale:1}})})).json()).file??null;}
+async function capture(map,label,target=map.closest('section.cloud-map')){const a=frame.getBoundingClientRect(),b=target.getBoundingClientRect();return (await (await fetch('/__capture',{method:'POST',body:JSON.stringify({label,clip:{x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scale:1}})})).json()).file??null;}
 function countMapRaf(win){
  const raf=win.requestAnimationFrame.bind(win),cancel=win.cancelAnimationFrame.bind(win),pending=new Set();
  const counts={scheduled:0,callbacks:0,canceled:0};
@@ -74,7 +74,33 @@ try{
   await idleMeasure(map,'idle before '+width,raf);
   const before=area(domain().querySelector('[data-water-path]'));
   if(width===1280){
+   const card=map.closest('section.cloud-map');
+   check(card.querySelector('h2').textContent==='Карта направлений'&&card.querySelector('.atlas-caption').textContent.includes('оценочный спрос'),'Atlas explains the sizing metric');
+   const toggle=card.querySelector('.atlas-index-toggle');
+   toggle.click();
+   await wait(()=>toggle.getAttribute('aria-expanded')==='true','open directory');
+   const rows=[...card.querySelectorAll('.atlas-row')];
+   check(rows.length===9&&rows.every(r=>r.getBoundingClientRect().height>=32&&r.querySelector('small').textContent.endsWith('%')),'Full-size list for all nine directions');
+   rows[0].click(); await wait(()=>card.querySelector('.atlas-themes .atlas-tag'),'topics for directory category');
+   check(rows[0].getAttribute('aria-pressed')==='true','Directory applies real category filter');
+   const topics=[...card.querySelectorAll('.atlas-themes .atlas-tags:first-of-type .atlas-tag')];
+   check(topics.length===8 && topics.some(t=>t.textContent.includes('TypeScript')),'List includes every real program and keyword cell');
+   const topic=topics[0];topic.click();
+   await wait(()=>topic.getAttribute('aria-pressed')==='true','select directory topic');
+   check(domain().getAttribute('aria-pressed')==='true','Topic stays in its mapped direction');
+   card.scrollIntoView({block:'center',behavior:'instant'});await sleep(100);
+   measurements.desktopIndex=await capture(map,'desktopindex',card.querySelector('.atlas-index'));
+   const tag=[...card.querySelectorAll('.atlas-keyword')].find(t=>t.getAttribute('aria-pressed')!=='true'); tag.click();
+   await wait(()=>[...card.querySelectorAll('.atlas-keyword')].some(t=>t.getAttribute('aria-pressed')==='true') || card.querySelector('.atlas-detail').textContent.includes(tag.textContent.slice(1)), 'directory keyword selection');
+   const reset=card.querySelector('[aria-label="Сброс фильтров"]');reset.click();toggle.click();
+   await wait(()=>toggle.getAttribute('aria-expanded')==='false'&&!card.querySelector('[aria-label="Сброс фильтров"]'),'directory closes and resets');
+   map.scrollIntoView({block:'center',behavior:'instant'});await sleep(180);
    measurements.desktopRest=await capture(map,'desktoprest');
+   doc().documentElement.dataset.theme='dark';
+   await wait(()=>domain().querySelector('[data-water-path]').getAttribute('fill')==='#285745','dark atlas palette');
+   measurements.desktopDark=await capture(map,'desktopdark');
+   doc().documentElement.dataset.theme='light';
+   await wait(()=>domain().querySelector('[data-water-path]').getAttribute('fill')==='#acd4bf','light atlas palette');
    const [u,v]=pos(domain().querySelector('[data-water-path]'));
    await mouse(map,'mouseMoved',u,v);
    await wait(()=>focus()===categoryName&&map.dataset.waterActive==='true'&&paths(map)!==base,'real pointer starts original dynamics');
@@ -99,7 +125,9 @@ try{
    await away();
    await wait(()=>settled(map,base),'exact original rest after hover',3200);
    check(categories(map)===ids,'All original categories preserved');
+   check(card.querySelector('.atlas-detail').textContent.includes(categoryName)&&card.querySelector('.atlas-filter'),'Inspector remains usable outside SVG');
   }else{
+   measurements['rest'+width]=await capture(map,'rest'+width);
    // On a touch-size screen the original interaction is tap to expand.
    const [u,v]=pos(domain().querySelector('[data-water-path]'));
    await mouse(map,'mouseMoved',u,v);await mouse(map,'mousePressed',u,v);await mouse(map,'mouseReleased',u,v);
@@ -107,6 +135,12 @@ try{
    await wait(()=>map.dataset.waterActive==='false','mobile settled',3200);
    check(area(domain().querySelector('[data-water-path]'))>before*1.20,'Tap expands actual area '+width);
    measurements['mobile'+width]=await capture(map,'mobile'+width);
+   const card=map.closest('section'),toggle=card.querySelector('.atlas-index-toggle');
+   toggle.click(); await wait(()=>toggle.getAttribute('aria-expanded')==='true','mobile directory open');
+   const other=[...card.querySelectorAll('.atlas-row')].find(row=>row.textContent.includes('Иностранные языки'));other.click();
+   await wait(()=>!focus()&&card.querySelector('.atlas-detail').textContent.includes('Иностранные языки'),'mobile list synchronises preview');
+   check(other.getAttribute('aria-pressed')==='true','Directory can switch direction after a tap '+width);
+   toggle.click();
    const reset=[...map.closest('section').querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Сброс фильтров');
    check(!!reset,'Mobile reset visible');reset.click();
    await wait(()=>settled(map,base),'mobile returns to original rest '+width,3200);
