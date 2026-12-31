@@ -1375,30 +1375,31 @@ export function getAddonById(addonId: string): LangAddon | null {
   return LANG_ADDONS.find((a) => a.id === addonId) ?? null;
 }
 
-export function getAllSelectedAddonsMap(): Record<string, string[]> {
+const scopedAddonKey = (learnerScope: string) => 'spriq_lang_addons_v2:' + encodeURIComponent(learnerScope);
+export function getAllSelectedAddonsMap(learnerScope = 'guest'): Record<string, string[]> {
   try {
-    const raw = window.localStorage.getItem(ADDONS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedAddonKey(learnerScope))
+      ?? (learnerScope === 'guest' ? window.localStorage.getItem(ADDONS_STORAGE_KEY) : null);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, string[]>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([lang, ids]) => ['python','sql','typescript','go','rust','cpp','java'].includes(lang) && Array.isArray(ids)).map(([lang, ids]) => [lang, [...new Set((ids as unknown[]).filter((id): id is string => typeof id === 'string'))].filter(id => getAddonsForLanguage(lang as ProgLangId).some(addon=>addon.id===id))]));
   } catch {
     return {};
   }
 }
 
-export function getSelectedAddonIds(langId: ProgLangId): string[] {
-  const map = getAllSelectedAddonsMap();
+export function getSelectedAddonIds(langId: ProgLangId, learnerScope = 'guest'): string[] {
+  const map = getAllSelectedAddonsMap(learnerScope);
   return Array.isArray(map[langId]) ? map[langId] : [];
 }
 
-function saveSelectedAddonIds(langId: ProgLangId, ids: string[]): void {
-  const map = getAllSelectedAddonsMap();
+function saveSelectedAddonIds(langId: ProgLangId, ids: string[], learnerScope: string): void {
+  const map = getAllSelectedAddonsMap(learnerScope);
   map[langId] = Array.from(new Set(ids));
-  try {
-    window.localStorage.setItem(ADDONS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const key=scopedAddonKey(learnerScope),existing=window.localStorage.getItem(key);
+  if(existing!==null){try{const old=JSON.parse(existing);if(!old||typeof old!=='object'||Array.isArray(old))throw Error();}catch{throw new Error('Существующие ветки дополнений повреждены. Исходная копия сохранена.');}}
+  window.localStorage.setItem(key, JSON.stringify(map));
 }
 
 /**
@@ -1406,10 +1407,11 @@ function saveSelectedAddonIds(langId: ProgLangId, ids: string[]): void {
  * - при включении автоматически включаются все родители;
  * - при выключении автоматически выключаются все дочерние ветки.
  */
-export function toggleAddonId(langId: ProgLangId, addonId: string): string[] {
+export function toggleAddonId(langId: ProgLangId, addonId: string, learnerScope = 'guest'): string[] {
   const langAddons = getAddonsForLanguage(langId);
   const byId = new Map(langAddons.map((a) => [a.id, a]));
-  const current = new Set(getSelectedAddonIds(langId));
+  const current = new Set(getSelectedAddonIds(langId, learnerScope));
+  if (!byId.has(addonId)) return [...current];
 
   if (current.has(addonId)) {
     const queue = [addonId];
@@ -1432,7 +1434,7 @@ export function toggleAddonId(langId: ProgLangId, addonId: string): string[] {
 
   // Сохраняем детерминированный порядок обхода дерева
   const ordered = langAddons.filter((a) => current.has(a.id)).map((a) => a.id);
-  saveSelectedAddonIds(langId, ordered);
+  saveSelectedAddonIds(langId, ordered, learnerScope);
   return ordered;
 }
 

@@ -1,14 +1,9 @@
-/**
- * Клиентская песочница Python на базе Pyodide (WebAssembly).
- * Код пользователя исполняется полностью в браузере — без риска для сервера (zero RCE),
- * с поддержкой реальных вложенных папок, импортов между файлами и автотестов.
- */
+import workerCommon from './browserWorkerCommon.js?raw';
+import pythonWorker from './pythonSandboxWorker.js?raw';
+import harness from './pythonHarness.py?raw';
+import { prepareVirtualFiles, runIsolatedWorker, validateTaskLimits, type VirtualFile } from './browserSandbox';
 
-export interface PyodideProjectFile {
-  path: string;
-  code: string;
-}
-
+export type PyodideProjectFile = VirtualFile;
 export interface PyodideRunResult {
   available: boolean;
   ok: boolean;
@@ -20,288 +15,87 @@ export interface PyodideRunResult {
   testResults?: Array<{ name: string; passed: boolean; detail: string }>;
 }
 
-interface PyodideLike {
-  FS: {
-    mkdirTree: (dir: string) => void;
-    writeFile: (path: string, data: string, opts?: { encoding: string }) => void;
-    rmdir?: (dir: string) => void;
-    unlink?: (path: string) => void;
-  };
-  runPythonAsync: (code: string) => Promise<unknown>;
-  globals: {
-    get: (name: string) => unknown;
-    set: (name: string, value: unknown) => void;
-    delete?: (name: string) => void;
-  };
-}
-
-declare global {
-  interface Window {
-    loadPyodide?: (opts: { indexURL: string }) => Promise<PyodideLike>;
-  }
-}
-
-const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.3/full/';
-let pyodidePromise: Promise<PyodideLike | null> | null = null;
+/** Only these immutable release files may be fetched. SHA-256 integrity
+ * values were verified against the official versioned release on 2026-12-31.
+ * Native browser SRI rejects unexpected bytes before transfer to the worker.
+ * No general-purpose proxy or network permission is given to learner code.
+ */
+export const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.3/full/';
+const ASSETS = [
+  ['pyodide.js', 14810, '2068fc5f28b13fc31193b0075d55a1000312c47897f7efb0051d028496f4a731'],
+  ['pyodide.asm.js', 1253506, '0ea527c5d589df084d79f306ddc9f99f1f67bb7d6529008c10d1a324a1a6dc22'],
+  ['pyodide.asm.wasm', 10103006, 'abf462b9236af720a276be5a9db980aa31871972a323525abd33c1978cf844ce'],
+  ['python_stdlib.zip', 2358654, 'cad21b7df47ac3d6efe8d97f0654feec8a51b089046100e9d21fba5954700a21'],
+  ['pyodide-lock.json', 108706, 'bb75898cd30da9530e25a9cb7336755db7c3cc85ddd0e3da20ae794a589b3972'],
+] as const;
+let assetsPromise: Promise<Record<string, ArrayBuffer>> | null = null;
 let loadStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+export function getPyodideStatus() { return loadStatus; }
 
-export function getPyodideStatus(): 'idle' | 'loading' | 'ready' | 'failed' {
-  return loadStatus;
-}
-
-function loadScriptOnce(src: string, timeoutMs = 15000): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      resolve(false);
-      return;
-    }
-    if (window.loadPyodide) {
-      resolve(true);
-      return;
-    }
-    const existing = document.querySelector(`script[data-spriq-pyodide="1"]`);
-    if (existing) {
-      const check = window.setInterval(() => {
-        if (window.loadPyodide) {
-          window.clearInterval(check);
-          resolve(true);
-        }
-      }, 150);
-      window.setTimeout(() => {
-        window.clearInterval(check);
-        resolve(Boolean(window.loadPyodide));
-      }, timeoutMs);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.dataset.spriqPyodide = '1';
-    script.crossOrigin = 'anonymous';
-
-    const timer = window.setTimeout(() => {
-      resolve(false);
-    }, timeoutMs);
-
-    script.onload = () => {
-      window.clearTimeout(timer);
-      resolve(true);
-    };
-    script.onerror = () => {
-      window.clearTimeout(timer);
-      resolve(false);
-    };
-    document.head.appendChild(script);
-  });
-}
-
-export async function ensurePyodideLoaded(): Promise<PyodideLike | null> {
-  if (typeof window === 'undefined') return null;
-  if (pyodidePromise) return pyodidePromise;
-
+function getAssets() {
+  if (assetsPromise) return assetsPromise;
   loadStatus = 'loading';
-  pyodidePromise = (async () => {
-    try {
-      const ok = await loadScriptOnce(`${PYODIDE_INDEX_URL}pyodide.js`);
-      if (!ok || !window.loadPyodide) {
-        loadStatus = 'failed';
-        return null;
-      }
-      const py = await window.loadPyodide({ indexURL: PYODIDE_INDEX_URL });
-      loadStatus = 'ready';
-      return py;
-    } catch {
-      loadStatus = 'failed';
-      return null;
-    }
-  })();
-
-  const result = await pyodidePromise;
-  if (!result) {
-    // Разрешаем повторную попытку при восстановлении сети
-    pyodidePromise = null;
-  }
-  return result;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  assetsPromise = Promise.all(ASSETS.map(async ([name, size, hash]) => {
+    const integrity = 'sha256-' + btoa(hash.match(/../g)!.map(byte => String.fromCharCode(parseInt(byte, 16))).join(''));
+    const res = await fetch(PYODIDE_INDEX_URL + name, {
+      signal: controller.signal, credentials: 'omit', mode: 'cors', redirect: 'error', integrity,
+      referrerPolicy: 'no-referrer',
+    });
+    if (!res.ok) throw Error('Не удалось загрузить ' + name);
+    const bytes = await res.arrayBuffer();
+    if (bytes.byteLength !== size) throw Error('Неверный размер ресурса ' + name);
+    return [name, bytes] as const;
+  })).then(pairs => Object.fromEntries(pairs)).catch(error => {
+    assetsPromise = null;
+    loadStatus = 'failed';
+    controller.abort();
+    throw error;
+  }).finally(() => clearTimeout(timer));
+  return assetsPromise;
 }
 
-function sanitizeVirtualPath(raw: string): string {
-  const cleaned = raw.replace(/\\/g, '/').replace(/^\/+/, '');
-  const parts = cleaned.split('/').filter((p) => p && p !== '.' && p !== '..');
-  return parts.length > 0 ? parts.join('/') : 'main.py';
+async function assetsForRun(signal?: AbortSignal) {
+  if (signal?.aborted) throw Error('Запуск отменён.');
+  if (!signal) return getAssets();
+  return new Promise<Record<string, ArrayBuffer>>((resolve, reject) => {
+    const stop = () => reject(Error('Запуск отменён.'));
+    signal.addEventListener('abort', stop, { once: true });
+    getAssets().then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    if (signal.aborted) stop();
+  });
 }
 
 export async function runPythonInPyodide(
   code: string,
-  opts?: {
-    files?: PyodideProjectFile[];
-    entryPath?: string;
-    testCode?: string;
-    timeoutMs?: number;
-  },
+  opts?: { files?: PyodideProjectFile[]; entryPath?: string; testCode?: string; input?: string; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<PyodideRunResult> {
-  const t0 = performance.now();
-  const py = await ensurePyodideLoaded();
-  if (!py) {
-    return {
-      available: false,
-      ok: false,
-      stdout: '',
-      stderr:
-        'Среда Python (Pyodide WebAssembly) недоступна в офлайн-режиме или заблокирована сетью.',
-      exitCode: 1,
-      durationMs: Math.round(performance.now() - t0),
-      engine: 'pyodide-unavailable',
-    };
-  }
-
-  const runRoot = `/tmp/spriq_run_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-  const allFiles: PyodideProjectFile[] =
-    opts?.files && opts.files.length > 0 ? opts.files : [{ path: 'main.py', code }];
-
-  const entry = sanitizeVirtualPath(opts?.entryPath ?? allFiles[allFiles.length - 1].path);
-
+  const start = performance.now();
+  const result = (available: boolean, stdout: string, stderr: string, exitCode: 0 | 1, testResults?: PyodideRunResult['testResults']): PyodideRunResult => ({
+    available, ok: exitCode === 0, stdout, stderr, exitCode,
+    durationMs: Math.round(performance.now() - start),
+    engine: available ? 'pyodide-wasm' : 'pyodide-unavailable', testResults,
+  });
+  let project: ReturnType<typeof prepareVirtualFiles>;
   try {
-    py.FS.mkdirTree(runRoot);
-    const createdDirs = new Set<string>([runRoot]);
-
-    for (const f of allFiles) {
-      const rel = sanitizeVirtualPath(f.path);
-      const fullPath = `${runRoot}/${rel}`;
-      const segments = fullPath.split('/');
-      segments.pop();
-      let cur = '';
-      for (const seg of segments) {
-        if (!seg) continue;
-        cur += `/${seg}`;
-        if (!createdDirs.has(cur)) {
-          py.FS.mkdirTree(cur);
-          createdDirs.add(cur);
-        }
-      }
-      // Автоматически создаём __init__.py в подпапках пакетов Python
-      let pkg = runRoot;
-      const relParts = rel.split('/');
-      relParts.pop();
-      for (const part of relParts) {
-        pkg += `/${part}`;
-        const initPath = `${pkg}/__init__.py`;
-        try {
-          py.FS.writeFile(initPath, '', { encoding: 'utf8' });
-        } catch {
-          // ignore
-        }
-      }
-      py.FS.writeFile(fullPath, f.code, { encoding: 'utf8' });
-    }
-
-    py.globals.set('_spriq_root', runRoot);
-    py.globals.set('_spriq_entry', `${runRoot}/${entry}`);
-    py.globals.set('_spriq_test_code', opts?.testCode ?? '');
-
-    const harness = `
-import io, os, sys, json, traceback, runpy, contextlib, shutil
-
-_stdout = io.StringIO()
-_stderr = io.StringIO()
-_exit_code = 0
-_test_results = []
-
-_added_paths = [_spriq_root]
-_entry_dir = os.path.dirname(_spriq_entry)
-if _entry_dir not in _added_paths:
-    _added_paths.append(_entry_dir)
-# Добавляем верхнеуровневую папку проекта (если файлы внутри project_slug/...)
-for _name in os.listdir(_spriq_root):
-    _cand = os.path.join(_spriq_root, _name)
-    if os.path.isdir(_cand) and _cand not in _added_paths:
-        _added_paths.append(_cand)
-
-_orig_path = list(sys.path)
-_orig_cwd = os.getcwd()
-try:
-    for _p in reversed(_added_paths):
-        if _p not in sys.path:
-            sys.path.insert(0, _p)
-    os.chdir(_entry_dir if os.path.isdir(_entry_dir) else _spriq_root)
-
-    with contextlib.redirect_stdout(_stdout), contextlib.redirect_stderr(_stderr):
-        _ns = {"__name__": "__main__", "__file__": _spriq_entry}
-        with open(_spriq_entry, "r", encoding="utf-8") as _fh:
-            _src = _fh.read()
-        exec(compile(_src, _spriq_entry, "exec"), _ns)
-
-        if _spriq_test_code.strip():
-            _tests_ns = dict(_ns)
-            exec(compile(_spriq_test_code, "<spriq_tests>", "exec"), _tests_ns)
-            _fn_names = sorted(k for k in _tests_ns if k.startswith("test_") and callable(_tests_ns[k]))
-            if _fn_names:
-                for _tname in _fn_names:
-                    try:
-                        _tests_ns[_tname]()
-                        _test_results.append({"name": _tname, "passed": True, "detail": "OK"})
-                    except AssertionError as _ae:
-                        _exit_code = 1
-                        _test_results.append({"name": _tname, "passed": False, "detail": str(_ae) or "AssertionError"})
-                    except Exception as _te:
-                        _exit_code = 1
-                        _test_results.append({"name": _tname, "passed": False, "detail": f"{type(_te).__name__}: {_te}"})
-            else:
-                _test_results.append({"name": "checks", "passed": True, "detail": "Все assert-проверки пройдены"})
-except SystemExit as _se:
-    _exit_code = int(_se.code) if isinstance(_se.code, int) else (0 if _se.code in (None, "") else 1)
-except SyntaxError as _syn:
-    _exit_code = 1
-    _stderr.write(f"SyntaxError: {_syn.msg} (строка {_syn.lineno})")
-except Exception:
-    _exit_code = 1
-    _stderr.write(traceback.format_exc(limit=4))
-finally:
-    sys.path[:] = _orig_path
-    try:
-        os.chdir(_orig_cwd)
-    except Exception:
-        pass
-    try:
-        shutil.rmtree(_spriq_root, ignore_errors=True)
-    except Exception:
-        pass
-
-json.dumps({
-    "stdout": _stdout.getvalue()[:16000],
-    "stderr": _stderr.getvalue()[:8000],
-    "exitCode": _exit_code,
-    "testResults": _test_results,
-}, ensure_ascii=False)
-`;
-
-    const rawJson = String(await py.runPythonAsync(harness));
-    const parsed = JSON.parse(rawJson) as {
-      stdout: string;
-      stderr: string;
-      exitCode: 0 | 1;
-      testResults: Array<{ name: string; passed: boolean; detail: string }>;
-    };
-
-    return {
-      available: true,
-      ok: parsed.exitCode === 0,
-      stdout: parsed.stdout.trim(),
-      stderr: parsed.stderr.trim(),
-      exitCode: parsed.exitCode,
-      durationMs: Math.round(performance.now() - t0),
-      engine: 'pyodide-wasm',
-      testResults: parsed.testResults,
-    };
-  } catch (err) {
-    return {
-      available: true,
-      ok: false,
-      stdout: '',
-      stderr: err instanceof Error ? err.message : String(err),
-      exitCode: 1,
-      durationMs: Math.round(performance.now() - t0),
-      engine: 'pyodide-wasm',
-    };
+    validateTaskLimits(opts?.testCode, opts?.input);
+    project = prepareVirtualFiles(code, 'main.py', opts?.files, opts?.entryPath);
+  } catch (error) { return result(true, '', String(error), 1); }
+  let assets: Record<string, ArrayBuffer>;
+  try { assets = await assetsForRun(opts?.signal); }
+  catch {
+    return result(false, '', opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда Python недоступна: не удалось загрузить проверенные ресурсы Pyodide 0.27.3. Повторите после восстановления сети.', 1);
   }
+  const isolated = await runIsolatedWorker<Omit<PyodideRunResult,'ok'|'available'|'durationMs'|'engine'>>(
+    '(()=>{\n' + workerCommon + '\n' + pythonWorker + '\n})();',
+    { ...project, assets, indexURL: PYODIDE_INDEX_URL, harness, testCode: opts?.testCode, input: opts?.input },
+    { timeoutMs: opts?.timeoutMs ?? 5000, startupTimeoutMs: 30_000, signal: opts?.signal, onReady: () => { loadStatus = 'ready'; } },
+  );
+  if (!isolated.ready && isolated.status !== 'aborted') loadStatus = 'failed';
+  if (!isolated.result) {
+    return result(isolated.ready, '', isolated.error || 'Среда Python недоступна.', 1);
+  }
+  const py = isolated.result;
+  return result(true, String(py.stdout ?? '').slice(0, 16000), String(py.stderr ?? '').slice(0, 8000), py.exitCode === 0 ? 0 : 1, py.testResults);
 }

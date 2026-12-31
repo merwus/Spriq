@@ -165,15 +165,15 @@ export function CodeDiagnosticModal({
                     }}
                   >
                     <div style={{ fontWeight: 600 }}>{ok ? '✓' : '×'} {q.prompt}</div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>{q.explanation}</div>
+                    <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>Ваш ответ: {q.options[answers[q.id]]??'Нет ответа'}. Правильный: {q.options[q.correctIndex]}. {q.explanation}</div>
                   </div>
                 );
               })}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-                Начать с начала
+              <button type="button" className="btn btn-secondary btn-sm" onClick={()=>onApplySkip(0,verdict.level)}>
+                Начать с первой темы
               </button>
               {verdict.skipCount > 0 && (
                 <button

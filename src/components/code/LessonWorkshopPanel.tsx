@@ -43,21 +43,26 @@ export function LessonWorkshopPanel({ item, lang }: { item: LessonWorkshop; lang
 }
 
 /** Framework-dependent labs are explicit self-assessment, never a fake sandbox pass. */
-export function ExternalReviewPanel({ item, complete, onComplete, deployed = false }: { item: ApplicationCase; complete: boolean; onComplete: () => void; deployed?: boolean }) {
-  const [draft, setDraft] = useState('');
-  const [revealed, setRevealed] = useState(false);
+export function ExternalReviewPanel({ item, complete, onComplete, deployed = false, draft: storedDraft, onDraftChange, revealed: storedReveal, onRevealChange }: {
+  item: ApplicationCase; complete: boolean; onComplete: () => void; deployed?: boolean;
+  draft?: string; onDraftChange?: (text:string)=>void; revealed?: boolean; onRevealChange?: (revealed:boolean)=>void;
+}) {
+  const [localDraft, setDraft] = useState('');
+  const [revealed, setRevealed] = useState(storedReveal??false);
+  const draft=storedDraft??localDraft;
+  const changeDraft=(text:string)=>{if(onDraftChange)onDraftChange(text);else setDraft(text);};
   return <section className="card code-theory-sheet external-lab" style={{ maxWidth: 880, minWidth: 0 }}>
     <span className="badge badge-info">Лабораторная работа · самопроверка</span>
     <h3 style={{ margin: '12px 0 8px', fontSize: 18 }}>Решите инженерный сценарий</h3>
     <p style={{ lineHeight: 1.65 }}>{item.challenge}</p>
     <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>Эта задача зависит от реальной среды, библиотек или серверов. Spriq не запускает эту интеграцию и не может выставить автоматическую оценку. Используйте изолированный учебный проект; никогда не production.</p>
     <label htmlFor="lab-answer-input" style={{ display: 'block', margin: '12px 0 6px', fontWeight: 600, fontSize: 13.5 }}>Ваш ход решения, фрагмент кода и наблюдаемый результат</label>
-    <textarea id="lab-answer-input" className="input mono" rows={8} style={{ width: '100%', resize: 'vertical' }} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Опишите реализацию и проверки..." />
+    <textarea id="lab-answer-input" className="input mono" rows={8} style={{ width: '100%', resize: 'vertical' }} value={draft} onChange={e => changeDraft(e.target.value)} placeholder="Опишите реализацию и проверки..." />
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-      <button type="button" className="btn btn-secondary" disabled={!draft.trim() && !revealed} onClick={() => setRevealed(v => !v)}>{revealed ? 'Скрыть эталон' : 'Сверить с разбором'}</button>
-      {revealed && <button type="button" className="btn btn-primary" disabled={complete || !draft.trim()} onClick={onComplete}><CheckCircle2 size={15}/>{complete ? 'Отмечено' : 'Я сверил решение'}</button>}
+      <button type="button" className="btn btn-secondary" disabled={!draft.trim() && !revealed} onClick={() => {setRevealed(v=>!v);if(!revealed)onRevealChange?.(true);}}>{revealed ? 'Скрыть эталон' : 'Сверить с разбором'}</button>
+      {revealed && <button type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={()=>{if(window.confirm('Вы самостоятельно сверили решение и наблюдаемый результат с критериями? Это не автоматический тест.'))onComplete();}}><CheckCircle2 size={15}/>{complete ? 'Подтвердить повторение' : 'Я сверил решение'}</button>}
     </div>
     {revealed && <pre className="mono learning-state-enter" style={codeStyle}>{item.answer}</pre>}
-    {complete && <p role="status" style={{ color: 'var(--success)', marginBottom: 0 }}>Сценарий отмечен как самостоятельно проверенный{deployed ? ' на локальной среде' : ''}. Автоматический запуск не выполнялся.</p>}
+    {complete && <p role="status" style={{ color: 'var(--success)', marginBottom: 0 }}>В вашем учебном прогрессе сценарий отмечен как самостоятельно проверенный{deployed ? ' на локальной среде' : ''}. Автоматический запуск не выполнялся.</p>}
   </section>;
 }

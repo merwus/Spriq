@@ -3,11 +3,43 @@
  */
 
 import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
+import { validateProjectBackupValue } from './projectBackupValidation.ts';
 const PREFIX = 'spriq_';
 const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
 const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:'];
+const LEGACY_PROGRAMMING_KEYS = new Set([
+  'spriq_saved_project_files_v1', 'spriq_custom_pet_projects_v1', 'spriq_selected_pet_project_v1',
+  'spriq_code_nav_v1', 'spriq_lang_addons_v1', 'spriq_code_srs_v1', 'spriq_last_compile_v2',
+]);
+const PROGRAMMING_MAP_PREFIXES = [
+  'spriq_saved_project_files_v2:', 'spriq_custom_pet_projects_v2:', 'spriq_selected_pet_project_v2:',
+  'spriq_code_nav_v2:', 'spriq_lang_addons_v2:', 'spriq_code_srs_v2:',
+];
+const PROGRAMMING_DRAFT_PREFIXES = ['spriq_code_draft_v2:', 'spriq_code_mode_v2:'];
+const PROJECT_BUILD_PREFIX = 'spriq_last_compile_v3:';
+const isDerivedBuild = (key: string) => key === 'spriq_last_compile_v2' || key.startsWith(PROJECT_BUILD_PREFIX);
+function programmingScope(key: string, id?: number): boolean | null {
+  const scope = id === undefined ? 'guest' : 'account:' + id;
+  const encoded = encodeURIComponent(scope);
+  if (LEGACY_PROGRAMMING_KEYS.has(key)) return id === undefined;
+  const mapPrefix = PROGRAMMING_MAP_PREFIXES.find(prefix => key.startsWith(prefix));
+  if (mapPrefix) return key === mapPrefix + encoded;
+  const draftPrefix = PROGRAMMING_DRAFT_PREFIXES.find(prefix => key.startsWith(prefix));
+  if (draftPrefix) {
+    const expected = draftPrefix + encoded + ':';
+    return key.startsWith(expected) && key.length > expected.length && key.length <= 640;
+  }
+  if (key.startsWith(PROJECT_BUILD_PREFIX)) {
+    try {
+      const parts: unknown = JSON.parse(key.slice(PROJECT_BUILD_PREFIX.length));
+      return Array.isArray(parts) && parts.length === 3 && parts.every(p => typeof p === 'string') && parts[0] === scope;
+    } catch { return false; }
+  }
+  return null;
+}
 function inScope(key: string, id?: number) {
   if (!key.startsWith(PREFIX)) return false;
+  const codeScope = programmingScope(key, id); if (codeScope !== null) return codeScope;
   if (key.startsWith(ACCOUNT_CACHE_PREFIX)) return id !== undefined && key === accountCacheKey(id);
   if (key.startsWith(COURSE_DRAFT_PREFIX)) return key.startsWith(`${COURSE_DRAFT_PREFIX}${id === undefined ? 'guest' : id}_`);
   const learnerPrefix = LEARNER_PREFIXES.find(prefix => key.startsWith(prefix));
@@ -29,7 +61,7 @@ export function buildFullBackup(id?: number): SpriqBackupPayload {
   const entries: Record<string, string> = {};
   for (let i = 0; i < window.localStorage.length; i++) {
     const k = window.localStorage.key(i);
-    if (k && inScope(k, id)) {
+    if (k && inScope(k, id) && !isDerivedBuild(k)) {
       const val = window.localStorage.getItem(k);
       if (val !== null) entries[k] = val;
     }
@@ -62,7 +94,7 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
   }
   const changes: Array<[string, string, string | null]> = [];
   for (const [k, v] of Object.entries(parsed.entries)) {
-    if (!inScope(k, id)) continue;
+    if (!inScope(k, id) || isDerivedBuild(k)) continue;
     if (typeof v !== 'string') throw new Error('В копии есть некорректная запись.');
     let next = v;
     if (k.startsWith(ACCOUNT_CACHE_PREFIX)) {
@@ -81,6 +113,28 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
     } else if (k.startsWith(LEARNER_PREFIXES[1])) {
       const draft = JSON.parse(v);
       if (!draft || typeof draft.revision !== 'string' || !draft.answers || typeof draft.answers !== 'object' || Array.isArray(draft.answers) || v.length > 200000) throw new Error('В копии повреждён черновик теста.');
+    }
+    // New programming sources and drafts have explicit account ownership.
+    // Derived build caches (including the old executable preview) are never restored.
+    if (PROGRAMMING_MAP_PREFIXES.some(prefix => k.startsWith(prefix))) {
+      if (v.length > 5_000_000) throw new Error('Слишком большой раздел проекта в резервной копии.');
+      const value: unknown = JSON.parse(v);
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Некорректное хранилище проекта в резервной копии.');
+      const prefix = PROGRAMMING_MAP_PREFIXES.find(p=>k.startsWith(p))!;
+      if (PROGRAMMING_MAP_PREFIXES.slice(0,3).includes(prefix) && !validateProjectBackupValue(prefix.slice(0,-1),value)) {
+        throw new Error('Некорректная структура файлов или целей проекта. Старые данные не заменены.');
+      }
+    } else if (k.startsWith(PROGRAMMING_DRAFT_PREFIXES[0])) {
+      if (v.length > 3_100_000) throw new Error('Слишком большой черновик кода в резервной копии.');
+      const draft = JSON.parse(v);
+      if (!draft || typeof draft.code !== 'string' || draft.code.length > 500000 ||
+          !Number.isInteger(draft.hintStep) || draft.hintStep < 0 || draft.hintStep > 10000 ||
+          !(draft.hintTotal === null || (Number.isInteger(draft.hintTotal) && draft.hintTotal >= draft.hintStep && draft.hintTotal <= 10000)) ||
+          typeof draft.hintNote !== 'string' || draft.hintNote.length > 10000 || typeof draft.revealedSolution !== 'boolean') {
+        throw new Error('Некорректный черновик кода в резервной копии.');
+      }
+    } else if (k.startsWith(PROGRAMMING_DRAFT_PREFIXES[1])) {
+      if (!['build','debug','refactor','blank'].includes(v)) throw new Error('Некорректный режим практики.');
     }
     changes.push([k, next, window.localStorage.getItem(k)]);
   }

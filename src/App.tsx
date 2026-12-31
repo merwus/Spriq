@@ -34,6 +34,7 @@ import {
   type LearningSectionId,
 } from './services/resumeTracker';
 import { ProgressSession, type SyncStatus } from './services/progressSync';
+import { codeNavigationKey } from './services/codeDraftStore';
 import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
@@ -346,7 +347,7 @@ export function App() {
           else if (target.csLessonId.startsWith('cs_sd_')) navPayload.hubTab = 'system_design';
           else if (target.csLessonId.startsWith('cs_eng_')) navPayload.hubTab = 'engineering';
         }
-        window.localStorage.setItem('spriq_code_nav_v1', JSON.stringify(navPayload));
+        window.localStorage.setItem(codeNavigationKey(authUser?'account:'+authUser.id:'guest'), JSON.stringify(navPayload));
       } catch {
         // ignore
       }
@@ -456,6 +457,7 @@ export function App() {
   }
 
   function handleCodeSolve(taskId: string) {
+    const alreadySolved=(taskId.startsWith('cs_')?data.csSolvedIds:taskId.startsWith('cc_')||taskId.startsWith('step_')?data.customStepSolvedIds:data.codeSolvedIds).includes(taskId);
     setData((prev) => {
       if (taskId.startsWith('cs_')) {
         if (prev.csSolvedIds.includes(taskId)) return prev;
@@ -471,7 +473,7 @@ export function App() {
       if (prev.codeSolvedIds.includes(taskId)) return prev;
       return bumpActivity({ ...prev, codeSolvedIds: [...prev.codeSolvedIds, taskId] }, 'lang');
     });
-    showToast('Прогресс засчитан');
+    showToast(alreadySolved?'Повторение засчитано':'Прогресс засчитан');
   }
 
   function handleCustomCourseStepSolve(stepId: string) {
@@ -698,6 +700,7 @@ export function App() {
                 ogeSolved={data.ogeSolved}
                 ogeCorrect={data.ogeCorrect}
                 codeSolvedIds={data.codeSolvedIds}
+                learnerScope={authUser?'account:'+authUser.id:'guest'}
                 csSolvedIds={data.csSolvedIds}
                 onEgeAnswer={handleEgeAnswer}
                 onOgeAnswer={handleOgeAnswer}

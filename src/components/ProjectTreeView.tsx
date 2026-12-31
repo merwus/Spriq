@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   FileCode2,
@@ -10,6 +10,9 @@ import {
 import { buildProjectTree, type ProjectTreeNode } from '../data/petProjectTrees';
 import type { LangAddon } from '../data/langAddonsCatalog';
 import type { ProgLanguage } from '../data/programmingCurriculum';
+import { getLanguageFiles, isWorkspaceFile, PROJECT_FILES_CHANGED_EVENT, type ProjectScope } from '../services/projectFilesStore';
+import { normalizeProjectScope } from '../services/projectStorageScope';
+import type { CustomPetPreset } from '../services/customPetProjectsStore';
 
 interface ProjectTreeViewProps {
   language: ProgLanguage;
@@ -17,6 +20,8 @@ interface ProjectTreeViewProps {
   addonByTopicId?: Record<string, LangAddon>;
   onSelectTopic?: (topicId: string) => void;
   selectedTopicId?: string;
+  scope?: ProjectScope;
+  customPreset?: CustomPetPreset | null;
 }
 
 function FileIcon({
@@ -38,11 +43,25 @@ export function ProjectTreeView({
   addonByTopicId,
   onSelectTopic,
   selectedTopicId,
+  scope,
+  customPreset,
 }: ProjectTreeViewProps) {
+  const resolved = normalizeProjectScope(language.id, scope);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRevision(value => value + 1);
+    window.addEventListener(PROJECT_FILES_CHANGED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => { window.removeEventListener(PROJECT_FILES_CHANGED_EVENT, refresh); window.removeEventListener('storage', refresh); };
+  }, []);
   const tree = useMemo(
-    () => buildProjectTree(language.id, language.topics, language.petProject.title),
-    [language.id, language.topics, language.petProject.title],
+    () => buildProjectTree(language.id, language.topics, language.petProject.title, resolved.projectId),
+    [language.id, language.topics, language.petProject.title, resolved.projectId],
   );
+  const files = useMemo(() => getLanguageFiles(language.id, { learnerScope: resolved.learnerScope, projectId: resolved.projectId }), [language.id, resolved.learnerScope, resolved.projectId, revision, solvedIds]);
+  const knownIds = new Set(language.topics.map(topic => topic.id));
+  const retained = Object.values(files).filter(file => !knownIds.has(file.topicId) && !isWorkspaceFile(file));
+  const workspace = Object.values(files).filter(isWorkspaceFile).sort((a,b)=>a.workspacePath.localeCompare(b.workspacePath,'en'));
 
   function renderNode(node: ProjectTreeNode, depth: number) {
     if (node.kind === 'folder') {
@@ -71,7 +90,8 @@ export function ProjectTreeView({
 
     const topic =
       node.topicIndex !== undefined ? language.topics[node.topicIndex] : undefined;
-    const isSolved = topic ? solvedIds.includes(topic.id) : false;
+    const isSolved = topic ? Boolean(files[topic.id]) : false;
+    const skillCompleted = topic ? solvedIds.includes(topic.id) : false;
     const addon = topic && addonByTopicId ? addonByTopicId[topic.id] : undefined;
 
     return (
@@ -83,7 +103,7 @@ export function ProjectTreeView({
         onKeyDown={(e) => {
           if ((e.key === 'Enter' || e.key === ' ') && topic && onSelectTopic) {e.preventDefault();onSelectTopic(topic.id);}
         }}
-        className="mono project-file-row" aria-current={topic && topic.id===selectedTopicId ? 'true' : undefined} aria-label={topic?`${node.name}, этап ${(node.topicIndex ?? 0) + 1}${isSolved?', готово':''}`:undefined} title={node.path}
+        className="mono project-file-row" aria-current={topic && topic.id===selectedTopicId ? 'true' : undefined} aria-label={topic?`${node.name}, этап ${(node.topicIndex ?? 0) + 1}${isSolved?', файл сохранён':skillCompleted?', тема изучена, файл не сохранён':''}`:undefined} title={node.path}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -133,7 +153,7 @@ export function ProjectTreeView({
           )}
           {topic && (
             <span style={{ color: isSolved ? 'var(--success)' : 'var(--text-muted)' }}>
-              этап {(node.topicIndex ?? 0) + 1}
+              этап {(node.topicIndex ?? 0) + 1}{isSolved ? ' · файл' : skillCompleted ? ' · изучено' : ''}
             </span>
           )}
           {isSolved && <CheckCircle2 size={13} color="var(--success)" />}
@@ -160,7 +180,11 @@ export function ProjectTreeView({
         overflowY: 'auto',
       }}
     >
+      <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 4px 8px' }}>План структуры. Галочка означает сохранённый файл именно этой цели; изучённая тема сама по себе файл не создаёт.</p>
       {tree.map((node) => renderNode(node, 0))}
+      {workspace.length > 0 && <div style={{ padding: 8 }}><strong style={{ fontSize: 12 }}>Собственные файлы ({workspace.length})</strong>{workspace.map(file => <div key={file.topicId} className="mono" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>workspace/{file.workspacePath} · сохранён</div>)}</div>}
+      {retained.length > 0 && <div style={{ padding: 8 }}><strong style={{ fontSize: 12 }}>Сохранённые этапы отключённых дополнений ({retained.length})</strong>{retained.map(file => <div key={file.topicId} className="mono" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>{file.topicId} · сохранён</div>)}</div>}
+      {customPreset?.id === resolved.projectId && customPreset.spec.fileBlueprints.length > 0 && <div style={{ padding: 8 }}><strong style={{ fontSize: 12 }}>Каркас цели (TODO)</strong>{customPreset.spec.fileBlueprints.map(bp => <div className="mono" key={bp.path} style={{ fontSize: 11, overflowWrap: 'anywhere' }}>scaffold/{bp.path}</div>)}</div>}
     </div>
   );
 }

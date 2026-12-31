@@ -32,8 +32,19 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,wasm,woff2}'],
+        // The real TypeScript compiler is large and only needed for TS execution.
+        // Do not download it with the app shell; cache its hashed URL on first use.
+        globIgnores: ['**/tsCompiler.worker-*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/tsCompiler\.worker-[^/]+\.js$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'spriq-ts-compiler-v1',
+              expiration: { maxEntries: 3, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
           {
             urlPattern: /\/data\/vocab\/.*\.json$/i,
             handler: 'StaleWhileRevalidate',

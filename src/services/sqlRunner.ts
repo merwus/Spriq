@@ -1,4 +1,6 @@
-import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
+import common from './browserWorkerCommon.js?raw';
+import sqlWorker from './sqlSandboxWorker.js?raw';
+import { MAX_SOURCE_CHARS, runIsolatedWorker } from './browserSandbox';
 
 export interface SqlRunResult {
   ok: boolean;
@@ -8,17 +10,9 @@ export interface SqlRunResult {
   matchesExpected?: boolean;
   expectedColumns?: string[];
   expectedRows?: Array<Array<string | number | null>>;
-}
-
-let sqlPromise: Promise<SqlJsStatic> | null = null;
-
-function getSqlEngine(): Promise<SqlJsStatic> {
-  if (!sqlPromise) {
-    sqlPromise = initSqlJs({
-      locateFile: () => '/sql-wasm.wasm',
-    });
-  }
-  return sqlPromise;
+  referenceError?: string;
+  verificationNote?: string;
+  verification?: 'executed' | 'unavailable';
 }
 
 const SEED_SQL = `
@@ -28,80 +22,55 @@ CREATE TABLE attempts (
   module TEXT NOT NULL,
   score INTEGER NOT NULL
 );
-
 INSERT INTO attempts (id, user_id, module, score) VALUES
-  (1, 101, 'math', 85),
-  (2, 101, 'sql', 92),
-  (3, 101, 'ege', 74),
-  (4, 101, 'math', 90),
-  (5, 102, 'sql', 60),
-  (6, 102, 'math', 82),
-  (7, 102, 'ege', 68),
-  (8, 103, 'sql', 95),
-  (9, 103, 'math', 88),
-  (10, 103, 'ege', 91),
-  (11, 103, 'sql', 79);
+  (1, 101, 'math', 85), (2, 101, 'sql', 92), (3, 101, 'ege', 74),
+  (4, 101, 'math', 90), (5, 102, 'sql', 60), (6, 102, 'math', 82),
+  (7, 102, 'ege', 68), (8, 103, 'sql', 95), (9, 103, 'math', 88),
+  (10, 103, 'ege', 91), (11, 103, 'sql', 79);
 `;
 
-function normalizeResult(res: ReturnType<Database['exec']>) {
-  if (!res.length) return { columns: [] as string[], rows: [] as Array<Array<string | number | null>> };
-  const last = res[res.length - 1];
-  const rows = last.values.map((r) =>
-    r.map((val) => {
-      if (val === null || val === undefined) return null;
-      if (typeof val === 'number' || typeof val === 'string') return val;
-      return String(val);
-    }),
-  );
-  return { columns: last.columns, rows };
-}
-
-function sameRows(
-  a: Array<Array<string | number | null>>,
-  b: Array<Array<string | number | null>>,
-): boolean {
-  if (a.length !== b.length) return false;
-  const sortKey = (row: Array<string | number | null>) => JSON.stringify(row);
-  const sa = [...a].map(sortKey).sort();
-  const sb = [...b].map(sortKey).sort();
-  return sa.every((val, idx) => val === sb[idx]);
-}
-
-export async function runSqlTask(userSql: string, expectedSql?: string, ordered = false): Promise<SqlRunResult> {
-  const SQL = await getSqlEngine();
-  const db = new SQL.Database();
-  try {
-    db.run(SEED_SQL);
-
-    const userRes = normalizeResult(db.exec(userSql));
-    if (expectedSql === undefined) return { ok: true, ...userRes };
-    // Execute the reference against its own fixture, never against a database modified by the learner.
-    const reference = new SQL.Database();
-    let expected: ReturnType<typeof normalizeResult>;
-    try {
-      reference.run(SEED_SQL);
-      expected = normalizeResult(reference.exec(expectedSql));
-    } finally { reference.close(); }
-    const matchesExpected = userRes.columns.length === expected.columns.length
-      && (ordered ? JSON.stringify(userRes.rows) === JSON.stringify(expected.rows) : sameRows(userRes.rows, expected.rows));
-
-    return {
-      ok: true,
-      columns: userRes.columns,
-      rows: userRes.rows,
-      matchesExpected,
-      expectedColumns: expected.columns,
-      expectedRows: expected.rows,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Ошибка выполнения SQL',
-      columns: [],
-      rows: [],
-      matchesExpected: false,
-    };
-  } finally {
-    db.close();
+let enginePromise: Promise<{ engineSource: string; wasm: ArrayBuffer }> | null = null;
+function getAssets() {
+  if (!enginePromise) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    enginePromise = Promise.all([
+      import('sql.js/dist/sql-wasm.js?raw'),
+      fetch('/sql-wasm.wasm', { credentials: 'omit', signal: controller.signal }).then(res => {
+        if (!res.ok) throw Error('SQLite WASM недоступен.');
+        return res.arrayBuffer();
+      }),
+    ]).then(([engine, wasm]) => ({ engineSource: engine.default, wasm }))
+      .catch(error => { enginePromise = null; throw error; })
+      .finally(() => clearTimeout(timer));
   }
+  return enginePromise;
+}
+
+export async function runSqlTask(
+  userSql: string, expectedSql?: string, ordered = false,
+  opts?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<SqlRunResult> {
+  const fail = (error:string, verification:'executed'|'unavailable'): SqlRunResult => ({
+    ok:false, error, columns:[], rows:[], verification,
+    matchesExpected: verification === 'executed' ? false : undefined,
+  });
+  if (userSql.length > MAX_SOURCE_CHARS || (expectedSql?.length ?? 0) > MAX_SOURCE_CHARS) return fail('Превышен лимит исходного текста SQL.', 'executed');
+  if (opts?.signal?.aborted) return fail('Запуск отменён.', 'unavailable');
+  let assets;
+  try {
+    assets = await new Promise<Awaited<ReturnType<typeof getAssets>>>((resolve, reject) => {
+      const stop = () => reject(Error('Запуск отменён.'));
+      opts?.signal?.addEventListener('abort', stop, { once:true });
+      getAssets().then(resolve, reject).finally(() => opts?.signal?.removeEventListener('abort', stop));
+      if (opts?.signal?.aborted) stop();
+    });
+  } catch { return fail(opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда SQLite WASM недоступна.', 'unavailable'); }
+  const isolated = await runIsolatedWorker<SqlRunResult>(
+    '(()=>{\n' + common + '\n' + sqlWorker + '\n})();',
+    { ...assets, seed:SEED_SQL, userSql, expectedSql, ordered },
+    { timeoutMs:opts?.timeoutMs ?? 3000, startupTimeoutMs:15_000, signal:opts?.signal },
+  );
+  if (!isolated.result) return fail(isolated.error || 'Среда SQLite WASM недоступна.', isolated.ready ? 'executed' : 'unavailable');
+  return { ...isolated.result, verification:'executed' };
 }

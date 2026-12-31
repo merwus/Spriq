@@ -34,31 +34,28 @@ function injectRealisticBug(langId: ProgLangId, solution: string): { broken: str
   }
 
   if (langId === 'sql') {
-    if (/\bWHERE\b/i.test(solution)) {
-      return {
-        broken: solution.replace(/>=/, '>').replace(/=/, '!='),
-        hint: 'В условии фильтрации перепутан оператор сравнения — сравните выборку с требованием.',
-      };
-    }
-    return {
-      broken: solution.replace(/\bDESC\b/i, 'ASC'),
-      hint: 'Проверьте направление сортировки или условие группировки.',
-    };
+    const changedOrder = /\bDESC\b/i.test(solution) ? solution.replace(/\bDESC\b/i, 'ASC')
+      : /\bASC\b/i.test(solution) ? solution.replace(/\bASC\b/i, 'DESC') : solution;
+    if (changedOrder !== solution) return {broken:changedOrder,hint:'Проверьте направление сортировки.'};
+    const operations: Record<string,string> = {'>=':'>','<=':'<','!=':'=','<>':'=','=':'!='};
+    const changedFilter=solution.replace(/(?:>=|<=|!=|<>|=(?!=))/,op=>operations[op]??op);
+    if (/\bWHERE\b/i.test(solution)&&changedFilter!==solution) return {broken:changedFilter,hint:'В условии фильтрации изменён оператор сравнения.'};
+    return {broken:solution.trimEnd()+'\n;\nSELECT FROM;',hint:'Один из запросов содержит синтаксическую ошибку. Используйте сообщение SQLite для её локализации.'};
   }
 
-  if (/\b>=\b/.test(solution)) {
+  if (/>=/.test(solution)) {
     return {
       broken: solution.replace('>=', '>'),
       hint: 'Классическая ошибка на границе (off-by-one): проверьте строгое и нестрогое сравнение.',
     };
   }
-  if (/\b<=\b/.test(solution)) {
+  if (/<=/.test(solution)) {
     return {
       broken: solution.replace('<=', '<'),
       hint: 'Проверьте граничное условие: включается ли само пороговое значение?',
     };
   }
-  if (/\b==\b/.test(solution)) {
+  if (/==/.test(solution)) {
     return {
       broken: solution.replace('==', '!='),
       hint: 'Инвертировано условие равенства — проследите ветвление на простом примере.',
@@ -66,16 +63,11 @@ function injectRealisticBug(langId: ProgLangId, solution: string): { broken: str
   }
 
   const cmt = langId === 'python' ? '#' : '//';
-  if (lines.length >= 2) {
-    return {
-      broken: `${cmt} TODO: найден сбой — исправьте логику в модуле\n${lines.slice(0, -1).join('\n')}`,
-      hint: 'Последняя ключевая строка (вывод или возврат результата) потеряна — восстановите завершающий шаг.',
-    };
-  }
-
+  // Do not pose a fake debugging challenge by giving an unchanged solution.
+  // If there's no safe deterministic logic mutation, make the syntax defect explicit.
   return {
-    broken: `${cmt} Проверьте синтаксис и ожидаемый результат\n${solution}`,
-    hint: 'Внимательно сверьте имена и граничные значения с условием.',
+    broken: `${solution.trimEnd()}\n${cmt} TODO: найдите лишний синтаксический фрагмент\n?`,
+    hint: 'Проверьте последнюю строку по диагностике синтаксиса и удалите лишний фрагмент.',
   };
 }
 
@@ -107,7 +99,7 @@ export function buildPracticeModeVariant(
       title: 'Отладка (починить ошибку)',
       subtitle: 'Найдите и исправьте дефект в рабочем модуле',
       starterCode: broken,
-      prompt: `Коллега сдал модуль для темы «${topic.title}» в проекте «${projectTitle}», но на приёмке обнаружился баг. Найдите ошибку, исправьте её и проверьте запуск.`,
+      prompt: `Коллега сдал модуль для темы «${topic.title}» в проекте «${projectTitle}», но на приёмке обнаружился дефект. Найдите ошибку, исправьте её и проверьте запуск.\n\nИсходное условие: ${topic.taskPrompt}`,
       bugHint: hint,
       acceptanceChecklist: [
         'Локализована первопричина ошибки',
@@ -124,7 +116,7 @@ export function buildPracticeModeVariant(
       title: 'Рефакторинг и Code Review',
       subtitle: 'Улучшите читаемость и устойчивость кода',
       starterCode: `${cmt} Код проходит базовый сценарий, но требует рефакторинга:\n${cmt} 1) дайте говорящие имена; 2) выделите чистую логику; 3) учтите краевые случаи.\n${topic.solutionCode}`,
-      prompt: `Вы проводите code review модуля «${topic.title}». Сохраните корректное поведение, но сделайте код чище: добавьте обработку граничных условий, понятные контракты/типы и короткий комментарий, объясняющий «почему», а не «что».`,
+      prompt: `Вы проводите code review модуля «${topic.title}». Сохраните корректное поведение, но сделайте код чище: добавьте обработку граничных условий, понятные контракты/типы и короткий комментарий, объясняющий «почему», а не «что».\n\nИсходное условие: ${topic.taskPrompt}`,
       acceptanceChecklist: [
         'Поведение кода полностью сохранено',
         'Устранены дублирования и неясные имена',
@@ -138,9 +130,9 @@ export function buildPracticeModeVariant(
   return {
     mode: 'blank',
     title: 'Чистый лист (самостоятельность)',
-    subtitle: 'Без шаблона кода и подсказок — как в реальной работе',
+    subtitle: 'Начните без шаблона, подсказки при необходимости доступны отдельно',
     starterCode: `${cmt} Реализуйте модуль «${topic.title}» с нуля.\n`,
-    prompt: `Свободная реализация без шаблона: решите задачу «${topic.title}» для проекта «${projectTitle}» полностью самостоятельно.\n\nТребуемый результат: ${topic.expectedSummary}`,
+    prompt: `Свободная реализация без шаблона: решите задачу «${topic.title}» для проекта «${projectTitle}» полностью самостоятельно.\n\nУсловие: ${topic.taskPrompt}\n\nТребуемый результат: ${topic.expectedSummary}`,
     acceptanceChecklist: [
       'Решение написано с нуля без раскрытия эталона',
       'Код корректно работает на обычных и крайних входах',

@@ -1,3 +1,5 @@
+import { safeProjectPath, reserveProjectPath } from './projectPaths.ts';
+
 /**
  * Генератор ZIP-архива (без внешних зависимостей, метод STORE)
  * для выгрузки готового пет-проекта и автосгенерированного README.md.
@@ -34,15 +36,21 @@ export interface ZipEntry {
 }
 
 export function buildZipBlob(entries: ZipEntry[]): Blob {
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > 10_000) throw new Error('В архиве должен быть хотя бы один файл и не более 10 000 файлов.');
   const enc = new TextEncoder();
+  const names = new Set<string>();
+  const MAX_ZIP_SIZE = 64 * 1024 * 1024;
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
   let offset = 0;
 
   for (const entry of entries) {
-    const cleanPath = entry.path.replace(/\\/g, '/').replace(/^\/+/, '');
+    const cleanPath = reserveProjectPath(entry.path, names);
+    if (typeof entry.content !== 'string') throw new Error(`Недопустимое содержимое файла: ${cleanPath}`);
+    if (entry.content.length > MAX_ZIP_SIZE) throw new Error('Архив слишком большой (максимум 64 МБ).');
     const nameBytes = enc.encode(cleanPath);
     const dataBytes = enc.encode(entry.content);
+    if (offset + dataBytes.length + nameBytes.length * 2 + 76 > MAX_ZIP_SIZE) throw new Error('Архив слишком большой (максимум 64 МБ).');
     const crc = crc32(dataBytes);
 
     const local = new Uint8Array(30 + nameBytes.length);
@@ -52,7 +60,7 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
     u16(lv, 6, 0x0800); // UTF-8
     u16(lv, 8, 0); // STORE
     u16(lv, 10, 0);
-    u16(lv, 12, 0);
+    u16(lv, 12, 0x21); // 1980-01-01 (valid DOS date)
     u32(lv, 14, crc);
     u32(lv, 18, dataBytes.length);
     u32(lv, 22, dataBytes.length);
@@ -70,7 +78,7 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
     u16(cv, 8, 0x0800); // UTF-8
     u16(cv, 10, 0);
     u16(cv, 12, 0);
-    u16(cv, 14, 0);
+    u16(cv, 14, 0x21);
     u32(cv, 16, crc);
     u32(cv, 20, dataBytes.length);
     u32(cv, 24, dataBytes.length);
@@ -90,6 +98,7 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
   let centralSize = 0;
   for (const c of centralParts) centralSize += c.length;
 
+  if (offset + centralSize + 22 > MAX_ZIP_SIZE) throw new Error('Архив слишком большой (максимум 64 МБ).');
   const end = new Uint8Array(22);
   const ev = new DataView(end.buffer);
   u32(ev, 0, 0x06054b50);
@@ -105,13 +114,16 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
 }
 
 export function triggerDownloadZip(filename: string, entries: ZipEntry[]): void {
+  const name = safeProjectPath(filename.toLowerCase().endsWith('.zip') ? filename : `${filename}.zip`);
+  if (name.includes('/')) throw new Error('Недопустимое имя файла архива.');
   const blob = buildZipBlob(entries);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename.endsWith('.zip') ? filename : `${filename}.zip`;
+  a.download = name;
   document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try { a.click(); } finally {
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }

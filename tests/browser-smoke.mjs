@@ -57,9 +57,9 @@ try {
   // Open saved real curriculum routes on the public Learning entry point.
   const seed = id => {
     localStorage.setItem('spriq_learning_section_v1','code');
-    localStorage.setItem('spriq_selected_pet_project_v1',JSON.stringify({python:'py_celery_hub'}));
-    localStorage.setItem('spriq_lang_addons_v1',JSON.stringify({python:['py_celery']}));
-    localStorage.setItem('spriq_code_nav_v1',JSON.stringify({hubTab:'languages',langId:'python',langSubTab:'learn',selectedTopicId:id,topicTab:'theory',viewingPetProject:false}));
+    localStorage.setItem('spriq_selected_pet_project_v2:account%3A7',JSON.stringify({python:'py_celery_hub'}));
+    localStorage.setItem('spriq_lang_addons_v2:account%3A7',JSON.stringify({python:['py_celery']}));
+    localStorage.setItem('spriq_code_nav_v2:account%3A7',JSON.stringify({hubTab:'languages',langId:'python',langSubTab:'learn',selectedTopicId:id,topicTab:'theory',viewingPetProject:false}));
     app.src='/?fixture='+id+'#/learning';
   };
   seed('py_vars');

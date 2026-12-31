@@ -22,6 +22,7 @@ interface LearningPageProps {
   ogeSolved: number;
   ogeCorrect: number;
   codeSolvedIds: string[];
+  learnerScope?: string;
   csSolvedIds: string[];
   onEgeAnswer: (correct: boolean) => void;
   onOgeAnswer: (correct: boolean) => void;
@@ -47,6 +48,7 @@ export function LearningPage({
   ogeSolved,
   ogeCorrect,
   codeSolvedIds,
+  learnerScope = 'guest',
   csSolvedIds,
   onEgeAnswer,
   onOgeAnswer,
@@ -165,7 +167,7 @@ export function LearningPage({
         )}
 
         {section === 'code' && (
-          <CodePage solvedIds={allSolvedCode} onSolve={onCodeSolve} />
+          <CodePage key={learnerScope} solvedIds={allSolvedCode} onSolve={onCodeSolve} learnerScope={learnerScope} />
         )}
 
         {section === 'languages' && (

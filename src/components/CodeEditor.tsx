@@ -1,15 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { color as oneDarkColors, oneDarkHighlightStyle, oneDarkTheme } from '@codemirror/theme-one-dark';
 const accessibleDarkHighlight = HighlightStyle.define(oneDarkHighlightStyle.specs.map(spec=>spec.color===oneDarkColors.stone?{...spec,color:'#a2b3bf'}:spec));
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 
+const externalDocumentUpdate=Annotation.define<boolean>();
 interface CodeEditorProps {
   value: string;
   lang: string;
   minHeight?: number;
+  documentKey?: string;
   onChange: (next: string) => void;
   onRun?: () => void;
 }
@@ -51,12 +53,16 @@ export function CodeEditor({
   value,
   lang,
   minHeight = 220,
+  documentKey = 'default',
   onChange,
   onRun,
 }: CodeEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const langCompartmentRef = useRef(new Compartment());
+  const grammarRef=useRef<Extension>([]);
+  const makeStateRef=useRef<((doc:string)=>EditorState)|null>(null);
+  const documentKeyRef=useRef(documentKey);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
   const valueRef = useRef(value);
@@ -75,15 +81,15 @@ export function CodeEditor({
       },
     ]);
 
-    const state = EditorState.create({
-      doc: valueRef.current,
+    const makeState=(doc:string)=>EditorState.create({
+      doc,
       extensions: [
         lineNumbers(),
         EditorView.contentAttributes.of({ 'aria-label': 'Редактор кода', 'aria-multiline': 'true', 'aria-description': 'Esc, затем Tab для перехода к следующим элементам.' }),
         history(),
         bracketMatching(),
         indentOnInput(),
-        langCompartmentRef.current.of([]),
+        langCompartmentRef.current.of(grammarRef.current),
         oneDarkTheme,
         syntaxHighlighting(accessibleDarkHighlight),
         runShortcut,
@@ -108,21 +114,35 @@ export function CodeEditor({
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (update.docChanged && !update.transactions.some(tr=>tr.annotation(externalDocumentUpdate))) {
             onChangeRef.current(update.state.doc.toString());
           }
         }),
       ],
     });
 
-    const view = new EditorView({ state, parent: hostRef.current });
+    makeStateRef.current=makeState;
+    const view = new EditorView({ state:makeState(valueRef.current), parent: hostRef.current });
     viewRef.current = view;
 
     return () => {
       view.destroy();
       viewRef.current = null;
+      makeStateRef.current=null;
     };
   }, [minHeight]);
+
+  // Different practice documents retain their own persisted text. Reset the
+  // undo history on a document switch, without replacing the editor shell.
+  useLayoutEffect(()=>{
+    if(documentKeyRef.current===documentKey)return;
+    documentKeyRef.current=documentKey;
+    const view=viewRef.current, makeState=makeStateRef.current;
+    if(!view||!makeState)return;
+    const focused=view.hasFocus;
+    view.setState(makeState(value));
+    if(focused)view.focus();
+  },[documentKey,value]);
 
   // Ленивая подгрузка грамматики только для выбранного языка
   useEffect(() => {
@@ -130,11 +150,12 @@ export function CodeEditor({
     void loadLanguageExtension(lang).then((ext) => {
       const view = viewRef.current;
       if (active && view) {
+        grammarRef.current=ext;
         view.dispatch({
           effects: langCompartmentRef.current.reconfigure(ext),
         });
       }
-    });
+    }).catch(()=>{ /* The plain-text editor remains usable if grammar download fails. */ });
     return () => {
       active = false;
     };
@@ -147,6 +168,7 @@ export function CodeEditor({
     if (current !== value) {
       view.dispatch({
         changes: { from: 0, to: current.length, insert: value },
+        annotations: [externalDocumentUpdate.of(true), Transaction.addToHistory.of(false)],
       });
     }
   }, [value]);

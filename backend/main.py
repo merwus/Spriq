@@ -8,15 +8,10 @@ Backend API для платформы Spriq.
 
 from __future__ import annotations
 
-import ast
 import io
 import json
 import os
 import re
-import shutil
-import subprocess
-import sys
-import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,6 +70,7 @@ from courses_db import (
 from course_validation import CourseTooLarge, CourseValidationError, MAX_COURSE_BYTES, decode_course_payload
 from course_assets import router as course_assets_router
 from speech_routes import router as speech_router
+from code_runner_routes import router as code_runner_router
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
@@ -96,6 +92,7 @@ app = FastAPI(
 
 app.include_router(course_assets_router)
 app.include_router(speech_router)
+app.include_router(code_runner_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -122,31 +119,7 @@ async def add_security_headers(request: Request, call_next):
 
 FEEDBACK_FILE = Path(__file__).parent / "feedback.jsonl"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
-# Безопасность: выполнение произвольного кода на хосте по умолчанию ВЫКЛЮЧЕНО.
-# В браузере Python исполняется безопасно через Pyodide (WebAssembly).
-ALLOW_UNSAFE_LOCAL_EXEC = os.getenv("SPRIQ_ALLOW_UNSAFE_LOCAL_EXEC", "false").lower() in {
-    "1",
-    "true",
-    "yes",
-}
-
-
-def _safe_relative_project_path(raw_path: str) -> Path | None:
-    normalized = raw_path.replace("\\", "/").strip()
-    if (
-        not normalized
-        or normalized.startswith("/")
-        or "\x00" in normalized
-        or ":" in normalized.split("/")[0]
-    ):
-        return None
-    rel = Path(normalized)
-    if rel.is_absolute():
-        return None
-    parts = [p for p in rel.parts if p not in ("", ".")]
-    if not parts or any(p == ".." for p in parts):
-        return None
-    return Path(*parts)
+# Arbitrary host code execution has been removed. Native code uses the opt-in isolated runner.
 
 
 class DefenseRequest(BaseModel):
@@ -183,13 +156,6 @@ class CodeGenerateRequest(BaseModel):
     level: str = "Базовый"
 
 
-class CodeCheckRequest(BaseModel):
-    lang: str
-    userCode: str
-    solutionCode: str
-    expectedSummary: str = ""
-
-
 class CodeHintRequest(BaseModel):
     lang: str
     userCode: str
@@ -204,16 +170,6 @@ class PetProjectChatRequest(BaseModel):
     currentTitle: str = ""
     spec: dict = Field(default_factory=dict)
     history: list[dict] = Field(default_factory=list)
-
-
-class ProjectFileItem(BaseModel):
-    path: str
-    code: str
-
-
-class ProjectCompileRequest(BaseModel):
-    lang: str
-    files: list[ProjectFileItem]
 
 
 class RegisterRequest(BaseModel):
@@ -554,7 +510,7 @@ def health() -> dict:
     base = engine.status()
     return {
         **base,
-        "localExecEnabled": ALLOW_UNSAFE_LOCAL_EXEC,
+        "localExecEnabled": False,
         "aiMode": "transformers" if base.get("loaded") or base.get("transformersEnabled") else "local-rules",
     }
 
@@ -714,22 +670,6 @@ def code_hint(req: CodeHintRequest) -> dict:
     }
 
 
-@app.post("/api/code/check")
-def code_check(req: CodeCheckRequest) -> dict:
-    user_norm = "".join(req.userCode.split()).lower()
-    sol_norm = "".join(req.solutionCode.split()).lower()
-    passed = bool(user_norm) and (user_norm == sol_norm or sol_norm in user_norm)
-    return {
-        "passed": passed,
-        "engine": "transformers" if engine._gen_loaded else "local-checker",
-        "feedback": (
-            f"Отлично! Решение принято. {req.expectedSummary}".strip()
-            if passed
-            else "Код пока не совпадает с ожидаемым решением. Используйте кнопку «Подсказка», чтобы получить следующий шаг."
-        ),
-    }
-
-
 @app.post("/api/code/pet-chat")
 def code_pet_chat(req: PetProjectChatRequest) -> dict:
     """
@@ -757,175 +697,6 @@ def code_pet_chat(req: PetProjectChatRequest) -> dict:
             pass
     # Если веса модели ещё не загружены, клиент использует свой структурированный диалог
     return {"reply": "", "engine": "local-architect"}
-
-
-@app.post("/api/project/compile")
-def project_compile(req: ProjectCompileRequest, request: Request) -> dict:
-    """
-    Безопасно проверяет файлы проекта с сохранением вложенной структуры каталогов.
-    Произвольный запуск кода на хост-машине отключён по умолчанию (защита от RCE):
-    выполняется AST/синтаксическая проверка, а запуск Python происходит в браузере (Pyodide WASM).
-    """
-    require_current_user(request)
-    check_rate_limit(request, "project_compile", limit=15, window_seconds=60)
-    t0 = time.perf_counter()
-    if not req.files:
-        return {
-            "status": "error",
-            "engine": "backend",
-            "durationMs": 0,
-            "stdout": "",
-            "stderr": "Нет сохранённых файлов для проверки.",
-            "symbols": [],
-        }
-
-    if len(req.files) > 80:
-        raise HTTPException(status_code=413, detail="Слишком много файлов в одном запросе (макс. 80).")
-
-    symbols: list[str] = []
-    for f in req.files:
-        if len(f.code) > 200_000:
-            raise HTTPException(status_code=413, detail=f"Файл {f.path} превышает 200 КБ.")
-        for m in re.findall(
-            r"\b(?:def|class|func|fn|struct|interface|type|record)\s+([A-Za-z_][A-Za-z0-9_]*)",
-            f.code,
-        ):
-            if m not in symbols:
-                symbols.append(m)
-
-    stdout_parts: list[str] = []
-    stderr_parts: list[str] = []
-    status = "ok"
-    engine_label = f"static-check:{req.lang}"
-
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp).resolve()
-        written_paths: list[tuple[Path, Path]] = []
-        for f in req.files:
-            rel = _safe_relative_project_path(f.path)
-            if rel is None:
-                status = "error"
-                stderr_parts.append(f"[Security] Недопустимый путь файла: {f.path}")
-                continue
-            fp = (tmp_path / rel).resolve()
-            if not fp.is_relative_to(tmp_path):
-                status = "error"
-                stderr_parts.append(f"[Security] Выход за пределы каталога проекта: {f.path}")
-                continue
-            fp.parent.mkdir(parents=True, exist_ok=True)
-            fp.write_text(f.code, encoding="utf-8")
-            written_paths.append((rel, fp))
-
-        if req.lang == "python":
-            engine_label = "python-ast"
-            import_links: list[str] = []
-            for rel, fp in written_paths:
-                src = fp.read_text(encoding="utf-8")
-                try:
-                    tree = ast.parse(src, filename=rel.as_posix())
-                    imports = 0
-                    for node in ast.walk(tree):
-                        if isinstance(node, (ast.Import, ast.ImportFrom)):
-                            imports += 1
-                    stdout_parts.append(
-                        f"[OK] {rel.as_posix()}: AST корректен (импортов: {imports})"
-                    )
-                    if imports:
-                        import_links.append(f"{rel.as_posix()}: {imports} имп.")
-                except SyntaxError as exc:
-                    status = "error"
-                    stderr_parts.append(
-                        f"[SyntaxError] {rel.as_posix()}:{exc.lineno}: {exc.msg}"
-                    )
-
-            if status == "ok" and written_paths:
-                if ALLOW_UNSAFE_LOCAL_EXEC:
-                    engine_label = "python-runtime-opt-in"
-                    _, last_fp = written_paths[-1]
-                    minimal_env = {
-                        "PATH": os.environ.get("PATH", ""),
-                        "PYTHONDONTWRITEBYTECODE": "1",
-                        "PYTHONNOUSERSITE": "1",
-                    }
-                    try:
-                        proc = subprocess.run(
-                            [sys.executable, "-I", str(last_fp)],
-                            capture_output=True,
-                            text=True,
-                            timeout=4,
-                            cwd=str(tmp_path),
-                            env=minimal_env,
-                        )
-                        if proc.stdout.strip():
-                            stdout_parts.append(
-                                "\n--- Вывод программы ---\n" + proc.stdout.strip()
-                            )
-                        if proc.stderr.strip():
-                            stderr_parts.append(proc.stderr.strip())
-                            status = "warn" if proc.returncode == 0 else "error"
-                    except subprocess.TimeoutExpired:
-                        status = "warn"
-                        stderr_parts.append("Выполнение остановлено по таймауту (4 сек).")
-                else:
-                    stdout_parts.append(
-                        "\n[Безопасный режим] Серверный запуск кода отключён. "
-                        "Используйте встроенный запуск Python в браузере (Pyodide WebAssembly) "
-                        "во вкладке «Продукт»."
-                    )
-        else:
-            tool_map = {
-                "go": ("go", ["go", "vet"]),
-                "rust": ("rustc", ["rustc", "--edition=2021", "--error-format=short"]),
-                "cpp": ("g++", ["g++", "-std=c++17", "-fsyntax-only"]),
-                "java": ("javac", ["javac"]),
-                "typescript": ("tsc", ["tsc", "--noEmit"]),
-            }
-            tool_info = tool_map.get(req.lang)
-            if ALLOW_UNSAFE_LOCAL_EXEC and tool_info and shutil.which(tool_info[0]):
-                engine_label = f"compiler:{tool_info[0]}"
-                rel, target = written_paths[-1]
-                try:
-                    cmd = [*tool_info[1], str(target)]
-                    proc = subprocess.run(
-                        cmd,
-                        capture_output=True,
-                        text=True,
-                        timeout=6,
-                        cwd=str(tmp_path),
-                        env={"PATH": os.environ.get("PATH", "")},
-                    )
-                    if proc.returncode == 0:
-                        stdout_parts.append(
-                            f"[OK] {tool_info[0]} успешно проверил {rel.as_posix()}"
-                        )
-                    else:
-                        status = "error"
-                        stderr_parts.append((proc.stderr or proc.stdout).strip()[:1200])
-                except subprocess.TimeoutExpired:
-                    status = "warn"
-                    stderr_parts.append(f"Компилятор {tool_info[0]} превысил таймаут.")
-            else:
-                engine_label = "static-analyzer"
-                status = "warn"
-                stdout_parts.append(
-                    f"Структурная проверка файлов завершена (файлов: {len(written_paths)}, сохранена вложенность каталогов)."
-                )
-                for rel, _ in written_paths[:12]:
-                    stdout_parts.append(f"  • {rel.as_posix()}")
-                stderr_parts.append(
-                    "Серверный вызов внешнего компилятора отключён политикой безопасности "
-                    "(для TS/SQL используйте встроенный браузерный раннер)."
-                )
-
-    duration_ms = int((time.perf_counter() - t0) * 1000)
-    return {
-        "status": status,
-        "engine": engine_label,
-        "durationMs": duration_ms,
-        "stdout": "\n".join(stdout_parts),
-        "stderr": "\n".join(stderr_parts),
-        "symbols": symbols[:24],
-    }
 
 
 @app.get("/api/ege/tasks")

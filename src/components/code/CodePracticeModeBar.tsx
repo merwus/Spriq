@@ -6,6 +6,7 @@ interface CodePracticeModeBarProps {
   onChangeMode: (next: PracticeMode) => void;
   dueSrsCount: number;
   engineLabel?: string;
+  onReviewDue?: () => void;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; icon: typeof Code2 }> = [
@@ -20,6 +21,7 @@ export function CodePracticeModeBar({
   onChangeMode,
   dueSrsCount,
   engineLabel,
+  onReviewDue,
 }: CodePracticeModeBarProps) {
   return (
     <div
@@ -40,7 +42,7 @@ export function CodePracticeModeBar({
               key={m.id}
               type="button"
               className={`segmented-btn ${mode === m.id ? 'active' : ''}`}
-              aria-pressed={mode===m.id} onClick={() => onChangeMode(m.id)}
+              aria-pressed={mode===m.id} data-testid={`code-practice-mode-${m.id}`} onClick={() => onChangeMode(m.id)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Icon size={13} /> {m.label}
@@ -51,7 +53,7 @@ export function CodePracticeModeBar({
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         {dueSrsCount > 0 && (
-          <span className="badge badge-warning tabular">К повтору: {dueSrsCount}</span>
+          onReviewDue?<button type="button" className="btn btn-secondary btn-sm" onClick={onReviewDue}>К повтору: {dueSrsCount}</button>:<span className="badge badge-warning tabular">К повтору: {dueSrsCount}</span>
         )}
         {engineLabel && (
           <span className="badge mono" style={{ fontSize: 11 }}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LearningProgress } from '../components/LearningProgress';
 import {
   AlertCircle,
@@ -34,6 +34,7 @@ import { CodeDiagnosticModal } from '../components/code/CodeDiagnosticModal';
 import { CodeHubMenu } from '../components/code/CodeHubMenu';
 import { CodePracticeModeBar } from '../components/code/CodePracticeModeBar';
 import { ApplicationCasePanel, ExternalReviewPanel, LessonWorkshopPanel } from '../components/code/LessonWorkshopPanel';
+import { getProgrammingVerification } from '../data/programmingVerification';
 import { ADDON_LABS, ADDON_CASES } from '../data/programming-workshops/addons';
 import { CORE_WORKSHOPS, MASTERY_CASES } from '../data/programming-workshops/index';
 import { CodeEditor } from '../components/CodeEditor';
@@ -56,6 +57,7 @@ import {
 } from '../data/langAddonsCatalog';
 import {
   getActivePetProject,
+  getLegacyOrphanPetProject,
   getAllSavedPetProjectIds,
   isTopicOptionalForProject,
   PET_PROJECTS_CATALOG,
@@ -72,15 +74,18 @@ import {
   type PracticeMode,
 } from '../data/programmingPracticeModes';
 import { getExpandedTheory } from '../data/theoryExpander';
-import { checkCodeWithAi, requestIncrementalHint } from '../services/codeApi';
-import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
-import { getCodeSrsSummary, gradeCodeTopicSrs } from '../services/codeSrs';
+import { checkCodeWithAi, buildIncrementalHint } from '../services/codeApi';
+import type { SandboxRunResult } from '../services/codeSandbox';
+import { getCodeSrsSummary, getDueCodeTopicIds, gradeCodeTopicSrs } from '../services/codeSrs';
+import { codeNavigationKey, createCodeDraft, draftIdentityKey, isCodeDraftInMemoryOnly, readCodeDraft, readCodeMode, saveCodeDraft, saveCodeMode, type CodeDraft, type DraftIdentity } from '../services/codeDraftStore';
 import {
   buildAdaptedTheoryNote,
   buildGoalCodeSnippet,
   createNewCustomPresetDraft,
   deleteCustomPreset,
   getAllCustomPresetsMap,
+  getArchivedCustomPresetsForLang,
+  restoreCustomPreset,
   MAX_CUSTOM_PET_PRESETS,
   saveCustomPreset,
   type CustomPetPreset,
@@ -91,12 +96,16 @@ import {
   getProjectFile,
   getTopicFilename,
   saveProjectFile,
+  type ProjectScope,
+  type SavedCodeFile,
 } from '../services/projectFilesStore';
-import { runSqlTask, type SqlRunResult } from '../services/sqlRunner';
+import type { SqlRunResult } from '../services/sqlRunner';
+import { checkProgrammingSql } from '../services/programmingSqlCheck';
 
 interface CodePageProps {
   solvedIds: string[];
   onSolve: (taskId: string) => void;
+  learnerScope?: string;
 }
 
 type TopicTab = 'theory' | 'practice';
@@ -114,18 +123,20 @@ interface SavedCodeNav {
   topicTab: TopicTab;
 }
 
-function loadCodeNav(): SavedCodeNav {
+function loadCodeNav(learnerScope: string): SavedCodeNav {
   try {
-    const raw = window.localStorage.getItem(CODE_NAV_KEY);
+    const raw = window.localStorage.getItem(codeNavigationKey(learnerScope))
+      ?? (learnerScope === 'guest' ? window.localStorage.getItem(CODE_NAV_KEY) : null);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SavedCodeNav>;
-      const legacyLang = parsed.langId ?? null;
+      const legacyLang = PROGRAMMING_LANGUAGES.some(lang=>lang.id===parsed.langId) ? parsed.langId as ProgLangId : null;
+      const validHub = parsed.hubTab==='languages'||CS_HUB_SECTIONS.some(section=>section.id===parsed.hubTab) ? parsed.hubTab : null;
       return {
-        hubTab: parsed.hubTab ?? (legacyLang ? 'languages' : null),
+        hubTab: validHub ?? (legacyLang ? 'languages' : null),
         selectedCsLessonId: parsed.selectedCsLessonId ?? null,
         langId: legacyLang,
-        langSubTab: parsed.langSubTab ?? null,
-        selectedTopicId: parsed.selectedTopicId ?? null,
+        langSubTab: ['learn','progress','product'].includes(parsed.langSubTab??'') ? parsed.langSubTab as LangSubTab : null,
+        selectedTopicId: typeof parsed.selectedTopicId==='string' ? parsed.selectedTopicId : null,
         viewingPetProject: Boolean(parsed.viewingPetProject),
         topicTab: parsed.topicTab === 'practice' ? 'practice' : 'theory',
       };
@@ -144,8 +155,8 @@ function loadCodeNav(): SavedCodeNav {
   };
 }
 
-export function CodePage({ solvedIds, onSolve }: CodePageProps) {
-  const initialNav = useMemo(() => loadCodeNav(), []);
+export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePageProps) {
+  const initialNav = useMemo(() => loadCodeNav(learnerScope), [learnerScope]);
   // Восстанавливаем последнее открытое окошко внутри Программирования
   const [hubTab, setHubTab] = useState<ProgrammingHubTab | null>(initialNav.hubTab);
   const [selectedCsLessonId, setSelectedCsLessonId] = useState<string | null>(
@@ -157,23 +168,25 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const [viewingPetProject, setViewingPetProject] = useState(initialNav.viewingPetProject);
   const [topicTab, setTopicTab] = useState<TopicTab>(initialNav.topicTab);
   const [carriedFromFile, setCarriedFromFile] = useState<string | null>(null);
-  const [savedFilename, setSavedFilename] = useState<string | null>(null);
+  const [savedFile, setSavedFile] = useState<SavedCodeFile | null>(null);
+  const savedFilename = savedFile?.filename ?? null;
+  const [storageNotice, setStorageNotice] = useState('');
+  const [draftStorage, setDraftStorage] = useState<'new'|'saved'|'session'>('new');
   const [search, setSearch] = useState('');
   const [hideOptional, setHideOptional] = useState(false);
 
   // Сохраняемый выбор целевого пет-проекта и дополнений из дерева развития
   const [selectedPetMap, setSelectedPetMap] = useState<Record<string, string>>(() =>
-    getAllSavedPetProjectIds(),
+    getAllSavedPetProjectIds(learnerScope),
   );
   const [selectedAddonsMap, setSelectedAddonsMap] = useState<Record<string, string[]>>(() =>
-    getAllSelectedAddonsMap(),
+    getAllSelectedAddonsMap(learnerScope),
   );
   const [choosingPetProject, setChoosingPetProject] = useState(false);
-  const [customPresetsMap, setCustomPresetsMap] = useState(() => getAllCustomPresetsMap());
+  const [customPresetsMap, setCustomPresetsMap] = useState(() => getAllCustomPresetsMap(learnerScope));
   const [chatModalPreset, setChatModalPreset] = useState<CustomPetPreset | null>(null);
   const [chatEditingExisting, setChatEditingExisting] = useState(false);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('build');
-  const [hintRevealedSolution, setHintRevealedSolution] = useState(false);
   const [showDiagnostic, setShowDiagnostic] = useState(false);
   const [lastEngine, setLastEngine] = useState<string>('');
   const [srsVersion, setSrsVersion] = useState(0);
@@ -190,7 +203,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         viewingPetProject,
         topicTab,
       };
-      window.localStorage.setItem(CODE_NAV_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(codeNavigationKey(learnerScope), JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
@@ -232,7 +245,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
         });
       }
     }
-  }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab]);
+  }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab, learnerScope]);
 
   const baseLanguage = useMemo(
     () => (langId ? PROGRAMMING_LANGUAGES.find((l) => l.id === langId) ?? null : null),
@@ -255,9 +268,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const activePetProject = useMemo(
     () =>
       baseLanguage
-        ? activeCustomPreset ?? getActivePetProject(baseLanguage, savedPetIdForLang)
+        ? activeCustomPreset ?? (savedPetIdForLang === 'default:'+baseLanguage.id
+          ? { ...baseLanguage.petProject, id: savedPetIdForLang, domain: 'Базовый маршрут', level: 'Средний+' as const, recommendedAddonIds: [] }
+          : getActivePetProject(baseLanguage, savedPetIdForLang, learnerScope))
         : null,
-    [baseLanguage, activeCustomPreset, savedPetIdForLang],
+    [baseLanguage, activeCustomPreset, savedPetIdForLang, learnerScope],
   );
 
   const langAddons = useMemo(
@@ -289,18 +304,102 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
   const activeTopicAddon = topic ? addonByTopicId[topic.id] ?? null : null;
 
-  const [code, setCode] = useState('');
-  const [status, setStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
+  const projectScope: ProjectScope | null = baseLanguage && activePetProject ? { learnerScope, projectId: activePetProject.id } : null;
+  const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || !activePetProject));
+  const editorIdentity: DraftIdentity | null = projectScope && language && topic && !needsPetSelection && hubTab==='languages' ? {...projectScope, langId: language.id, topicId: topic.id} : null;
+  const editorKey = editorIdentity ? draftIdentityKey(editorIdentity) : '';
+  const [editorDraft, setEditorDraft] = useState<CodeDraft>(()=>createCodeDraft(''));
+  const {code, hintStep, hintTotal, hintNote, revealedSolution: hintRevealedSolution} = editorDraft;
+  const editorRef = useRef<CodeDraft>(editorDraft);
+  const contextRef = useRef<DraftIdentity | null>(null);
+  const modeRef = useRef<PracticeMode>('build');
+  const pendingCheck = useRef<AbortController | null>(null);
+  const [status, setStatus] = useState<'idle' | 'pass' | 'fail' | 'review' | 'manual'>('idle');
   const [feedback, setFeedback] = useState('');
   const [sqlResult, setSqlResult] = useState<SqlRunResult | null>(null);
   const [runLog, setRunLog] = useState<SandboxRunResult | null>(null);
   const [running, setRunning] = useState(false);
 
-  // Пошаговая подсказка ИИ
-  const [hintStep, setHintStep] = useState(0);
-  const [hintTotal, setHintTotal] = useState<number | null>(null);
-  const [hintNote, setHintNote] = useState('');
-  const [hintLoading, setHintLoading] = useState(false);
+  // Mode drafts and last-selected mode are independent from the checked project file.
+  function cancelCheck() {
+    pendingCheck.current?.abort();
+    pendingCheck.current = null;
+    setRunning(false);
+  }
+  function clearCheckFeedback() {
+    cancelCheck();
+    setStatus('idle');
+    setFeedback('');
+    setSqlResult(null);
+    setRunLog(null);
+    setLastEngine('');
+  }
+  function updateDraft(patch: Partial<CodeDraft> | ((previous: CodeDraft) => CodeDraft)) {
+    const identity = contextRef.current;
+    if (!identity || draftIdentityKey(identity)!==editorKey) return;
+    const next = typeof patch==='function' ? patch(editorRef.current) : {...editorRef.current,...patch};
+    editorRef.current = next;
+    setEditorDraft(next);
+    try {
+      saveCodeDraft(identity,modeRef.current,next);
+      setDraftStorage('saved');
+      setStorageNotice('');
+    } catch (error) {
+      setDraftStorage('session');
+      setStorageNotice('Черновик сохранён только в этой вкладке. Освободите место или скопируйте код перед закрытием. ' + (error instanceof Error ? error.message : 'Хранилище недоступно.'));
+    }
+  }
+  function defaultCode(mode: PracticeMode, file: SavedCodeFile | null) {
+    if (!language || !topic) return '';
+    return mode === 'build' && file ? file.code : buildPracticeModeVariant(language.id,topic,language.petProject.title,mode).starterCode;
+  }
+  function activateDraft(identity: DraftIdentity, mode: PracticeMode, file: SavedCodeFile | null) {
+    let next = createCodeDraft(defaultCode(mode,file));
+    let state: 'new'|'saved'|'session' = 'new';
+    try {
+      const restored = readCodeDraft(identity,mode);
+      if (restored) { next=restored; state=isCodeDraftInMemoryOnly(identity,mode)?'session':'saved'; }
+      if(state==='session')setStorageNotice('Этот черновик пока находится только в памяти вкладки. Скопируйте код или освободите место.');
+    } catch (error) {
+      state='session';
+      setStorageNotice(error instanceof Error ? error.message : 'Не удалось прочитать черновик.');
+    }
+    editorRef.current=next;
+    modeRef.current=mode;
+    setEditorDraft(next);
+    setPracticeMode(mode);
+    setDraftStorage(state);
+  }
+  useLayoutEffect(() => {
+    pendingCheck.current?.abort();
+    pendingCheck.current=null;
+    contextRef.current=editorIdentity;
+    setRunning(false);
+    setStatus('idle');
+    setFeedback('');
+    setRunLog(null);
+    setSqlResult(null);
+    setLastEngine('');
+    setSavedFile(null);
+    setCarriedFromFile(null);
+    if (!editorIdentity || !language || !topic || !projectScope) return;
+    let file: SavedCodeFile | null = null;
+    let mode: PracticeMode = 'build';
+    try {
+      file=getProjectFile(language.id,topic.id,projectScope);
+      setSavedFile(file);
+      mode=readCodeMode(editorIdentity);
+      if (!file && language.id!=='sql' && !topic.addonId) {
+        const previous=getPreviousWorkingFile(language,language.topics.findIndex(t=>t.id===topic.id),projectScope);
+        setCarriedFromFile(previous?.filename ?? null);
+      }
+    } catch(error) { setStorageNotice(error instanceof Error?error.message:'Хранилище проекта недоступно.'); }
+    activateDraft(editorIdentity,mode,file);
+    return () => { pendingCheck.current?.abort();pendingCheck.current=null;contextRef.current=null; };
+    // Stable project/topic identity is intentional: changing the goal's label
+    // must not reload or erase its already-open document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorKey]);
 
   const filteredTopics = useMemo(() => {
     if (!language) return [];
@@ -367,6 +466,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   const totalAllSolved = langSolvedCount + csSolvedCount;
 
   function openLanguage(nextLangId: ProgLangId) {
+    clearCheckFeedback();
     setHubTab('languages');
     setLangId(nextLangId);
     setLangSubTab(null);
@@ -374,26 +474,29 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     setViewingPetProject(false);
     setSearch('');
     setHideOptional(false);
-    setStatus('idle');
-    setFeedback('');
-    setSqlResult(null);
-    // Если целевой пет-проект для языка ещё не выбран — сразу открываем выбор из 5 целей
     setChoosingPetProject(!selectedPetMap[nextLangId]);
   }
 
   function handleSelectPetProject(projectId: string) {
     if (!baseLanguage) return;
-    saveSelectedPetProjectId(baseLanguage.id, projectId);
-    setSelectedPetMap((prev) => ({ ...prev, [baseLanguage.id]: projectId }));
+    try {
+      saveSelectedPetProjectId(baseLanguage.id, projectId, learnerScope);
+      setStorageNotice('');
+    } catch (error) {
+      setStorageNotice(error instanceof Error ? error.message : 'Не удалось сохранить выбор цели.');
+      return;
+    }
+    const resumeRequestedTopic = !activePetProject && Boolean(selectedTopicId);
+    clearCheckFeedback();
+    setSelectedPetMap(prev => ({ ...prev, [baseLanguage.id]: projectId }));
     setChoosingPetProject(false);
-    setLangSubTab(null);
-    setSelectedTopicId(null);
+    setLangSubTab(resumeRequestedTopic ? 'learn' : null);
+    if (!resumeRequestedTopic) setSelectedTopicId(null);
     setViewingPetProject(false);
   }
 
   function openNewCustomPresetChat() {
-    if (!baseLanguage) return;
-    if (customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS) return;
+    if (!baseLanguage || customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS) return;
     const draft = createNewCustomPresetDraft(baseLanguage, customPresetsForLang.length);
     setChatEditingExisting(false);
     setChatModalPreset(draft);
@@ -406,187 +509,170 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
   function handleSaveCustomPreset(preset: CustomPetPreset) {
     if (!baseLanguage) return;
-    const updatedList = saveCustomPreset(preset);
-    setCustomPresetsMap((prev) => ({ ...prev, [baseLanguage.id]: updatedList }));
-    setChatModalPreset(null);
-    handleSelectPetProject(preset.id);
+    try {
+      const updatedList = saveCustomPreset(preset, learnerScope);
+      setCustomPresetsMap(prev => ({ ...prev, [baseLanguage.id]: updatedList }));
+      setChatModalPreset(null);
+      // Editing the current goal keeps the open document, because its ID did not change.
+      setStorageNotice('');
+      if (selectedPetMap[baseLanguage.id] !== preset.id) handleSelectPetProject(preset.id);
+    } catch (error) {
+      setStorageNotice(error instanceof Error ? error.message : 'Не удалось сохранить цель.');
+      throw error;
+    }
   }
 
-  function handleDeleteCustomPreset(presetId: string) {
+  function handleDeleteCustomPreset(presetId: string, confirmed = false) {
     if (!baseLanguage) return;
-    const updatedList = deleteCustomPreset(baseLanguage.id, presetId);
-    setCustomPresetsMap((prev) => ({ ...prev, [baseLanguage.id]: updatedList }));
-    if (chatModalPreset?.id === presetId) setChatModalPreset(null);
-    if (selectedPetMap[baseLanguage.id] === presetId) {
-      const fallbackId = updatedList[0]?.id ?? '';
-      saveSelectedPetProjectId(baseLanguage.id, fallbackId);
-      setSelectedPetMap((prev) => {
-        const copy = { ...prev };
-        if (fallbackId) copy[baseLanguage.id] = fallbackId;
-        else delete copy[baseLanguage.id];
-        return copy;
-      });
-      if (!fallbackId) setChoosingPetProject(true);
+    if (!confirmed&&!window.confirm('Перенести цель в архив? Её файлы и черновики сохранятся, цель можно восстановить из списка архива.')) return;
+    try {
+      const updatedList = deleteCustomPreset(baseLanguage.id, presetId, learnerScope);
+      setCustomPresetsMap(prev => ({ ...prev, [baseLanguage.id]: updatedList }));
+      if (chatModalPreset?.id === presetId) setChatModalPreset(null);
+      if (selectedPetMap[baseLanguage.id] === presetId) {
+        saveSelectedPetProjectId(baseLanguage.id, '', learnerScope);
+        setSelectedPetMap(prev => { const copy={...prev}; delete copy[baseLanguage.id]; return copy; });
+        clearCheckFeedback();
+        setSelectedTopicId(null);
+        setLangSubTab(null);
+        setViewingPetProject(false);
+        setChoosingPetProject(true);
+      }
+      setStorageNotice('');
+    } catch (error) {
+      setStorageNotice(error instanceof Error ? error.message : 'Не удалось архивировать цель.');
+      if(confirmed)throw error;
     }
+  }
+
+  function handleRestorePreset(presetId: string) {
+    if (!baseLanguage) return;
+    try {
+      const updatedList=restoreCustomPreset(baseLanguage.id,presetId,learnerScope);
+      setCustomPresetsMap(prev=>({...prev,[baseLanguage.id]:updatedList}));
+      setStorageNotice('');
+    } catch(error) { setStorageNotice(error instanceof Error?error.message:'Не удалось восстановить цель.'); }
   }
 
   function handleToggleAddon(addonId: string) {
     if (!baseLanguage) return;
-    const nextIds = toggleAddonId(baseLanguage.id, addonId);
-    setSelectedAddonsMap((prev) => ({ ...prev, [baseLanguage.id]: nextIds }));
+    try {
+      const nextIds = toggleAddonId(baseLanguage.id, addonId, learnerScope);
+      setSelectedAddonsMap((prev) => ({ ...prev, [baseLanguage.id]: nextIds }));
+      setStorageNotice('');
+    } catch(error) { setStorageNotice(error instanceof Error?error.message:'Не удалось сохранить дополнения.'); }
   }
 
   function openTopic(topicId: string, initialTab: TopicTab = 'theory') {
-    if (!language) return;
-    const idx = language.topics.findIndex((t) => t.id === topicId);
-    if (idx === -1) return;
-    const tObj = language.topics[idx];
+    if (!language?.topics.some(t=>t.id===topicId)) return;
+    clearCheckFeedback();
     setViewingPetProject(false);
     setChoosingPetProject(false);
     setLangSubTab('learn');
-    setSelectedTopicId(tObj.id);
+    setSelectedTopicId(topicId);
     setTopicTab(initialTab);
-
-    const existing = getProjectFile(language.id, tObj.id);
-    const prevFile =
-      !existing && language.id !== 'sql' && !tObj.addonId
-        ? getPreviousWorkingFile(language, idx)
-        : null;
-
-    if (existing) {
-      setCode(existing.code);
-      setCarriedFromFile(null);
-      setSavedFilename(existing.filename);
-    } else if (prevFile) {
-      const comment = language.id === 'python' ? '#' : '--';
-      const prefix = language.id === 'python' ? '#' : '//';
-      const cmt = language.id === 'sql' ? comment : prefix;
-      setCode(
-        `${cmt} Этап ${idx + 1}: ${tObj.title}\n${cmt} Предыдущий модуль проекта: ${prevFile.filename}\n${tObj.starterCode}`,
-      );
-      setCarriedFromFile(prevFile.filename);
-      setSavedFilename(null);
-    } else {
-      setCode(tObj.starterCode);
-      setCarriedFromFile(null);
-      setSavedFilename(null);
-    }
-
-    setStatus('idle');
-    setFeedback('');
-    setSqlResult(null);
-    setHintStep(0);
-    setHintTotal(null);
-    setHintNote('');
-    setPracticeMode('build');
-    setHintRevealedSolution(false);
-    setRunLog(null);
-    setLastEngine('');
   }
 
   function handleChangePracticeMode(nextMode: PracticeMode) {
-    if (!language || !topic) return;
-    setPracticeMode(nextMode);
-    const variant = buildPracticeModeVariant(
-      language.id,
-      topic,
-      language.petProject.title,
-      nextMode,
-    );
-    setCode(variant.starterCode);
-    setStatus('idle');
-    setFeedback('');
-    setHintStep(0);
-    setHintTotal(null);
-    setHintNote('');
-    setHintRevealedSolution(false);
-    setRunLog(null);
+    if (!language || !topic || !editorIdentity || nextMode === modeRef.current) return;
+    clearCheckFeedback();
+    activateDraft(editorIdentity,nextMode,savedFile);
+    try { saveCodeMode(editorIdentity,nextMode); }
+    catch(error) { setStorageNotice(error instanceof Error?error.message:'Не удалось сохранить выбранный режим.'); }
   }
 
-  async function handleIncrementalHint() {
-    if (!language || !topic) return;
-    setHintLoading(true);
-    const res = await requestIncrementalHint(language.name, code, topic, hintStep);
-    if (res.tier === 'skeleton' || res.tier === 'solution') {
-      setCode(res.nextCode);
-    }
-    if (res.revealedSolution) setHintRevealedSolution(true);
-    setHintStep(res.step);
-    setHintTotal(res.totalSteps);
-    setHintNote(res.note);
+  function handleIncrementalHint() {
+    if (!language || !topic || pendingCheck.current) return;
+    const previous=editorRef.current;
+    const res=buildIncrementalHint(language.name,previous.code,topic,previous.hintStep);
+    updateDraft({
+      hintStep:res.step, hintTotal:res.totalSteps, hintNote:res.note,
+      revealedSolution:previous.revealedSolution||res.revealedSolution,
+    });
     setStatus('idle');
-    setHintLoading(false);
+    setFeedback('');
+  }
+
+  function saveCheckedFile(verification: 'executed'|'manual'|'type-checked', checked: CodeDraft, mode: PracticeMode, detail: string, quality: 2|3|4) {
+    if (!language || !topic || !projectScope) return;
+    try {
+      const assisted=checked.revealedSolution || mode==='refactor' || verification==='manual';
+      const saved=saveProjectFile(language,topic,Math.max(0,topicIndex),checked.code,projectScope,{verification,assisted});
+      setSavedFile(saved);
+      try {
+        gradeCodeTopicSrs(language.id,topic.id,quality,assisted,learnerScope);
+        setSrsVersion(v=>v+1);
+      } catch(error) { setStorageNotice('Файл сохранён, но расписание повторений не записано. '+(error instanceof Error?error.message:'')); }
+      onSolve(topic.id);
+      setStatus(verification==='manual'?'manual':'pass');
+      setFeedback(detail);
+    } catch(error) {
+      setStatus('fail');
+      setFeedback('Проверка завершена, но файл не сохранён. Прогресс не отмечен. '+(error instanceof Error?error.message:'Хранилище недоступно.'));
+    }
   }
 
   async function handleCheck() {
-    if (!language || !topic) return;
-    setRunning(true);
-    setSqlResult(null);
-
-    if (activeTopicAddon) {
-      const patternsPresent = Boolean(code.trim()) && topic.requiredPatterns.every(rx => rx.test(code));
-      setRunning(false);
-      setLastEngine('Статическая сверка');
-      setStatus('fail');
-      setFeedback(patternsPresent ? 'В коде найдены ожидаемые конструкции, но интеграция не запускалась. Проверьте код в своей учебной среде и отметьте результат вручную.' : 'Сверьте условие, используемые API и эталон. Среда внешнего фреймворка в браузере недоступна.');
-      return;
-    }
-
-    if (language.id === 'sql') {
-      const sqlRes = await runSqlTask(code, topic.solutionCode);
-      setSqlResult(sqlRes);
-      setLastEngine('SQLite WASM');
-      setRunning(false);
-      const passed = Boolean(sqlRes.ok && sqlRes.matchesExpected);
-      setStatus(passed ? 'pass' : 'fail');
-      setFeedback(
-        passed
-          ? `Отлично! Этап сквозного проекта выполнен. ${topic.expectedSummary}`
-          : sqlRes.ok
-            ? 'Запрос выполнился, но строки не совпадают с эталонным результатом. Нажмите «Подсказка» для наводящего вопроса.'
-            : `Ошибка SQL: ${sqlRes.error}`,
-      );
-      if (passed) {
-        const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
-        setSavedFilename(saved.filename);
-        gradeCodeTopicSrs(language.id, topic.id, hintRevealedSolution ? 2 : 4, hintRevealedSolution);
-        setSrsVersion((v) => v + 1);
-        onSolve(topic.id);
+    if (!language || !topic || !editorIdentity || !projectScope || pendingCheck.current) return;
+    const snapshot=editorRef.current, mode=modeRef.current;
+    if (!snapshot.code.trim()) { setStatus('fail');setFeedback('Редактор пуст — напишите решение.');return; }
+    if (mode==='refactor') {
+      const normalize=(text:string)=>text.replace(/^\s*(?:#|\/\/|--).*$/gm,'').replace(/\s+/g,'');
+      if(normalize(snapshot.code)===normalize(topic.solutionCode)) {
+        setStatus('fail');setFeedback('Рефакторинг требует реального изменения кода, не только готового эталона или комментария. Сохраните поведение и улучшите структуру.');return;
       }
-      return;
     }
-
-    const res = await checkCodeWithAi(language.id, code, topic, { testCode: topic.testCode });
-    let sandboxRes: SandboxRunResult | null = null;
-    if (language.id === 'python' || language.id === 'typescript') {
-      sandboxRes = await runSandboxCode(language.id, code);
-      setLastEngine(sandboxRes.engine);
-    } else {
+    clearCheckFeedback();
+    const controller=new AbortController();
+    pendingCheck.current=controller;
+    setRunning(true);
+    const stillCurrent=()=>pendingCheck.current===controller && !controller.signal.aborted && editorRef.current===snapshot;
+    try {
+      if (activeTopicAddon) {
+        if (!stillCurrent()) return;
+        setLastEngine('Самостоятельная проверка');
+        setStatus('review');
+        setFeedback('Задание использует внешнюю библиотеку или сервер. Spriq не выполнял этот код. Запустите собственный учебный проект и сравните результат с условием.');
+        return;
+      }
+      if (language.id==='sql') {
+        const sqlRes=await checkProgrammingSql(snapshot.code,topic,controller.signal);
+        if (!stillCurrent()) return;
+        setSqlResult(sqlRes);
+        setLastEngine('SQLite WASM');
+        if (sqlRes.verification!=='executed' || sqlRes.referenceError || (sqlRes.ok && sqlRes.matchesExpected===undefined)) {
+          setStatus('review');
+          setFeedback(sqlRes.verificationNote || sqlRes.referenceError || sqlRes.error || 'Для этого задания нет проверяемой выборки или SQLite недоступен. Автоматический зачёт не выдан.');
+        } else if (sqlRes.ok && sqlRes.matchesExpected===true) {
+          saveCheckedFile('executed',snapshot,mode,(sqlRes.verificationNote||'Результат SQLite совпал с эталонной выборкой на учебном наборе данных.'),4);
+        } else {
+          setStatus('fail');
+          setFeedback(sqlRes.verificationNote || (sqlRes.ok?'Запрос выполнился, но строки или их требуемый порядок отличаются от эталона.':('Ошибка SQL: '+(sqlRes.error||'проверьте запрос'))));
+        }
+        return;
+      }
+      const res=await checkCodeWithAi(language.id,snapshot.code,topic,{testCode:topic.testCode,signal:controller.signal});
+      if (!stillCurrent()) return;
+      setRunLog(res.run??null);
       setLastEngine(res.engine);
+      if (res.passed) saveCheckedFile(res.verification==='type-check'?'type-checked':'executed',snapshot,mode,res.feedback,res.verification==='tests'||res.verification==='type-check'?4:3);
+      else {
+        setStatus(res.manualReviewAvailable?'review':'fail');
+        setFeedback(res.feedback);
+      }
+    } catch (error) {
+      if (!stillCurrent()) return;
+      setStatus('review');
+      setFeedback('Среда проверки недоступна, код не зачтён автоматически. '+(error instanceof Error?error.message:'Повторите позже.'));
+    } finally {
+      if (pendingCheck.current===controller) { pendingCheck.current=null;setRunning(false); }
     }
-    setRunLog(sandboxRes);
-    setRunning(false);
-    const passed = res.passed && (sandboxRes ? sandboxRes.exitCode === 0 : true);
-    setStatus(passed ? 'pass' : 'fail');
-    setFeedback(
-      passed
-        ? res.feedback
-        : sandboxRes && sandboxRes.exitCode !== 0
-          ? `Ошибка выполнения: ${sandboxRes.stderr}`
-          : res.feedback,
-    );
-    if (passed) {
-      const saved = saveProjectFile(language, topic, Math.max(0, topicIndex), code);
-      setSavedFilename(saved.filename);
-      gradeCodeTopicSrs(
-        language.id,
-        topic.id,
-        hintRevealedSolution ? 2 : practiceMode === 'blank' ? 4 : 3,
-        hintRevealedSolution,
-      );
-      setSrsVersion((v) => v + 1);
-      onSolve(topic.id);
-    }
+  }
+
+  function handleManualReview() {
+    if (status!=='review' || !editorIdentity || !editorRef.current.code.trim() || pendingCheck.current) return;
+    if (!window.confirm('Вы самостоятельно проверили решение в отдельной учебной среде и получили требуемый результат? Spriq не подтверждал работу этого кода автотестами.')) return;
+    saveCheckedFile('manual',editorRef.current,modeRef.current,'Отмечено по вашей самостоятельной проверке. Автоматический зачёт не выдавался.',2);
   }
 
   const solvedInLang = language
@@ -594,11 +680,20 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
     : 0;
   const topicIndex =
     language && topic ? language.topics.findIndex((t) => t.id === topic.id) : -1;
+  const dueTopicIds = useMemo(() => {
+    void srsVersion;
+    return language ? getDueCodeTopicIds(language.id,language.topics.map(t=>t.id),learnerScope) : [];
+  }, [language, learnerScope, srsVersion]);
+  const hintPreview = language && topic && hintStep >= 3 ? buildIncrementalHint(language.name,code,topic,hintStep-1).nextCode : '';
+  const archivedPresets = useMemo(()=>{void customPresetsMap;return baseLanguage ? getArchivedCustomPresetsForLang(baseLanguage.id,learnerScope) : [];},[baseLanguage,learnerScope,customPresetsMap]);
+  const orphanGoal=useMemo(()=>baseLanguage?getLegacyOrphanPetProject(baseLanguage,learnerScope):null,[baseLanguage,learnerScope]);
+  const verificationContract=topic?getProgrammingVerification(topic.id):undefined;
   const workshop = topic ? CORE_WORKSHOPS[topic.id] : undefined;
   const masteryCase = topic ? MASTERY_CASES[topic.id] : undefined;
   const addonLab = topic ? ADDON_LABS[topic.id] : undefined;
   const addonCase = topic ? ADDON_CASES[topic.id] : undefined;
-  const expandedTheory =
+  const practiceVariant=useMemo(()=>language&&topic?buildPracticeModeVariant(language.id,topic,language.petProject.title,practiceMode):null,[language,topic,practiceMode]);
+  const expandedTheory = useMemo(()=>
     language && topic
       ? getExpandedTheory(
           language,
@@ -609,9 +704,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             ? { name: activeTopicAddon.name, sources: activeTopicAddon.sources }
             : undefined,
         )
-      : null;
+      : null, [language,topic,topicIndex,activeTopicAddon]);
 
-  const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || !savedPetIdForLang));
   const isTopicOptional = Boolean(
     topic && isTopicOptionalForProject(topic, activePetProject),
   );
@@ -644,6 +738,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           setLangSubTab(null);
           setSelectedTopicId(null);
           setViewingPetProject(false);
+          setChoosingPetProject(false);
         },
       });
       if (langSubTab) {
@@ -667,6 +762,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
   return (
     <div className="code-workspace learning-workspace">
       {hubTab !== null && <Breadcrumbs items={breadcrumbs} />}
+      {learnerScope!=='guest'&&hubTab==='languages'&&!baseLanguage&&<p className="card-subtle" style={{fontSize:13,marginBottom:12,color:'var(--text-secondary)'}}>Проекты и черновики аккаунта отделены от гостевого режима. Старые локальные проекты доступны в гостевом режиме, автоматически они не переносятся.</p>}
+      {storageNotice && <div className="card-subtle" role="alert" style={{marginBottom:12,borderColor:'var(--warning-border)',background:'var(--warning-soft)',overflowWrap:'anywhere'}}><AlertCircle size={16}/> {storageNotice} <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setStorageNotice('')}>Закрыть</button></div>}
       {hubTab===null?<header className="learning-page-hero">
         <div className="learning-page-hero-copy">
           <span className="learning-kicker"><Code2 size={17}/> ИНЖЕНЕРНАЯ ПРОГРАММА</span><h1 className="page-title">Программирование</h1>
@@ -755,7 +852,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   key={lang.id}
                   type="button"
                   className="card card-interactive code-language-card"
-                  onClick={() => openLanguage(lang.id)}
+                  data-testid={`code-language-${lang.id}`} onClick={() => openLanguage(lang.id)}
                   style={{
                     position: 'relative',
                     overflow: 'hidden',
@@ -868,7 +965,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
       {/* Выбор целевого пет-проекта */}
       {hubTab === 'languages' && baseLanguage && needsPetSelection && (
-        <div className="learning-screen-panel">
+        <div className="learning-screen-panel" data-testid="code-goal-picker">
           <div
             style={{
               display: 'flex',
@@ -883,7 +980,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => {
-                if (savedPetIdForLang) {
+                if (activePetProject) {
                   setChoosingPetProject(false);
                 } else {
                   setLangId(null);
@@ -892,7 +989,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               }}
             >
               <ArrowLeft size={14} />{' '}
-              {savedPetIdForLang ? `Назад к ${baseLanguage.name}` : 'Все языки'}
+              {activePetProject ? `Назад к ${baseLanguage.name}` : 'Все языки'}
             </button>
             <span className="badge badge-warning">
               <Target size={12} /> 5 готовых + до {MAX_CUSTOM_PET_PRESETS} своих • {baseLanguage.name}
@@ -916,9 +1013,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               Выберите целевой пет-проект для курса {baseLanguage.name}
             </h2>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 740 }}>
-              Выбор сохраняется автоматически. Можно выбрать один из 5 готовых проектов или описать
-              собственную идею в чате с ИИ — одновременно поддерживается до {MAX_CUSTOM_PET_PRESETS}{' '}
-              пользовательских пресетов с возможностью корректировки цели.
+              Выбор сохраняется на этом устройстве отдельно для вашего профиля. Выберите готовый маршрут или опишите свою идею в мастере цели. Код и черновики каждого проекта хранятся отдельно. Можно создать до {MAX_CUSTOM_PET_PRESETS}{' '} активных пользовательских целей, архивировать и восстановить их.
             </p>
           </div>
 
@@ -940,24 +1035,24 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   Ваши собственные цели ({customPresetsForLang.length} / {MAX_CUSTOM_PET_PRESETS})
                 </strong>
                 <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  ИИ задаст уточняющие вопросы, сформирует паспорт цели, адаптирует теорию и подготовит каркас кода.
+                  Локальный мастер уточнит задачу, сформирует паспорт и план проекта. Вы сможете редактировать их; учебные задания проверяются отдельно.
                 </div>
               </div>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
                 disabled={customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS}
-                onClick={openNewCustomPresetChat}
+                data-testid="code-new-goal" onClick={openNewCustomPresetChat}
                 title={
                   customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS
                     ? 'Достигнут лимит 2 пресетов — скорректируйте или удалите один из существующих'
-                    : 'Открыть чат с ИИ для создания новой цели'
+                    : 'Открыть мастер создания новой цели'
                 }
               >
                 <MessageSquarePlus size={15} />{' '}
                 {customPresetsForLang.length >= MAX_CUSTOM_PET_PRESETS
                   ? 'Лимит пресетов (2/2)'
-                  : 'Описать свою идею с ИИ'}
+                  : 'Описать свою идею'}
               </button>
             </div>
 
@@ -996,14 +1091,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
-                          onClick={() => handleSelectPetProject(preset.id)}
+                          data-testid={`code-goal-${preset.id}`} onClick={() => handleSelectPetProject(preset.id)}
                         >
                           {isCurrent ? 'Продолжить' : 'Выбрать'}
                         </button>
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => openEditCustomPresetChat(preset)}
+                          data-testid={`code-edit-goal-${preset.id}`} onClick={() => openEditCustomPresetChat(preset)}
                         >
                           <Pencil size={13} /> Скорректировать
                         </button>
@@ -1011,8 +1106,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                           type="button"
                           className="btn btn-ghost btn-sm"
                           style={{ color: 'var(--danger)', marginLeft: 'auto' }}
-                          onClick={() => handleDeleteCustomPreset(preset.id)}
-                          aria-label="Удалить пресет"
+                          data-testid={`code-archive-goal-${preset.id}`} onClick={() => handleDeleteCustomPreset(preset.id)}
+                          aria-label="Архивировать цель" title="Перенести в архив без удаления файлов"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1024,6 +1119,16 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             )}
           </div>
 
+          {archivedPresets.length>0&&<section className="card" style={{marginBottom:18}}>
+            <h3 className="section-title">Архив целей ({archivedPresets.length})</h3>
+            <p style={{fontSize:13,color:'var(--text-secondary)'}}>Файлы и черновики архивированных целей сохранены. Освободите активный слот для восстановления.</p>
+            {archivedPresets.map(preset=><div key={preset.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',borderTop:'1px solid var(--border)',padding:'9px 0'}}><strong>{preset.title}</strong><button className="btn btn-secondary btn-sm" type="button" disabled={customPresetsForLang.length>=MAX_CUSTOM_PET_PRESETS} data-testid={`code-restore-goal-${preset.id}`} onClick={()=>handleRestorePreset(preset.id)}>Восстановить</button></div>)}
+          </section>}
+          {orphanGoal&&<button type="button" className="card card-interactive" data-testid={`code-goal-${orphanGoal.id}`} onClick={()=>handleSelectPetProject(orphanGoal.id)} style={{marginBottom:12}}><strong>{orphanGoal.title}</strong><p style={{margin:'6px 0 0',color:'var(--text-secondary)',fontSize:13}}>Восстановить доступ к прежним локальным файлам цели.</p></button>}
+          <button type="button" className="card card-interactive" data-testid={`code-goal-default:${baseLanguage.id}`} onClick={()=>handleSelectPetProject('default:'+baseLanguage.id)} style={{marginBottom:18,textAlign:'left'}}>
+            <strong>Базовый учебный проект: {baseLanguage.petProject.title}</strong>
+            <p style={{margin:'6px 0 0',color:'var(--text-secondary)',fontSize:13}}>Полная стандартная программа без дополнительной цели. Прежние файлы без выбранной цели доступны здесь в локальном режиме.</p>
+          </button>
           <h3 className="section-title" style={{ fontSize: 13.5, marginBottom: 10 }}>
             Готовые целевые пет-проекты (5)
           </h3>
@@ -1035,7 +1140,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <button
                   key={proj.id}
                   type="button"
-                  onClick={() => handleSelectPetProject(proj.id)}
+                  data-testid={`code-goal-${proj.id}`} onClick={() => handleSelectPetProject(proj.id)}
                   className="card card-interactive"
                   style={{
                     textAlign: 'left',
@@ -1091,7 +1196,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   {proj.recommendedAddonIds.length > 0 && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        Обязательные ветки:
+                        Рекомендуемые ветки:
                       </span>
                       {proj.recommendedAddonIds.map((aid) => {
                         const addon = getAddonById(aid);
@@ -1253,7 +1358,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <button
                 type="button"
                 className="card card-interactive"
-                onClick={() => setLangSubTab('learn')}
+                data-testid="code-tab-learn" onClick={() => setLangSubTab('learn')}
               >
                 <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
                   <BookOpen size={22} />
@@ -1271,7 +1376,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <button
                 type="button"
                 className="card card-interactive"
-                onClick={() => setLangSubTab('progress')}
+                data-testid="code-tab-progress" onClick={() => setLangSubTab('progress')}
               >
                 <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
                   <GitBranch size={22} />
@@ -1288,7 +1393,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <button
                 type="button"
                 className="card card-interactive"
-                onClick={() => setLangSubTab('product')}
+                data-testid="code-tab-product" onClick={() => setLangSubTab('product')}
               >
                 <div className="icon-box icon-box-accent" style={{ marginBottom: 12 }}>
                   <Rocket size={22} />
@@ -1305,7 +1410,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <button
                 type="button"
                 className="card card-interactive"
-                onClick={() => setChoosingPetProject(true)}
+                data-testid="code-change-goal" onClick={() => setChoosingPetProject(true)}
               >
                 <div
                   className="icon-box"
@@ -1360,21 +1465,21 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   <button
                     type="button"
                     className={`segmented-btn ${langSubTab === 'learn' ? 'active' : ''}`} aria-pressed={langSubTab==='learn'}
-                    onClick={() => setLangSubTab('learn')}
+                    data-testid="code-tab-learn" onClick={() => setLangSubTab('learn')}
                   >
                     <BookOpen size={14} /> Обучение
                   </button>
                   <button
                     type="button"
                     className={`segmented-btn ${langSubTab === 'progress' ? 'active' : ''}`} aria-pressed={langSubTab==='progress'}
-                    onClick={() => setLangSubTab('progress')}
+                    data-testid="code-tab-progress" onClick={() => setLangSubTab('progress')}
                   >
                     <GitBranch size={14} /> Прогресс
                   </button>
                   <button
                     type="button"
                     className={`segmented-btn ${langSubTab === 'product' ? 'active' : ''}`} aria-pressed={langSubTab==='product'}
-                    onClick={() => setLangSubTab('product')}
+                    data-testid="code-tab-product" onClick={() => setLangSubTab('product')}
                   >
                     <Rocket size={14} /> Продукт
                   </button>
@@ -1398,6 +1503,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
 
             {langSubTab === 'product' ? (
               <ProjectProductView
+                key={projectScope?.projectId}
+                scope={projectScope??undefined} customPreset={activeCustomPreset}
                 language={language}
                 solvedIds={solvedIds}
                 onOpenLearning={() => setLangSubTab('learn')}
@@ -1405,6 +1512,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               />
             ) : langSubTab === 'progress' ? (
               <ProjectSchemaView
+                key={projectScope?.projectId}
+                scope={projectScope??undefined} customPreset={activeCustomPreset}
                 language={language}
                 solvedIds={solvedIds}
                 addons={langAddons}
@@ -1437,9 +1546,11 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {dueTopicIds.length>0&&<button type="button" className="btn btn-secondary btn-sm" data-testid="code-review-due" onClick={()=>openTopic(dueTopicIds[0],'practice')}><RotateCcw size={14}/> Повторить ({dueTopicIds.length})</button>}
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      data-testid="code-diagnostic"
                       style={{ whiteSpace: 'nowrap', height: 38 }}
                       onClick={() => setShowDiagnostic(true)}
                     >
@@ -1542,7 +1653,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => openTopic(t.id)}
+                        data-testid={`code-topic-${t.id}`} onClick={() => openTopic(t.id)}
                         className={`card-interactive code-topic-row ${optional && !isSolved ? 'optional-dim' : ''}`}
                         style={{
                           display: 'flex',
@@ -1652,7 +1763,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                           <button
                             key={t.id}
                             type="button"
-                            onClick={() => openTopic(t.id)}
+                            data-testid={`code-topic-${t.id}`} onClick={() => openTopic(t.id)}
                             className={`card-interactive code-topic-row ${optional && !isSolved ? 'optional-dim' : ''}`}
                             style={{
                               display: 'flex',
@@ -1847,6 +1958,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               Структура файлов и папок пет-проекта
             </div>
             <ProjectTreeView
+              scope={projectScope??undefined} customPreset={activeCustomPreset}
               language={language}
               solvedIds={solvedIds}
               addonByTopicId={addonByTopicId}
@@ -1917,7 +2029,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
               <button
                 type="button"
                 className={`segmented-btn ${topicTab === 'practice' ? 'active' : ''}`} aria-pressed={topicTab==='practice'}
-                onClick={() => setTopicTab('practice')}
+                data-testid="code-open-practice" onClick={() => setTopicTab('practice')}
               >
                 <Code2 size={14} /> Практика
               </button>
@@ -2342,7 +2454,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       ? { background: 'var(--accent)', borderColor: 'var(--accent)' }
                       : undefined
                   }
-                  onClick={() => setTopicTab('practice')}
+                  data-testid="code-open-practice" onClick={() => setTopicTab('practice')}
                 >
                   Перейти к практике этапа {topicIndex + 1} <ArrowRight size={15} />
                 </button>
@@ -2350,9 +2462,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
             </div>
           )}
 
-          {topicTab === 'practice' && addonLab && <ExternalReviewPanel key={topic.id} item={addonLab} complete={solvedIds.includes(topic.id)} onComplete={() => {
-            gradeCodeTopicSrs(language.id, topic.id, 3, false);
-            setSrsVersion(v => v + 1);
+          {topicTab === 'practice' && addonLab && <ExternalReviewPanel key={editorKey} item={addonLab} complete={solvedIds.includes(topic.id)} draft={code===topic.starterCode?'':code} onDraftChange={next=>updateDraft({code:next})} revealed={hintRevealedSolution} onRevealChange={next=>{if(next)updateDraft({revealedSolution:true});}} onComplete={() => {
+            if(draftStorage==='session'){setStorageNotice('Результат не отмечен: сначала сохраните черновик на устройстве.');return;}
+            try { gradeCodeTopicSrs(language.id, topic.id, 2, true, learnerScope);setSrsVersion(v => v + 1); } catch { setStorageNotice('Расписание повторений не сохранено.'); }
             onSolve(topic.id);
           }} />}
           {topicTab === 'practice' && !addonLab && (
@@ -2425,9 +2537,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                     size={14}
                     style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }}
                   />
-                  <strong>Продолжение вашего кода:</strong> в редактор подгружен рабочий файл{' '}
-                  <span className="mono">{carriedFromFile}</span>. Дополните его новой логикой этапа{' '}
-                  {topicIndex + 1}.
+                  <strong>Предыдущий модуль вашего проекта:</strong>{' '}
+                  <span className="mono">{carriedFromFile}</span>. Он сохранён отдельно; здесь создаётся новый файл этапа {topicIndex + 1}. Интегрируйте их самостоятельно, если этого требует задача.
                 </div>
               )}
 
@@ -2452,7 +2563,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       border: '1px solid var(--border)',
                     }}
                   >
-                    {getTopicFilename(language, topic, topicIndex)}
+                    {getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
                   </code>
                 </div>
                 <CodePracticeModeBar
@@ -2460,8 +2571,9 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   onChangeMode={handleChangePracticeMode}
                   dueSrsCount={(() => {
                     void srsVersion;
-                    return getCodeSrsSummary(language.id).due;
+                    return getCodeSrsSummary(language.id,learnerScope,language.topics.map(t=>t.id)).due;
                   })()}
+                  onReviewDue={dueTopicIds.length?()=>openTopic(dueTopicIds[0],'practice'):undefined}
                   engineLabel={
                     lastEngine ||
                     (language.id === 'python'
@@ -2470,26 +2582,15 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         ? 'SQLite WASM'
                         : language.id === 'typescript'
                           ? 'TS → JS Worker'
-                          : 'Статическая проверка')
+                          : 'Изолированный компилятор / самопроверка')
                   }
                 />
                 <div className="code-practice-instructions learning-state-enter" key={practiceMode}>
                   <strong>
-                    {buildPracticeModeVariant(
-                      language.id,
-                      topic,
-                      language.petProject.title,
-                      practiceMode,
-                    ).title}{' '}
+                    {practiceVariant?.title}{' '}
                     • Этап {topicIndex + 1}:
                   </strong>{' '}
-                  {buildPracticeModeVariant(
-                    language.id,
-                    topic,
-                    language.petProject.title,
-                    practiceMode,
-                  )
-                    .prompt.split(/(`[^`]+`)/g)
+                  {practiceVariant?.prompt.split(/(`[^`]+`)/g)
                     .map((chunk, ci) =>
                       chunk.startsWith('`') && chunk.endsWith('`') && chunk.length >= 2 ? (
                         <code
@@ -2518,15 +2619,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                       lineHeight: 1.6,
                     }}
                   >
-                    {buildPracticeModeVariant(
-                      language.id,
-                      topic,
-                      language.petProject.title,
-                      practiceMode,
-                    ).acceptanceChecklist.map((item) => (
+                    {practiceVariant?.acceptanceChecklist.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
+                  {verificationContract?.fixtureDescription&&<p className="card-subtle" style={{fontSize:12.5,lineHeight:1.55}}><strong>Тестовая среда:</strong> {verificationContract.fixtureDescription}</p>}
+                  {verificationContract?.manualReason&&<p className="card-subtle" style={{fontSize:12.5,lineHeight:1.55}}><strong>Самопроверка:</strong> {verificationContract.manualReason}</p>}
+                  {practiceVariant?.bugHint&&<details style={{marginTop:8}}><summary style={{cursor:'pointer',color:'var(--accent)'}}>Подсказка по отладке</summary><p>{practiceVariant.bugHint}</p></details>}
                 </div>
                 {activeCustomPreset && (
                   <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -2539,7 +2638,8 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                           language.id,
                           topic.title,
                         );
-                        setCode((prev) => (prev.trim() ? `${prev}\n\n${snippet}` : snippet));
+                        clearCheckFeedback();
+                        updateDraft(prev=>({...prev,code:prev.code.trim()?`${prev.code}\n\n${snippet}`:snippet}));
                       }}
                     >
                       <Sparkles size={13} /> Вставить каркас кода моей цели
@@ -2599,7 +2699,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {getTopicFilename(language, topic, topicIndex)}
+                      {getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
                     </span>
                     <span
                       className="mono"
@@ -2607,28 +2707,26 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                         fontSize: 10,
                         padding: '1px 6px',
                         borderRadius: 999,
-                        background: solvedIds.includes(topic.id)
+                        background: savedFile?.code===code
                           ? 'rgba(16,185,129,0.2)'
                           : 'rgba(148,163,184,0.16)',
-                        color: solvedIds.includes(topic.id) ? '#34d399' : '#9ca3af',
+                        color: savedFile?.code===code ? '#34d399' : '#9ca3af',
                         flexShrink: 0,
                       }}
                     >
-                      {solvedIds.includes(topic.id) ? 'сохранён' : 'новый файл'}
+                      {savedFile?.code===code ? (savedFile.verification==='manual'?'самопроверка':savedFile.verification==='executed'?'проверенный файл':savedFile.verification==='type-checked'?'типы проверены':'локальная копия') : 'черновик'}
                     </span>
                   </div>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ color: '#9ca3af', padding: '4px 8px' }}
+                    data-testid="code-reset"
                     onClick={() => {
-                      setCode(topic.starterCode);
-                      setStatus('idle');
-                      setFeedback('');
-                      setSqlResult(null);
-                      setHintStep(0);
-                      setHintTotal(null);
-                      setHintNote('');
+                      const starter=buildPracticeModeVariant(language.id,topic,language.petProject.title,practiceMode).starterCode;
+                      if(code!==starter&&!window.confirm('Сбросить черновик этого режима к начальному шаблону? Сохранённый файл проекта и другие режимы не изменятся.'))return;
+                      clearCheckFeedback();
+                      updateDraft(prev=>({...createCodeDraft(starter),revealedSolution:prev.revealedSolution}));
                     }}
                   >
                     <RotateCcw size={13} /> Сбросить
@@ -2636,15 +2734,23 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
 
                 <CodeEditor
+                  key={editorKey}
+                  documentKey={practiceMode}
                   value={code}
                   lang={language.id}
                   minHeight={310}
                   onChange={(next) => {
-                    setCode(next);
-                    if (status !== 'idle') setStatus('idle');
+                    if(next===editorRef.current.code)return;
+                    clearCheckFeedback();
+                    updateDraft({code:next});
                   }}
                   onRun={() => void handleCheck()}
                 />
+              </div>
+
+              <div data-testid="code-draft-status" role="status" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginTop:8,fontSize:12,color:'var(--text-secondary)'}}>
+                <span>{draftStorage==='saved'?'Черновик сохранён на устройстве':draftStorage==='session'?'Черновик только в этой вкладке':'Начальный файл · изменения сохраняются автоматически'}{hintRevealedSolution?' · эталон был открыт':''}</span>
+                {savedFile&&savedFile.code!==code&&<button type="button" className="btn btn-ghost btn-sm" data-testid="code-restore-file" onClick={()=>{if(!window.confirm('Восстановить последнюю проверенную версию в этот черновик? Другие режимы не изменятся.'))return;clearCheckFeedback();updateDraft({code:savedFile.code});}}>Восстановить файл проекта</button>}
               </div>
 
               {runLog && (
@@ -2661,12 +2767,13 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 10px', background: '#15181e', fontSize: 10.5, color: '#9ca3af' }}>
                     <span>Терминал ({runLog.engine})</span>
                     <span style={{ color: runLog.exitCode === 0 ? '#34d399' : '#f87171' }}>
-                      exit {runLog.exitCode} • {runLog.durationMs} мс
+                      {runLog.verification==='executed'?`exit ${runLog.exitCode} • ${runLog.durationMs} мс`:'Не выполнялся'}
                     </span>
                   </div>
                   <pre className="mono" style={{ margin: 0, padding: '8px 12px', fontSize: 12, whiteSpace: 'pre-wrap' }}>
                     {[runLog.stdout, runLog.stderr ? `[stderr] ${runLog.stderr}` : ''].filter(Boolean).join('\n') || '(вывод пуст)'}
                   </pre>
+                  {runLog.testResults?.length?<ul style={{padding:'8px 24px',fontSize:12,margin:0}}>{runLog.testResults.map((test,i)=><li key={i} style={{color:test.passed?'#34d399':'#f87171'}}>{test.passed?'✓':'×'} {test.name}: {test.detail}</li>)}</ul>:null}
                 </div>
               )}
 
@@ -2683,31 +2790,24 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => void handleIncrementalHint()}
-                  disabled={hintLoading || status === 'pass'}
+                  data-testid="code-hint" onClick={handleIncrementalHint}
+                  disabled={running || status === 'pass' || status==='manual' || Boolean(hintTotal&&hintStep>=hintTotal)}
                 >
-                  {hintLoading ? <Loader2 size={14} className="spin" /> : <Lightbulb size={14} />}
+                  <Lightbulb size={14} />
                   Подсказка{hintTotal ? ` (${hintStep}/${hintTotal})` : ''}
                 </button>
 
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => void handleCheck()}
+                  data-testid="code-check" onClick={() => void handleCheck()}
                   disabled={running}
                 >
                   {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
                   {activeTopicAddon ? 'Сверить конструкции' : 'Проверить'}
                 </button>
-                {activeTopicAddon && <button type="button" className="btn btn-secondary" disabled={!code.trim()} onClick={() => {
-                  if (!window.confirm('Подтверждаете, что проверили решение в отдельной учебной среде и оно демонстрирует ожидаемый результат? Spriq не выполнял этот код.')) return;
-                  saveProjectFile(language, topic, Math.max(0, topicIndex), code);
-                  gradeCodeTopicSrs(language.id, topic.id, 3, false);
-                  setSrsVersion(v => v + 1);
-                  onSolve(topic.id);
-                  setStatus('pass');
-                  setFeedback('Отмечено по вашей самостоятельной проверке, без автоматического выполнения.');
-                }}>Я проверил локально</button>}
+                {running&&<button type="button" className="btn btn-ghost" onClick={()=>{cancelCheck();setStatus('idle');setFeedback('');}}>Отменить проверку</button>}
+                {status==='review'&&<button type="button" className="btn btn-secondary" data-testid="code-manual-review" disabled={!code.trim()||running} onClick={handleManualReview}>Я проверил локально</button>}
               </div>
 
               {hintNote && (
@@ -2721,6 +2821,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   }}
                 >
                   <strong>Шаг {hintStep}:</strong> {hintNote}
+                  {hintPreview&&<><pre className="mono" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'8px 0'}}>{hintPreview}</pre><button type="button" className="btn btn-secondary btn-sm" onClick={()=>{if(!window.confirm('Заменить текущий черновик показанным фрагментом? Ваш код не изменится, если отменить.'))return;clearCheckFeedback();updateDraft({code:hintPreview});}}>Вставить показанное в редактор</button></>}
                 </div>
               )}
 
@@ -2790,14 +2891,14 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
               )}
 
-              {status === 'pass' && (
-                <div className="learning-feedback-enter learning-success" role="status"
+              {(status === 'pass' || status==='manual') && (
+                <div className={`learning-feedback-enter ${status==='pass'?'learning-success':''}`} role="status" data-testid="code-check-result" data-status={status}
                   style={{
                     marginTop: 14,
                     padding: '12px 14px',
                     borderRadius: 'var(--radius-md)',
-                    background: 'var(--success-soft)',
-                    border: '1px solid var(--success-border)',
+                    background: status==='pass'?'var(--success-soft)':'var(--warning-soft)',
+                    border: '1px solid '+(status==='pass'?'var(--success-border)':'var(--warning-border)'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -2807,7 +2908,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CheckCircle2 size={18} color="var(--success)" />
+                    {status==='pass'?<CheckCircle2 size={18} color="var(--success)" />:<AlertCircle size={18} color="var(--warning)" />}
                     <span>
                       {feedback}
                       {savedFilename && (
@@ -2841,25 +2942,21 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
                 </div>
               )}
 
-              {status === 'fail' && (
-                <div className="learning-feedback-enter" role="status"
+              {(status === 'fail'||status==='review') && (
+                <div className="learning-feedback-enter" role="status" data-testid="code-check-result" data-status={status}
                   style={{
                     marginTop: 14,
                     padding: '12px 14px',
                     borderRadius: 'var(--radius-md)',
-                    background: 'var(--danger-soft)',
-                    border: '1px solid var(--danger-border)',
+                    background: status==='review'?'var(--warning-soft)':'var(--danger-soft)',
+                    border: '1px solid '+(status==='review'?'var(--warning-border)':'var(--danger-border)'),
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: 8,
                     fontSize: 13.5,
                   }}
                 >
-                  <XCircle
-                    size={18}
-                    color="var(--danger)"
-                    style={{ flexShrink: 0, marginTop: 1 }}
-                  />
+                  {status==='review'?<AlertCircle size={18} color="var(--warning)" style={{flexShrink:0,marginTop:1}}/>:<XCircle size={18} color="var(--danger)" style={{flexShrink:0,marginTop:1}}/>}
                   <div>{feedback}</div>
                 </div>
               )}
@@ -2889,7 +2986,7 @@ export function CodePage({ solvedIds, onSolve }: CodePageProps) {
           isEditingExisting={chatEditingExisting}
           onClose={() => setChatModalPreset(null)}
           onSave={handleSaveCustomPreset}
-          onDelete={chatEditingExisting ? handleDeleteCustomPreset : undefined}
+          onDelete={chatEditingExisting ? (id)=>handleDeleteCustomPreset(id,true) : undefined}
         />
       )}
     </div>

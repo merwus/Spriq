@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -10,17 +10,21 @@ import {
 import type { LangAddon } from '../data/langAddonsCatalog';
 import type { ProgLanguage } from '../data/programmingCurriculum';
 import {
-  generateAdaptedCode,
+  assembleProjectFiles,
   getLanguageFiles,
   getTopicFilename,
-  type SavedCodeFile,
+  type ProjectScope,
 } from '../services/projectFilesStore';
 import { ProjectTreeView } from './ProjectTreeView';
 import { SkillTreeView } from './SkillTreeView';
+import type { CustomPetPreset } from '../services/customPetProjectsStore';
+import { normalizeProjectScope } from '../services/projectStorageScope';
 
 interface ProjectSchemaViewProps {
   language: ProgLanguage;
   solvedIds: string[];
+  scope?: ProjectScope;
+  customPreset?: CustomPetPreset | null;
   addons: LangAddon[];
   selectedAddonIds: string[];
   recommendedAddonIds?: string[];
@@ -29,66 +33,59 @@ interface ProjectSchemaViewProps {
   onOpenTopicPractice: (topicId: string) => void;
 }
 
-export function ProjectSchemaView({
+export function ProjectSchemaView(props: ProjectSchemaViewProps) {
+  const scope = normalizeProjectScope(props.language.id, props.scope);
+  return <ProjectSchemaInner key={JSON.stringify([scope.learnerScope, scope.projectId, props.language.id])} {...props} scope={scope}/>;
+}
+function ProjectSchemaInner({
   language,
   solvedIds,
+  scope,
+  customPreset,
   addons,
   selectedAddonIds,
   recommendedAddonIds = [],
   addonByTopicId,
   onToggleAddon,
   onOpenTopicPractice,
-}: ProjectSchemaViewProps) {
-  const filesMap = useMemo(
-    () => getLanguageFiles(language.id),
-    [language.id, solvedIds],
-  );
+}: ProjectSchemaViewProps & { scope: ProjectScope }) {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      if (event.type === 'spriq:project-files-changed') {
+        const detail = (event as CustomEvent<Partial<ProjectScope> & {langId?: string}>).detail;
+        if (detail && (detail.learnerScope !== scope.learnerScope || detail.projectId !== scope.projectId || detail.langId !== language.id)) return;
+      }
+      setRevision(r => r + 1);
+    };
+    window.addEventListener('spriq:project-files-changed', refresh);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('spriq:project-files-changed', refresh);
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [scope.learnerScope, scope.projectId, language.id]);
+  const filesMap = useMemo(() => getLanguageFiles(language.id, scope),
+    [language.id, scope.learnerScope, scope.projectId, solvedIds, revision]);
+  const assembled = useMemo(() => assembleProjectFiles(language, solvedIds, scope, customPreset),
+    [language, solvedIds, scope.learnerScope, scope.projectId, customPreset, revision]);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
-  // Последний пройденный урок по объединённому списку (база + выбранные дополнения)
-  const lastCompletedIndex = useMemo(() => {
-    let last = -1;
-    language.topics.forEach((t, idx) => {
-      if (solvedIds.includes(t.id) || Boolean(filesMap[t.id])) {
-        last = idx;
-      }
-    });
-    return last;
-  }, [language.topics, solvedIds, filesMap]);
-
-  const fileEntries = useMemo(() => {
-    return language.topics.map((topic, idx) => {
-      const saved = filesMap[topic.id] ?? null;
-      const isUserCreated = solvedIds.includes(topic.id) || Boolean(saved);
-      const isSkipped = !isUserCreated && idx < lastCompletedIndex;
-      const filename = getTopicFilename(language, topic, idx);
-
-      let prevUserFile: SavedCodeFile | null = null;
-      for (let j = idx - 1; j >= 0; j--) {
-        const candidate = filesMap[language.topics[j].id];
-        if (candidate) {
-          prevUserFile = candidate;
-          break;
-        }
-      }
-
-      const generatedCode = isSkipped
-        ? generateAdaptedCode(language, topic, idx, prevUserFile)
-        : null;
-
-      return {
-        topic,
-        idx,
-        filename,
-        saved,
-        isUserCreated,
-        isSkipped,
-        generatedCode,
-        addon: addonByTopicId[topic.id] ?? null,
-      };
-    });
-  }, [language, filesMap, solvedIds, lastCompletedIndex, addonByTopicId]);
+  const lastCompletedIndex = assembled.lastCompletedIndex;
+  const fileEntries = useMemo(() => language.topics.map((topic, idx) => {
+    const saved = filesMap[topic.id] ?? null;
+    const assembledFile = assembled.files.find(file => file.topicIndex === idx);
+    return {
+      topic, idx, saved,
+      filename: assembledFile?.path ?? getTopicFilename(language, topic, idx, scope),
+      isUserCreated: Boolean(saved),
+      isSkipped: assembledFile?.origin === 'generated',
+      generatedCode: assembledFile?.origin === 'generated' ? assembledFile.code : null,
+      addon: addonByTopicId[topic.id] ?? null,
+    };
+  }), [language, filesMap, assembled, scope.learnerScope, scope.projectId, addonByTopicId]);
 
   const selectedViewer = useMemo(() => {
     if (fileEntries.length === 0) return null;
@@ -102,15 +99,10 @@ export function ProjectSchemaView({
     return null;
   }, [selectedTopicId, fileEntries, lastCompletedIndex]);
 
-  const reachedEntries =
-    lastCompletedIndex >= 0 ? fileEntries.slice(0, lastCompletedIndex + 1) : [];
-  const userCreatedCount = reachedEntries.filter((n) => n.isUserCreated).length;
-  const skippedCount = reachedEntries.filter((n) => n.isSkipped).length;
+  const userCreatedCount = assembled.files.filter(file => file.origin === 'user').length;
+  const skippedCount = assembled.files.filter(file => file.origin === 'generated').length;
   const addonTopicsCount = language.topics.filter((t) => Boolean(t.addonId)).length;
-  const totalLines = reachedEntries.reduce(
-    (sum, n) => sum + (n.saved?.lineCount ?? n.generatedCode?.split('\n').length ?? 0),
-    0,
-  );
+  const totalLines = assembled.files.reduce((sum, file) => sum + file.code.split('\n').length, 0);
 
   async function copyCode() {
     const codeText =
@@ -154,11 +146,11 @@ export function ProjectSchemaView({
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span className="badge badge-accent tabular">
-            Создано пользователем: {userCreatedCount}
+            Сохранено вами: {userCreatedCount}
           </span>
           {skippedCount > 0 && (
             <span className="badge badge-warning tabular">
-              <Sparkles size={11} /> Сгенерировано: {skippedCount}
+              <Sparkles size={11} /> Каркасы: {skippedCount}
             </span>
           )}
           {addonTopicsCount > 0 && (
@@ -192,10 +184,48 @@ export function ProjectSchemaView({
           language={language}
           solvedIds={solvedIds}
           addonByTopicId={addonByTopicId}
+          scope={scope}
+          customPreset={customPreset}
           onSelectTopic={(id) => setSelectedTopicId(id)}
           selectedTopicId={selectedViewer?.topic.id}
         />
       </div>
+
+      {assembled.files.some(file => file.topicIndex < 0 && file.origin === 'generated') && (
+        <details className="card-subtle">
+          <summary>Дополнительные каркасы плана проекта (ещё не реализованы)</summary>
+          {assembled.files.filter(file => file.topicIndex < 0 && file.origin === 'generated').map(file => (
+            <details key={file.path} style={{ marginTop: 10, overflowWrap: 'anywhere' }}>
+              <summary><code>{file.path}</code> · каркас</summary>
+              <pre className="mono" style={{ maxWidth: '100%', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{file.code}</pre>
+            </details>
+          ))}
+        </details>
+      )}
+
+      {assembled.files.some(file => file.topicIndex < 0 && file.origin === 'user' && !file.workspaceId) && (
+        <details className="card-subtle">
+          <summary>Сохранённые файлы прежних / отключённых этапов</summary>
+          {assembled.files.filter(file => file.topicIndex < 0 && file.origin === 'user' && !file.workspaceId).map(file => (
+            <details key={file.path} style={{ marginTop: 10, overflowWrap: 'anywhere' }}>
+              <summary><code>{file.path}</code> · сохранённый код</summary>
+              <pre className="mono" style={{ maxWidth: '100%', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{file.code}</pre>
+            </details>
+          ))}
+        </details>
+      )}
+
+      {assembled.files.some(file => file.origin === 'user' && file.workspaceId) && (
+        <details className="card-subtle">
+          <summary>Файлы рабочей области продукта</summary>
+          {assembled.files.filter(file => file.origin === 'user' && file.workspaceId).map(file => (
+            <details key={file.path} style={{ marginTop: 10, overflowWrap: 'anywhere' }}>
+              <summary><code>{file.path}</code> · сохранённый код</summary>
+              <pre className="mono" style={{ maxWidth: '100%', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{file.code}</pre>
+            </details>
+          ))}
+        </details>
+      )}
 
       {/* Окно с кодом выбранного файла */}
       {selectedViewer ? (
@@ -269,10 +299,10 @@ export function ProjectSchemaView({
                 }}
               >
                 {selectedViewer.isSkipped
-                  ? 'сгенерировано'
+                  ? 'каркас · не выполнено'
                   : selectedViewer.isUserCreated
-                    ? 'создано пользователем'
-                    : 'шаблон'}
+                    ? selectedViewer.saved?.verification === 'executed' ? 'сохранено · проверено в задаче' : selectedViewer.saved?.verification === 'type-checked' ? 'сохранено · компилятор, без запуска' : selectedViewer.saved?.verification === 'manual' ? 'сохранено · ручная отметка' : 'сохранено · без подтверждения'
+                    : 'шаблон · не сохранён'}
               </span>
             </div>
 

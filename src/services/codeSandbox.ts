@@ -1,15 +1,13 @@
+import common from './browserWorkerCommon.js?raw';
+import jsWorker from './jsSandboxWorker.js?raw';
+import { runIsolatedWorker, prepareVirtualFiles, validateTaskLimits, type VirtualFile } from './browserSandbox';
 import { runPythonInPyodide } from './pyodideRunner';
 import { runSqlTask } from './sqlRunner';
-import { transpileTypeScriptToJs } from './tsTranspiler';
+import { compileTypeScriptWorkspace } from './tsTranspiler';
 
 export type SandboxLang = 'javascript' | 'typescript' | 'python' | 'sql';
 
-export interface SandboxTestCase {
-  name: string;
-  passed: boolean;
-  detail: string;
-}
-
+export interface SandboxTestCase { name: string; passed: boolean; detail: string }
 export interface SandboxRunResult {
   ok: boolean;
   stdout: string;
@@ -17,243 +15,156 @@ export interface SandboxRunResult {
   exitCode: 0 | 1;
   durationMs: number;
   engine: string;
+  verification?: 'executed' | 'unavailable';
   passedTest?: boolean;
   testNote?: string;
   testResults?: SandboxTestCase[];
+  sqlTable?: { columns: string[]; rows: Array<Array<string | number | null>> };
+}
+export interface SandboxRunOptions {
+  testCode?: string;
+  sqlSolution?: string;
+  files?: VirtualFile[];
+  entryPath?: string;
+  input?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Separate stdin/stdout fixtures evaluate each input in a fresh sandbox. */
+  inputCases?: Array<{ name: string; input: string; expectedOutput: string }>;
+}
+interface WorkerResult {
+  stdout: string; stderr: string; exitCode: 0 | 1; testResults?: SandboxTestCase[];
 }
 
-function formatSqlTable(
-  columns: string[],
-  rows: Array<Array<string | number | null>>,
-): string {
-  if (columns.length === 0) return '(запрос выполнен, строк нет)';
-  const header = columns.join(' | ');
-  const sep = columns.map((c) => '-'.repeat(Math.max(3, c.length))).join('-+-');
-  const body = rows.map((r) => r.map((v) => (v === null ? 'NULL' : String(v))).join(' | '));
-  return [header, sep, ...body].join('\n');
+const norm = (value: string) => value.replace(/\r\n/g, '\n').trim();
+const preview = (value: string) => norm(value).slice(0, 300) || '(пусто)';
+
+function outputNote(expected: string, actual: string, passed: boolean) {
+  return passed ? 'Вывод совпал с ожидаемым: «' + preview(expected) + '».' :
+    'Ожидалось: «' + preview(expected) + '», получено: «' + preview(actual) + '».';
 }
-
-function runJsInWorker(
-  code: string,
-  timeoutMs = 2000,
-): Promise<{ stdout: string; stderr: string; exitCode: 0 | 1; durationMs: number }> {
-  return new Promise((resolve) => {
-    const t0 = performance.now();
-    const workerSrc = `
-      self.onmessage = function(ev) {
-        const logs = [];
-        const errs = [];
-        const safeFmt = (v) => {
-          if (typeof v === 'string') return v;
-          try { return JSON.stringify(v); } catch { return String(v); }
-        };
-        const console = {
-          log: (...args) => logs.push(args.map(safeFmt).join(' ')),
-          error: (...args) => errs.push(args.map(safeFmt).join(' ')),
-          warn: (...args) => logs.push(args.map(safeFmt).join(' ')),
-          info: (...args) => logs.push(args.map(safeFmt).join(' ')),
-        };
-        try {
-          const fn = new Function('console', ev.data);
-          const ret = fn(console);
-          if (ret !== undefined) logs.push(safeFmt(ret));
-          self.postMessage({ stdout: logs.join('\\n'), stderr: errs.join('\\n'), exitCode: errs.length ? 1 : 0 });
-        } catch (e) {
-          self.postMessage({ stdout: logs.join('\\n'), stderr: String(e && e.message ? e.message : e), exitCode: 1 });
-        }
-      };
-    `;
-
-    const blob = new Blob([workerSrc], { type: 'application/javascript' });
-    const url = URL.createObjectURL(blob);
-    const worker = new Worker(url);
-
-    const timer = window.setTimeout(() => {
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      resolve({
-        stdout: '',
-        stderr: `Превышен таймаут выполнения (${timeoutMs} мс). Проверьте цикл на бесконечность.`,
-        exitCode: 1,
-        durationMs: Math.round(performance.now() - t0),
-      });
-    }, timeoutMs);
-
-    worker.onmessage = (ev: MessageEvent<{ stdout: string; stderr: string; exitCode: 0 | 1 }>) => {
-      window.clearTimeout(timer);
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      resolve({
-        ...ev.data,
-        durationMs: Math.round(performance.now() - t0),
-      });
-    };
-
-    worker.onerror = (ev) => {
-      window.clearTimeout(timer);
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      resolve({
-        stdout: '',
-        stderr: ev.message || 'Ошибка выполнения скрипта',
-        exitCode: 1,
-        durationMs: Math.round(performance.now() - t0),
-      });
-    };
-
-    worker.postMessage(code);
-  });
-}
-
-function checkPythonSyntaxStatic(code: string): { ok: boolean; err: string } {
-  let parens = 0;
-  let brackets = 0;
-  let braces = 0;
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i];
-    const prev = code[i - 1];
-    if (ch === '#' && !inSingle && !inDouble) {
-      while (i < code.length && code[i] !== '\n') i++;
-      continue;
-    }
-    if (ch === "'" && !inDouble && prev !== '\\') inSingle = !inSingle;
-    else if (ch === '"' && !inSingle && prev !== '\\') inDouble = !inDouble;
-    if (inSingle || inDouble) continue;
-    if (ch === '(') parens++;
-    else if (ch === ')') parens--;
-    else if (ch === '[') brackets++;
-    else if (ch === ']') brackets--;
-    else if (ch === '{') braces++;
-    else if (ch === '}') braces--;
-    if (parens < 0 || brackets < 0 || braces < 0) {
-      return { ok: false, err: 'SyntaxError: лишняя закрывающая скобка.' };
-    }
+function evaluateExecution(res: SandboxRunResult, expectedOutput: string | undefined, testCode?: string) {
+  const hasOutput = expectedOutput !== undefined;
+  const hasTests = Boolean(testCode?.trim());
+  if (res.verification === 'unavailable') {
+    return { ...res, passedTest: undefined, testNote: 'Среда недоступна. Решение не зачтено.' };
   }
-  if (inSingle || inDouble) return { ok: false, err: 'SyntaxError: незакрытая строка.' };
-  if (parens !== 0 || brackets !== 0 || braces !== 0) {
-    return { ok: false, err: 'SyntaxError: несбалансированные скобки.' };
-  }
-  return { ok: true, err: '' };
+  const testsMatch = !hasTests || Boolean(res.testResults?.length && res.testResults.every(t => t.passed));
+  const outputMatch = !hasOutput || norm(res.stdout) === norm(expectedOutput!);
+  const passedTest = hasOutput || hasTests ? res.ok && testsMatch && outputMatch : undefined;
+  return {
+    ...res, passedTest,
+    testNote: !res.ok ? (hasTests && !testsMatch ? 'Не все автотесты пройдены.' : 'Выполнение завершилось с ошибкой.')
+      : !testsMatch ? 'Автотесты не выполнены.'
+      : hasOutput ? outputNote(expectedOutput!, res.stdout, outputMatch)
+      : hasTests ? 'Все автотесты пройдены.'
+      : 'Код выполнен. Критерии проверки не заданы — результат не оценён.',
+  };
+}
+function formatSqlTable(columns: string[], rows: Array<Array<string | number | null>>) {
+  if (!columns.length) return '(запрос выполнен, набор строк отсутствует)';
+  return [columns.join(' | '), columns.map(c => '-'.repeat(Math.max(3, c.length))).join('-+-'),
+    ...rows.map(row => row.map(v => v === null ? 'NULL' : String(v)).join(' | '))].join('\n');
 }
 
-export async function runSandboxCode(
-  lang: SandboxLang,
-  code: string,
-  expectedOutput?: string,
-  opts?: { testCode?: string; sqlSolution?: string; files?: Array<{ path: string; code: string }>; entryPath?: string },
-): Promise<SandboxRunResult> {
-  const expectedNorm = (expectedOutput ?? '').trim();
+function declaredTestNames(source: string) {
+  const names = new Set<string>();
+  for (const match of source.matchAll(/\b(?:function\s+|(?:const|let|var)\s+)(test_[A-Za-z_$][\w$]*)\b/g)) names.add(match[1]);
+  return [...names].slice(0, 100);
+}
+
+async function runSingle(lang: SandboxLang, code: string, expectedOutput?: string, opts?: SandboxRunOptions): Promise<SandboxRunResult> {
+  const start = performance.now();
+  const elapsed = () => Math.round(performance.now() - start);
+  const fail = (engine: string, stderr: string, verification: 'executed'|'unavailable'): SandboxRunResult =>
+    evaluateExecution({ ok:false, stdout:'', stderr:stderr.slice(0,8000), exitCode:1, durationMs:elapsed(), engine, verification }, expectedOutput, opts?.testCode);
+  if (opts?.signal?.aborted) return fail('Среда выполнения', 'Запуск отменён.', 'unavailable');
 
   if (lang === 'javascript' || lang === 'typescript') {
-    const jsCode = lang === 'typescript' ? transpileTypeScriptToJs(code) : code;
-    const res = await runJsInWorker(jsCode);
-    const actual = res.stdout.trim();
-    const hasExpect = expectedNorm.length > 0;
-    const passedTest = hasExpect
-      ? res.exitCode === 0 && actual === expectedNorm
-      : res.exitCode === 0;
-    return {
-      ok: res.exitCode === 0,
-      stdout: res.stdout,
-      stderr: res.stderr,
-      exitCode: res.exitCode,
-      durationMs: res.durationMs,
-      engine: lang === 'typescript' ? 'TS → JS Web Worker (sandbox)' : 'Web Worker JS (sandbox)',
-      passedTest,
-      testNote: hasExpect
-        ? passedTest
-          ? `Вывод точно совпал с ожидаемым («${expectedNorm}»).`
-          : `Ожидалось: «${expectedNorm}», получено: «${actual || 'пусто'}».`
-        : res.exitCode === 0
-          ? 'Код выполнен без ошибок.'
-          : 'Исправьте ошибки в терминале.',
-    };
+    const engine = lang === 'typescript' ? 'TypeScript 5.9 → JS (изолированный Worker)' : 'JavaScript (изолированный Worker)';
+    try {
+      validateTaskLimits(opts?.testCode, opts?.input);
+      const project = prepareVirtualFiles(code, lang === 'typescript' ? 'main.ts' : 'main.js', opts?.files, opts?.entryPath);
+      const hasTests = Boolean(opts?.testCode?.trim());
+      // Random harness identifiers prevent collisions with normal learner variables.
+      const suffix = Math.random().toString(36).slice(2);
+      const beginName = '__spriq_begin_' + suffix, runName = '__spriq_run_' + suffix;
+      let files = project.files.map(file => {
+        if (file.path !== project.entry || !hasTests) return file;
+        const names = declaredTestNames(opts!.testCode!);
+        const refs = names.map(name => '[ ' + JSON.stringify(name) + ', typeof ' + name + ' === "function" ? ' + name + ' : undefined ]').join(',');
+        return { ...file, code: file.code + '\n; await ' + beginName + '();\n' + opts!.testCode! +
+          '\n; await ' + runName + '([' + refs + '].filter(([,fn])=>typeof fn==="function"));\n' };
+      });
+      // TS uses a genuine compiler and checks user source. JS project imports
+      // use the compiler's JS-to-CJS emit; simple JS is executed unchanged.
+      const useCompiler = lang === 'typescript' || files.length > 1 || files.some(f => /^\s*(?:import\s+(?!\()|export\s+)/m.test(f.code));
+      if (useCompiler) {
+        const compiled = await compileTypeScriptWorkspace(project.files, files, lang === 'typescript', opts?.signal);
+        if (compiled.diagnostics) return fail(engine, compiled.diagnostics, compiled.unavailable ? 'unavailable' : 'executed');
+        files = compiled.files;
+      }
+      const isolated = await runIsolatedWorker<WorkerResult>(
+        '(()=>{\n' + common + '\n' + jsWorker + '\n})();',
+        { files, entry:project.entry, input:opts?.input, hasTests, beginName, runName },
+        { timeoutMs:opts?.timeoutMs ?? 2500, signal:opts?.signal },
+      );
+      if (!isolated.result) return fail(engine, isolated.error || 'Среда выполнения недоступна.', isolated.ready ? 'executed' : 'unavailable');
+      const res = isolated.result;
+      const exitCode = res.exitCode === 0 ? 0 : 1;
+      return evaluateExecution({
+        ok:exitCode === 0, stdout:String(res.stdout ?? '').slice(0,16000), stderr:String(res.stderr ?? '').slice(0,8000),
+        exitCode, durationMs:elapsed(), engine, verification:'executed', testResults:res.testResults,
+      }, expectedOutput, opts?.testCode);
+    } catch (error) {
+      return fail(engine, error instanceof Error ? error.message : String(error), 'executed');
+    }
   }
 
   if (lang === 'sql') {
-    const t0 = performance.now();
-    const sqlRes = await runSqlTask(code, opts?.sqlSolution, Boolean(opts?.sqlSolution));
-    const dur = Math.round(performance.now() - t0);
-    if (!sqlRes.ok) {
-      return {
-        ok: false,
-        stdout: '',
-        stderr: sqlRes.error ?? 'Ошибка SQL',
-        exitCode: 1,
-        durationMs: dur,
-        engine: 'SQLite WASM',
-        passedTest: false,
-        testNote: 'Ошибка синтаксиса или запроса SQL.',
-      };
-    }
-    const table = formatSqlTable(sqlRes.columns, sqlRes.rows);
-    const passedTest = opts?.sqlSolution ? sqlRes.matchesExpected === true
-      : expectedNorm ? table.trim() === expectedNorm || sqlRes.rows.map(row => row.map(v => v ?? 'NULL').join(' | ')).join('\n') === expectedNorm : undefined;
+    const engine = 'SQLite WASM (изолированный Worker)';
+    const res = await runSqlTask(code, opts?.sqlSolution, opts?.sqlSolution !== undefined, { signal:opts?.signal, timeoutMs:opts?.timeoutMs });
+    if (!res.ok) return fail(engine, res.error ?? 'Ошибка SQL', res.verification ?? 'executed');
+    const stdout = formatSqlTable(res.columns, res.rows);
+    const rowsText = res.rows.map(row => row.map(v => v === null ? 'NULL' : String(v)).join(' | ')).join('\n');
+    const hasReference = opts?.sqlSolution !== undefined;
+    const passedTest = hasReference ? res.matchesExpected :
+      expectedOutput !== undefined ? res.columns.length > 0 && (norm(stdout) === norm(expectedOutput) || norm(rowsText) === norm(expectedOutput)) : undefined;
     return {
-      ok: true,
-      stdout: table,
-      stderr: '',
-      exitCode: 0,
-      durationMs: dur,
-      engine: 'SQLite WASM',
-      passedTest,
-      testNote: passedTest === undefined ? `Запрос выполнен без оценки (${sqlRes.rows.length} строк).`
-        : passedTest ? 'Строки, значения и порядок совпали с эталоном.'
-        : 'Результат отличается от эталона. Проверьте столбцы, агрегаты и порядок строк.',
+      ok:true, stdout, stderr:res.referenceError ?? '', exitCode:0, durationMs:elapsed(), engine, verification:res.verification,
+      sqlTable:{ columns:res.columns, rows:res.rows }, passedTest,
+      testNote:res.verificationNote ?? (passedTest === undefined ? 'Запрос выполнен без оценки (' + res.rows.length + ' строк).'
+        : passedTest ? 'Значения и порядок строк совпали с ожидаемым результатом.'
+        : 'Результат отличается от ожидаемого. Проверьте столбцы, значения и порядок строк.'),
     };
   }
 
-  // Python: основной безопасный движок — Pyodide WebAssembly прямо в браузере
-  const t0 = performance.now();
-  const pyRes = await runPythonInPyodide(code, {
-    files: opts?.files,
-    entryPath: opts?.entryPath,
-    testCode: opts?.testCode,
+  const py = await runPythonInPyodide(code, {
+    files:opts?.files, entryPath:opts?.entryPath, testCode:opts?.testCode,
+    input:opts?.input, timeoutMs:opts?.timeoutMs, signal:opts?.signal,
   });
+  return evaluateExecution({
+    ok:py.ok, stdout:py.stdout, stderr:py.stderr, exitCode:py.exitCode, durationMs:elapsed(),
+    engine:py.available ? 'Pyodide WASM (изолированный CPython)' : 'Pyodide недоступен',
+    verification:py.available ? 'executed' : 'unavailable', testResults:py.testResults,
+  }, expectedOutput, opts?.testCode);
+}
 
-  if (pyRes.available) {
-    const actual = pyRes.stdout.trim();
-    const testsAllPassed =
-      !pyRes.testResults || pyRes.testResults.length === 0
-        ? !opts?.testCode?.trim()
-        : pyRes.testResults.every((t) => t.passed);
-    const hasExpect = expectedNorm.length > 0;
-    const outputMatch = !hasExpect || actual === expectedNorm;
-    const passedTest = pyRes.exitCode === 0 && testsAllPassed && outputMatch;
-
-    return {
-      ok: pyRes.exitCode === 0,
-      stdout: pyRes.stdout,
-      stderr: pyRes.stderr,
-      exitCode: pyRes.exitCode,
-      durationMs: pyRes.durationMs,
-      engine: 'Pyodide WASM (CPython в браузере)',
-      passedTest,
-      testResults: pyRes.testResults,
-      testNote: !testsAllPassed
-        ? 'Часть автотестов не пройдена — проверьте детали ниже.'
-        : hasExpect && !outputMatch
-          ? `Ожидалось: «${expectedNorm}», получено: «${actual || 'пусто'}».`
-          : pyRes.exitCode === 0
-            ? 'Реальное выполнение Python в браузере прошло успешно.'
-            : 'Исправьте исключение Python в терминале.',
-    };
+export async function runSandboxCode(lang: SandboxLang, code: string, expectedOutput?: string, opts?: SandboxRunOptions): Promise<SandboxRunResult> {
+  if (!opts?.inputCases?.length) return runSingle(lang, code, expectedOutput, opts);
+  if (opts.inputCases.length > 10 || lang === 'sql') {
+    return { ok:false, exitCode:1, durationMs:0, engine:'Набор проверок', verification:'unavailable', stdout:'', stderr:'Поддерживается до 10 stdin/stdout-проверок для JS, TS и Python.' };
   }
-
-  // Честный офлайн fallback: ТОЛЬКО синтаксическая проверка (не имитируем успешный запуск)
-  const syn = checkPythonSyntaxStatic(code);
-  return {
-    ok: syn.ok,
-    stdout: syn.ok
-      ? '[Офлайн-режим] Сеть недоступна для загрузки Pyodide WASM — выполнена статическая проверка скобок и строк.'
-      : '',
-    stderr: syn.ok ? '' : syn.err,
-    exitCode: syn.ok ? 0 : 1,
-    durationMs: Math.round(performance.now() - t0),
-    engine: 'Статическая проверка (Pyodide офлайн)',
-    passedTest: undefined,
-    testNote: 'Для полного выполнения Python и автотестов требуется доступ к Pyodide WASM.',
-  };
+  const start = performance.now(), testResults: SandboxTestCase[] = [];
+  let last: SandboxRunResult | undefined;
+  for (const test of opts.inputCases) {
+    last = await runSingle(lang, code, test.expectedOutput, { ...opts, input:test.input, inputCases:undefined });
+    testResults.push({ name:test.name, passed:last.passedTest === true, detail:last.stderr || last.testNote || 'Результат не оценён.' });
+    if (last.verification === 'unavailable' || opts.signal?.aborted) {
+      return { ...last, passedTest:undefined, testResults, durationMs:Math.round(performance.now()-start) };
+    }
+  }
+  const passedTest = testResults.every(test => test.passed);
+  return { ...last!, ok:last!.ok && passedTest, exitCode:passedTest ? 0 : 1, passedTest, testResults, durationMs:Math.round(performance.now()-start),
+    testNote:passedTest ? 'Все входные наборы пройдены.' : 'Не все входные наборы пройдены.' };
 }

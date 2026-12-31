@@ -1,5 +1,7 @@
 import type { PetProjectSpec, ProgLangId, ProgLanguage, ProgTopic } from './programmingCurriculum';
-import { getCustomPresetById, isCustomPetProjectId } from '../services/customPetProjectsStore';
+import { getCustomPresetById, getArchivedCustomPresetsForLang, isCustomPetProjectId } from '../services/customPetProjectsStore.ts';
+import { getLanguageFiles } from '../services/projectFilesStore.ts';
+import { GUEST_SCOPE, readProjectRecord, storageKey, writeProjectRecord, validProjectId, defaultProjectId, legacyProjectId } from '../services/projectStorageScope.ts';
 
 export interface PetProjectOption extends PetProjectSpec {
   id: string;
@@ -593,46 +595,65 @@ export const PET_PROJECTS_CATALOG: Record<ProgLangId, PetProjectOption[]> = {
   ],
 };
 
-function readPetProjectMap(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(PET_PROJECTS_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<string, string>;
-  } catch {
-    return {};
+const SELECTED_PREFIX = 'spriq_selected_pet_project_v2';
+function readPetProjectMap(learnerScope = GUEST_SCOPE, strict = false): Record<string, string> {
+  const raw = readProjectRecord(storageKey(SELECTED_PREFIX, learnerScope), strict) ??
+    (learnerScope === GUEST_SCOPE ? readProjectRecord(PET_PROJECTS_KEY, strict) : null) ?? {};
+  const out: Record<string, string> = {};
+  for (const langId of Object.keys(PET_PROJECTS_CATALOG)) {
+    const value = raw[langId];
+    if (validProjectId(value)) out[langId] = value;
+    else if (strict && value !== undefined && value !== '') throw new Error('Сохранённый выбор цели повреждён.');
   }
+  return out;
 }
 
-export function getAllSavedPetProjectIds(): Record<string, string> {
-  return readPetProjectMap();
+/** A v1 selection may outlive a previously hard-deleted goal. Expose its bytes locally only. */
+function hasLegacyOrphan(langId: ProgLangId, id: string, learnerScope: string): boolean {
+  return learnerScope === GUEST_SCOPE && id === legacyProjectId(langId) &&
+    id !== defaultProjectId(langId) && !(PET_PROJECTS_CATALOG[langId] ?? []).some(p => p.id === id) &&
+    !getCustomPresetById(langId, id, learnerScope) &&
+    !getArchivedCustomPresetsForLang(langId, learnerScope).some(p => p.id === id) &&
+    Object.keys(getLanguageFiles(langId, { learnerScope, projectId: id })).length > 0;
+}
+export function getLegacyOrphanPetProject(lang: ProgLanguage, learnerScope = GUEST_SCOPE): PetProjectOption | null {
+  const id = legacyProjectId(lang.id);
+  if (!hasLegacyOrphan(lang.id, id, learnerScope)) return null;
+  return {
+    ...lang.petProject, id, title: 'Восстановленные файлы прежней цели', domain: 'Локальные данные v1',
+    level: 'Средний+', recommendedAddonIds: [],
+    summary: 'До раздельного хранения файлы относились только к языку. Старая цель больше недоступна; сохранённые снимки оставлены в исходном локальном профиле и не переносятся в другую цель или аккаунт.',
+  };
 }
 
-export function getSavedPetProjectId(langId: ProgLangId): string | null {
-  const map = readPetProjectMap();
-  return map[langId] ?? null;
+export function getAllSavedPetProjectIds(learnerScope = GUEST_SCOPE): Record<string, string> {
+  return readPetProjectMap(learnerScope);
 }
 
-export function saveSelectedPetProjectId(langId: ProgLangId, projectId: string): void {
-  const map = readPetProjectMap();
-  map[langId] = projectId;
-  try {
-    window.localStorage.setItem(PET_PROJECTS_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
+export function getSavedPetProjectId(langId: ProgLangId, learnerScope = GUEST_SCOPE): string | null {
+  return readPetProjectMap(learnerScope)[langId] ?? null;
+}
+
+export function saveSelectedPetProjectId(langId: ProgLangId, projectId: string, learnerScope = GUEST_SCOPE): void {
+  const map = readPetProjectMap(learnerScope, true);
+  if (!projectId) delete map[langId];
+  else {
+    if (!validProjectId(projectId) || !(projectId === defaultProjectId(langId) || hasLegacyOrphan(langId, projectId, learnerScope) || (PET_PROJECTS_CATALOG[langId] ?? []).some(p => p.id === projectId) ||
+      getCustomPresetById(langId, projectId, learnerScope))) throw new Error('Выберите существующую активную цель.');
+    map[langId] = projectId;
   }
+  writeProjectRecord(storageKey(SELECTED_PREFIX, learnerScope), map);
 }
 
 export function getActivePetProject(
   lang: ProgLanguage,
   overrideId?: string | null,
+  learnerScope = GUEST_SCOPE,
 ): PetProjectOption | null {
-  const id = overrideId !== undefined ? overrideId : getSavedPetProjectId(lang.id);
+  const id = overrideId !== undefined ? overrideId : getSavedPetProjectId(lang.id, learnerScope);
   if (!id) return null;
-  if (isCustomPetProjectId(id)) {
-    return getCustomPresetById(lang.id, id);
-  }
-  const list = PET_PROJECTS_CATALOG[lang.id] ?? [];
-  return list.find((p) => p.id === id) ?? null;
+  if (isCustomPetProjectId(id)) return getCustomPresetById(lang.id, id, learnerScope) ?? (id === legacyProjectId(lang.id) ? getLegacyOrphanPetProject(lang, learnerScope) : null);
+  return (PET_PROJECTS_CATALOG[lang.id] ?? []).find(p => p.id === id) ?? (id === legacyProjectId(lang.id) ? getLegacyOrphanPetProject(lang, learnerScope) : null);
 }
 
 /**
