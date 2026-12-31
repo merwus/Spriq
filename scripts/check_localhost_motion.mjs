@@ -45,5 +45,22 @@ try{
  await call('Input.dispatchMouseEvent',{type:'mouseMoved',...reducedRect});await sleep(350);
  const reduced=await ev('({transform:getComputedStyle(document.querySelector(".overview-continue > svg:last-child")).transform,transition:getComputedStyle(document.querySelector(".overview-continue > svg:last-child")).transitionDuration})');
  check(reduced.transform==='none'||reduced.transform===baseline,'minimal mode no decorative translation');
+ // The map's direct enable button is especially important when the device
+ // originally reported reduced motion. Verify the actual dev-server UI.
+ await ev('location.hash="#/custom_courses"');
+ await wait('document.querySelector("[data-testid=cloud-map-geometry]")!==null','local original map');
+ await wait('Array.from(document.querySelectorAll("section.cloud-map button")).some(b=>b.textContent.includes("Включить плавное движение"))','map inline motion control');
+ await ev('Array.from(document.querySelectorAll("section.cloud-map button")).find(b=>b.textContent.includes("Включить плавное движение")).click();true');
+ await wait('document.documentElement.dataset.motion==="full"','local map full override');
+ await ev('document.querySelector("[data-testid=cloud-map-geometry]").scrollIntoView({block:"center",behavior:"instant"});true');
+ await sleep(600);
+ const beforeMap=await ev('Array.from(document.querySelectorAll("[data-water-path]")).map(p=>p.getAttribute("d")).join("|")');
+ const mapPoint=await ev('(()=>{const label=document.querySelector("[data-water-label]"),r=label.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+ await call('Input.dispatchMouseEvent',{type:'mouseMoved',...mapPoint});
+ await wait('document.querySelector("[data-testid=cloud-map-geometry]").dataset.waterActive==="true"&&document.querySelectorAll("[data-water-sub]").length>1','local map actual inline expansion');
+ check(await ev('Array.from(document.querySelectorAll("[data-water-path]")).map(p=>p.getAttribute("d")).join("|")')!==beforeMap,'original local map flexes and shows subdivisions');
+ await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:10,y:10});
+ await wait('document.querySelector("[data-testid=cloud-map-geometry]").dataset.waterActive==="false"&&document.querySelectorAll("[data-water-sub]").length===0','local map settles');
+ check(await ev('Array.from(document.querySelectorAll("[data-water-path]")).map(p=>p.getAttribute("d")).join("|")')===beforeMap,'original local map restores exact shape');
  console.log(JSON.stringify({nativeReduced:system,baseline,hoverFull:active,hoverMinimal:reduced,checks},null,2));
 }finally{ws?.close();edge.kill();await sleep(200); if(path.basename(dir).startsWith('spriq-motion-local-final-')&&path.dirname(dir)===tmpdir())await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});}

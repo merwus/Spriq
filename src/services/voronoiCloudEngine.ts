@@ -1243,6 +1243,7 @@ export function stepFluidVoronoi(
   timeSec: number,
   hoveredCategory: string | null,
   reduceMotion = false,
+  interactiveBudget = false,
 ): { layout: VoronoiMapLayout; energy: number } {
   const dt = Math.min(0.032, Math.max(0.004, rawDt));
   const { width, height, boundary, nodes, orientation, totalDemand } = state;
@@ -1411,10 +1412,11 @@ export function stepFluidVoronoi(
   }
 
   let polygons = rescueHiddenSites(liveSites, computePowerCells(boundary, liveSites));
-  const weightIters = hoveredIdx >= 0 ? 28 : 16;
+  const weightIters = interactiveBudget ? (hoveredIdx >= 0 ? 12 : 8) : (hoveredIdx >= 0 ? 28 : 16);
 
   for (let iter = 0; iter < weightIters; iter++) {
     const areas = polygons.map((p) => (p.length >= 3 ? polygonAreaAndCentroid(p).area : 0));
+    if (interactiveBudget && areas.every((a,i)=>Math.abs(a-totalArea*liveSites[i].targetShare)<=totalArea*.003)) break;
     let stepGain = iter < 8 ? 0.62 : iter < 18 ? 0.44 : 0.28;
     let chosenSites = liveSites;
     let chosenPolys = polygons;

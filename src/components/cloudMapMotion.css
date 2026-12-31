@@ -1,45 +1,11 @@
-.cloud-water-surface {
-  padding:10px 12px;
-  margin:12px 16px;
-  background:var(--surface-subtle);
-  border:1px solid var(--border);
-  border-radius:var(--radius-md);
-  overflow:hidden;
-  display:flex;
-  justify-content:center;
+/* Original full-bleed map and finite water rings. */
+.original-water-map g[role="button"]:focus-visible > path:first-of-type,
+.original-water-map g[role="button"]:focus-visible > g > path:first-of-type {
+  stroke: var(--accent) !important; stroke-width: 3.2;
 }
-.cloud-water-svg {
-  overflow:hidden;
-  isolation:isolate;
-}
-.cloud-water-svg .cloud-map-cell {
-  transition:opacity var(--motion-feedback,150ms) ease;
-}
-/* Effects are painted only by the coalesced SVG driver: no independent timer,
-   filter or CSS loop. A touch-only surface remains a static accessible map. */
-.cloud-water-svg .cloud-water-effects {
+.original-water-map g[role="button"] { outline: none; }
+.original-water-ripple {
   pointer-events:none;
-  display:none;
+  animation: waterRippleExpand 920ms cubic-bezier(.18,.82,.32,1) forwards;
 }
-.cloud-water-hint {
-  color:var(--text-muted);
-  font-size:12px;
-  display:none;
-}
-@media (any-hover: hover) and (any-pointer: fine) {
-  .cloud-water-svg .cloud-water-effects {display:inline;}
-  .cloud-water-hint {display:inline;}
-}
-:root[data-motion='reduced'] .cloud-water-hint,
-:root[data-motion='reduced'] .cloud-water-svg .cloud-water-effects {display:none;}
-:root[data-motion='reduced'] .cloud-water-svg .cloud-map-cell {transition:none;}
-/* Before the device setting hydrates, honor the OS; an explicit site "full"
-   preference intentionally takes precedence over OS reduced motion. */
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion='full']) .cloud-water-hint,
-  :root:not([data-motion='full']) .cloud-water-svg .cloud-water-effects {display:none;}
-  :root:not([data-motion='full']) .cloud-water-svg .cloud-map-cell {transition:none;}
-}
-@media (max-width:390px) {
-  .cloud-water-surface {margin:9px 10px;padding:8px;}
-}
+:root[data-motion="reduced"] .original-water-ripple {display:none;}

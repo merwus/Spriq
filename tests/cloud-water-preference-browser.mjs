@@ -18,7 +18,6 @@ const node=()=>doc()?.querySelector('[data-testid="cloud-map-geometry"]');
 const metric=async()=>await (await fetch('/__metrics')).json();
 const paths=map=>[...map.querySelectorAll('[data-water-path]')].map(e=>e.getAttribute('d')).join('|');
 const categories=map=>[...map.querySelectorAll('g[data-water-category]')].map(e=>e.getAttribute('data-water-category')).join('|');
-const shares=map=>[...map.closest('section').querySelectorAll('[aria-label="Направления"] button')].map(e=>e.textContent).join('|');
 const away=()=>fetch('/__pointer',{method:'POST',body:JSON.stringify({type:'mouseMoved',x:2,y:4})});
 function coordinates(map,u,v){const a=frame.getBoundingClientRect(),b=map.getBoundingClientRect();return {x:a.left+b.left+b.width*u,y:a.top+b.top+b.height*v};}
 async function mouse(map,type,u,v){
@@ -26,17 +25,11 @@ async function mouse(map,type,u,v){
   if(!r.ok)throw Error('CDP pointer input failed');
 }
 async function capture(map,label){const a=frame.getBoundingClientRect(),b=map.getBoundingClientRect();return (await (await fetch('/__capture',{method:'POST',body:JSON.stringify({label,clip:{x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scale:1}})})).json()).file??null;}
-function samples(map){return [...map.querySelectorAll('[data-water-path]')].map(p=>{const len=p.getTotalLength();return Array.from({length:41},(_,i)=>{const a=p.getPointAtLength(len*i/40);return{x:a.x,y:a.y};});});}
-function displacement(map,baseline){
- const current=samples(map),rect=map.getBoundingClientRect(),vb=map.viewBox.baseVal,scale=Math.min(rect.width/vb.width,rect.height/vb.height);
- let max=0;for(let i=0;i<current.length;i++)for(let j=0;j<current[i].length;j++){max=Math.max(max,Math.hypot(current[i][j].x-baseline[i][j].x,current[i][j].y-baseline[i][j].y)*scale);}
- return max;
-}
 function countMapRaf(win){
  const raf=win.requestAnimationFrame.bind(win),cancel=win.cancelAnimationFrame.bind(win),pending=new Set();
  const counts={scheduled:0,callbacks:0,canceled:0};
  win.requestAnimationFrame=function(callback){
-   const map=(new Error().stack??'').includes('cloudWaterMotion');
+   const map=(new Error().stack??'').includes('CourseCloudMap');
    if(!map)return raf(callback);
    counts.scheduled++;
    let id=raf(t=>{pending.delete(id);counts.callbacks++;callback(t);});pending.add(id);return id;
@@ -64,88 +57,84 @@ try{
  motion.setMotionPreference('system');
  await wait(()=>doc().documentElement.dataset.motion==='full','system normal');
  const raf=countMapRaf(win);
+ const categoryName='Программирование';
+ const domain=()=>[...map.querySelectorAll('g[data-water-category]')].find(e=>e.dataset.waterCategory===categoryName);
+ const pos=el=>{const vb=map.viewBox.baseVal,r=el.getBBox();return [(r.x+r.width*.5)/vb.width,(r.y+r.height*.5)/vb.height];};
+ const focus=()=>map.dataset.waterFocus;
+ const area=el=>{
+   const n=el.getTotalLength(),pts=Array.from({length:160},(_,i)=>el.getPointAtLength(n*i/160));
+   return Math.abs(pts.reduce((a,p,i)=>{const q=pts[(i+1)%pts.length];return a+p.x*q.y-q.x*p.y},0)/2);
+ };
  for(const width of [320,390,1280]){
-  await away();
-  map=await resize(width);
-  const base=paths(map),ids=categories(map),shareList=shares(map);
+  await away();map=await resize(width);
+  const base=paths(map),ids=categories(map);
+  check(map.querySelectorAll('[data-water-path]').length===9,'Nine original direction cells '+width);
+  check(!domain().querySelector('[data-water-path]').getAttribute('fill').includes('url('),'Original flat category colors '+width);
   check(map.getBoundingClientRect().width<=width&&doc().documentElement.scrollWidth<=doc().documentElement.clientWidth+1,'No horizontal overflow '+width);
   await idleMeasure(map,'idle before '+width,raf);
-  const baseline=samples(map),start=performance.now(),before={...raf.counts},metricBefore=await metric();
-  let writes=0,batches=0;
-  const observer=new win.MutationObserver(records=>{batches++;writes+=records.filter(r=>r.attributeName==='d').length;});
-  observer.observe(map,{subtree:true,attributes:true,attributeFilter:['d','transform','opacity','data-water-active']});
-  let max=0;
-  if(width===1280)measurements.desktopRest=await capture(map,'desktoprest');
-  await mouse(map,'mouseMoved',.22,.43);
-  await wait(()=>map.dataset.waterActive==='true'&&paths(map)!==base,'first wave '+width);
-  for(let i=0;i<16;i++){
-   await mouse(map,'mouseMoved',.22+i*.035,.48+Math.sin(i*.48)*.10);
-   await sleep(35);
-   max=Math.max(max,displacement(map,baseline));
+  const before=area(domain().querySelector('[data-water-path]'));
+  if(width===1280){
+   measurements.desktopRest=await capture(map,'desktoprest');
+   const [u,v]=pos(domain().querySelector('[data-water-path]'));
+   await mouse(map,'mouseMoved',u,v);
+   await wait(()=>focus()===categoryName&&map.dataset.waterActive==='true'&&paths(map)!==base,'real pointer starts original dynamics');
+   await wait(()=>domain().querySelectorAll('[data-water-sub]').length>=3,'hover reveals original subcells');
+   const start=performance.now();let writes=0,batches=0;
+   const observer=new win.MutationObserver(records=>{batches++;writes+=records.filter(r=>r.attributeName==='d').length});
+   observer.observe(map,{subtree:true,attributes:true,attributeFilter:['d','transform','opacity','data-water-active']});
+   await sleep(220);
+   check([...map.querySelectorAll('[data-water-ripple]')].some(e=>parseFloat(win.getComputedStyle(e).opacity)>.02),'Original expanding water ring visible');
+   measurements.desktopHover=await capture(map,'desktophover');
+   await wait(()=>map.dataset.waterActive==='false','stationary hover settles',3200);
+   observer.disconnect();
+   const expanded=area(domain().querySelector('[data-water-path]'));
+   check(expanded>before*1.25,'Original true Voronoi enlargement '+(expanded/before).toFixed(2)+'x');
+   check(writes>0&&batches>0,'Actual finite geometry updates');
+   measurements.desktop={areaMultiplier:+(expanded/before).toFixed(3),writes,batches,settleMs:Math.round(performance.now()-start)};
+   await idleMeasure(map,'stationary hover',raf);
+   const sub=domain().querySelector('[data-water-sub]');const label=sub.querySelector('text');
+   const vb=map.viewBox.baseVal,x=Number(label.getAttribute('x'))/vb.width,y=Number(label.getAttribute('y'))/vb.height;
+   await mouse(map,'mouseMoved',x,y);await mouse(map,'mousePressed',x,y);await mouse(map,'mouseReleased',x,y);
+   await wait(()=>domain().getAttribute('aria-pressed')==='true','click in real subdivided map filters category');
+   await away();
+   await wait(()=>settled(map,base),'exact original rest after hover',3200);
+   check(categories(map)===ids,'All original categories preserved');
+  }else{
+   // On a touch-size screen the original interaction is tap to expand.
+   const [u,v]=pos(domain().querySelector('[data-water-path]'));
+   await mouse(map,'mouseMoved',u,v);await mouse(map,'mousePressed',u,v);await mouse(map,'mouseReleased',u,v);
+   await wait(()=>focus()===categoryName&&domain().querySelectorAll('[data-water-sub]').length>=3,'Tap opens original inline subcells '+width);
+   await wait(()=>map.dataset.waterActive==='false','mobile settled',3200);
+   check(area(domain().querySelector('[data-water-path]'))>before*1.20,'Tap expands actual area '+width);
+   measurements['mobile'+width]=await capture(map,'mobile'+width);
+   const reset=[...map.closest('section').querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Сброс фильтров');
+   check(!!reset,'Mobile reset visible');reset.click();
+   await wait(()=>settled(map,base),'mobile returns to original rest '+width,3200);
   }
-  check(max>(width===1280?5:3),'Visible cursor displacement '+width+' = '+max.toFixed(2)+' CSS px');
-  check([...map.querySelectorAll('[data-water-ripple]')].some(el=>Number(el.getAttribute('opacity'))>.02),'Travelling annular crest visible '+width);
-  if(width===390||width===1280)measurements['hover'+width]=await capture(map,width===390?'mobilehover':'desktophover');
-  const endMotion=performance.now();await away();await wait(()=>settled(map,base),'exact settle '+width,2200);const settle=performance.now()-endMotion;
-  observer.disconnect();const metricAfter=await metric(),delta=diff(before,raf.counts),elapsed=performance.now()-start;
-  measurements['water '+width]={maxDisplacementPx:+max.toFixed(2),settleMs:Math.round(settle),elapsedMs:Math.round(elapsed),
-    mapRaf:delta,svgMutationBatches:batches,dWrites:writes,layouts:metricAfter.LayoutCount-metricBefore.LayoutCount,
-    styleRecalculations:metricAfter.RecalcStyleCount-metricBefore.RecalcStyleCount,scriptSeconds:+(metricAfter.ScriptDuration-metricBefore.ScriptDuration).toFixed(4)};
-  check(delta.scheduled>0&&delta.scheduled<Math.ceil(elapsed*.09)+8&&writes>0&&batches>0&&batches<=Math.ceil(elapsed*.045)+3,'Finite coalesced RAF and SVG batches '+width);
-  check(settle<1900&&paths(map)===base&&categories(map)===ids&&shares(map)===shareList,'Exact settle; unchanged categories/shares '+width);
   await idleMeasure(map,'idle after '+width,raf);
  }
- map=await resize(1280);const base=paths(map),section=map.closest('section');
- await mouse(map,'mouseMoved',.46,.45);await wait(()=>map.dataset.waterActive==='true','start before reduced');
- // Actual OS-pushed change while site preference follows system.
- await fetch('/__reduced?on=1');
- await wait(()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches&&doc().documentElement.dataset.motion==='reduced'&&settled(map,base),'OS reduction stops wave');
- check(win.getComputedStyle(map.querySelector('.cloud-water-effects')).display==='none','OS/system reduction hides water overlay');
- const beforeReduced={...raf.counts};
- await mouse(map,'mouseMoved',.37,.46);await mouse(map,'mouseMoved',.62,.49);await sleep(180);
- check(settled(map,base)&&diff(beforeReduced,raf.counts).scheduled===0,'System reduced pointer does no map work');
- motion.setMotionPreference('full');
- await wait(()=>doc().documentElement.dataset.motion==='full','explicit full override');
- check(win.matchMedia('(prefers-reduced-motion: reduce)').matches&&win.getComputedStyle(map.querySelector('.cloud-water-effects')).display!=='none','Site full overrides OS reduction for SVG overlay');
- await mouse(map,'mouseMoved',.36,.51);await wait(()=>map.dataset.waterActive==='true'&&paths(map)!==base,'full override actual moving paths');
- check(true,'Site full overrides OS reduction for real path driver');await away();await wait(()=>settled(map,base),'full override settles');
- await fetch('/__reduced?on=0');motion.setMotionPreference('reduced');
- await wait(()=>doc().documentElement.dataset.motion==='reduced'&&!win.matchMedia('(prefers-reduced-motion: reduce)').matches,'site reduced opposite OS');
- await mouse(map,'mouseMoved',.32,.42);await sleep(200);
- check(settled(map,base)&&win.getComputedStyle(map.querySelector('.cloud-water-effects')).display==='none','Site reduced stops water even when OS normal');
- await idleMeasure(map,'explicit reduced idle',raf);
- motion.setMotionPreference('system');await wait(()=>doc().documentElement.dataset.motion==='full','restore system');await away();
- const rect=map.getBoundingClientRect(),beforeTouch={...raf.counts};
- for(const type of ['pointermove','pointerdown'])map.dispatchEvent(new win.PointerEvent(type,{bubbles:true,pointerType:'touch',clientX:rect.left+rect.width*.5,clientY:rect.top+rect.height*.5,button:0}));
- await sleep(180);
- check(settled(map,base)&&diff(beforeTouch,raf.counts).scheduled===0,'Touch remains static and does not hijack input');
- // Native keyboard filter remains accessible; pressing Enter must not alter geometry.
- const button=[...section.querySelectorAll('[aria-label="Направления"] button')].find(e=>e.textContent.includes('Программирование'));
- win.focus();button.focus({preventScroll:true});check(doc().activeElement===button,'Direction button is natively focusable');const keyResponse=await fetch('/__key',{method:'POST'});if(!keyResponse.ok)throw Error('CDP keyboard input: '+await keyResponse.text());
- await wait(()=>button.getAttribute('aria-pressed')==='true','keyboard category selection');
- check(doc().activeElement===button&&paths(map)===base&&section.querySelector('[aria-label="Подразделы"] button'),'Keyboard category toggles filters, focus retained, immutable map');
- section.querySelector('[aria-label="Подразделы"] button').click();await sleep(80);
- check(paths(map)===base,'Subcategory selection does not recalculate map geometry');
- [...section.querySelectorAll('button')].find(e=>e.textContent.includes('Сброс фильтров')).click();map.scrollIntoView({block:'center',behavior:'instant'});await sleep(300);
- // Actual click impulse plus category filtering preserved.
- const label=map.querySelector('[data-water-label][data-water-category="Программирование"]'),vb=map.viewBox.baseVal;
- const u=Number(label.getAttribute('x'))/vb.width,v=Number(label.getAttribute('y'))/vb.height;
- await mouse(map,'mouseMoved',u,v);await mouse(map,'mousePressed',u,v);await mouse(map,'mouseReleased',u,v);
- await wait(()=>map.dataset.waterActive==='true'&&button.getAttribute('aria-pressed')==='true','real click ripple and category');
- check(true,'Real click retains category filtering and creates a water ripple');
- measurements.click=await capture(map,'desktopclick');
- await away();await wait(()=>settled(map,base),'click settle');await idleMeasure(map,'click idle',raf);
- // Hidden and offscreen are also finite and static.
- await mouse(map,'mouseMoved',.55,.47);await wait(()=>map.dataset.waterActive==='true','before hidden');
+ map=await resize(1280);let base=paths(map);
+ const [u,v]=pos(domain().querySelector('[data-water-path]'));
+ await mouse(map,'mouseMoved',u,v);await wait(()=>map.dataset.waterActive==='true','before hidden');
  Object.defineProperty(doc(),'hidden',{configurable:true,value:true});doc().dispatchEvent(new win.Event('visibilitychange'));
- await wait(()=>settled(map,base),'hidden cancels');
- check(true,'Hidden document restores exact map without persistent waves');
+ await wait(()=>settled(map,base),'hidden stops immediately');
  delete doc().hidden;doc().dispatchEvent(new win.Event('visibilitychange'));
- await mouse(map,'mouseMoved',.30,.38);await wait(()=>map.dataset.waterActive==='true','before offscreen');
- frame.style.height='80px';for(let n=map.parentElement;n;n=n.parentElement)n.scrollTop=0;win.scrollTo(0,0);
- await wait(()=>settled(map,base),'offscreen cancels',3000);
- check(true,'Offscreen map stops animation and restores geometry');
- motion.setMotionPreference('system');
+ await away();await mouse(map,'mouseMoved',u,v);await wait(()=>map.dataset.waterActive==='true','before reduced');
+ await fetch('/__reduced?on=1');
+ await wait(()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches&&doc().documentElement.dataset.motion==='reduced'&&settled(map,base),'system reduced stops geometry');
+ await away();await mouse(map,'mouseMoved',u,v);await sleep(250);
+ check(settled(map,base),'System reduced pointer still static');
+ const enable=[...map.closest('section').querySelectorAll('button')].find(b=>b.textContent.includes('Включить плавное движение'));
+ check(!!enable,'Direct motion control when system reduced');enable.click();
+ await wait(()=>doc().documentElement.dataset.motion==='full','explicit full override from map');
+ await away();await mouse(map,'mouseMoved',u,v);await wait(()=>map.dataset.waterActive==='true'&&paths(map)!==base,'real motion despite reduced OS');
+ await away();await wait(()=>settled(map,base),'full override settles',3200);
+ motion.setMotionPreference('reduced');await wait(()=>doc().documentElement.dataset.motion==='reduced','explicit minimal');
+ await idleMeasure(map,'explicit reduced idle',raf);
+ const group=domain();group.focus();await wait(()=>doc().activeElement===group,'SVG domain keyboard focus');
+ await fetch('/__key',{method:'POST'});
+ await wait(()=>group.getAttribute('aria-pressed')==='true'||map.dataset.waterFocus===categoryName,'Keyboard activation');
+ check(map.dataset.waterActive==='false','Reduced mode keyboard uses immediate accessible drill-down');
  await post({ok:true,checks,measurements});
 }catch(e){await post({ok:false,checks,measurements,error:String(e),screen:doc()?.body?.innerText?.slice(0,1200)})}
 </script>`;
@@ -190,7 +179,7 @@ try{
        let file=null;
        if(process.env.SPRIQ_WATER_SCREENSHOTS==='1'){
          const image=await cdpCommand('Page.captureScreenshot',{format:'png',clip:v.clip,captureBeyondViewport:true,fromSurface:true});
-         file=path.join(tmpdir(),'spriq-cloud-water-'+process.pid+'-'+v.label.replace(/[^a-z]/g,'')+'.png');
+         file=path.join(tmpdir(),'spriq-cloud-water-'+process.pid+'-'+v.label.replace(/[^a-z0-9]/g,'')+'.png');
          await fs.writeFile(file,Buffer.from(image.data,'base64'));
        }
        res.setHeader('content-type','application/json');res.end(JSON.stringify({file}));

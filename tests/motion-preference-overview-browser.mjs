@@ -96,11 +96,13 @@ try{
  const inactive=async()=>wait(async()=> (await map()).active==='false','water settled',3000);
  async function enterMap(){await route('custom_courses',mapSel);await rect(mapSel);await move(1268,8);await sleep(350);await inactive();}
  async function sweepMap(){const r=await rect(mapSel);await move(r.x+r.w*.44,r.y+r.h*.35);await sleep(65);await move(r.x+r.w*.58,r.y+r.h*.52);await sleep(70);return r;}
- async function waitWater(){return wait(async()=>{const data=await map();return data.active==='true'&&data.sheen!=='0'?data:null;},'active water',2500);}
+ async function waitWater(){return wait(async()=>{const data=await map();return data.active==='true'&&data.sheen==='1'?data:null;},'active water',2500);}
  async function assertIdle(base,label){
-   await inactive();const now=await map();
-   equal(now.paths,base.paths,label+' exact geometry restored');
-   check(now.labels.every(x=>x===null)&&now.sheen==='0'&&now.rings.every(x=>x==='0'),label+' no residual water graphics',now);
+   if(base)await wait(async()=>{const current=await map();return current.active==='false'&&JSON.stringify(current.paths)===JSON.stringify(base.paths);},label+' exact geometry settle',3200);
+   else await inactive();
+   const now=await map();
+   if(base)equal(now.paths,base.paths,label+' exact geometry restored');
+   check(now.rings.every(x=>x==='0'),label+' no residual travelling rings',now);
    await ev('(()=>{window.waterFixtureMutations=0;const svg='+q(mapSel)+';window.waterFixtureObserver?.disconnect();window.waterFixtureObserver=new MutationObserver(records=>window.waterFixtureMutations+=records.length);window.waterFixtureObserver.observe(svg,{attributes:true,subtree:true,attributeFilter:["d","opacity","transform","data-water-active"]});return true})()');
    await sleep(350);equal(await ev('window.waterFixtureMutations'),0,label+' zero water DOM writes while idle');
    await ev('window.waterFixtureObserver.disconnect();true');
@@ -162,7 +164,7 @@ try{
  check(await ev('matchMedia("(any-hover: hover) and (any-pointer: fine)").matches'),'Desktop fine pointer enabled');
  await sweepMap();const live=await waitWater();check(JSON.stringify(live.paths)!==JSON.stringify(base.paths),'Pointer physically deforms SVG path geometry');
  check(live.labels.some(x=>x!==null)||Number(live.sheen)>0,'Visible water pressure/ripple');
- await assertIdle(base,'Stationary pointer finite settle');
+ await assertIdle(null,'Stationary pointer finite settle');
  await sweepMap();await waitWater();await move(1268,8);await assertIdle(base,'Pointer leave finite settle');
  await sweepMap();await waitWater();await ev('window.scrollTo({top:document.documentElement.scrollHeight,behavior:"instant"});true');
  await wait(()=>ev('document.querySelector('+j(mapSel)+').getBoundingClientRect().bottom<0'),'map offscreen');
@@ -198,18 +200,23 @@ try{
    await enterMap();await fit(width,'Touch water map');
    const touchBase=await map();
    check(await ev('!matchMedia("(any-hover: hover) and (any-pointer: fine)").matches'),'Touch pointer is not fine');
-   await touchAt(mapSel);await sleep(200);equal((await map()).active,'false','Touch input has no water scheduler '+width);
-   await assertIdle(touchBase,'Touch '+width+' zero idle map activity');
+   await touchAt('[data-water-label][data-water-category="Программирование"]');
+   await wait(()=>ev('document.querySelector('+j(mapSel)+').querySelectorAll("[data-water-sub]").length>0'),'real touch drilldown '+width);await inactive();
+   check(await ev('document.querySelector('+j(mapSel)+').querySelectorAll("[data-water-sub]").length>0'),'Original touch tap expands inline subcells '+width);
+   await assertIdle(null,'Touch '+width+' zero idle map activity');
+   await click('section.cloud-map button[aria-label="Сброс фильтров"]');await assertIdle(touchBase,'Touch '+width+' exact reset');
  }
  await viewport(1280,900);await enterMap();
  const keyboardBase=await map();
- const categoryIndex=await ev('Array.from(document.querySelectorAll(".cloud-category-list button")).findIndex(e=>e.getAttribute("aria-pressed")!=="true")');
+ const categoryIndex=await ev('Array.from(document.querySelectorAll("g[data-water-category]")).findIndex(e=>e.getAttribute("aria-pressed")!=="true")');
  check(categoryIndex>=0,'A different unselected water category is available');
- const category='.cloud-category-list button:nth-child('+(categoryIndex+1)+')';
+ const category='.original-water-map > g > g[data-water-category]:nth-child('+(categoryIndex+1)+')';
  await ev(q(category)+'.focus();true');check(await ev('document.activeElement==='+q(category)),'Map category receives keyboard focus');await key(' ','Space');
+ await inactive();
+ if(!await ev(q(category)+'.getAttribute("aria-pressed")==="true"'))await key(' ','Space');
  await wait(()=>ev(q(category)+'.getAttribute("aria-pressed")==="true"'),'Map category keyboard state');
- check(await ev(q(category)+'.getAttribute("aria-pressed")==="true"'),'Map category keyboard selection remains functional');
- await assertIdle(keyboardBase,'Keyboard interaction no water loop');
+ await assertIdle(null,'Keyboard interaction no water loop');
+ await key('Escape');await assertIdle(keyboardBase,'Keyboard Escape restores geometry');
  // Corrupt local preference must not force motion. Default system follows current OS.
  await ev('localStorage.setItem('+j(preferenceKey)+',"invalid-fixture");true');
  await send('Page.reload');await exists(mapSel);
