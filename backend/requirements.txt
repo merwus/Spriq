@@ -5,8 +5,5 @@ pydantic>=2.8.0
 pypdf>=5.0.0
 python-docx>=1.1.2
 
-# Бесплатные открытые модели Hugging Face Transformers (без Qwen)
-transformers>=4.46.0
-torch>=2.4.0
-sentencepiece>=0.2.0
-accelerate>=1.0.0
+# Default backend uses deterministic rules and standalone local llama.cpp.
+# Optional, explicitly provisioned legacy classifier: requirements-transformers.txt.

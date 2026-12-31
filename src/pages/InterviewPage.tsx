@@ -1,6 +1,6 @@
 import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
@@ -50,6 +50,16 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
   const [jobDesc, setJobDesc] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzed, setAnalyzed] = useState<AnalyzedVacancy | null>(null);
+  const analyzeController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{analyzeController.current?.abort();analyzeController.current=null;},[]);
+  function cancelAnalyze(){
+    analyzeController.current?.abort();analyzeController.current=null;
+    setAnalyzing(false);
+  }
+  function changeVacancy(){
+    cancelAnalyze();
+    setAnalyzed(null);
+  }
 
   if (activeTrack) {
     return (
@@ -91,15 +101,18 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
       onToast?.('Добавьте хотя бы пару строк описания вакансии');
       return;
     }
-    setAnalyzing(true);
+    if(analyzeController.current)return;
+    const controller=new AbortController();analyzeController.current=controller;
+    setAnalyzing(true);setAnalyzed(null);
     try {
-      const res = await analyzeCustomVacancy(jobTitle, jobDesc);
+      const res = await analyzeCustomVacancy(jobTitle, jobDesc, controller.signal);
+      if(controller.signal.aborted||analyzeController.current!==controller)return;
       setAnalyzed(res);
-      onToast?.(`Выделено навыков: ${res.skills.length}`);
+      onToast?.('Выделено навыков: '+res.skills.length);
     } catch (err) {
-      onToast?.(err instanceof Error ? err.message : 'Не удалось разобрать вакансию. Повторите попытку.');
+      if(!controller.signal.aborted&&analyzeController.current===controller)onToast?.(err instanceof Error ? err.message : 'Не удалось разобрать вакансию. Повторите попытку.');
     } finally {
-      setAnalyzing(false);
+      if(analyzeController.current===controller){analyzeController.current=null;setAnalyzing(false);}
     }
   }
 
@@ -121,7 +134,7 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
       </div>
 
       <div className="segmented" style={{ width: 'fit-content' }}>
-        <button type="button" className={`segmented-btn ${tab === 'tracks' ? 'active' : ''}`} aria-pressed={tab === 'tracks'} onClick={() => setTab('tracks')}>
+        <button type="button" className={`segmented-btn ${tab === 'tracks' ? 'active' : ''}`} aria-pressed={tab === 'tracks'} onClick={() => {cancelAnalyze();setTab('tracks');}}>
           Отрасли ({INTERVIEW_TRACKS.length})
         </button>
         <button type="button" className={`segmented-btn ${tab === 'custom' ? 'active' : ''}`} aria-pressed={tab === 'custom'} onClick={() => setTab('custom')}>
@@ -195,8 +208,8 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
               Название позиции
               <input
                 className="input"
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
+                value={jobTitle} data-testid="interview-title"
+                onChange={(e) => {changeVacancy();setJobTitle(e.target.value);}}
                 placeholder="Например: Junior Python / FastAPI разработчик"
               />
             </label>
@@ -206,32 +219,34 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
               <textarea
                 className="textarea"
                 style={{ minHeight: 150 }}
-                value={jobDesc}
-                onChange={(e) => setJobDesc(e.target.value)}
+                value={jobDesc} data-testid="interview-description"
+                onChange={(e) => {changeVacancy();setJobDesc(e.target.value);}}
                 placeholder="Уверенный Python, PostgreSQL, SQL, Docker, REST API, опыт написания тестов, умение договариваться в команде..."
               />
             </label>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
+            <p className="learning-muted" style={{fontSize:12,margin:0}}>Для разбора на локальный сервер SPRIQ отправляются только название и текст вакансии. Оцениваемый набор выбирается из готового каталога; дополнительные вопросы ИИ не влияют на баллы.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end',gap:8,flexWrap:'wrap' }}>
+              {analyzing&&<button type="button" className="btn btn-ghost" onClick={cancelAnalyze}>Отменить анализ</button>}
+              <button data-testid="interview-analyze"
                 type="button"
                 className="btn btn-primary"
                 disabled={analyzing || jobDesc.trim().length < 10}
                 onClick={() => void handleAnalyze()}
               >
                 {analyzing ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                Составить план и вопросы
+                {analyzing?'Анализируем описание…':'Составить план и вопросы'}
               </button>
             </div>
           </div>
 
           {analyzed && (
-            <div className="card tools-reveal" style={{ display: 'flex', flexDirection: 'column', gap: 14, borderColor: 'var(--accent-border)' }}>
+            <div className="card tools-reveal" data-testid="interview-analysis" style={{ display: 'flex', flexDirection: 'column', gap: 14, borderColor: 'var(--accent-border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 800 }}>{analyzed.title}</div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                    Грейд по описанию: <strong>{analyzed.seniority}</strong> • движок: {analyzed.engine === 'transformers' ? 'нейросеть' : 'локальные правила'}
+                    Грейд по описанию: <strong>{analyzed.seniority}</strong> • набор вопросов и оценка: локальные правила
                   </div>
                 </div>
                 <button
@@ -263,6 +278,14 @@ export function InterviewPage({ onComplete, onToast }: InterviewPageProps) {
                   ))}
                 </ul>
               </div>
+              {analyzed.aiEngine?(<section className="card-subtle" data-testid="interview-ai-advice" style={{display:'grid',gap:9,minWidth:0}}>
+                <strong><Sparkles size={15} style={{verticalAlign:'middle',marginRight:5}}/> Дополнительная подготовка · локальный ИИ</strong>
+                {analyzed.aiModel&&<span className="badge" data-testid="interview-ai-engine" style={{justifySelf:'start',overflowWrap:'anywhere'}}>{analyzed.aiModel}</span>}
+                <p style={{fontSize:12.5,color:'var(--text-secondary)',margin:0}}>Это подсказки по фактическим фрагментам вакансии, не утверждение о вашем опыте. Открытые вопросы не входят в оцениваемый набор.</p>
+                {Boolean(analyzed.aiRecommendations?.length)&&<ul style={{paddingLeft:20,margin:0,fontSize:13,lineHeight:1.55}}>{analyzed.aiRecommendations?.map((rec,i)=><li key={i}>{rec}</li>)}</ul>}
+                {analyzed.aiSkills?.map((item,i)=><details key={'skill_'+i}><summary style={{cursor:'pointer',fontSize:13}}>{item.skill} · упомянуто в описании</summary><p style={{fontSize:12.5,margin:'5px 0',overflowWrap:'anywhere'}}>{item.excerpt} <small>({item.sourceLocation})</small></p></details>)}
+                {analyzed.aiQuestions?.map((item,i)=><details key={'question_'+i} data-testid="interview-ai-question"><summary style={{cursor:'pointer',fontSize:13,fontWeight:650}}>{item.question}</summary><p style={{fontSize:12.5,margin:'5px 0',overflowWrap:'anywhere'}}>Основание в описании: {item.excerpt} <small>({item.sourceLocation})</small></p></details>)}
+              </section>):<p className="learning-muted" data-testid="interview-ai-unavailable" style={{fontSize:12,margin:0}}>Дополнительные советы ИИ не получены. Готовый набор собеседования и чек-лист доступны по локальным правилам.{analyzed.aiReason?' '+analyzed.aiReason:''}</p>}
             </div>
           )}
         </div>

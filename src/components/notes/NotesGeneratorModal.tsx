@@ -1,391 +1,338 @@
 import { useEffect, useRef, useState } from 'react';
+import { Camera, FileText, Loader2, Mic, Sparkles, Square, Upload, Video, X } from 'lucide-react';
+import { addNoteProvenance, generateNoteFromMediaFile, generateNoteFromText, type GeneratedNoteResult, type NoteStyle } from '../../services/notesAiService';
 import {
-  Camera,
-  FileText,
-  Loader2,
-  Mic,
-  MicOff,
-  Sparkles,
-  Upload,
-  Video,
-  X,
-} from 'lucide-react';
-import {
-  generateNoteFromMediaFile,
-  generateNoteFromText,
-  type GeneratedNoteResult,
-  type NoteStyle,
-} from '../../services/notesAiService';
+  extractNoteMediaText,getNotesMediaStatus,noteFileFormats,noteFileIssue,noteFileMaxBytes,notesEngineLabel,
+  supportsNotesMediaLanguage,NOTES_TEXT_MAX_CHARS,NOTES_TITLE_MAX_CHARS,NOTES_PROMPT_MAX_CHARS,
+  type NotesMediaLanguage,type NotesMediaStatus,type NotesMediaExtraction,
+} from '../../services/notesMediaApi';
+import type { NotesDictationTranscript, NotesDictationLocale } from '../../services/notesDictation';
+import { useLocalNotesDictation } from './useLocalNotesDictation';
 import { useDialogFocus } from '../useDialogFocus';
 import type { NoteSourceKind } from '../../services/notesStore';
+import './notesLocalMedia.css';
 
 interface NotesGeneratorModalProps {
-  open: boolean;
-  onClose: () => void;
-  onGenerated: (result: GeneratedNoteResult, subject: string, customPrompt: string) => void;
-  onToast?: (msg: string) => void;
+  open:boolean;
+  onClose:()=>void;
+  onGenerated:(result:GeneratedNoteResult,subject:string,customPrompt:string)=>void;
+  onToast?:(msg:string)=>void;
 }
-
-const SOURCE_TABS: Array<{ id: NoteSourceKind; label: string; icon: typeof FileText }> = [
-  { id: 'image', label: 'Фото доски / тетради', icon: Camera },
-  { id: 'audio', label: 'Диктофон / аудио', icon: Mic },
-  { id: 'video', label: 'Видео лекции', icon: Video },
-  { id: 'text', label: 'Текст / документ', icon: FileText },
+const SOURCE_TABS:Array<{id:NoteSourceKind;label:string;icon:typeof FileText}>=[
+  {id:'image',label:'Фото доски / тетради',icon:Camera},
+  {id:'audio',label:'Диктофон / аудио',icon:Mic},
+  {id:'video',label:'Видео лекции',icon:Video},
+  {id:'text',label:'Текст / документ',icon:FileText},
 ];
-
-const STYLE_OPTIONS: Array<{ id: NoteStyle; label: string }> = [
-  { id: 'concise', label: 'Краткий конспект' },
-  { id: 'tickets', label: 'По билетам' },
-  { id: 'formulas', label: 'Акцент на формулах' },
-  { id: 'qa', label: 'С вопросами к себе' },
+const MEDIA_LANGUAGES:Array<{id:NotesMediaLanguage;label:string}>=[
+ {id:'auto',label:'Автоопределение'},{id:'ru',label:'Русский'},{id:'en',label:'English'},
+ {id:'de',label:'Deutsch'},{id:'fr',label:'Français'},{id:'es',label:'Español'},{id:'zh',label:'中文'},
 ];
+const STYLE_OPTIONS:Array<{id:NoteStyle;label:string}>=[
+  {id:'concise',label:'Краткий конспект'},
+  {id:'tickets',label:'По билетам'},
+  {id:'formulas',label:'Акцент на формулах'},
+  {id:'qa',label:'С вопросами к себе'},
+];
+type Operation='extracting'|'generating';
+const sizeLabel=(bytes:number)=>bytes<1024*1024?Math.max(1,Math.round(bytes/1024))+' КБ':(bytes/1024/1024).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ';
+const durationLabel=(seconds:number)=>seconds>=60?Math.round(seconds/60)+' мин.':Math.round(seconds)+' с';
+function titleFromFile(file:File){return file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,NOTES_TITLE_MAX_CHARS);}
 
-export function NotesGeneratorModal({
-  open,
-  onClose,
-  onGenerated,
-  onToast,
-}: NotesGeneratorModalProps) {
-  const [sourceKind, setSourceKind] = useState<NoteSourceKind>('text');
-  const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState('Общее');
-  const [rawText, setRawText] = useState('');
-  const [customPrompt, setCustomPrompt] = useState('');
-  const [style, setStyle] = useState<NoteStyle>('concise');
-  const [file, setFile] = useState<File | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGeneratorModalProps) {
+  const [sourceKind,setSourceKind]=useState<NoteSourceKind>('text');
+  const [title,setTitle]=useState('');
+  const [subject,setSubject]=useState('Общее');
+  const [rawText,setRawText]=useState('');
+  const [customPrompt,setCustomPrompt]=useState('');
+  const [style,setStyle]=useState<NoteStyle>('concise');
+  const [file,setFile]=useState<File|null>(null);
+  const [imagePreviewUrl,setImagePreviewUrl]=useState<string|null>(null);
+  const [operation,setOperation]=useState<Operation|null>(null);
+  const [error,setError]=useState('');
+  const [mediaStatus,setMediaStatus]=useState<NotesMediaStatus|null>(null);
+  const [mediaLoading,setMediaLoading]=useState(false);
+  const [mediaError,setMediaError]=useState('');
+  const [statusRetry,setStatusRetry]=useState(0);
+  const [language,setLanguage]=useState<NotesMediaLanguage>('auto');
+  const [ocrLanguage,setOcrLanguage]=useState<'auto'|'ru'|'en'>('auto');
+  const [sourceProvenance,setSourceProvenance]=useState<string[]>([]);
+  const [extraction,setExtraction]=useState<NotesMediaExtraction|null>(null);
 
-  // Живая диктовка лекции в браузере (Web Speech API)
-  const [dictating, setDictating] = useState(false);
-  const [speechLang, setSpeechLang] = useState<'ru-RU' | 'en-US'>('ru-RU');
-  const recRef = useRef<{ stop: () => void } | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const rawRef=useRef('');
+  const fileRef=useRef<HTMLInputElement|null>(null);
+  const pendingRef=useRef<AbortController|null>(null);
+  const mounted=useRef(true);
+  const openRef=useRef(open);
+  openRef.current=open;
+  const isAV=sourceKind==='audio'||sourceKind==='video';
+  const checkMedia=isAV||sourceKind==='image';
+  const busy=operation!==null;
+  const generating=operation==='generating';
 
-  useEffect(() => {
-    return () => {
-      recRef.current?.stop();
-      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-    };
-  }, [imagePreviewUrl]);
-
-  const panel = useDialogFocus(open, () => { if (!busy) onClose(); });
-  if (!open) return null;
-
-  function pickFile(next: File | null) {
-    if (next && next.size > 25 * 1024 * 1024) { onToast?.('Файл превышает лимит 25 МБ. Выберите меньший файл.'); return; }
-    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-    setFile(next);
-    if (next && next.type.startsWith('image/')) {
-      setImagePreviewUrl(URL.createObjectURL(next));
-    } else {
-      setImagePreviewUrl(null);
+  function changeRawText(value:string){rawRef.current=value;setRawText(value);if(!value.trim())setSourceProvenance([]);}
+  function recordSource(detail:string){setSourceProvenance(previous=>[...new Set([...previous,detail])].slice(-10));}
+  function appendRawText(value:string):boolean{
+    const chunk=value.trim();
+    if(!chunk)return false;
+    const previous=rawRef.current;
+    const combined=previous+(previous&&!previous.endsWith('\n')?'\n':'')+chunk;
+    if(Array.from(combined).length>NOTES_TEXT_MAX_CHARS){
+      setError('Достигнут лимит исходного текста. Удалите часть текста и повторите расшифровку; введённый текст сохранён.');
+      return false;
     }
-    if (next && !title.trim()) {
-      setTitle(next.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
-    }
+    changeRawText(combined);
+    return true;
   }
+  const dictation=useLocalNotesDictation(open&&sourceKind==='audio',(result:NotesDictationTranscript)=>{
+    const appended=appendRawText(result.transcript);
+    if(appended)recordSource('Диктовка: '+notesEngineLabel(result.engine)+' · '+result.locale+'.');
+    return appended;
+  });
 
-  function toggleDictation() {
-    if (dictating) {
-      recRef.current?.stop();
-      recRef.current = null;
-      setDictating(false);
-      return;
-    }
-    const w = window as unknown as Record<
-      string,
-      new () => {
-        lang: string;
-        continuous: boolean;
-        interimResults: boolean;
-        onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal?: boolean; 0: { transcript: string } }> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-        stop: () => void;
-      }
-    >;
-    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Ctor) {
-      onToast?.('Браузер не поддерживает живую расшифровку речи — загрузите текст или файл.');
-      return;
-    }
-    const rec = new Ctor();
-    rec.lang = speechLang;
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.onresult = (e) => {
-      let chunk = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i]?.isFinal && e.results[i]?.[0]?.transcript) {
-          chunk += `${e.results[i][0].transcript}\n`;
-        }
-      }
-      if (chunk.trim()) setRawText((prev) => [prev.trimEnd(), chunk.trim()].filter(Boolean).join('\n'));
-    };
-    rec.onerror = () => setDictating(false);
-    rec.onend = () => setDictating(false);
-    try {
-      rec.start();
-      recRef.current = rec;
-      setDictating(true);
-    } catch {
-      setDictating(false);
-    }
+  function cancelOperation(){
+    const controller=pendingRef.current;
+    pendingRef.current=null;
+    controller?.abort();
+    if(mounted.current)setOperation(null);
   }
+  function close(){
+    dictation.cancel();
+    cancelOperation();
+    onClose();
+  }
+  const panel=useDialogFocus(open,close);
+  useEffect(()=>{
+    mounted.current=true;
+    return()=>{mounted.current=false;pendingRef.current?.abort();pendingRef.current=null;};
+  },[]);
+  useEffect(()=>{
+    if(!open){pendingRef.current?.abort();pendingRef.current=null;setOperation(null);}
+  },[open]);
+  useEffect(()=>{
+    if(!file||sourceKind!=='image'){setImagePreviewUrl(null);return;}
+    const url=URL.createObjectURL(file);
+    setImagePreviewUrl(url);
+    return()=>URL.revokeObjectURL(url);
+  },[file,sourceKind]);
+  useEffect(()=>{
+    if(!open||!checkMedia){setMediaLoading(false);return;}
+    const controller=new AbortController();
+    setMediaLoading(true);setMediaStatus(null);setMediaError('');
+    void getNotesMediaStatus(controller.signal).then(status=>{
+      if(!controller.signal.aborted&&mounted.current){setMediaStatus(status);setMediaLoading(false);}
+    }).catch(err=>{
+      if(!controller.signal.aborted&&mounted.current){
+        setMediaStatus(null);setMediaLoading(false);
+        setMediaError(err instanceof Error?err.message:'Не получен статус локальных моделей.');
+      }
+    });
+    return()=>controller.abort();
+  },[open,checkMedia,statusRetry]);
 
-  async function handleSubmit() {
+  if(!open)return null;
+
+  const mediaAvailable=Boolean(mediaStatus?.transcription.available&&supportsNotesMediaLanguage(mediaStatus.transcription,language));
+  const ocrAvailable=Boolean(mediaStatus?.ocr.available);
+  const fileLimit=noteFileMaxBytes(sourceKind,mediaStatus);
+  const formats=noteFileFormats(sourceKind,mediaStatus);
+  const mediaLanguageOptions=MEDIA_LANGUAGES.filter(option=>option.id===language||(mediaStatus?.transcription.supportedLocales.length?supportsNotesMediaLanguage(mediaStatus.transcription,option.id):['auto','ru','en'].includes(option.id)));
+  const hasText=Boolean(rawText.trim());
+  const canUseFile=Boolean(file&&(isAV?mediaAvailable:sourceKind==='image'?ocrAvailable:true));
+  const canSubmit=!busy&&!dictation.busy&&(hasText||canUseFile);
+  const directFile=Boolean(file&&!hasText&&canUseFile);
+  const reviewedMedia=isAV&&hasText;
+  const currentSourceName=file?.name;
+  function pickFile(next:File|null){
     setError('');
-    if (dictating) { recRef.current?.stop(); setDictating(false); }
-    setBusy(true);
-    try {
-      let result: GeneratedNoteResult;
-      if (file) {
-        result = await generateNoteFromMediaFile({
-          file,
-          subject,
-          customPrompt,
-          style,
-          transcript: rawText,
-          sourceKind,
-        });
-        if (title.trim()) result.title = title.trim();
-      } else {
-        result = await generateNoteFromText({
-          title: title.trim() || 'Новый конспект',
-          subject,
-          rawText:
-            rawText.trim(),
-          customPrompt,
-          style,
-          sourceKind,
-        });
-      }
-      onGenerated(result, subject, customPrompt);
-      if (result.warnings.length > 0) {
-        onToast?.(result.warnings[0]);
-      }
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось создать конспект. Проверьте материал и повторите.');
-    } finally {
-      setBusy(false);
+    if(next){
+      const issue=noteFileIssue(next,sourceKind,mediaStatus);
+      if(issue){setError(issue);if(fileRef.current)fileRef.current.value='';return;}
     }
+    setFile(next);setExtraction(null);
+    if(!next&&fileRef.current)fileRef.current.value='';
+    if(next&&!title.trim())setTitle(titleFromFile(next));
+  }
+  function selectSource(kind:NoteSourceKind){
+    if(kind===sourceKind)return;
+    dictation.cancel();
+    setSourceKind(kind);setError('');setFile(null);setExtraction(null);
+    if(fileRef.current)fileRef.current.value='';
+  }
+  function begin(next:Operation){
+    if(pendingRef.current||dictation.busy)return null;
+    const controller=new AbortController();
+    pendingRef.current=controller;setOperation(next);setError('');
+    return controller;
+  }
+  function live(controller:AbortController){return mounted.current&&openRef.current&&pendingRef.current===controller&&!controller.signal.aborted;}
+  function finish(controller:AbortController){if(live(controller)){pendingRef.current=null;setOperation(null);}}
+
+  async function handleExtract(){
+    if(!file||!isAV||!mediaAvailable||busy||dictation.busy||extraction)return;
+    const issue=noteFileIssue(file,sourceKind,mediaStatus);
+    if(issue){setError(issue);return;}
+    const controller=begin('extracting');if(!controller)return;
+    try{
+      const result=await extractNoteMediaText({file,sourceKind,language,signal:controller.signal});
+      if(!live(controller))return;
+      if(appendRawText(result.extractedText)){
+        setExtraction(result);
+        recordSource('Расшифровка файла '+result.sourceName+': '+notesEngineLabel(result.engine,result.model)+(result.locale?' · '+result.locale:'')+'.');
+      }
+    }catch(err){
+      if(live(controller))setError(err instanceof Error?err.message:'Не удалось расшифровать файл. Введите текст вручную.');
+    }finally{finish(controller);}
   }
 
-  const acceptMap: Record<NoteSourceKind, string> = {
-    image: 'image/*',
-    audio: 'audio/*,.mp3,.wav,.m4a,.ogg,.webm',
-    video: 'video/*,.mp4,.webm,.mov,.mkv',
-    text: '.txt,.md,.pdf,.docx,.csv',
-    document: '.txt,.md,.pdf,.docx,.csv',
-  };
+  async function handleSubmit(){
+    if(!canSubmit)return;
+    const controller=begin('generating');if(!controller)return;
+    const noteTitle=title.trim()||'Новый конспект';
+    // Audio/video with a supplied/reviewed transcript uses only that visible
+    // text, not a second upload. Explicit direct generation remains possible.
+    const manualOnly=isAV&&hasText||sourceKind==='image'&&hasText&&!ocrAvailable;
+    try{
+      const result=file&&!manualOnly
+        ?await generateNoteFromMediaFile({file,title:noteTitle,subject,customPrompt,style,transcript:rawText,sourceKind,language:sourceKind==='image'?ocrLanguage:language,signal:controller.signal})
+        :await generateNoteFromText({title:noteTitle,subject,rawText,customPrompt,style,sourceKind,sourceName:currentSourceName,signal:controller.signal});
+      if(!live(controller))return;
+      if(file&&manualOnly&&!extraction)result.warnings.unshift('Файл не распознан: конспект составлен по тексту, который вы ввели.');
+      const extractionLabel=extraction?' · '+notesEngineLabel(extraction.engine,extraction.model):result.extractionEngine?' · '+notesEngineLabel(result.extractionEngine,result.extractionModel):'';
+      const warning=result.warnings[0];
+      // Mark completed before close to prevent an abort from racing a committed
+      // note. The page still writes only StudyNote/flashcards, never raw media.
+      pendingRef.current=null;
+      setOperation(null);
+      onGenerated(addNoteProvenance(result,[...sourceProvenance,...(file&&manualOnly&&!extraction?['Файл '+file.name+' не распознан: использован введённый текст.']:[])]),subject,customPrompt);
+      onToast?.('Конспект готов: '+notesEngineLabel(result.engine,result.model)+extractionLabel+(warning?'. '+warning:''));
+      onClose();
+    }catch(err){
+      if(live(controller))setError(err instanceof Error?err.message:'Не удалось создать конспект. Исходный текст сохранён.');
+    }finally{finish(controller);}
+  }
 
+  const model=dictation.status?.models[dictation.locale];
   return (
-    <div
-      ref={panel}
-      className="tools-dialog tools-notes-dialog"
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Создать конспект с помощью ИИ"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.56)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-        zIndex: 1200,
-      }}
-      onClick={busy ? undefined : onClose}
-    >
-      <div
-        className="card tools-dialog-panel"
-        style={{ width: '100%', maxWidth: 680, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={18} color="var(--accent)" />
-            <strong style={{ fontSize: 16.5 }}>Создать конспект из материала</strong>
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={busy} aria-label="Закрыть">
-            <X size={16} />
-          </button>
+    <div ref={panel} className="tools-dialog tools-notes-dialog" tabIndex={-1} role="dialog" aria-modal="true"
+      aria-label="Создать конспект из материала" data-testid="notes-generator"
+      style={{position:'fixed',inset:0,background:'rgba(15,23,42,.56)',display:'flex',alignItems:'center',justifyContent:'center',padding:12,zIndex:1200}}
+      onClick={close}>
+      <div className="card tools-dialog-panel notes-local-panel" onClick={event=>event.stopPropagation()}>
+        <header className="notes-local-head">
+          <div className="notes-local-title"><Sparkles size={18} color="var(--accent)" aria-hidden="true"/><strong>Создать конспект из материала</strong></div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть" data-testid="notes-generator-close" onClick={close}><X size={17}/></button>
+        </header>
+        <div className="segmented notes-source-tabs" role="group" aria-label="Источник конспекта">
+          {SOURCE_TABS.map(tab=>{const Icon=tab.icon;return <button key={tab.id} data-testid={'notes-source-'+tab.id} type="button" disabled={busy}
+            aria-pressed={sourceKind===tab.id} className={'segmented-btn '+(sourceKind===tab.id?'active':'')} onClick={()=>selectSource(tab.id)}><Icon size={14} aria-hidden="true"/>{tab.label}</button>;})}
         </div>
-
-        {/* Выбор источника */}
-        <div className="segmented" style={{ width: '100%', flexWrap: 'wrap' }}>
-          {SOURCE_TABS.map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                disabled={busy}
-                type="button"
-                className={`segmented-btn ${sourceKind === t.id ? 'active' : ''}`}
-                aria-pressed={sourceKind === t.id}
-                style={{ flex: '1 1 130px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
-                onClick={() => {
-                  recRef.current?.stop(); recRef.current = null; setDictating(false);
-                  setSourceKind(t.id);
-                  setError('');
-                  pickFile(null);
-                }}
-              >
-                <Icon size={13} /> {t.label}
-              </button>
-            );
-          })}
+        <div className="notes-local-grid">
+          <label>Название конспекта<input className="input" value={title} maxLength={NOTES_TITLE_MAX_CHARS} disabled={generating} onChange={e=>setTitle(e.target.value)} placeholder="Например: Лекция 5 — Графы и BFS"/></label>
+          <label>Предмет / тег<input className="input" value={subject} disabled={generating} onChange={e=>setSubject(e.target.value)} placeholder="Математика, информатика…"/></label>
         </div>
-
-        <div className="grid-2" style={{ gap: 10 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Название конспекта
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например: Лекция 5 — Графы и BFS" />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Предмет / тег
-            <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Математика, Информатика…" />
-          </label>
-        </div>
-
-        {/* Загрузка файла (фото / аудио / видео / документ) */}
-        <div
-          className="card-subtle"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-            borderStyle: 'dashed',
-          }}
-        >
-          <input
-            ref={fileRef}
-            type="file"
-            accept={acceptMap[sourceKind]}
-            hidden
-            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-          />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            {imagePreviewUrl ? (
-              <img src={imagePreviewUrl} alt="Превью фото" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
-            ) : (
-              <div className="icon-box icon-box-accent" style={{ width: 42, height: 42 }}>
-                <Upload size={18} />
-              </div>
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {file ? file.name : `Загрузите файл (${sourceKind === 'image' ? 'PNG, JPG, WEBP' : sourceKind === 'audio' ? 'MP3, WAV, M4A, OGG' : sourceKind === 'video' ? 'MP4, WEBM, MOV' : 'TXT, MD, PDF, DOCX'})`}
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                До 25 МБ. Документы и фото могут обрабатываться локальным backend.
-              </div>
+        <section className="card-subtle notes-file-card" aria-label="Загрузка материала">
+          <input ref={fileRef} data-testid="notes-source-file" type="file" accept={formats.map(item=>'.'+item).join(',')} hidden onChange={e=>pickFile(e.target.files?.[0]??null)}/>
+          <div className="notes-file-details">
+            {imagePreviewUrl?<img src={imagePreviewUrl} alt="Превью фотографии" className="notes-image-preview"/>:<div className="icon-box icon-box-accent"><Upload size={19}/></div>}
+            <div className="notes-file-copy"><strong>{file?file.name:'Выберите файл'}</strong>
+              <small>{file?sizeLabel(file.size)+' · ':''}{formats.map(v=>v.toUpperCase()).join(', ')} · до {sizeLabel(fileLimit)}</small>
             </div>
           </div>
-
-          <div style={{ display: 'flex', gap: 6 }}>
-            {sourceKind === 'audio' && (
-              <>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${dictating ? 'btn-primary' : 'btn-secondary'}`}
-                  style={dictating ? { background: 'var(--danger)', borderColor: 'var(--danger)' } : undefined}
-                  onClick={toggleDictation}
-                >
-                  {dictating ? <MicOff size={13} /> : <Mic size={13} />}
-                  {dictating ? 'Стоп запись' : 'Записать с диктофона'}
-                </button>
-                <select
-                  className="input"
-                  style={{ width: 'auto', height: 34, fontSize: 12, padding: '0 8px' }}
-                  value={speechLang}
-                  onChange={(e) => setSpeechLang(e.target.value as 'ru-RU' | 'en-US')}
-                >
-                  <option value="ru-RU">RU</option>
-                  <option value="en-US">EN</option>
-                </select>
-              </>
-            )}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
-              Выбрать файл
-            </button>
+          <div className="notes-local-actions">
+            {file&&<button type="button" className="btn btn-ghost btn-sm" onClick={()=>pickFile(null)} disabled={busy||dictation.busy} aria-label="Удалить выбранный файл" data-testid="notes-file-remove"><X size={15}/> Убрать файл</button>}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>fileRef.current?.click()} disabled={busy||dictation.busy}><Upload size={14}/> Выбрать файл</button>
           </div>
-        </div>
+        </section>
 
-        {/* Текст / расшифровка */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          {sourceKind === 'audio'
-            ? 'Расшифровка диктофона или тезисы аудио'
-            : sourceKind === 'video'
-              ? 'Субтитры или ключевые моменты видео'
-              : sourceKind === 'image'
-                ? 'Дополнительные формулы/пояснения с фото (по желанию)'
-                : 'Текст лекции, параграфа или заметок'}
-          <textarea
-            className="textarea"
-            style={{ minHeight: 105 }}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            placeholder="Пример: Бинарный поиск — алгоритм поиска в отсортированном массиве за O(log N)..."
-          />
+        {isAV&&<section className="card-subtle notes-media-controls" aria-label="Локальная расшифровка файла">
+          <div className="notes-local-title"><Video size={16} aria-hidden="true"/><strong>Расшифровка файла</strong></div>
+          <div data-testid="notes-media-status" role="status" className="notes-local-status">
+            {mediaLoading?'Проверяем локальную модель…':mediaAvailable?
+              notesEngineLabel(mediaStatus!.transcription.engine,mediaStatus!.transcription.model)+' · до '+durationLabel(mediaStatus!.transcription.maxDurationSeconds)+' · '+sizeLabel(mediaStatus!.transcription.maxBytes):
+              'Локальная расшифровка недоступна. '+(mediaError||mediaStatus?.transcription.reason||(mediaStatus?.transcription.available?'Модель не поддерживает выбранный язык.':'Можно ввести текст вручную.'))}
+          </div>
+          <label className="notes-inline-field">Язык файла<select className="input" data-testid="notes-media-language" value={language} disabled={busy||dictation.busy} onChange={e=>{setLanguage(e.target.value as NotesMediaLanguage);setExtraction(null);}}>
+            {mediaLanguageOptions.map(option=><option key={option.id} value={option.id} disabled={Boolean(mediaStatus?.transcription.available&&!supportsNotesMediaLanguage(mediaStatus.transcription,option.id))}>{option.label}</option>)}
+          </select></label>
+          <p>Расшифровка обрабатывается локальной моделью SPRIQ без облачного распознавания. Полученный текст добавится к введённому; его можно исправить перед созданием конспекта.</p>
+          <div className="notes-local-actions">
+            {!mediaAvailable&&!mediaLoading&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-media-retry" disabled={busy||dictation.busy} onClick={()=>setStatusRetry(v=>v+1)}>Проверить модель</button>}
+            <button type="button" className="btn btn-primary btn-sm" data-testid="notes-media-extract" disabled={!file||!mediaAvailable||busy||dictation.busy||Boolean(extraction)}
+              onClick={()=>void handleExtract()}>{operation==='extracting'?<Loader2 size={14} className="spin"/>:<FileText size={14}/>}
+              {operation==='extracting'?'Расшифровка…':extraction?'Файл расшифрован':'Расшифровать файл'}</button>
+            {operation==='extracting'&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-media-cancel" onClick={cancelOperation}>Отменить расшифровку</button>}
+          </div>
+          {extraction&&<div data-testid="notes-media-extraction" role="status" className="notes-local-result">
+            <strong>{notesEngineLabel(extraction.engine,extraction.model)}</strong>
+            <span>Текст добавлен в поле ниже. {extraction.durationSeconds!==undefined?'Длительность: '+durationLabel(extraction.durationSeconds)+'. ':''}{extraction.locale?'Язык: '+extraction.locale+'. ':''}</span>
+            {extraction.warnings.map((warning,index)=><span key={index}>{warning}</span>)}
+          </div>}
+        </section>}
+
+        {sourceKind==='image'&&<div className="notes-local-status" role="status">
+          {mediaLoading?'Проверяем OCR…':ocrAvailable?'Локальное OCR: '+notesEngineLabel(mediaStatus!.ocr.engine,mediaStatus!.ocr.model)+(mediaStatus!.ocr.maxPixels?' · до '+(mediaStatus!.ocr.maxPixels/1_000_000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' Мп':''):'OCR не подтверждено; '+(mediaStatus?.ocr.reason||'вставьте пояснения с фотографии вручную.')}
+          {!ocrAvailable&&!mediaLoading&&<button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>setStatusRetry(v=>v+1)}>Проверить</button>}
+          {ocrAvailable&&<label className="notes-inline-field">Язык фото<select className="input" data-testid="notes-ocr-language" value={ocrLanguage} disabled={busy} onChange={event=>setOcrLanguage(event.target.value as 'auto'|'ru'|'en')}><option value="auto">Авто</option><option value="ru">Русский</option><option value="en">English</option></select></label>}
+        </div>}
+
+        {sourceKind==='audio'&&<section className="card-subtle notes-dictation" aria-label="Локальная диктовка">
+          <div className="notes-local-title"><Mic size={17}/><strong>Локальная диктовка</strong></div>
+          <p>Короткие фразы до {dictation.maxSeconds} с. Микрофон включается только по кнопке. При завершении записи или достижении лимита WAV обрабатывается Vosk на сервере SPRIQ; аудио не сохраняется в заметках.</p>
+          <div data-testid="notes-dictation-status" role="status" className="notes-local-status">
+            {dictation.statusLoading?'Проверяем модель Vosk…':dictation.available?'Vosk · '+(model?.model||dictation.locale):
+              !dictation.micSupported?'Запись недоступна в этом браузере.':dictation.statusError||'Локальная модель '+dictation.locale+' недоступна. Введите текст вручную.'}
+          </div>
+          <label className="notes-inline-field">Язык диктовки<select className="input" data-testid="notes-dictation-language" value={dictation.locale}
+            disabled={busy||dictation.busy} onChange={e=>dictation.setLocale(e.target.value as NotesDictationLocale)}>
+            <option value="ru-RU">Русский · RU</option><option value="en-US">English · US</option>
+          </select></label>
+          <div className="notes-local-actions">
+            {dictation.phase==='recording'?
+              <button type="button" className="btn btn-primary btn-sm" data-testid="notes-dictation-stop" onClick={()=>void dictation.finish()}><Square size={14}/> Завершить запись</button>:
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-record" disabled={busy||dictation.busy||!dictation.available} onClick={()=>void dictation.start()}>
+                {dictation.busy?<Loader2 size={14} className="spin"/>:<Mic size={14}/>}
+                {dictation.phase==='requesting'?'Запрашиваем микрофон…':dictation.phase==='transcribing'?'Распознаём…':'Записать с диктофона'}</button>}
+            {dictation.busy&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-cancel" onClick={()=>dictation.cancel('Диктовка отменена. Текст сохранён.')}>Отменить</button>}
+            {!dictation.available&&!dictation.busy&&!dictation.statusLoading&&<button type="button" className="btn btn-ghost btn-sm" disabled={busy} data-testid="notes-dictation-retry" onClick={dictation.refreshStatus}>Проверить модель</button>}
+            {dictation.phase==='recording'&&<span className="badge mono" role="status">{dictation.elapsed.toFixed(1)} / {dictation.maxSeconds} с</span>}
+          </div>
+          {dictation.message&&<div className="notes-local-result" data-testid="notes-dictation-result" role="status">{dictation.message}</div>}
+          {dictation.error&&<div role="alert" data-testid="notes-dictation-error" className="notes-local-error">{dictation.error}</div>}
+        </section>}
+
+        <label className="notes-local-field">
+          {sourceKind==='audio'?'Расшифровка диктофона или тезисы аудио':sourceKind==='video'?'Субтитры или ключевые моменты видео':sourceKind==='image'?'Дополнительные формулы / пояснения с фото':'Текст лекции, параграфа или заметок'}
+          <textarea className="textarea" data-testid="notes-source-input" style={{minHeight:110}} value={rawText}
+            maxLength={NOTES_TEXT_MAX_CHARS} disabled={generating} onChange={e=>changeRawText(e.target.value)}
+            placeholder={isAV?'Распознанный текст появится здесь. Можно вставить свою расшифровку и исправить ошибки.':'Пример: Бинарный поиск — алгоритм поиска в отсортированном массиве за O(log N)...'}/>
+          <small>{Array.from(rawText).length.toLocaleString('ru-RU')} / {NOTES_TEXT_MAX_CHARS.toLocaleString('ru-RU')} символов</small>
         </label>
+        {file&&reviewedMedia&&<p className="notes-local-status">Конспект будет создан по тексту в поле выше. {extraction?'Файл уже расшифрован; повторная отправка файла не нужна.':'Чтобы добавить содержимое файла, сначала нажмите «Расшифровать файл».'}</p>}
 
-        {/* Стиль конспекта + Окошко уточнительного промпта ИИ */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {STYLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`btn btn-sm ${style === opt.id ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setStyle(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
+        <div className="notes-local-field">
+          <div className="notes-local-actions" role="group" aria-label="Стиль конспекта">
+            {STYLE_OPTIONS.map(option=><button key={option.id} type="button" className={'btn btn-sm '+(style===option.id?'btn-primary':'btn-secondary')}
+              disabled={generating} aria-pressed={style===option.id} onClick={()=>setStyle(option.id)}>{option.label}</button>)}
           </div>
-
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Дополнительные пожелания к формату и акцентам
-            <textarea
-              className="textarea"
-              style={{ minHeight: 68 }}
-              value={customPrompt}
-              onChange={(e) => setCustomPrompt(e.target.value)}
-              placeholder="Например: «Сделай акцент на формулах и примерах применения, выдели определения жирным и добавь 5 вопросов для самопроверки к экзамену»"
-            />
-          </label>
+          <label>Дополнительные пожелания к формату и акцентам<textarea className="textarea" value={customPrompt} maxLength={NOTES_PROMPT_MAX_CHARS}
+            disabled={generating} onChange={e=>setCustomPrompt(e.target.value)} style={{minHeight:68}}
+            placeholder="Например: выдели определения и добавь вопросы для самопроверки"/></label>
         </div>
 
-        {error && <div role="alert" className="card-subtle" style={{ color: 'var(--danger)', borderColor: 'var(--danger-border)' }}>{error}</div>}
-        <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>Распознавание фото требует Tesseract на сервере. Аудио и видео без расшифровки не анализируются. Диктовка использует распознавание речи браузера и может зависеть от его онлайн-сервисов.</p>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-            Карточки повторения SM-2 создаются автоматически вместе с конспектом.
-          </span>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={busy}>
-              Отмена
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={busy || (!file && !rawText.trim())}
-              onClick={() => void handleSubmit()}
-            >
-              {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-              Сформировать конспект
+        {error&&<div role="alert" data-testid="notes-generator-error" className="notes-local-error">{error}</div>}
+        <p className="notes-privacy-note">Автоматическое распознавание использует только локальные модели SPRIQ. При недоступной модели можно составить конспект по вашему тексту; результат по правилам будет отмечен отдельно.</p>
+        <footer className="notes-local-footer">
+          <small>Карточки повторения создаются из фактического содержания, если доступны.</small>
+          <div className="notes-local-actions">
+            {busy&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-operation-cancel" onClick={cancelOperation}>Отменить операцию</button>}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={close}>Закрыть</button>
+            <button type="button" className="btn btn-primary btn-sm" data-testid="notes-generate" disabled={!canSubmit} onClick={()=>void handleSubmit()}>
+              {generating?<Loader2 size={14} className="spin"/>:<Sparkles size={14}/>}
+              {generating?'Создаём конспект…':directFile&&isAV?'Создать из файла':'Сформировать конспект'}
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     </div>
   );

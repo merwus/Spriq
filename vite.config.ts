@@ -34,7 +34,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,wasm,woff2}'],
         // The real TypeScript compiler is large and only needed for TS execution.
         // Do not download it with the app shell; cache its hashed URL on first use.
-        globIgnores: ['**/tsCompiler.worker-*.js'],
+        // Pyodide mirror is up to 13.2 MiB. The runner lazily caches verified bytes
+        // on first Python execution; never precache these files with the shell.
+        globIgnores: ['**/tsCompiler.worker-*.js', '**/runtime/pyodide/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -97,6 +99,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Backend is a separate API process; model extraction and database/runtime
+    // writes must not enter the frontend watcher. Static mirror files are read
+    // on demand, not HMR modules. Ignore directories themselves to avoid walks.
+    watch: { ignored: [/(^|[\\/])backend([\\/]|$)/, /(^|[\\/])public[\\/]runtime[\\/]pyodide([\\/]|$)/] },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',

@@ -129,3 +129,9 @@ python -B -m unittest discover -s tests -p 'test_*.py' -v
 - [Браузерная среда исполнения](BROWSER_CODE_RUNNER.md)
 - [Проектное обучение: 35 накопительных маршрутов](PROJECT_LEARNING_ROUTES.md)
 - [Хранение и версии проектных маршрутов](PROJECT_ROUTE_STORAGE.md)
+
+## Бесплатные API и локальный ИИ
+
+- [Сравнение API, выбор локального стека и результаты проверки](FREE_API_AUDIT.md)
+- [Сетевой аудит и локальный Pyodide](API_NETWORK_AUDIT.md)
+- [Локальная расшифровка аудио, видео и изображений](MEDIA_AI.md)

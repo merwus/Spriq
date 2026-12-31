@@ -77,6 +77,12 @@ export function DefensePage({
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<DefenseResult | null>(null);
+  const generateController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{generateController.current?.abort();generateController.current=null;},[]);
+  function cancelGenerate(){
+    generateController.current?.abort();generateController.current=null;
+    setAnalyzing(false);
+  }
 
   // Правый переключатель/бегунок: Объяснение <-> Защита
   const [viewMode, setViewMode] = useState<'explanation' | 'defense'>('explanation');
@@ -97,6 +103,7 @@ export function DefensePage({
 
   useEffect(() => {
     if (!resetSignal) return;
+    generateController.current?.abort();generateController.current=null;
     setResult(null);
     setDocName(BUBBLE_SORT_FILENAME);
     setText(BUBBLE_SORT_CODE);
@@ -142,16 +149,23 @@ export function DefensePage({
       return;
     }
 
+    if(generateController.current)return;
+    const controller=new AbortController();generateController.current=controller;
     setAnalyzing(true);
     setResult(null);
     setSelectedAnswers({});
     setCheckedAll(false);
     setViewMode('explanation');
-
-    const res = await generateDefenseQuestions(docName, text, mode, customPrompt.trim());
-    setResult(res);
-    setAnalyzing(false);
-    onCompleteDefense(res);
+    try{
+      const res = await generateDefenseQuestions(docName, text, mode, customPrompt.trim(),controller.signal);
+      if(controller.signal.aborted||generateController.current!==controller)return;
+      setResult(res);
+      onCompleteDefense(res);
+    }catch(error){
+      if(!controller.signal.aborted&&generateController.current===controller)onToast(error instanceof Error?error.message:'Не удалось разобрать материал.');
+    }finally{
+      if(generateController.current===controller){generateController.current=null;setAnalyzing(false);}
+    }
   }
 
   function buildMarkdown(): string {
@@ -167,7 +181,7 @@ export function DefensePage({
       lines.push(sec.summary);
       lines.push('');
     });
-    lines.push('## Вопросы для защиты');
+    lines.push('## Оцениваемые вопросы защиты (локальные правила)');
     result.quizSections.forEach((sec) => {
       lines.push(`### ${sec.sectionTitle}`);
       sec.questions.forEach((q, qi) => {
@@ -176,6 +190,16 @@ export function DefensePage({
       });
       lines.push('');
     });
+    if(result.aiEngine&&result.aiQuestions?.length){
+      lines.push('## Дополнительные открытые вопросы локального ИИ (без оценки)');
+      if(result.aiModel)lines.push('Модель: '+result.aiModel);
+      result.aiQuestions.forEach((question,index)=>{
+        lines.push((index+1)+'. '+question.question);
+        lines.push('Фрагмент материала: '+question.referenceAnswer);
+        lines.push('Источник: '+question.sourceLocation);
+        lines.push('');
+      });
+    }
     return lines.join('\n');
   }
 
@@ -230,9 +254,9 @@ export function DefensePage({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span
             className="badge"
-            title="Если переменная SPRIQ_ENABLE_TRANSFORMERS не включена на backend, разбор работает по локальным правилам."
+            title="Объяснения и оцениваемые тесты создаются по правилам. При наличии локальной модели добавляются отдельные открытые вопросы."
           >
-            Режим: локальные правила / нейросеть
+            Локальные правила + необязательные вопросы ИИ
           </span>
           <span className={`badge ${canStart ? 'badge-accent' : 'badge-warning'}`}>
             <ShieldCheck size={12} />
@@ -371,7 +395,7 @@ export function DefensePage({
                 type="button"
                 className="btn btn-primary btn-lg"
                 style={{ width: '100%', marginTop: 12, padding: '10px 18px', fontSize: 14.5 }}
-                onClick={() => void handleGenerate()}
+                data-testid="defense-generate" onClick={() => void handleGenerate()}
                 disabled={!canStart}
               >
                 Разобрать работу
@@ -401,10 +425,9 @@ export function DefensePage({
 
             <div className="card-subtle" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
-                <Cpu size={14} /> Открытые модели Transformers
+                <Cpu size={14} /> Структурный разбор материала
               </div>
-              Используются открытые модели Hugging Face Transformers с автоматическим разделением
-              отчёта на смысловые разделы и генерацией вопросов с вариантами ответа.
+              Разделы, объяснения и тесты с вариантами ответа создаются по локальным правилам. Если доступна локальная ИИ-модель SPRIQ, добавляются открытые вопросы по фактическим фрагментам материала. Они не влияют на баллы.
             </div>
           </div>
         </div>
@@ -416,9 +439,10 @@ export function DefensePage({
           <Loader2 size={32} color="var(--accent)" className="spin" style={{ margin: '0 auto 16px' }} />
           <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>Разбираем «{docName}»…</h2>
           <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
-            Определяем разделы работы, готовим понятное объяснение и вопросы с вариантами ответа.
+            Готовим объяснение и тесты по правилам. Если локальная модель доступна, запрашиваем дополнительные вопросы с указанием источника.
           </p>
 
+          <button type="button" className="btn btn-secondary btn-sm" style={{marginTop:14}} data-testid="defense-cancel" onClick={cancelGenerate}>Отменить разбор</button>
           {!data.isPro && (
             <div className="ad-slot" style={{ marginTop: 28, textAlign: 'left' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
@@ -430,7 +454,7 @@ export function DefensePage({
                 </span>
               </div>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
-                Здесь показывается карточка РСЯ во время естественной генерации
+                Блок ожидания во время подготовки материала
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 На тарифе Spriq Pro этот блок полностью отключён.
@@ -465,7 +489,7 @@ export function DefensePage({
                     : 'Свой вариант'}
               </span>
               <span className="badge mono">{result.explanationSections.length} разд.</span>
-              <span className="badge mono">{totalMcq} вопр.</span>
+              <span className="badge mono">{totalMcq} вопр. с оценкой</span><span className="badge" data-testid="defense-analysis-kind">Объяснения и тесты: правила</span>
             </div>
 
             {/* Переключатель/бегунок справа: Объяснение <-> Защита */}
@@ -516,6 +540,21 @@ export function DefensePage({
               <Printer size={14} /> Печать / PDF
             </button>
           </div>
+
+          {result.aiEngine&&result.aiQuestions?.length?(<section className="card" data-testid="defense-ai-questions" style={{marginBottom:14,display:'grid',gap:10,minWidth:0}}>
+            <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+              <strong>Дополнительные открытые вопросы · локальный ИИ</strong>
+              {result.aiModel&&<span className="badge" data-testid="defense-ai-model" style={{overflowWrap:'anywhere'}}>{result.aiModel}</span>}
+            </div>
+            <p style={{fontSize:12.5,lineHeight:1.55,margin:0,color:'var(--text-secondary)'}}>Вопросы связаны с проверенными фрагментами вашего материала. Попробуйте ответить своими словами, затем откройте исходный фрагмент. Эти вопросы не входят в оцениваемый тест.</p>
+            {result.aiQuestions.map((question,index)=><article className="card-subtle" key={question.id+':'+index} data-testid="defense-ai-question" style={{minWidth:0,overflowWrap:'anywhere'}}>
+              <strong style={{fontSize:14}}>{index+1}. {question.question}</strong>
+              <details style={{marginTop:7}}><summary style={{cursor:'pointer',fontSize:13,fontWeight:600}}>Показать фрагмент материала</summary>
+                <p style={{fontSize:13,lineHeight:1.6,whiteSpace:'pre-wrap',margin:'7px 0'}}>{question.referenceAnswer}</p>
+                <small style={{color:'var(--text-secondary)'}}>Источник: {question.sourceLocation}</small>
+              </details>
+            </article>)}
+          </section>):<p className="learning-muted" data-testid="defense-ai-unavailable" style={{fontSize:12,margin:'0 0 12px'}}>Дополнительные вопросы ИИ не получены. Объяснения и тесты по правилам доступны.{result.aiReason?' '+result.aiReason:''}</p>}
 
           {/* Режим: ОБЪЯСНЕНИЕ */}
           {viewMode === 'explanation' && (

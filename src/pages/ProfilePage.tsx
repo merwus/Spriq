@@ -374,11 +374,11 @@ export function ProfilePage({
           </div>
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
-              <Cpu size={14} /> Hugging Face Transformers & БД
+              <Cpu size={14} /> Локальные вычисления и база данных
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {backendHealth
-                ? `Backend активен • ${backendHealth.engine} • ${backendHealth.genModel}`
+                ? `Backend активен • учебные проверки по критериям. Готовность локальных ИИ и речевых моделей отображается в соответствующих тренажёрах.`
                 : 'Backend не запущен — работает автономный режим. Для входа в аккаунт и серверных курсов запустите uvicorn main:app --port 8000.'}
             </div>
           </div>

@@ -29,6 +29,12 @@ class ApplicationRoutes(unittest.TestCase):
             stack.enter_context(patch.object(module, attribute, base / name))
         stack.enter_context(patch.object(scheduler, "start_background_scheduler", lambda: None))
         import main
+        cls.main = main
+        # Default fixture endpoints never run actual models or start any external
+        # downloads; real engines have their own opt-in smoke/regression tests.
+        for name in ("summarize_note", "suggest_defense_questions", "suggest_interview", "coach_project", "explain_code", "generate_practice_task"):
+            stack.enter_context(patch.object(main, name, return_value=None))
+        stack.enter_context(patch.object(main, "transcribe_media", side_effect=main.MediaInvalid("invalid fixture")))
         cls.http = stack.enter_context(TestClient(main.app))
 
     def test_account_progress_and_conflicts(self):
@@ -97,6 +103,63 @@ class ApplicationRoutes(unittest.TestCase):
             self.assertEqual(response.json()["sourceKind"], kind)
             self.assertEqual(len(response.json()["cards"]), 1)
 
+    def test_local_media_extraction_is_reviewable_and_does_not_generate_note(self):
+        c=self.http
+        payload={"transcript":"Функция объединяет данные. Результат: 42.","engine":"faster-whisper","model":"whisper-small","durationSeconds":8.0}
+        with patch.object(self.main,"transcribe_media",return_value=payload) as engine, patch.object(self.main,"summarize_note") as summarize:
+            response=c.post("/api/notes/from-media",files={"file":("lecture.wav",b"synthetic","audio/wav")},data={"transcribeOnly":"true","language":"ru"})
+            self.assertEqual(response.status_code,200,response.text)
+            result=response.json(); self.assertEqual(result["extractedText"],payload["transcript"])
+            self.assertEqual(result["engine"],"faster-whisper");self.assertEqual(result["model"],"whisper-small")
+            self.assertTrue(result["transcriptReviewRequired"]);self.assertEqual(result["cards"],[]);self.assertEqual(result["markdown"],"")
+            self.assertEqual(engine.call_args.args[1],"ru-RU");self.assertFalse(summarize.called)
+        with patch.object(self.main,"transcribe_media") as engine:
+            response=c.post("/api/notes/from-media",files={"file":("lecture.mp3",b"manual text source","audio/mpeg")},data={"transcript":"Формула: F = ma"})
+            self.assertEqual(response.status_code,200,response.text);self.assertFalse(engine.called)
+            self.assertEqual(response.json()["extractionEngine"],"transcript-guided")
+
+    def test_note_model_provenance_and_deterministic_fallback(self):
+        c=self.http;url="/api/notes/generate";data={"title":"Тема","rawText":"Список: изменяемая коллекция. Кортеж: неизменяемая коллекция."}
+        rule=c.post(url,json=data).json();self.assertEqual(rule["engine"],"local-rules")
+        model={"markdown":"# Пример\n- Список: изменяемая коллекция.","cards":[{"front":"Какое свойство у списка?","back":"Изменяемая коллекция."}],"model":"Qwen3.5-4B-Q4_K_M","engine":"local-ai"}
+        with patch.object(self.main,"summarize_note",return_value=model):
+            response=c.post(url,json=data);self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(response.json()["engine"],"local-ai"); self.assertEqual(response.json()["cards"],model["cards"])
+        self.assertEqual(c.post(url,json=data,headers={"Origin":"https://unrelated.invalid","Sec-Fetch-Site":"cross-site"}).status_code,403)
+
+    def test_mentor_and_goal_are_explicit_advisory_only(self):
+        c=self.http; mentor={"lang":"python","topicTitle":"Списки","taskPrompt":"Отфильтруйте элементы коллекции.","userCode":"values = [1, 2]","question":"Как обработать пустое значение?"}
+        empty=c.post("/api/code/mentor",json=mentor).json()
+        self.assertEqual(empty["reply"],"");self.assertEqual(empty["engine"],"local-curriculum")
+        with patch.object(self.main,"explain_code",return_value="Рассмотрите пустую коллекцию как отдельный граничный случай.") as explain:
+            response=c.post("/api/code/mentor",json=mentor);self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(response.json()["engine"],"local-ai");self.assertEqual(explain.call_args.kwargs["user_code"],mentor["userCode"])
+        self.assertEqual(c.post("/api/code/mentor",json={**mentor,"userCode":"x"*1801}).status_code,422)
+        goal={"lang":"python","currentTitle":"Дневник","spec":{"problem":"Сохранять заметки"},"userMessage":"Как начать?","history":[{"private":"unused"}]}
+        with patch.object(self.main,"coach_project",return_value="Проверьте, какой формат данных понадобится.") as coach:
+            response=c.post("/api/code/pet-chat",json=goal);self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(response.json()["engine"],"local-ai");self.assertEqual(coach.call_args.args[2],goal["spec"]);self.assertEqual(len(coach.call_args.args),4)
+        self.assertEqual(c.post("/api/code/pet-chat",json={**goal,"spec":{"unknown":"private"}}).status_code,422)
+        with patch.object(self.main,"generate_practice_task",return_value="Опишите отдельно сценарий пустой коллекции."):
+            data=c.post("/api/code/generate",json={"lang":"python","topicTitle":"Списки","level":"Базовый"}).json()
+            self.assertEqual(data["engine"],"local-ai");self.assertEqual(data["verification"],"manual")
+
+    def test_defense_and_interview_keep_base_checks_separate_from_advice(self):
+        c=self.http
+        description="Junior Python developer. Python и PostgreSQL. Нужны автотесты и Git."
+        base=c.post("/api/interview/analyze",json={"title":"Junior Python","description":description}).json()
+        fixture={"skills":["Python"],"checklist":["Подготовьте фактический пример работы с тестами."],"questions":["Как проверять транзакции?"],"skillEvidence":[{"skill":"Python","evidence":"Python и PostgreSQL."}],"model":"fixture"}
+        with patch.object(self.main,"suggest_interview",return_value=fixture):
+            x=c.post("/api/interview/analyze",json={"title":"Junior Python","description":description}).json()
+            self.assertEqual(x["seniority"],base["seniority"]);self.assertEqual(x["skills"],base["skills"])
+            self.assertEqual(x["aiEngine"],"local-ai");self.assertEqual(x["aiQuestions"],fixture["questions"])
+        source="Метод: эксперимент. Группа A использует исходный процесс, группа B новый. Измеряется время обработки."
+        payload={"documentName":"Проверка","text":source,"maxQuestions":2}
+        base=c.post("/api/defense/generate",json=payload).json()
+        extra=[{"id":"ai0","question":"Что измеряется?","referenceAnswer":"Измеряется время обработки.","evidence":"Измеряется время обработки.","sourceLocation":"Источник","category":"Метод","model":"fixture"}]
+        with patch.object(self.main,"suggest_defense_questions",return_value=extra):
+            x=c.post("/api/defense/generate",json=payload).json()
+            self.assertEqual(x["questions"],base["questions"]);self.assertEqual(x["aiQuestions"],extra);self.assertEqual(x["aiEngine"],"local-ai")
 
 if __name__ == "__main__":
     unittest.main()

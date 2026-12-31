@@ -21,6 +21,7 @@ export interface CriterionScore {
   score: number;
   max: number;
   comment: string;
+  assessment: 'manual' | 'rule' | 'exact';
 }
 
 export interface ExtendedCheckResponse {
@@ -30,6 +31,9 @@ export interface ExtendedCheckResponse {
   expectedNumeric: string | null;
   totalScore: number;
   maxScore: number;
+  assessedMaxScore: number;
+  requiresReview: boolean;
+  estimated: boolean;
   wordCount: number;
   criteria: CriterionScore[];
   warnings: string[];
@@ -123,105 +127,61 @@ export async function checkExtendedAnswer(
       signal: controller.signal,
     });
     window.clearTimeout(t);
-    if (res.ok) return (await res.json()) as ExtendedCheckResponse;
+    if (res.ok) {
+      const response = await res.json() as ExtendedCheckResponse;
+      if (typeof response.assessedMaxScore === 'number' && response.estimated === true &&
+          Array.isArray(response.criteria) && response.criteria.every(c => ['manual','rule','exact'].includes(c.assessment))) return response;
+    }
   } catch {
     // Local hybrid criteria evaluator fallback
   }
 
-  const localTask = LOCAL_EGE_TASKS.find((x) => x.id === task.id) ?? task;
-  const rubric = EGE_RUBRICS[localTask.criteriaKey ?? 'general_extended'] ?? EGE_RUBRICS.general_extended;
-  const words = solution.trim() ? solution.trim().split(/\s+/).length : 0;
-  const lower = solution.toLowerCase();
-  const warnings: string[] = [];
+  return evaluateExtendedOffline(task, solution, numericAnswer);
+}
 
-  let numericMatch: boolean | null = null;
-  if (localTask.numericAnswer) {
-    numericMatch = Boolean(numericAnswer.trim()) && norm(numericAnswer) === norm(localTask.numericAnswer);
-    if (!numericMatch) warnings.push('Числовой ответ не совпал с эталоном из базы данных.');
-  }
-
-  let criteria: CriterionScore[] = [];
-  if (localTask.criteriaKey === 'russian_essay_27') {
-    if (words < 100) {
-      warnings.push(`Объём ${words} слов — ниже порога ФИПИ (100 слов). Автоматически 0 баллов.`);
-      criteria = rubric.map((c) => ({ code: c.code, name: c.name, score: 0, max: c.max, comment: 'Порог объёма (<100 слов).' }));
-    } else {
-      if (words < 150) warnings.push(`Объём ${words} слов (<150): снижен максимум баллов за грамотность (К7–К10).`);
-      const hasPos = /(позиция автора|автор считает|автор убежд[её]н|писатель утверждает)/.test(lower);
-      const hasEx1 = /(во-первых|первый пример|в тексте|автор описывает|герой)/.test(lower);
-      const hasEx2 = /(во-вторых|второй пример|далее|также автор|кроме того)/.test(lower);
-      const hasLink = /(связ|дополняют|противопоставл|причин|следстви|оба примера)/.test(lower);
-      const hasOwn = /(я соглас|я не соглас|разделяю позицию|на мой взгляд|считаю, что)/.test(lower);
-      const banned = /(аниме|манг[аиуе]|комикс|фанфик|компьютерн\w+ игр|видеоигр)/.test(lower);
-      if (banned) warnings.push('В К3 запрещены аниме, манга, комиксы, фанфики и видеоигры.');
-      const k1 = hasPos ? 1 : 0;
-      const k2 = k1 === 0 ? 0 : Math.min(3, Number(hasEx1) + Number(hasEx2) + Number(hasLink));
-      const k3 = k1 === 0 || banned ? 0 : hasOwn && words >= 150 ? 2 : hasOwn ? 1 : 0;
-      const cap = words >= 150 ? 2 : 1;
-      const scoreMap: Record<string, [number, string]> = {
-        К1: [k1, k1 ? 'Позиция автора указана.' : 'Явно сформулируйте позицию автора.'],
-        К2: [k2, k2 === 3 ? 'Оба примера и связь найдены.' : 'Нужны 2 примера + пояснения + смысловая связь.'],
-        К3: [k3, k3 === 2 ? 'Позиция и аргумент есть.' : 'Добавьте своё отношение и разрешённый аргумент.'],
-        К4: [1, 'Фактических противоречий не выявлено.'],
-        К5: [solution.split('\n').filter((p) => p.trim().length > 15).length >= 4 ? 2 : 1, 'Рекомендуется 4–5 логических абзацев.'],
-        К6: [1, 'Тон корректный.'],
-        К7: [cap, 'Проверьте орфографию словарных слов.'],
-        К8: [cap, 'Проверьте запятые в оборотах и СПП.'],
-        К9: [cap, 'Проверьте согласование и управление.'],
-        К10: [cap, 'Проверьте тавтологии и повторы.'],
-      };
-      criteria = rubric.map((c) => {
-        const [sc, comment] = scoreMap[c.code] ?? [0, ''];
-        return { code: c.code, name: c.name, score: sc, max: c.max, comment };
-      });
-    }
-  } else if (localTask.criteriaKey === 'math_part2' || localTask.criteriaKey === 'physics_part2') {
-    const hasFormula = /(=|sin|cos|log|√|\^|²|\/|·|\*)/.test(solution);
-    const hasJust = /(одз|огранич|градус|π|дж|м\/с|откуда|следовательно)/.test(lower);
-    const k1 = hasFormula && words >= 8 ? 1 : 0;
-    const k2 = hasFormula && hasJust ? 1 : 0;
-    const k3 = numericMatch ? 1 : 0;
-    const map: Record<string, [number, string]> = {
-      К1: [k1, k1 ? 'Формулы и этапы присутствуют.' : 'Запишите исходные формулы и вывод.'],
-      К2: [k2, k2 ? 'Есть обоснование / единицы.' : 'Добавьте ОДЗ и единицы измерения.'],
-      К3: [k3, k3 ? 'Итоговый ответ совпал с БД.' : 'Сверьте число с эталоном из БД.'],
-    };
-    criteria = rubric.map((c) => ({
-      code: c.code,
-      name: c.name,
-      score: map[c.code]?.[0] ?? 0,
-      max: c.max,
-      comment: map[c.code]?.[1] ?? '',
-    }));
-  } else {
-    const k1 = words >= 20 ? rubric[0].max : words >= 8 ? 1 : 0;
-    criteria = rubric.map((c, idx) => ({
-      code: c.code,
-      name: c.name,
-      score: idx === 0 ? k1 : Math.min(c.max, words >= 15 ? 1 : 0),
-      max: c.max,
-      comment: idx === 0 ? `Объём ответа: ${words} слов.` : 'Сверьте термины с эталонным решением.',
-    }));
-  }
-
-  const totalScore = criteria.reduce((sum, c) => sum + c.score, 0);
-  const maxScore = criteria.reduce((sum, c) => sum + c.max, 0);
-
-  return {
-    engine: 'local-criteria',
-    model: 'Локальные критерии ФИПИ (2025–2026)',
-    numericMatch,
-    expectedNumeric: localTask.numericAnswer ?? null,
-    totalScore,
-    maxScore,
-    wordCount: words,
-    criteria,
-    warnings,
-    summary: `Предварительная оценка по критериям ФИПИ: ${totalScore} из ${maxScore} первичных баллов. Для глубокого анализа текста запустите Python-бэкенд с моделью Hugging Face Transformers.`,
-    referenceSolution: localTask.solutionText,
-    sourceName: localTask.sourceName,
-    sourceUrl: localTask.sourceUrl,
+/** Only an exact answer key or a verifiable rule receives confirmed credit.
+ * Manual criteria use 0 as a placeholder, not a judgment of the learner. */
+export function evaluateExtendedOffline(task:EgeFullTask,solution:string,numericAnswer:string):ExtendedCheckResponse {
+  const localTask=LOCAL_EGE_TASKS.find(x=>x.id===task.id)??task;
+  const rubric=EGE_RUBRICS[localTask.criteriaKey??'general_extended']??EGE_RUBRICS.general_extended;
+  const text=solution.trim(),lower=text.toLocaleLowerCase('ru');
+  const words=(text.match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)??[]).length;
+  const warnings=['Тренировочная проверка структуры. Содержательные критерии, факты, вычисления и грамотность без эксперта не подтверждаются; это не итоговая оценка ЕГЭ.'];
+  const expected=localTask.numericAnswer?.trim();
+  const numericMatch=expected?Boolean(numericAnswer.trim())&&norm(numericAnswer)===norm(expected):null;
+  if(numericMatch===false) warnings.push('Итоговый ответ не совпал с эталоном в базе.');
+  const criteria:CriterionScore[]=rubric.map(c=>({code:c.code,name:c.name,score:0,max:c.max,comment:c.desc||'Требуется ручная проверка.',assessment:'manual'}));
+  const set=(code:string,comment:string,assessment:CriterionScore['assessment']='manual',score=0)=>{
+    const item=criteria.find(c=>c.code===code);if(item){item.comment=comment;item.assessment=assessment;item.score=Math.min(item.max,Math.max(0,score));}
   };
+  if(localTask.criteriaKey==='russian_essay_27'){
+    if(words<100){warnings.push(`Объём: ${words} слов; ниже минимального порога 100 слов в тренировочной рубрике.`);for(const item of criteria)set(item.code,'Порог объёма тренировочной рубрики.','rule');}
+    else{
+      if(words<150)warnings.push(`Объём: ${words} слов; рекомендуется не менее 150.`);
+      set('К1',/(позиция автора|автор считает|автор убежд[её]н|писатель утверждает)/.test(lower)?'Есть маркер позиции автора; соответствие исходному тексту проверяет эксперт.':'Не найден явный маркер позиции автора; проверьте формулировку.');
+      set('К2','Проверьте два примера, пояснения и смысловую связь по исходному тексту.');
+      set('К3','Проверьте собственную позицию и фактическую силу аргумента.');
+    }
+  }else if(localTask.criteriaKey==='math_part2'||localTask.criteriaKey==='physics_part2'){
+    set('К1',`Маркеры формул: ${/[=√^²/·*]|sin|cos|log/.test(text)?'есть':'не найдены'}; корректность вывода требует проверки.`);
+    set('К2','Промежуточные преобразования, условия и единицы измерения требуют ручной проверки.');
+    set('К3',numericMatch===true?'Итог совпал с эталоном.':numericMatch===false?'Итог не совпал с эталоном.':'Эталон итогового ответа не задан.',numericMatch===null?'manual':'exact',numericMatch===true?1:0);
+  }else if(localTask.criteriaKey==='english_essay_38'){
+    if(words<180||words>275)warnings.push(`Объём: ${words} слов; диапазон тренировочной рубрики 180–275.`);
+    set('К1','Проверьте все пункты плана и точность фактов.');
+    set('К2','Логичность, средства связи и грамотность требуют ручной проверки.');
+  }else if(localTask.criteriaKey==='social_plan_24'){
+    set('24.1',`Структура: ${(text.match(/^\s*\d+[.)]\s+\S.+$/gm)??[]).length} пунктов. Полноту именно по теме проверяет преподаватель.`);
+    set('24.2','Фактические термины должен проверить эксперт.');
+  }else{
+    set('К1',`Объём ответа: ${words} слов. Сверьте ключевые элементы с эталоном.`);
+    set('К2','Логика и фактическая точность требуют ручной проверки.');
+  }
+  const totalScore=criteria.reduce((sum,c)=>sum+c.score,0),maxScore=criteria.reduce((sum,c)=>sum+c.max,0);
+  const assessedMaxScore=criteria.reduce((sum,c)=>sum+(c.assessment==='manual'?0:c.max),0);
+  const manualCount=criteria.filter(c=>c.assessment==='manual').length;
+  return {engine:'local-criteria',model:'Локальная сверка ответа и структурная рубрика',numericMatch,expectedNumeric:localTask.numericAnswer??null,totalScore,maxScore,assessedMaxScore,requiresReview:manualCount>0,estimated:true,wordCount:words,criteria,warnings,
+    summary:`Автоматически подтверждено ${totalScore} из ${assessedMaxScore} проверяемых баллов; полная рубрика — ${maxScore}. Критериев для ручной проверки: ${manualCount}. Ноль в непроверенном критерии не означает ошибку и не является экзаменационной оценкой.`,referenceSolution:localTask.solutionText,sourceName:localTask.sourceName,sourceUrl:localTask.sourceUrl};
 }
 
 export async function syncEgeSources(subject: EgeSubjectId): Promise<{

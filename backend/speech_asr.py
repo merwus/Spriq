@@ -30,7 +30,7 @@ MAX_MODEL_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT_SECONDS = 35
 MODEL_INSTALL_MARKER = ".spriq-model.json"
 MODEL_BASE_URL = "https://alphacephei.com/vosk/models/"
-# The official catalog identifies these five exact small Apache-2.0 models:
+# The official catalog identifies these six exact small Apache-2.0 models:
 # https://alphacephei.com/vosk/models . The publisher does not publish hashes
 # on that catalog. These archive SHA-256 values match Git LFS metadata in
 # rhasspy/vosk-models@e7ac2109d134b5f2404ba95389b2fb51916d4cab and
@@ -42,6 +42,7 @@ ASR_MODELS: dict[str, dict[str, str | None]] = {
     "fr": {"model": "vosk-model-small-fr-0.22", "locale": "fr-FR", "sha256": "cabf6180e177eb9b3a9a9d43a437bd5e549f3a7d09525e5d69a3fed787be12ad"},
     "es": {"model": "vosk-model-small-es-0.42", "locale": "es-ES", "sha256": "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f"},
     "zh": {"model": "vosk-model-small-cn-0.22", "locale": "zh-CN", "sha256": "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba"},
+    "ru": {"model": "vosk-model-small-ru-0.22", "locale": "ru-RU", "sha256": "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"},
 }
 LANGUAGE_ALIASES = {
     "en": "en", "en-us": "en", "en-gb": "en", "en-au": "en",
@@ -49,6 +50,7 @@ LANGUAGE_ALIASES = {
     "fr": "fr", "fr-fr": "fr", "fr-ca": "fr", "fr-be": "fr", "fr-ch": "fr",
     "es": "es", "es-es": "es", "es-mx": "es", "es-ar": "es",
     "zh": "zh", "zh-cn": "zh", "zh-hans": "zh", "zh-tw": "zh",
+    "ru": "ru", "ru-ru": "ru",
 }
 REQUIRED_MODEL_FILES = (
     "am/final.mdl", "conf/model.conf", "conf/mfcc.conf", "graph/HCLr.fst", "graph/Gr.fst",
@@ -62,7 +64,7 @@ def normalize_locale(locale: str) -> str:
         raise ValueError("Выберите поддерживаемый язык распознавания.")
     lang = LANGUAGE_ALIASES.get(locale.strip().lower().replace("_", "-"))
     if lang is None:
-        raise ValueError("Поддерживаются только английский, немецкий, французский, испанский и китайский.")
+        raise ValueError("Поддерживаются русский, английский, немецкий, французский, испанский и китайский.")
     return lang
 
 

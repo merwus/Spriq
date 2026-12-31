@@ -22,6 +22,7 @@ import {
   type CustomPetPreset, type CustomPetSpec,
 } from '../services/customPetProjectsStore';
 import { sendPetProjectChatTurn, refreshCustomPreset, getGoalNextPrompt, deriveGoalTitle } from '../services/petProjectChat';
+import { GoalAdvisorPanel } from './code/StudyCoachPanel';
 
 interface PetProjectChatModalProps {
   open: boolean;
@@ -220,10 +221,10 @@ export function PetProjectChatModal({
                 <span className="badge badge-accent mono">
                   Пресет {draft.slotIndex + 1}/2 • {language.name}
                 </span>
-                <span className="badge">Локальный помощник</span>
+                <span className="badge">Пошаговые правила</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Уточнений заполнено: {filledFields}/{totalFields} • чат или ручное редактирование
+                Уточнений заполнено: {filledFields}/{totalFields} • пошаговые вопросы или ручное редактирование
               </div>
             </div>
           </div>
@@ -248,7 +249,7 @@ export function PetProjectChatModal({
             overflow: 'hidden',
           }}
         >
-          {/* ЛЕВАЯ ЧАСТЬ: ЧАТ С ИИ */}
+          {/* ЛЕВАЯ ЧАСТЬ: ДЕТЕРМИНИРОВАННЫЕ ВОПРОСЫ */}
           <div className="tools-pet-chat"
             style={{
               display: 'flex',
@@ -442,6 +443,9 @@ export function PetProjectChatModal({
                 </label>
               ))}
             </div>
+            <GoalAdvisorPanel key={language.id+':'+draft.id+':'+chatGeneration.current}
+              identity={language.id+':'+draft.id+':'+chatGeneration.current} lang={language.id}
+              currentTitle={draft.title} spec={draft.spec} disabled={sending||busy||Boolean(confirmAction)}/>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-info">{draft.domain}</span>
               <span className="badge">{draft.level}</span>

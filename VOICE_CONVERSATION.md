@@ -35,6 +35,9 @@ python3 -m venv .venv
 python -m pip install -r backend/requirements.txt
 python scripts/setup_speech.py
 python scripts/setup_local_ai.py --profiles fast quality
+# Дополнительные локальные конспекты/OCR и Python mirror (опционально).
+python scripts/setup_media_ai.py
+python scripts/setup_pyodide.py
 npm ci
 npm run build
 # Сервируйте dist веб-сервером; API слушает только loopback.

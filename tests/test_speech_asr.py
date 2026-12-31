@@ -66,9 +66,9 @@ class WavValidationTests(unittest.TestCase):
 
     def test_locale_allowlist_actual_language(self):
         for input_locale, lang in {"en": "en", "en-US": "en", "en-AU": "en", "de-CH": "de",
-                                   "fr-BE": "fr", "fr-CH": "fr", "es-AR": "es", "zh-CN": "zh"}.items():
+                                   "fr-BE": "fr", "fr-CH": "fr", "es-AR": "es", "zh-CN": "zh", "ru": "ru", "ru-RU": "ru"}.items():
             self.assertEqual(asr.normalize_locale(input_locale), lang)
-        for invalid in ("", "ru", "../../en", "https://example.test", "en; rm", "model_path", None):
+        for invalid in ("", "it", "../../en", "https://example.test", "en; rm", "model_path", None):
             with self.assertRaises(ValueError):
                 asr.normalize_locale(invalid)
 
@@ -119,7 +119,7 @@ class RecognitionBoundaryTests(unittest.TestCase):
     def test_status_is_not_true_without_installed_model(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(asr, "MODEL_ROOT", Path(tmp)):
             status = asr.get_asr_languages()
-            self.assertEqual(set(status), {"en", "de", "fr", "es", "zh"})
+            self.assertEqual(set(status), {"en", "de", "fr", "es", "zh", "ru"})
             self.assertTrue(all(not v["available"] and v["engine"] == "vosk" and v["model"] for v in status.values()))
 
 
@@ -144,7 +144,7 @@ class InstallerSecurityTests(unittest.TestCase):
         for lang, spec in asr.ASR_MODELS.items():
             self.assertRegex(spec["sha256"], r"^[0-9a-f]{64}$")
             url = setup.mirror_url(lang)
-            self.assertIn("/resolve/e7ac2109d134b5f2404ba95389b2fb51916d4cab/", url)
+            self.assertIn("/resolve/" + ("a0cabdd6801bd201c783afcc096208cde59fa182" if lang == "ru" else "e7ac2109d134b5f2404ba95389b2fb51916d4cab") + "/", url)
             self.assertTrue(setup._mirror_url_allowed(url, lang))
             self.assertTrue(setup._mirror_url_allowed("https://us.aws.cdn.hf.co/xet-bridge-us/path?signature=signed", lang))
             for bad in ("http://huggingface.co/path", "https://huggingface.co.evil.example/path",

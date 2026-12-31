@@ -1,0 +1,32 @@
+{
+  "version": "0.27.3",
+  "cdn": "https://cdn.jsdelivr.net/pyodide/v0.27.3/full/",
+  "localPath": "/runtime/pyodide/0.27.3/",
+  "assets": [
+    {
+      "name": "pyodide.js",
+      "size": 14810,
+      "sha256": "2068fc5f28b13fc31193b0075d55a1000312c47897f7efb0051d028496f4a731"
+    },
+    {
+      "name": "pyodide.asm.js",
+      "size": 1253506,
+      "sha256": "0ea527c5d589df084d79f306ddc9f99f1f67bb7d6529008c10d1a324a1a6dc22"
+    },
+    {
+      "name": "pyodide.asm.wasm",
+      "size": 10103006,
+      "sha256": "abf462b9236af720a276be5a9db980aa31871972a323525abd33c1978cf844ce"
+    },
+    {
+      "name": "python_stdlib.zip",
+      "size": 2358654,
+      "sha256": "cad21b7df47ac3d6efe8d97f0654feec8a51b089046100e9d21fba5954700a21"
+    },
+    {
+      "name": "pyodide-lock.json",
+      "size": 108706,
+      "sha256": "bb75898cd30da9530e25a9cb7336755db7c3cc85ddd0e3da20ae794a589b3972"
+    }
+  ]
+}

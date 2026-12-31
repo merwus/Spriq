@@ -15,11 +15,12 @@ const result=new Promise(r=>complete=r);
 const fixture='<!doctype html><meta charset="utf-8"><title>SPRIQ Code Runtime</title><script type="module">const localAssets='+JSON.stringify(Boolean(pyDir))+';'+String.raw`
 import {runSandboxCode as run} from '/src/services/codeSandbox.ts';
 import {runSqlTask as sql} from '/src/services/sqlRunner.ts';
-import {PYODIDE_INDEX_URL} from '/src/services/pyodideRunner.ts';
+import {PYODIDE_INDEX_URL,PYODIDE_LOCAL_PATH,PYODIDE_CACHE_NAME} from '/src/services/pyodideRunner.ts';
 const nativeFetch=window.fetch.bind(window);
 let blocked=false,checks=[],traces=[];
 if(localAssets)window.fetch=(url,options)=>{
- if(typeof url==='string'&&url.startsWith(PYODIDE_INDEX_URL))return blocked?Promise.reject(Error('Offline fixture')):nativeFetch('/__py-assets/'+url.slice(PYODIDE_INDEX_URL.length),options);
+ const prefix=typeof url==='string'?[PYODIDE_LOCAL_PATH,PYODIDE_INDEX_URL].find(p=>url.startsWith(p)):null;
+ if(prefix)return blocked?Promise.reject(Error('Offline fixture')):nativeFetch('/__py-assets/'+url.slice(prefix.length),options);
  return nativeFetch(url,options);
 };
 const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label);document.title='Passed: '+checks.length+' '+label};
@@ -101,6 +102,8 @@ try{
  }
  if(localAssets){
    blocked=true;
+   // Only delete the dedicated runtime cache in this fresh fixture profile.
+   await caches.delete(PYODIDE_CACHE_NAME);
    const fresh=await import('/src/services/pyodideRunner.ts?offline-fixture');
    const r=await fresh.runPythonInPyodide('print(1)');
    check(!r.available&&!r.ok&&r.exitCode===1,'Python offline resources fail honestly');
@@ -112,7 +115,7 @@ try{
 let edge,server,timeout;
 const dir=await fs.mkdtemp(path.join(tmpdir(),'spriq-code-runtime-'));
 try{
- server=await createServer({root,logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{
+ server=await createServer({root,cacheDir:path.join(dir,'vite-cache'),logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{
   name:'code-runtime-fixture',configureServer(v){v.middlewares.use(async(req,res,next)=>{
    const u=new URL(req.url,'http://127.0.0.1').pathname;
    if(u==='/__runtime'){res.setHeader('content-type','text/html; charset=utf-8');res.end(fixture);return;}

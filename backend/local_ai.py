@@ -527,13 +527,14 @@ def _queue_put(q:queue.Queue,stop:threading.Event,item:tuple[str,Any])->None:
         except queue.Full:pass
 
 
-def _read_sse(server:_Server,messages:list[dict[str,str]],max_tokens:int,temperature:float,q:queue.Queue,stop:threading.Event)->None:
+def _read_sse(server:_Server,messages:list[dict[str,str]],max_tokens:int,temperature:float,q:queue.Queue,stop:threading.Event,json_mode:bool=False)->None:
     # No redirect/proxy/caller-specified endpoints. Only one fixed loopback path.
     conn=http.client.HTTPConnection("127.0.0.1",server.port,timeout=GENERATION_SECONDS)
     response=None
     try:
         payload={"model":server.alias,"messages":messages,"stream":True,"temperature":temperature,"max_tokens":max_tokens,
                  "chat_template_kwargs":{"enable_thinking":False},"cache_prompt":False}
+        if json_mode:payload["response_format"]={"type":"json_object"}
         conn.request("POST","/v1/chat/completions",body=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode("utf-8"),
                      headers={"Authorization":"Bearer "+server.token,"Content-Type":"application/json","Accept":"text/event-stream","Connection":"close"})
         response=conn.getresponse()
@@ -571,12 +572,13 @@ def _read_sse(server:_Server,messages:list[dict[str,str]],max_tokens:int,tempera
         conn.close()
 
 
-def stream_chat(messages:Any,*,profile:str=DEFAULT_PROFILE,max_tokens:int=96,temperature:float=0.45,cancel_event:Any=None)->Iterator[str]:
+def stream_chat(messages:Any,*,profile:str=DEFAULT_PROFILE,max_tokens:int=96,temperature:float=0.45,cancel_event:Any=None,json_mode:bool=False)->Iterator[str]:
     """Blocking generator; one bounded inference, yielding only visible deltas.
 
     Canceling/closing an unfinished generation kills the child rather than
     leave a background model decoding. The next request can cold-start again.
     """
+    if type(json_mode) is not bool:raise ValueError("Invalid local AI JSON mode")
     profile=_profile_name(profile);messages=_validated_messages(messages,max_tokens,temperature)
     if _cancelled(cancel_event):return
     if not _operation.acquire(blocking=False):raise LocalAIBusy("Local AI is busy")
@@ -585,7 +587,7 @@ def stream_chat(messages:Any,*,profile:str=DEFAULT_PROFILE,max_tokens:int=96,tem
         server=_ensure_server(profile,cancel_event,started+REQUEST_SECONDS)
         _check_cancel(cancel_event)
         events:queue.Queue=queue.Queue(maxsize=32)
-        reader=threading.Thread(target=_read_sse,args=(server,messages,max_tokens,float(temperature),events,stop),name="local-ai-stream",daemon=True);reader.start()
+        reader=threading.Thread(target=_read_sse,args=(server,messages,max_tokens,float(temperature),events,stop,json_mode),name="local-ai-stream",daemon=True);reader.start()
         deadline=min(started+REQUEST_SECONDS,time.monotonic()+GENERATION_SECONDS);size=0
         while True:
             _check_cancel(cancel_event)

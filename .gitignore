@@ -44,3 +44,6 @@ backend/speech_runtime/
 # Python test/setup bytecode
 __pycache__/
 *.py[cod]
+
+# Verified local Pyodide runtime mirror; install explicitly with setup_pyodide.py
+public/runtime/pyodide/

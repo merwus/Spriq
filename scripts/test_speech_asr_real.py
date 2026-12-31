@@ -1,4 +1,4 @@
-﻿"""Opt-in real offline integration smoke test for installed Piper + Vosk.
+"""Opt-in real offline integration smoke test for installed Piper + Vosk.
 
 Run after setting up local speech models:
     python scripts/test_speech_asr_real.py
@@ -77,7 +77,7 @@ def assert_recognized(phrase: str, locale: str, keywords: tuple[str, ...]) -> di
 
 
 def main() -> None:
-    assert all(v["available"] for v in speech_asr.get_asr_languages().values()), "Install all five local ASR models first."
+    assert all(speech_asr.get_asr_languages()[speech_asr.normalize_locale(locale)]["available"] for locale in EXAMPLES), "Install all five foreign-language ASR models first."
     for locale, (phrase, keywords) in EXAMPLES.items():
         assert_recognized(phrase, locale, keywords)
     # Deliberately unrelated speech must remain the actual transcript, not the

@@ -73,7 +73,10 @@ from course_assets import router as course_assets_router
 from speech_routes import router as speech_router
 from code_runner_routes import router as code_runner_router
 from conversation_routes import router as conversation_router
-from local_ai import shutdown_local_ai
+from local_ai import shutdown_local_ai, local_ai_status
+from study_ai import summarize_note, suggest_defense_questions, suggest_interview, coach_project, explain_code, generate_practice_task
+from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
+from speech_routes import check_origin as check_local_origin
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
@@ -164,25 +167,33 @@ class EgeSyncRequest(BaseModel):
 
 
 class CodeGenerateRequest(BaseModel):
-    lang: str
-    topicTitle: str
-    level: str = "Базовый"
+    lang: Literal["python", "sql", "typescript", "go", "rust", "cpp", "java"]
+    topicTitle: str = Field(..., min_length=1, max_length=160)
+    level: str = Field(default="Базовый", max_length=60)
+
+
+class CodeMentorRequest(BaseModel):
+    lang: Literal["python", "sql", "typescript", "go", "rust", "cpp", "java"]
+    topicTitle: str = Field(..., min_length=1, max_length=160)
+    taskPrompt: str = Field(..., min_length=1, max_length=1200)
+    userCode: str = Field(default="", max_length=1800)
+    question: str = Field(default="", max_length=500)
 
 
 class CodeHintRequest(BaseModel):
     lang: str
-    userCode: str
-    solutionCode: str
-    hintStep: int = 0
-    hintNotes: list[str] = Field(default_factory=list)
+    userCode: str = Field(default="", max_length=120_000)
+    solutionCode: str = Field(default="", max_length=120_000)
+    hintStep: int = Field(default=0, ge=0, le=120_000)
+    hintNotes: list[str] = Field(default_factory=list, max_length=1000)
 
 
 class PetProjectChatRequest(BaseModel):
-    lang: str
+    lang: Literal["python", "sql", "typescript", "go", "rust", "cpp", "java"]
     userMessage: str = Field(..., min_length=1, max_length=2000)
-    currentTitle: str = ""
-    spec: dict = Field(default_factory=dict)
-    history: list[dict] = Field(default_factory=list)
+    currentTitle: str = Field(default="", max_length=160)
+    spec: dict[str, str] = Field(default_factory=dict, max_length=6)
+    history: list[dict] = Field(default_factory=list, max_length=13)
 
 
 class RegisterRequest(BaseModel):
@@ -524,7 +535,9 @@ def health() -> dict:
     return {
         **base,
         "localExecEnabled": False,
-        "aiMode": "transformers" if base.get("loaded") or base.get("transformersEnabled") else "local-rules",
+        "aiMode": "local-optional",
+        "conversationStatusUrl": "/api/conversation/status",
+        "mediaStatusUrl": "/api/notes/media-status",
     }
 
 
@@ -579,14 +592,23 @@ async def upload_defense_file(file: UploadFile = File(...)) -> dict:
     }
 
 
+
 @app.post("/api/defense/generate")
-def generate_defense(req: DefenseRequest) -> dict:
-    return engine.generate_defense_questions(
-        document_name=req.documentName,
-        text=req.text,
-        strictness=req.strictness,
-        max_questions=req.maxQuestions,
+def generate_defense(req: DefenseRequest, request: Request) -> dict:
+    check_local_origin(request)
+    check_rate_limit(request, "defense_gen", limit=12, window_seconds=300)
+    result = engine.generate_defense_questions(
+        document_name=req.documentName, text=req.text,
+        strictness=req.strictness, max_questions=req.maxQuestions,
     )
+    # The existing scored quiz remains independent. These are additional grounded
+    # open questions for rehearsal, never invented grades or actual exam scores.
+    questions = suggest_defense_questions(req.documentName, req.text, req.strictness, req.maxQuestions)
+    if questions:
+        result.update(aiQuestions=questions, aiEngine="local-ai", aiModel=questions[0].get("model"))
+    else:
+        result.update(aiQuestions=[], aiReason="Локальные вопросы по правилам доступны; ИИ не вернул проверяемые опорные вопросы.")
+    return result
 
 
 @app.post("/api/feedback")
@@ -629,38 +651,35 @@ def exam_sync_now(request: Request, req: EgeSyncRequest | None = None) -> dict:
 
 # --- Программирование: генерация задач, проверка и пошаговые подсказки ИИ ---
 
+
 @app.post("/api/code/generate")
-def code_generate(req: CodeGenerateRequest) -> dict:
-    pipe = engine._ensure_gen_pipeline()
-    if pipe is not None:
-        try:
-            prompt = (
-                f"Составь короткую практическую задачу по языку {req.lang} "
-                f"на тему «{req.topicTitle}» (уровень: {req.level}). "
-                "Дай только условие в 2 предложениях:"
-            )
-            out = pipe(prompt, max_new_tokens=96, do_sample=True, temperature=0.5)
-            text = str(out[0].get("generated_text", "")).strip()
-            if len(text) > 20:
-                return {"engine": "transformers", "model": engine.gen_model_id, "prompt": text[-320:]}
-        except Exception:
-            pass
-    return {
-        "engine": "local-nlp",
-        "model": engine.gen_model_id,
-        "prompt": (
-            f"Практическое задание ({req.lang.upper()}, {req.level}): "
-            f"реализуйте пример по теме «{req.topicTitle}», соблюдая синтаксис и идиомы языка."
-        ),
-    }
+def code_generate(req: CodeGenerateRequest, request: Request) -> dict:
+    check_local_origin(request)
+    check_rate_limit(request, "code_generate", limit=12, window_seconds=300)
+    task = generate_practice_task(req.lang, req.topicTitle, req.level)
+    if task:
+        return {"engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model"), "prompt": task, "verification": "manual"}
+    return {"engine": "local-curriculum", "prompt": f"Повторите авторское практическое задание по теме «{req.topicTitle}».", "verification": "manual"}
+
+
+@app.post("/api/code/mentor")
+def code_mentor(req: CodeMentorRequest, request: Request) -> dict:
+    check_local_origin(request)
+    check_rate_limit(request, "code_mentor", limit=15, window_seconds=300)
+    reply = explain_code(req.lang, req.topicTitle, req.taskPrompt, user_code=req.userCode, question=req.question)
+    if reply:
+        return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
+    return {"reply": "", "engine": "local-curriculum", "reason": "Локальный ИИ занят, недоступен или не дал проверяемую подсказку. Авторские подсказки остаются доступны."}
 
 
 @app.post("/api/code/hint")
-def code_hint(req: CodeHintRequest) -> dict:
+def code_hint(req: CodeHintRequest, request: Request) -> dict:
     """
     Пошаговая подсказка ИИ: с каждым нажатием добавляет следующую строку
     из эталонного решения, приближая пользователя к правильному ответу.
     """
+    check_local_origin(request)
+    check_rate_limit(request, "code_hint", limit=60, window_seconds=300)
     sol_lines = [line for line in req.solutionCode.splitlines() if line.strip()]
     if not sol_lines:
         return {"nextCode": req.solutionCode, "step": 1, "totalSteps": 1, "note": "Решение готово.", "complete": True}
@@ -679,37 +698,22 @@ def code_hint(req: CodeHintRequest) -> dict:
         "totalSteps": len(sol_lines),
         "note": note,
         "complete": step >= len(sol_lines),
-        "engine": "transformers" if engine._gen_loaded else "local-assistant",
+        "engine": "local-curriculum",
     }
 
 
+
 @app.post("/api/code/pet-chat")
-def code_pet_chat(req: PetProjectChatRequest) -> dict:
-    """
-    Уточняющий чат с ИИ (Hugging Face Transformers) для проектирования
-    пользовательского целевого пет-проекта, адаптации теории и генерации кода.
-    """
-    pipe = engine._ensure_gen_pipeline()
-    if pipe is not None:
-        spec_json = json.dumps(req.spec, ensure_ascii=False)[:800]
-        prompt = (
-            f"Ты — наставник по архитектуре на языке {req.lang}. "
-            f"Проект: {req.currentTitle}. Текущие детали: {spec_json}. "
-            f"Последнее сообщение ученика: {req.userMessage}. "
-            "Коротко подтверди, что учёл информацию, и задай ОДИН конкретный уточняющий вопрос "
-            "по архитектуре, хранению данных, интерфейсу или фокусу теории/кода (до 3 предложений на русском)."
-        )
-        try:
-            out = pipe(prompt, max_new_tokens=160, do_sample=False)
-            text = (out[0].get("generated_text") or "").strip()
-            if prompt in text:
-                text = text.replace(prompt, "").strip()
-            if len(text) > 20:
-                return {"reply": text[:520], "engine": "transformers"}
-        except Exception:
-            pass
-    # Если веса модели ещё не загружены, клиент использует свой структурированный диалог
-    return {"reply": "", "engine": "local-architect"}
+def code_pet_chat(req: PetProjectChatRequest, request: Request) -> dict:
+    check_local_origin(request)
+    check_rate_limit(request, "pet_mentor", limit=15, window_seconds=300)
+    fields = {"problem", "targetUsers", "interfaceType", "dataStorage", "architecture", "constraints"}
+    if any(key not in fields or len(value) > 800 for key, value in req.spec.items()):
+        raise HTTPException(422, detail="Передавайте только шесть полей текущей цели, каждое до 800 символов.")
+    reply = coach_project(req.lang, req.currentTitle, req.spec, req.userMessage)
+    if reply:
+        return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
+    return {"reply": "", "engine": "local-architect", "reason": "Локальный ИИ недоступен или занят; структурированный помощник и черновик цели продолжают работать."}
 
 
 @app.get("/api/ege/tasks")
@@ -784,7 +788,17 @@ def _structure_note_markdown(
     style: str,
     source_kind: str,
 ) -> tuple[str, list[dict[str, str]]]:
-    clean_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    clean_lines: list[str] = []
+    for line in raw_text.splitlines():
+        line=line.strip()
+        if not line: continue
+        for segment in (re.split(r"(?<=[.!?。…])\s+",line) if len(line)>360 else [line]):
+            while len(segment)>600:
+                cut=segment.rfind(" ",0,601)
+                if cut<180: cut=600
+                clean_lines.append(segment[:cut].strip()); segment=segment[cut:].strip()
+            if segment: clean_lines.append(segment)
+
     formulas: list[str] = []
     definitions: list[tuple[str, str]] = []
     bullets: list[str] = []
@@ -865,129 +879,132 @@ def _structure_note_markdown(
     return "\n".join(md).strip(), cards
 
 
+
+def _build_note(title: str, raw_text: str, custom_prompt: str, style: str, source_kind: str) -> dict:
+    actual = summarize_note(title, raw_text, style, custom_prompt)
+    if actual:
+        return {**actual, "engine": "local-ai", "warnings": ["Конспект выделяет ключевые фрагменты исходного материала; сверяйте термины и формулы с источником."]}
+    markdown, cards = _structure_note_markdown(title, raw_text, custom_prompt, style, source_kind)
+    warnings = ["Использованы локальные правила структурирования: ИИ не вернул проверяемый конспект или материал слишком велик. Исходный текст не изменён."]
+    if len(raw_text)>4000: warnings.append("Для длинного источника выделена часть тезисов; разделите материал для более подробного конспекта.")
+    return {"markdown": markdown, "cards": cards, "engine": "local-rules", "warnings": warnings}
+
+
+@app.get("/api/notes/media-status")
+def notes_media_status(request: Request, response: Response) -> dict:
+    check_local_origin(request)
+    response.headers["Cache-Control"] = "no-store"
+    return media_status()
+
+
 @app.post("/api/notes/generate")
 def notes_generate(req: NoteGenerateRequest, request: Request) -> dict:
+    check_local_origin(request)
     check_rate_limit(request, "notes_gen", limit=30, window_seconds=300)
     if not req.rawText.strip():
         raise HTTPException(status_code=422, detail="Добавьте исходный текст для конспекта.")
-    markdown, cards = _structure_note_markdown(
-        req.title or "Конспект",
-        req.rawText,
-        req.customPrompt,
-        req.style,
-        req.sourceKind,
-    )
-    return {
-        "markdown": markdown,
-        "cards": cards,
-        "engine": "local-rules",
-    }
+    title = req.title or "Конспект"
+    return {"title": title, "sourceKind": req.sourceKind, **_build_note(title, req.rawText, req.customPrompt, req.style, req.sourceKind)}
+
 
 
 @app.post("/api/notes/from-media")
 async def notes_from_media(
-    request: Request,
-    file: UploadFile = File(...),
-    customPrompt: str = Form(default=""),
-    style: str = Form(default="concise"),
-    transcript: str = Form(default=""),
+    request: Request, file: UploadFile = File(...), customPrompt: str = Form(default=""),
+    style: str = Form(default="concise"), transcript: str = Form(default=""),
+    language: str = Form(default="auto"), transcribeOnly: bool = Form(default=False),
 ) -> dict:
+    check_local_origin(request)
     check_rate_limit(request, "notes_media", limit=20, window_seconds=300)
-    raw = await file.read(MAX_MEDIA_BYTES + 1)
-    if len(raw) > MAX_MEDIA_BYTES:
-        raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ.")
-
-    filename = file.filename or "material"
-    ext = Path(filename).suffix.lower()
-    size_kb = max(1, len(raw) // 1024)
-    extracted = ""
-    annotation = transcript.strip()
-    source_kind = "document"
-    engine_note = "local-rules"
-    warnings: list[str] = []
-
-    if ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
-        source_kind = "image"
-        try:
-            import pytesseract  # type: ignore
-            from PIL import Image  # type: ignore
-
-            img = Image.open(io.BytesIO(raw))
-            ocr_text = pytesseract.image_to_string(img, lang="rus+eng").strip()
-            if ocr_text:
-                extracted = ocr_text
-                engine_note = "ocr-tesseract"
-            else:
-                warnings.append("На изображении не удалось распознать текст автоматически.")
-        except Exception:
-            warnings.append(
-                "Не удалось прочитать изображение через OCR. Вставьте текст или тезисы с фотографии."
-            )
-    elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"} or (ext == ".webm" and not (file.content_type or "").startswith("video/")):
-        source_kind = "audio"
-        if not annotation:
-            warnings.append(
-                "Авторасшифровка аудиофайлов не поддерживается. Вставьте расшифровку или тезисы записи."
-            )
+    if style not in {"concise", "tickets", "formulas", "qa"} or len(customPrompt)>1200 or len(transcript)>120_000:
+        raise HTTPException(422, detail="Некорректные параметры конспекта.")
+    language_aliases={"auto":"auto","ru":"ru-RU","ru-ru":"ru-RU","en":"en-US","en-us":"en-US","de":"de-DE","de-de":"de-DE","fr":"fr-FR","fr-fr":"fr-FR","es":"es-ES","es-es":"es-ES","zh":"zh-CN","zh-cn":"zh-CN"}
+    locale=language_aliases.get(language.strip().lower())
+    if locale is None: raise HTTPException(422, detail="Выберите автоматический или один из поддерживаемых языков распознавания.")
+    filename = (file.filename or "material").replace("\\", "/").split("/")[-1][:200] or "material"
+    content_type=file.content_type or ""
+    try:
+        raw=await file.read(MAX_MEDIA_BYTES+1)
+    finally:
+        # Starlette's multipart upload may be an ephemeral spool; close/delete it
+        # promptly. Neither the raw file nor transcript is written by our worker.
+        await file.close()
+    if not raw or len(raw)>MAX_MEDIA_BYTES:
+        raise HTTPException(413 if raw else 422, detail="Размер файла превышает 25 МБ." if raw else "Пустой файл.")
+    ext=Path(filename).suffix.lower()
+    annotation=transcript.strip()
+    extracted=""
+    source_kind="document"
+    engine_note="local-documents"
+    source_model=None
+    duration=None
+    warnings:list[str]=[]
+    image_ext={".png",".jpg",".jpeg",".webp",".bmp"}
+    audio_ext={".mp3",".wav",".m4a",".ogg",".opus",".flac",".aac"}
+    video_ext={".mp4",".mov",".mkv",".avi",".webm"}
+    try:
+        if ext in image_ext:
+            source_kind="image"
+            if not annotation or transcribeOnly:
+                if locale not in {"auto","ru-RU","en-US"}: raise HTTPException(422, detail="Для OCR выберите автоопределение, русский или английский.")
+                data=await run_in_threadpool(extract_image_text, raw, "en" if locale=="en-US" else "auto" if locale=="auto" else "ru")
+                extracted=data.get("text", ""); engine_note=data.get("engine", "ocr-local"); source_model=data.get("model")
+                warnings.append("Проверьте распознанный текст, особенно формулы, числа и рукописный материал.")
+            else: engine_note="transcript-guided"; warnings.append("Использован введённый вами текст; изображение не распознавалось повторно.")
+        elif ext in audio_ext or ext in video_ext:
+            source_kind="audio" if ext in audio_ext or (ext==".webm" and content_type.startswith("audio/")) else "video"
+            if not annotation or transcribeOnly:
+                data=await run_in_threadpool(transcribe_media,raw,locale)
+                extracted=data.get("transcript", ""); engine_note=data.get("engine", "faster-whisper"); source_model=data.get("model"); duration=data.get("durationSeconds")
+                warnings.append("Это автоматическая локальная расшифровка; проверьте термины и собственные имена перед созданием конспекта.")
+            else: engine_note="transcript-guided"; warnings.append("Использована расшифровка, введённая вами; файл не анализировался повторно.")
+        elif ext in {".txt", ".md", ".csv", ".py", ".sql", ".ts", ".js"}:
+            try: extracted=raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                extracted=raw.decode("cp1251",errors="replace")
+                warnings.append("Текст прочитан с резервной кодировкой Windows-1251; проверьте символы.")
+        elif ext==".pdf":
+            from pypdf import PdfReader
+            reader=PdfReader(io.BytesIO(raw))
+            if len(reader.pages)>100: warnings.append("Извлечены первые 100 страниц PDF; разделите документ для остальных страниц.")
+            extracted="\n".join((p.extract_text() or "") for p in reader.pages[:100]).strip()
+            if not extracted: warnings.append("В PDF отсутствует текстовый слой; загрузите изображение отдельной страницы или вставьте текст.")
+        elif ext==".docx":
+            import docx
+            document=docx.Document(io.BytesIO(raw)); parts=[p.text for p in document.paragraphs if p.text.strip()]
+            for table in document.tables:
+                for row in table.rows: parts.extend(cell.text for cell in row.cells if cell.text.strip())
+            extracted="\n".join(parts)
         else:
-            engine_note = "transcript-guided"
-    elif ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-        source_kind = "video"
-        if not annotation:
-            warnings.append(
-                "Авторасшифровка видеофайлов не поддерживается. Вставьте субтитры или тезисы лекции."
-            )
-        else:
-            engine_note = "transcript-guided"
-    elif ext in {".txt", ".md", ".csv", ".py", ".sql", ".ts", ".js"}:
-        source_kind = "document"
-        extracted = raw.decode("utf-8-sig", errors="replace").strip()
-    elif ext == ".pdf":
-        source_kind = "document"
-        try:
-            from pypdf import PdfReader  # type: ignore
-
-            reader = PdfReader(io.BytesIO(raw))
-            extracted = "\n".join((p.extract_text() or "") for p in reader.pages).strip()
-        except Exception:
-            warnings.append("Не удалось прочитать текст PDF. Проверьте файл или вставьте текст вручную.")
-    elif ext == ".docx":
-        source_kind = "document"
-        try:
-            import docx  # type: ignore
-
-            d = docx.Document(io.BytesIO(raw))
-            parts = [p.text for p in d.paragraphs if p.text.strip()]
-            for table in d.tables:
-                for row in table.rows:
-                    parts.extend(cell.text for cell in row.cells if cell.text.strip())
-            extracted = "\n".join(parts).strip()
-        except Exception:
-            warnings.append("Не удалось прочитать текст DOCX. Проверьте файл или вставьте текст вручную.")
-
-    if ext == ".pdf" and not extracted and not warnings:
-        warnings.append("В PDF не найден текстовый слой. Вставьте текст со скана вручную.")
-    extracted = "\n".join(part for part in (extracted.strip(), annotation) if part)
+            raise HTTPException(422, detail="Формат файла не поддерживается для автоматического анализа.")
+    except MediaTooLarge as exc:
+        raise HTTPException(413, detail=str(exc)) from exc
+    except MediaInvalid as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except MediaBusy as exc:
+        raise HTTPException(429, detail="Локальное распознавание сейчас занято. Повторите позже.") from exc
+    except (MediaUnavailable, MediaError) as exc:
+        raise HTTPException(503, detail="Локальный движок распознавания недоступен. Повторите позже или вставьте расшифровку вручную.") from exc
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(422,detail="Не удалось прочитать файл. Проверьте формат или вставьте текст вручную.") from exc
+    extracted="\n".join(part for part in (extracted.strip(),"" if transcribeOnly else annotation) if part)
     if not extracted:
-        raise HTTPException(status_code=422, detail="Не удалось извлечь текст из файла. " + " ".join(warnings))
-
-    title = Path(filename).stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Конспект"
-    markdown, cards = _structure_note_markdown(title, extracted, customPrompt, style, source_kind)
-    return {
-        "title": title,
-        "sourceKind": source_kind,
-        "sourceName": filename,
-        "sizeKb": size_kb,
-        "extractedText": extracted[:12000],
-        "markdown": markdown,
-        "cards": cards,
-        "engine": engine_note,
-        "warnings": warnings,
-    }
+        raise HTTPException(422, detail="Не удалось извлечь текст из файла. " + " ".join(warnings))
+    if len(extracted)>60_000:
+        extracted=extracted[:60_000]
+        warnings.append("Материал превышает лимит 60 000 символов. Извлечённая часть ограничена; разделите файл для полного анализа.")
+    title=Path(filename).stem.replace("_"," ").replace("-"," ").strip().capitalize() or "Конспект"
+    base={"title":title,"sourceKind":source_kind,"sourceName":filename,"sizeKb":max(1,len(raw)//1024),"extractedText":extracted,"extractionEngine":engine_note,"extractionModel":source_model,"durationSeconds":duration,"warnings":warnings}
+    if transcribeOnly:
+        return {**base,"engine":engine_note,"model":source_model,"markdown":"","cards":[],"transcriptReviewRequired":True}
+    result=await run_in_threadpool(_build_note,title,extracted,customPrompt,style,source_kind)
+    return {**base,**result,"warnings":[*warnings,*result.get("warnings",[])]}
 
 
 @app.post("/api/interview/analyze")
 def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
+    check_local_origin(request)
     check_rate_limit(request, "interview_analyze", limit=30, window_seconds=300)
     txt = f"{req.title} {req.description}".lower()
     skill_catalog = [
@@ -1026,9 +1043,8 @@ def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
         *[f"Повторить практику и типичные вопросы по навыку «{s}»." for s in found[:8]],
         "Сформулировать 3 осмысленных вопроса команде и руководителю на финал интервью.",
     ]
-    return {
-        "seniority": seniority,
-        "skills": found,
-        "checklist": checklist,
-        "engine": "local-rules",
-    }
+    result = {"seniority": seniority, "skills": found, "checklist": checklist, "engine": "local-rules"}
+    ai = suggest_interview(req.title, req.description)
+    if ai:
+        result.update(aiRecommendations=ai.get("checklist", []), aiQuestions=ai.get("questions", []), aiSkills=ai.get("skills", []), aiSkillEvidence=ai.get("skillEvidence", []), aiEngine="local-ai", aiModel=ai.get("model"))
+    return result

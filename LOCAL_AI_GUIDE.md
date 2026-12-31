@@ -61,7 +61,7 @@ location /api/ {
 }
 ```
 
-Keep the backend loopback-only unless protected by a private container network and a trusted reverse proxy; set normal upload/rate limits, configure TLS/authentication appropriately, and avoid logging conversation request bodies. See official [Nginx proxy buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering) and [proxy timeouts](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). HTTPS (or localhost during development) enables browser microphone permissions. A hosting provider's request timeout must accommodate streaming and cold startup. Check `/api/speech/conversation/status` and use the actual smoke script below before exposing the service.
+Keep the backend loopback-only unless protected by a private container network and a trusted reverse proxy; set normal upload/rate limits, configure TLS/authentication appropriately, and avoid logging conversation request bodies. See official [Nginx proxy buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering) and [proxy timeouts](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). HTTPS (or localhost during development) enables browser microphone permissions. A hosting provider's request timeout must accommodate streaming and cold startup. Check `/api/conversation/status` and use the actual smoke script below before exposing the service.
 
 ## Engine operation and lifecycle
 

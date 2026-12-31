@@ -7,6 +7,7 @@ import type {
   DefenseResult,
   DefenseStrictness,
 } from '../types';
+import { asRecord, studyText, verifiedStudyEvidence } from './studyEvidence';
 
 function splitIntoSections(
   documentName: string,
@@ -259,7 +260,7 @@ function localAnalyzeDefense(
 
   return {
     engine: 'local-nlp',
-    model: 'Локальный структурный анализатор (подключите backend с transformers для LLM-генерации)',
+    model: 'Локальный структурный анализатор по правилам',
     mode,
     customPrompt,
     explanationSections,
@@ -305,49 +306,54 @@ export async function generateDefenseQuestions(
   text: string,
   mode: DefenseStrictness,
   customPrompt?: string,
+  signal?: AbortSignal,
 ): Promise<DefenseResult> {
   const legacyStrictness = mode === 'commission' ? 'diploma' : mode === 'standard' ? 'calm' : 'strict';
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 6000);
+    const timeout=AbortSignal.timeout(120000);
     const res = await fetch('/api/defense/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        documentName,
-        text,
-        strictness: legacyStrictness,
-        maxQuestions: mode === 'commission' ? 8 : 6,
-      }),
-      signal: controller.signal,
+      body: JSON.stringify({documentName,text,strictness:legacyStrictness,maxQuestions:mode==='commission'?8:6}),
+      signal: signal ? AbortSignal.any([signal,timeout]) : timeout,
+      credentials:'same-origin',
     });
-    window.clearTimeout(timer);
+    if(signal?.aborted)throw signal.reason??new DOMException('Подготовка отменена.','AbortError');
     if (res.ok) {
-      const apiData = (await res.json()) as {
-        engine: 'transformers' | 'local-nlp';
-        model: string;
-        questions?: DefenseQuestion[];
-      };
-      // Строим структурированные разделы «Объяснение» + MCQ «Защита», обогащая ответом backend
-      const enriched = localAnalyzeDefense(documentName, text, mode, customPrompt);
+      const data=asRecord(await res.json());
+      const enriched=localAnalyzeDefense(documentName,text,mode,customPrompt);
+      // The visible explanation and MCQ are intentionally unchanged deterministic work.
+      // Keep compatible server-created rule questions for revision/bookmarks; AI is supplementary.
+      const deterministic=(data?.engine==='local-nlp'&&Array.isArray(data.questions)?data.questions:[]).slice(0,40).flatMap(raw=>{
+        const q=asRecord(raw);const id=studyText(q?.id,170),question=studyText(q?.question,700),referenceAnswer=studyText(q?.referenceAnswer,2000),
+          sourceLocation=studyText(q?.sourceLocation,250),category=studyText(q?.category,150);
+        return id&&question&&referenceAnswer&&sourceLocation&&category?[{id,question,referenceAnswer,sourceLocation,category,documentName}]:[];
+      });
+      const aiQuestions=(data?.aiEngine==='local-ai'||data?.aiEngine==='llama.cpp')&&Array.isArray(data.aiQuestions)
+        ?data.aiQuestions.slice(0,8).flatMap((raw,index)=>{
+          const q=asRecord(raw),evidence=verifiedStudyEvidence(q?.evidence??q,text),question=studyText(q?.question,500);
+          // The model's question cites real material; the reference answer must be the exact original fragment.
+          if(!evidence||!question||!question.endsWith('?')||q?.referenceAnswer!==evidence.excerpt)return [];
+          const item:DefenseQuestion={id:studyText(q.id,170)||'ai-defense-'+index,question,referenceAnswer:evidence.excerpt,
+            sourceLocation:evidence.sourceLocation,category:'По материалу · ИИ',documentName,evidence};
+          return [item];
+        }):[];
+      const aiModel=studyText(data?.aiModel,150)||undefined;
+      const aiReason=studyText(data?.aiReason,350)||(data?.aiEngine&&!aiQuestions.length?'Вопросы ИИ не подтверждены точными фрагментами материала.':undefined);
       return {
         ...enriched,
-        engine: apiData.engine,
-        model: apiData.model,
-        questions:
-          apiData.questions && apiData.questions.length > 0
-            ? apiData.questions.map((q) => ({ ...q, documentName }))
-            : enriched.questions,
+        engine:'local-nlp',
+        questions:deterministic.length?deterministic:enriched.questions,
+        ...(aiQuestions.length?{aiEngine:'local-ai' as const,aiModel,aiQuestions}:{aiReason}),
       };
     }
-  } catch {
-    // Плавный переход на локальный структурный анализатор
+  } catch(error) {
+    if(signal?.aborted)throw signal.reason??error;
+    // Actual structural fallback, no simulated delay or invented model response.
   }
-
-  await new Promise((r) => window.setTimeout(r, 850));
-  return localAnalyzeDefense(documentName, text, mode, customPrompt);
+  if(signal?.aborted)throw signal.reason??new DOMException('Подготовка отменена.','AbortError');
+  return {...localAnalyzeDefense(documentName,text,mode,customPrompt),aiReason:'Дополнительные вопросы локального ИИ не получены.'};
 }
-
 export async function submitFeedback(module: string, itemId: string, message: string): Promise<void> {
   try {
     await fetch('/api/feedback', {

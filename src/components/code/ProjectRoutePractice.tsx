@@ -8,6 +8,7 @@ import { triggerDownloadZip } from '../../services/projectZipExport';
 import { checkProjectRouteMilestone, type ProjectRouteCheckResult } from '../../services/projectRouteChecker';
 import { CodeEditor } from '../CodeEditor';
 import { LearningProgress } from '../LearningProgress';
+import { CodeMentorPanel } from './StudyCoachPanel';
 import './projectRoutePractice.css';
 
 interface ProjectRoutePracticeProps {
@@ -241,6 +242,8 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
           {running&&<button type="button" className="btn btn-secondary" onClick={()=>{cancel();setOutcome(null);}}>Отменить</button>}
           {!running&&!locked&&(outcome?.status==='unavailable'||outcome?.status==='review')&&<button type="button" className="btn btn-secondary" data-testid="route-manual-review" onClick={manual}>Проверил локально</button>}
         </div>
+        <CodeMentorPanel identity={JSON.stringify([scope.learnerScope,scope.projectId,version,milestone.id])}
+          lang={plan.langId} topicTitle={milestone.title} taskPrompt={milestone.prompt} userCode={draft.code} disabled={running}/>
         {(outcome?.status==='unavailable'||outcome?.status==='review')&&<details className="route-local-help"><summary>Как проверить локально</summary><p>Скачайте черновик с фактическими зависимостями и критериями. Команды итогового проекта приведены ниже; на промежуточном этапе используйте имеющиеся файлы.</p><pre>{plan.runCommands.join('\n')}</pre></details>}
         {outcome&&<div className={'route-result '+outcome.status} data-testid="route-check-result" data-status={outcome.status} role="status">
           {outcome.status==='pass'?<CheckCircle2 size={18}/>:outcome.status==='fail'?<XCircle size={18}/>:<AlertCircle size={18}/>}<div><strong>{outcome.status==='pass'?'Этап подтверждён':outcome.status==='manual'?'Самопроверка сохранена':outcome.status==='fail'?'Этап не засчитан':'Требуется самостоятельная проверка'} · {outcome.engine}</strong><p>{outcome.feedback}</p></div>

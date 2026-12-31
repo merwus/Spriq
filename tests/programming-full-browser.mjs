@@ -1,6 +1,6 @@
 // Real programming entry point, isolated Edge and API fixture. No user DB/profile.
 // Native toolchains are intentionally not mocked as passing; unsupported/offline must not solve.
-// JS/TS/SQL and (when CDN assets are available) Python execute the real browser runtime.
+// JS/TS/SQL and (when verified local or CDN assets are available) Python execute the real browser runtime.
 // Optional SPRIQ_PYODIDE_DIR points to the five untouched official 0.27.3 release files.
 // Browser's production SRI validation is still enforced. SPRIQ_PROGRAMMING_CASE filters test groups.
 import { createServer } from 'vite';
@@ -168,8 +168,10 @@ try{
    // First hint must not reveal/submit or mutate the draft.
    const before=await editorText();await byId('code-hint','.code-editor-actions button','Подсказка');await wait(()=>ev("document.body.innerText.includes('Шаг 1:')||!!document.querySelector('[data-testid=code-hint-result]')"),l.id+' hint');equal(await editorText(),before,l.id+' first hint does not alter answer');await noSolve(t.id,l.id+' hint');
    if(l.id==='python'){
-     // Force all known CDN/runtime asset fetches offline. Never replace the interpreter.
-     offlinePython=true;await send('Network.setBlockedURLs',{urls:['*cdn.jsdelivr.net/pyodide/*','*pyodide.org/*','*pyodide*.wasm','*pyodide*.js','*python_stdlib.zip']});
+     // Cold offline: clear only the isolated fixture's public runtime cache,
+     // then deny both fixed asset origins, including an installed local mirror.
+     await ev("import('/src/services/pyodideRunner.ts').then(m=>caches.delete(m.PYODIDE_CACHE_NAME))");
+     offlinePython=true;await send('Network.setBlockedURLs',{urls:['*/runtime/pyodide/0.27.3/*','*cdn.jsdelivr.net/pyodide/*','*pyodide.org/*']});
      const offline=await run(t.solutionCode,true);check(!['pass','manual'].includes(offline.status),'offline Pyodide cannot auto-pass: '+offline.text);await noSolve(t.id,'offline Python');
      offlinePython=false;await send('Network.setBlockedURLs',{urls:[]});await start();
      // Saved navigation/draft may already restore the exercise.
@@ -179,7 +181,7 @@ try{
    if(['typescript','sql','python'].includes(l.id)){
      const good=await run(t.solutionCode);
      if(l.id==='python'&&!pyodideDir&&!['pass'].includes(good.status)&&/недоступ|offline|офлайн|рантайм|Pyodide.*не загруж/i.test(good.text)){
-       skips.push('Python real CDN runtime unavailable; offline protection passed');await noSolve(t.id,'unavailable Python');return;
+       skips.push('Python verified local/CDN runtime unavailable; offline protection passed');await noSolve(t.id,'unavailable Python');return;
      }
      equal(good.status,'pass',l.id+' real runtime passes reference: '+good.text);await solved(t.id,l.id+' actual execution');
      if(l.id==='sql'){

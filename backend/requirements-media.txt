@@ -1,0 +1,12 @@
+# Explicit optional isolated media runtime; not installed by main server startup.
+faster-whisper==1.2.1
+ctranslate2==4.9.5
+av==19.1.0
+numpy==2.6.0
+onnxruntime==1.32.0
+rapidocr==3.10.0
+pillow==12.1.1
+opencv-python-headless==5.1.0.95
+pyclipper==1.4.0
+shapely==2.2.0
+omegaconf==2.4.0

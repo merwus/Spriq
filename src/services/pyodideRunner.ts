@@ -1,3 +1,4 @@
+import manifest from './pyodideAssets.json';
 import workerCommon from './browserWorkerCommon.js?raw';
 import pythonWorker from './pythonSandboxWorker.js?raw';
 import harness from './pythonHarness.py?raw';
@@ -15,39 +16,98 @@ export interface PyodideRunResult {
   testResults?: Array<{ name: string; passed: boolean; detail: string }>;
 }
 
-/** Only these immutable release files may be fetched. SHA-256 integrity
- * values were verified against the official versioned release on 2026-12-31.
- * Native browser SRI rejects unexpected bytes before transfer to the worker.
- * No general-purpose proxy or network permission is given to learner code.
+/** The fixed public release is shared with the explicit offline-mirror installer.
+ * Native SRI protects each network response. A cached buffer is independently
+ * hashed again before reuse. Only release bytes enter the isolated worker.
  */
-export const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.3/full/';
-const ASSETS = [
-  ['pyodide.js', 14810, '2068fc5f28b13fc31193b0075d55a1000312c47897f7efb0051d028496f4a731'],
-  ['pyodide.asm.js', 1253506, '0ea527c5d589df084d79f306ddc9f99f1f67bb7d6529008c10d1a324a1a6dc22'],
-  ['pyodide.asm.wasm', 10103006, 'abf462b9236af720a276be5a9db980aa31871972a323525abd33c1978cf844ce'],
-  ['python_stdlib.zip', 2358654, 'cad21b7df47ac3d6efe8d97f0654feec8a51b089046100e9d21fba5954700a21'],
-  ['pyodide-lock.json', 108706, 'bb75898cd30da9530e25a9cb7336755db7c3cc85ddd0e3da20ae794a589b3972'],
-] as const;
+export const PYODIDE_INDEX_URL = manifest.cdn;
+export const PYODIDE_LOCAL_PATH = manifest.localPath;
+export const PYODIDE_CACHE_NAME = 'spriq-pyodide-' + manifest.version;
+const ASSETS = manifest.assets;
+type ReleaseAsset = (typeof ASSETS)[number];
 let assetsPromise: Promise<Record<string, ArrayBuffer>> | null = null;
 let loadStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
 export function getPyodideStatus() { return loadStatus; }
+
+function integrityFor(hash: string) {
+  return 'sha256-' + btoa(hash.match(/../g)!.map(byte => String.fromCharCode(parseInt(byte, 16))).join(''));
+}
+
+async function verifiedBytes(bytes: ArrayBuffer, asset: ReleaseAsset) {
+  if (bytes.byteLength !== asset.size) return false;
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, value => value.toString(16).padStart(2, '0')).join('') === asset.sha256;
+}
+
+async function lazyCache(): Promise<Cache | null> {
+  try {
+    // CacheStorage and SubtleCrypto may be unavailable in non-secure or
+    // restricted contexts. Native fetch SRI remains mandatory in that case.
+    if (!globalThis.crypto?.subtle || !globalThis.caches) return null;
+    return await caches.open(PYODIDE_CACHE_NAME);
+  } catch { return null; }
+}
+
+async function readVerifiedCache(cache: Cache | null, key: string, asset: ReleaseAsset) {
+  if (cache) {
+    try {
+      const response = await cache.match(key);
+      if (response) {
+        const bytes = await response.arrayBuffer();
+        if (await verifiedBytes(bytes, asset)) return bytes;
+        await cache.delete(key);
+      }
+    } catch { /* Corrupt/blocked cache is a miss, never an execution input. */ }
+  }
+  return null;
+}
+
+async function fromNetwork(url: string, asset: ReleaseAsset, signal: AbortSignal, local: boolean) {
+  const res = await fetch(url, {
+    signal, credentials: 'omit', mode: local ? 'same-origin' : 'cors', redirect: 'error',
+    integrity: integrityFor(asset.sha256), referrerPolicy: 'no-referrer', cache: 'no-store',
+  });
+  if (!res.ok) throw Error('Не удалось загрузить ' + asset.name);
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength !== asset.size) throw Error('Неверный размер ресурса ' + asset.name);
+  // SRI checks every fetch. Re-hash when possible as defense in depth before
+  // writing any response into persistent storage.
+  if (globalThis.crypto?.subtle && !(await verifiedBytes(bytes, asset))) {
+    throw Error('Неверная контрольная сумма ресурса ' + asset.name);
+  }
+  return bytes;
+}
+
+async function fetchAsset(cache: Cache | null, asset: ReleaseAsset, signal: AbortSignal) {
+  const key = new URL(PYODIDE_LOCAL_PATH + asset.name, location.href).href;
+  const cached = await readVerifiedCache(cache, key, asset);
+  if (cached) return [asset.name, cached] as const;
+  if (signal.aborted) throw Error('Загрузка отменена.');
+  let bytes: ArrayBuffer;
+  try {
+    // Same-origin mirror first, with a shorter local limit so an absent or
+    // unreachable mirror cannot consume the entire public-CDN fallback time.
+    bytes = await fromNetwork(PYODIDE_LOCAL_PATH + asset.name, asset, AbortSignal.any([signal, AbortSignal.timeout(15_000)]), true);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    bytes = await fromNetwork(PYODIDE_INDEX_URL + asset.name, asset, signal, false);
+  }
+  if (cache && !signal.aborted) {
+    try {
+      await cache.put(key, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+    } catch { /* Storage quota/private mode must not stop Python execution. */ }
+  }
+  return [asset.name, bytes] as const;
+}
 
 function getAssets() {
   if (assetsPromise) return assetsPromise;
   loadStatus = 'loading';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
-  assetsPromise = Promise.all(ASSETS.map(async ([name, size, hash]) => {
-    const integrity = 'sha256-' + btoa(hash.match(/../g)!.map(byte => String.fromCharCode(parseInt(byte, 16))).join(''));
-    const res = await fetch(PYODIDE_INDEX_URL + name, {
-      signal: controller.signal, credentials: 'omit', mode: 'cors', redirect: 'error', integrity,
-      referrerPolicy: 'no-referrer',
-    });
-    if (!res.ok) throw Error('Не удалось загрузить ' + name);
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength !== size) throw Error('Неверный размер ресурса ' + name);
-    return [name, bytes] as const;
-  })).then(pairs => Object.fromEntries(pairs)).catch(error => {
+  assetsPromise = lazyCache().then(cache =>
+    Promise.all(ASSETS.map(asset => fetchAsset(cache, asset, controller.signal))),
+  ).then(pairs => Object.fromEntries(pairs)).catch(error => {
     assetsPromise = null;
     loadStatus = 'failed';
     controller.abort();
@@ -85,7 +145,7 @@ export async function runPythonInPyodide(
   let assets: Record<string, ArrayBuffer>;
   try { assets = await assetsForRun(opts?.signal); }
   catch {
-    return result(false, '', opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда Python недоступна: не удалось загрузить проверенные ресурсы Pyodide 0.27.3. Повторите после восстановления сети.', 1);
+    return result(false, '', opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда Python недоступна: не удалось загрузить проверенные ресурсы Pyodide 0.27.3. Повторите после восстановления сети. Администратор может установить локальную копию среды.', 1);
   }
   const isolated = await runIsolatedWorker<Omit<PyodideRunResult,'ok'|'available'|'durationMs'|'engine'>>(
     '(()=>{\n' + workerCommon + '\n' + pythonWorker + '\n})();',

@@ -1,578 +1,433 @@
-"""
-ИИ-движок Spriq на базе бесплатных открытых моделей Hugging Face Transformers.
-Принципиально не использует Qwen API: поддерживает локальные открытые веса
-(SmolLM2, FLAN-T5, TinyLlama, Saiga Llama 3, RuBERT-tiny-toxicity) и имеет
-быстрый детерминированный NLP-фоллбэк, если веса ещё не скачаны.
-"""
+"""Deterministic, source-grounded study tools; no automatic model downloads.
 
+The actual optional generative engine is local_ai/study_ai (llama.cpp).
+Rubric feedback is an educational checklist, not an official exam grade.
+"""
 from __future__ import annotations
 
-import json
+import importlib.util
+import math
 import os
+from pathlib import Path
 import re
+import threading
 from typing import Any
 
-DEFAULT_GEN_MODEL = os.getenv("HF_GEN_MODEL", "HuggingFaceTB/SmolLM2-1.7B-Instruct")
-DEFAULT_TOXICITY_MODEL = os.getenv("HF_TOXICITY_MODEL", "cointegrated/rubert-tiny-toxicity")
-ENABLE_TRANSFORMERS = os.getenv("SPRIQ_ENABLE_TRANSFORMERS", "false").lower() in {
-    "1",
-    "true",
-    "yes",
+TOXICITY_MODEL = "cointegrated/rubert-tiny-toxicity"
+LEGACY_GENERATION_LABEL = "Детерминированные учебные правила"
+MAX_DOCUMENT_CHARS = 120_000
+MAX_EXCERPT_CHARS = 440
+TOXICITY_LABELS = {"non-toxic", "insult", "obscenity", "threat", "dangerous"}
+
+
+def _enabled(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes"}
+
+
+def _package_available(name: str) -> bool:
+    try:
+        # Metadata only: health checks must not import Torch or load weights.
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError, AttributeError):
+        return False
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+(?:[-’'][^\W_]+)*", text, flags=re.UNICODE)
+
+
+def _source_passages(text: str) -> list[tuple[str, int, int]]:
+    """Extract unique exact source passages and original character offsets."""
+    passages: list[tuple[str, int, int]] = []
+    seen: set[str] = set()
+    for match in re.finditer(r"[^\r\n]+", text[:MAX_DOCUMENT_CHARS]):
+        line = match.group(0)
+        # Preserve offsets; don't split decimal fractions or lose source words.
+        boundaries = [0, *(m.end() for m in re.finditer(r"(?<=[.!?…])\s+(?=[А-ЯЁA-Z0-9])", line)), len(line)]
+        for left, right in zip(boundaries, boundaries[1:]):
+            cursor = left
+            while cursor < right:
+                end = min(right, cursor + MAX_EXCERPT_CHARS)
+                if end < right:
+                    split = line.rfind(" ", cursor + 80, end)
+                    if split > cursor:
+                        end = split
+                part = line[cursor:end]
+                trimmed = part.strip()
+                start = match.start() + cursor + len(part) - len(part.lstrip())
+                finish = start + len(trimmed)
+                cursor = end
+                if not trimmed or not _words(trimmed):
+                    continue
+                key = " ".join(trimmed.casefold().split())
+                if key in seen:
+                    continue
+                seen.add(key)
+                passages.append((trimmed, start, finish))
+    return passages
+
+
+def _passage_type(text: str) -> str:
+    if re.search(r"\d(?:[\d.,]*\d)?(?:\s*(?:%|кг|мс|ГБ|руб\.?))?", text):
+        return "metrics"
+    if re.search(r"\b(?:риск\w*|огранич\w*|ошиб\w*|проблем\w*|недостат\w*|risk\w*|limit\w*)\b", text, re.I):
+        return "limits"
+    if re.search(r"\b(?:метод\w*|алгоритм\w*|модел\w*|архитектур\w*|эксперимент\w*|провер\w*|API|method\w*|test\w*)\b", text, re.I):
+        return "method"
+    if re.search(r"\b(?:цель\w*|задач\w*|результат\w*|вывод\w*|итог\w*|goal\w*|result\w*)\b", text, re.I):
+        return "result"
+    if re.search(r"(?:\bэто\b|\bозначает\b|\bопредел\w*\b|\bis defined\b)", text, re.I):
+        return "definition"
+    return "comprehension"
+
+
+QUESTION_PATTERNS = {
+    "metrics": ("Данные и измерения", "Какие числовые сведения приведены во фрагменте «{topic}»? Что из него можно установить, а каких данных для проверки пока нет?"),
+    "limits": ("Ограничения", "Какое ограничение, риск или проблема описаны во фрагменте «{topic}»? Что прямо следует из текста, а что ещё нужно уточнить?"),
+    "method": ("Методика", "Какой подход или процесс упомянут во фрагменте «{topic}»? Объясните его ровно настолько, насколько это позволяет источник."),
+    "result": ("Цели и результаты", "Какую цель, задачу или результат раскрывает фрагмент «{topic}»? Как отличить сообщённый результат от предположения?"),
+    "definition": ("Понятия", "Как объясняется понятие во фрагменте «{topic}»? Сформулируйте его своими словами, не добавляя отсутствующих условий."),
+    "comprehension": ("Понимание материала", "Какую основную мысль выражает фрагмент «{topic}»? Приведите опору на точную формулировку источника."),
+}
+QUESTION_CLOSINGS = {
+    "calm": "Ответьте своими словами.",
+    "strict": "Отделяйте факты источника от собственных выводов.",
+    "diploma": "При защите укажите, чем именно подтверждается ответ и где данных недостаточно.",
 }
 
 
 class TransformersEngine:
+    """Compatibility name for the rules engine; generation has moved to llama.cpp."""
+
     def __init__(self) -> None:
-        self.gen_model_id = DEFAULT_GEN_MODEL
-        self.toxicity_model_id = DEFAULT_TOXICITY_MODEL
-        self.transformers_available = False
+        self.gen_model_id = LEGACY_GENERATION_LABEL
+        self.toxicity_model_id = TOXICITY_MODEL
         self.device = "cpu"
-        self._gen_pipeline: Any = None
-        self._tox_pipeline: Any = None
         self._gen_loaded = False
         self._tox_loaded = False
+        self._tox_pipeline: Any = None
+        self._tox_attempted = False
+        self._tox_lock = threading.Lock()
+        # Explicit new opt-in only. Old SPRIQ_ENABLE_TRANSFORMERS enabled text
+        # generation; it must not unexpectedly start a classifier instead.
+        self.toxicity_enabled = _enabled("SPRIQ_ENABLE_LOCAL_TOXICITY")
 
-        try:
-            import transformers  # noqa: F401
-
-            self.transformers_available = True
-            try:
-                import torch
-
-                if torch.cuda.is_available():
-                    self.device = "cuda"
-            except Exception:
-                self.device = "cpu"
-        except Exception:
-            self.transformers_available = False
+    @property
+    def transformers_available(self) -> bool:
+        return _package_available("transformers") and _package_available("torch")
 
     def status(self) -> dict[str, Any]:
+        installed = self.transformers_available
+        if not self.toxicity_enabled:
+            reason = "disabled"
+        elif not installed:
+            reason = "optional_dependencies_missing"
+        elif self._tox_loaded:
+            reason = None
+        elif self._tox_attempted:
+            reason = "local_classifier_unavailable"
+        elif not os.getenv("SPRIQ_LOCAL_TOXICITY_DIR", "").strip():
+            reason = "explicit_local_model_required"
+        else:
+            reason = "not_loaded"
         return {
             "ok": True,
-            "engine": "transformers" if self._gen_loaded else "local-nlp",
-            "transformersInstalled": self.transformers_available,
-            "transformersEnabled": ENABLE_TRANSFORMERS,
+            "engine": "local-nlp",
+            "transformersInstalled": installed,
+            "transformersEnabled": self.toxicity_enabled,
             "device": self.device,
             "genModel": self.gen_model_id,
-            "genLoaded": self._gen_loaded,
+            "genLoaded": False,
+            "generationMode": "disabled-legacy",
+            "defenseMode": "source-grounded-rules",
+            "examGradingMode": "exact-and-rubric-checklist",
             "toxicityModel": self.toxicity_model_id,
             "toxicityLoaded": self._tox_loaded,
+            "toxicityReason": reason,
+            "toxicityMode": "optional-local-classifier" if self.toxicity_enabled else "not-assessed",
         }
 
-    def _ensure_gen_pipeline(self) -> Any:
-        if self._gen_loaded:
-            return self._gen_pipeline
-        if not (ENABLE_TRANSFORMERS and self.transformers_available):
-            return None
-        try:
-            from transformers import pipeline
-
-            task = (
-                "text2text-generation"
-                if "t5" in self.gen_model_id.lower()
-                else "text-generation"
-            )
-            self._gen_pipeline = pipeline(
-                task,
-                model=self.gen_model_id,
-                device=0 if self.device == "cuda" else -1,
-            )
-            self._gen_loaded = True
-            return self._gen_pipeline
-        except Exception:
-            return None
+    def _ensure_gen_pipeline(self) -> None:
+        """Legacy call sites get an honest unavailable result, never a download."""
+        return None
 
     def _ensure_tox_pipeline(self) -> Any:
-        if self._tox_loaded:
-            return self._tox_pipeline
-        if not (ENABLE_TRANSFORMERS and self.transformers_available):
+        if not self.toxicity_enabled or not self.transformers_available:
+            return None
+        with self._tox_lock:
+            if self._tox_attempted:
+                return self._tox_pipeline
+            self._tox_attempted = True
+            try:
+                # The administrator must provision a trusted *local directory*
+                # explicitly; a repo ID, network URL or arbitrary request value
+                # is never supplied to from_pretrained.
+                raw = os.getenv("SPRIQ_LOCAL_TOXICITY_DIR", "").strip()
+                if not raw or "://" in raw or raw.startswith(("\\\\", "//")):
+                    return None
+                candidate = Path(raw).expanduser()
+                if not candidate.is_absolute():
+                    return None
+                path = candidate.resolve(strict=True)
+                if path.anchor.startswith(("\\\\", "//")):
+                    return None
+                if not path.is_dir() or not all((path / name).is_file() for name in ("config.json", "model.safetensors")):
+                    return None
+                os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+                from transformers import AutoModelForSequenceClassification, AutoTokenizer
+                tokenizer = AutoTokenizer.from_pretrained(
+                    str(path), local_files_only=True, trust_remote_code=False,
+                )
+                model = AutoModelForSequenceClassification.from_pretrained(
+                    str(path), local_files_only=True, trust_remote_code=False,
+                    use_safetensors=True,
+                )
+                labels = {
+                    int(i): str(label).strip().lower()
+                    for i, label in model.config.id2label.items()
+                }
+                if set(labels.values()) != TOXICITY_LABELS or set(labels) != set(range(5)):
+                    return None
+                model.eval()
+                self._tox_pipeline = (tokenizer, model, labels)
+                self._tox_loaded = True
+                return self._tox_pipeline
+            except Exception:
+                # Don't disclose filesystem locations or exception strings.
+                return None
+
+    def _classify_toxicity(self, text: str) -> float | None:
+        # Model card: short informal Russian texts, multilabel logits. Never
+        # classify a long document/quotation as if a word match proves intent.
+        if not 1 <= len(text) <= 512 or not re.search(r"[а-яё]", text, re.I):
+            return None
+        pipe = self._ensure_tox_pipeline()
+        if pipe is None:
             return None
         try:
-            from transformers import pipeline
-
-            self._tox_pipeline = pipeline(
-                "text-classification",
-                model=self.toxicity_model_id,
-                device=0 if self.device == "cuda" else -1,
-            )
-            self._tox_loaded = True
-            return self._tox_pipeline
+            import torch
+            tokenizer, model, labels = pipe
+            with self._tox_lock, torch.inference_mode():
+                inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=128)
+                scores = torch.sigmoid(model(**inputs).logits)[0].tolist()
+            by_label = {label: float(scores[i]) for i, label in labels.items()}
+            if not all(math.isfinite(v) and 0 <= v <= 1 for v in by_label.values()):
+                return None
+            # Published model card: 1 - P(non-toxic) * (1 - P(dangerous)).
+            return 1.0 - by_label["non-toxic"] * (1.0 - by_label["dangerous"])
         except Exception:
             return None
 
     def generate_defense_questions(
-        self,
-        document_name: str,
-        text: str,
-        strictness: str = "strict",
+        self, document_name: str, text: str, strictness: str = "strict",
         max_questions: int = 5,
     ) -> dict[str, Any]:
-        """Генерирует вопросы для «Спринт-защиты» по реальному тексту документа."""
-        cleaned = re.sub(r"\s+", " ", text).strip()
-        if len(cleaned) < 40:
-            cleaned = (
-                f"Документ «{document_name}» содержит описание проекта, "
-                "архитектуры, ключевых решений, рисков и ожидаемых результатов."
-            )
-
-        pipe = self._ensure_gen_pipeline()
-        if pipe is not None:
-            questions = self._generate_with_transformers(
-                pipe, document_name, cleaned, strictness, max_questions
-            )
-            if questions:
-                return {
-                    "engine": "transformers",
-                    "model": self.gen_model_id,
-                    "questions": questions,
-                }
-
-        questions = self._generate_grounded_nlp(
-            document_name, text, strictness, max_questions
-        )
+        if not isinstance(document_name, str) or not isinstance(text, str):
+            raise ValueError("Invalid source document")
+        if type(max_questions) is not int or not 1 <= max_questions <= 8:
+            raise ValueError("Invalid question count")
+        raw = text[:MAX_DOCUMENT_CHARS]
+        passages = _source_passages(raw)
+        # Cover the full document instead of always drawing from its first
+        # paragraph. Prefer informative passages and distinct categories.
+        substantive = [p for p in passages if len(_words(p[0])) >= 3] or passages
+        selected: list[tuple[str, int, int]] = []
+        categories: set[str] = set()
+        for passage in substantive:
+            kind = _passage_type(passage[0])
+            if kind != "comprehension" and kind not in categories:
+                selected.append(passage)
+                categories.add(kind)
+                if len(selected) >= max_questions:
+                    break
+        remaining = [p for p in substantive if p not in selected]
+        slots = max_questions - len(selected)
+        if slots > 0 and remaining:
+            if len(remaining) <= slots:
+                selected.extend(remaining)
+            elif slots == 1:
+                selected.append(remaining[len(remaining) // 2])
+            else:
+                selected.extend(remaining[round(i * (len(remaining)-1)/(slots-1))] for i in range(slots))
+        selected.sort(key=lambda p: p[1])
+        questions = []
+        for i, (excerpt, start, end) in enumerate(selected[:max_questions], start=1):
+            kind = _passage_type(excerpt)
+            category, template = QUESTION_PATTERNS[kind]
+            topic = " ".join(excerpt.split()[:9]).rstrip(",.;:!?")[:100]
+            if len(topic) < len(excerpt):
+                topic += "…"
+            line = raw.count("\n", 0, start) + 1
+            questions.append({
+                "id": f"nlp_{i}",
+                "question": template.format(topic=topic) + " " + QUESTION_CLOSINGS.get(strictness, QUESTION_CLOSINGS["strict"]),
+                "referenceAnswer": f"Опора на источник: «{excerpt}». Сопоставьте объяснение с этой формулировкой; отсутствующие факты не оцениваются как подтверждённые.",
+                "sourceLocation": f"Строка {line}, символы {start + 1}–{end}",
+                "sourceExcerpt": excerpt,
+                "sourceStart": start,
+                "sourceEnd": end,
+                "category": category,
+            })
+        source_sufficient = len(_words(raw)) >= 8 and len(questions) >= 2
+        if not questions:
+            name = document_name.strip()[:200]
+            if name:
+                questions.append({
+                    "id": "nlp_1",
+                    "question": f"Какие вопросы о теме «{name}» нужно уточнить до защиты?",
+                    "referenceAnswer": "Доступно только название документа; содержание и результаты неизвестны. Добавьте материал, чтобы ответ можно было проверить по тексту.",
+                    "sourceLocation": "Название документа (текст отсутствует)",
+                    "sourceExcerpt": name,
+                    "category": "Подготовка источника",
+                })
         return {
             "engine": "local-nlp",
-            "model": f"NLP-экстрактор (готов к {self.gen_model_id})",
+            "model": "Извлечение фрагментов из предоставленного текста",
             "questions": questions,
+            "sourceSufficient": source_sufficient,
+            "requestedQuestions": max_questions,
+            "generatedQuestions": len(questions),
+            "warnings": [] if source_sufficient else ["В источнике мало материала для полноценной защиты; добавьте содержание. Вопросы не дополнены вымышленными фактами."],
         }
-
-    def _generate_with_transformers(
-        self,
-        pipe: Any,
-        document_name: str,
-        text: str,
-        strictness: str,
-        max_questions: int,
-    ) -> list[dict[str, str]]:
-        excerpt = text[:2400]
-        tone = {
-            "calm": "спокойный и доброжелательный преподаватель",
-            "strict": "строгий рецензент, ищущий слабые места и пробелы",
-            "diploma": "председатель комиссии ГЭК на защите диплома",
-        }.get(strictness, "строгий рецензент")
-
-        prompt = (
-            f"Ты — {tone}. По фрагменту работы «{document_name}» составь {max_questions} "
-            "вопросов для защиты и краткие эталонные ответы. Верни JSON-массив объектов "
-            'с полями "question", "referenceAnswer", "sourceLocation".\n\n'
-            f"Фрагмент:\n{excerpt}\n\nJSON:"
-        )
-        try:
-            out = pipe(prompt, max_new_tokens=512, do_sample=True, temperature=0.35)
-            raw = out[0].get("generated_text", "")
-            match = re.search(r"\[[\s\S]*\]", raw)
-            if not match:
-                return []
-            parsed = json.loads(match.group(0))
-            results: list[dict[str, str]] = []
-            for idx, item in enumerate(parsed[:max_questions], start=1):
-                if isinstance(item, dict) and item.get("question") and item.get("referenceAnswer"):
-                    results.append(
-                        {
-                            "id": f"hf_{idx}",
-                            "question": str(item["question"]).strip(),
-                            "referenceAnswer": str(item["referenceAnswer"]).strip(),
-                            "sourceLocation": str(
-                                item.get("sourceLocation") or f"Фрагмент #{idx}"
-                            ).strip(),
-                            "category": "Анализ ИИ",
-                        }
-                    )
-            return results
-        except Exception:
-            return []
-
-    def _generate_grounded_nlp(
-        self,
-        document_name: str,
-        raw_text: str,
-        strictness: str,
-        max_questions: int,
-    ) -> list[dict[str, str]]:
-        """
-        Извлекает реальные предложения, числа, термины и заголовки из текста работы
-        и формирует осмысленные вопросы защиты с привязкой к источнику.
-        """
-        lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
-        sentences = [
-            s.strip()
-            for s in re.split(r"(?<=[.!?])\s+|\n+", raw_text)
-            if 45 <= len(s.strip()) <= 320
-        ]
-        if not sentences:
-            sentences = lines[:6] or [raw_text[:240]]
-
-        prefix_map = {
-            "calm": "Поясните подробнее",
-            "strict": "Обоснуйте критически",
-            "diploma": "Вопрос комиссии ГЭК",
-        }
-        prefix = prefix_map.get(strictness, "Обоснуйте")
-
-        numeric_sentences = [s for s in sentences if re.search(r"\d+[,.]?\d*\s*(%|млн|тыс|руб|сек|мс|ГБ|МБ|x|раз)?", s)]
-        tech_sentences = [
-            s
-            for s in sentences
-            if re.search(
-                r"(архитектур|модел|алгоритм|баз[аы]\s+данн|API|сервер|безопасн|риск|тест|метод|метрик|результат|класс|функци|import |def |SELECT )",
-                s,
-                re.I,
-            )
-        ]
-
-        candidates: list[tuple[str, str, str, str]] = []
-
-        if tech_sentences:
-            s = tech_sentences[0]
-            candidates.append(
-                (
-                    f"{prefix}: на основании чего в «{document_name}» выбрано описанное техническое решение и какие альтернативы рассматривались?",
-                    f"В тексте указано: «{s}». В ответе стоит сравнить выбранный подход с 1–2 альтернативами по скорости разработки, стоимости поддержки и масштабируемости.",
-                    f"Фрагмент текста • ключевой тезис",
-                    "Архитектура",
-                )
-            )
-
-        if numeric_sentences:
-            s = numeric_sentences[0]
-            nums = ", ".join(dict.fromkeys(re.findall(r"\d+[,.]?\d*\s*(?:%|млн|тыс|руб|сек|мс|МБ|ГБ|раз)?", s)[:4]))
-            candidates.append(
-                (
-                    f"{prefix}: как именно получены и проверены приведённые показатели ({nums})? Насколько они устойчивы при изменении входных данных?",
-                    f"Опорный фрагмент: «{s}». Опишите методику расчёта, источник исходных данных и диапазон чувствительности результата.",
-                    "Числовой блок отчёта",
-                    "Метрики и расчёты",
-                )
-            )
-
-        risk_sentences = [
-            s for s in sentences if re.search(r"(риск|ошибк|огранич|уязвим|сбой|безопасн|утечк|проблем|недостат)", s, re.I)
-        ]
-        if risk_sentences:
-            s = risk_sentences[0]
-            candidates.append(
-                (
-                    f"{prefix}: какие меры снижения рисков и проверки качества предусмотрены для описанной ситуации?",
-                    f"По материалу работы: «{s}». Дополните ответ конкретным сценарием реагирования: мониторинг, ограничение ущерба и план восстановления.",
-                    "Раздел ограничений и рисков",
-                    "Риски и надёжность",
-                )
-            )
-
-        for idx, s in enumerate(sentences):
-            if len(candidates) >= max_questions:
-                break
-            short_topic = " ".join(s.split()[:7]).rstrip(",.;:")
-            if any(s in c[1] for c in candidates):
-                continue
-            candidates.append(
-                (
-                    f"{prefix}: раскройте практический смысл тезиса «{short_topic}…» и покажите, как он проверяется на практике.",
-                    f"Цитата из источника: «{s}». Свяжите этот пункт с целью работы и приведите конкретный пример или метрику подтверждения.",
-                    f"Абзац #{idx + 1} • {document_name}",
-                    "Аргументация",
-                )
-            )
-
-        # Гарантируем, что вопросов достаточно даже на коротком тексте
-        if len(candidates) < 3:
-            candidates.append(
-                (
-                    f"{prefix}: каков главный практический результат работы «{document_name}» и что можно улучшить в следующей версии?",
-                    "Сформулируйте результат в 1–2 конкретных фактах (что реализовано, чем измерен эффект) и назовите 2 приоритетных шага развития.",
-                    f"Итог по «{document_name}»",
-                    "Выводы",
-                )
-            )
-
-        return [
-            {
-                "id": f"nlp_{i}",
-                "question": q,
-                "referenceAnswer": a,
-                "sourceLocation": loc,
-                "category": cat,
-            }
-            for i, (q, a, loc, cat) in enumerate(candidates[:max_questions], start=1)
-        ]
 
     def analyze_philosophy(self, prompt_text: str, reflection: str) -> dict[str, Any]:
-        """Анализирует философское рассуждение: токсичность + близость к школам мысли."""
-        lower = reflection.lower()
-
-        # Проверка токсичности через RuBERT-tiny-toxicity (если модель загружена)
-        tox_score = 0.0
-        engine_used = "local-nlp"
-        pipe = self._ensure_tox_pipeline()
-        if pipe is not None:
-            try:
-                res = pipe(reflection[:512])
-                if res and isinstance(res, list):
-                    label = str(res[0].get("label", "")).lower()
-                    score = float(res[0].get("score", 0.0))
-                    if "toxic" in label or "non-toxic" not in label:
-                        tox_score = score
-                    engine_used = "transformers"
-            except Exception:
-                pass
-        else:
-            toxic_markers = ["ненавижу", "убить", "дурак", "идиот", "тупой", "мерзость"]
-            hits = sum(1 for w in toxic_markers if w in lower)
-            tox_score = min(1.0, hits * 0.45)
-
+        lower = reflection.casefold()
         schools = [
-            {
-                "name": "Стоицизм",
-                "thinkers": "Марк Аврелий, Сенека, Эпиктет",
-                "keywords": ["контрол", "приня", "спокой", "выбор", "воля", "долг", "внутрен", "трудн", "разум"],
-                "note": "Вы разделяете то, что находится в вашей власти, и внешние обстоятельства.",
-            },
-            {
-                "name": "Экзистенциализм",
-                "thinkers": "Ж.-П. Сартр, А. Камю, В. Франкл",
-                "keywords": ["смысл", "свобод", "ответствен", "выбор", "жизн", "одиноч", "тревог", "подлин", "судьб"],
-                "note": "В тексте заметен акцент на личной ответственности и поиске собственного смысла.",
-            },
-            {
-                "name": "Утилитаризм и этика последствий",
-                "thinkers": "И. Бентам, Дж. С. Милль, П. Сингер",
-                "keywords": ["польз", "благо", "обществ", "последств", "большин", "результат", "вред", "эффект"],
-                "note": "Вы оцениваете решения прежде всего по их влиянию на общее благо и последствия.",
-            },
-            {
-                "name": "Кантианство и деонтология",
-                "thinkers": "Иммануил Кант",
-                "keywords": ["правил", "закон", "принцип", "уваж", "честн", "морал", "долг", "справедлив"],
-                "note": "Опора на универсальные принципы и ценность человека сама по себе.",
-            },
-            {
-                "name": "Рационализм и прагматизм",
-                "thinkers": "Р. Декарт, Ч. Пирс, К. Поппер",
-                "keywords": ["факт", "провер", "опыт", "гипотез", "логик", "знани", "сомнен", "доказат", "практик"],
-                "note": "Мысль строится через критическую проверку идей и связь теории с практикой.",
-            },
+            ("Стоицизм", "Марк Аврелий, Сенека, Эпиктет", ("контрол", "приня", "спокой", "воля", "внутрен", "трудн", "разум")),
+            ("Экзистенциализм", "Ж.-П. Сартр, А. Камю, В. Франкл", ("смысл", "свобод", "ответствен", "одиноч", "тревог", "подлин")),
+            ("Утилитаризм и этика последствий", "И. Бентам, Дж. С. Милль, П. Сингер", ("польз", "благо", "последств", "большин", "вред")),
+            ("Кантианство и деонтология", "Иммануил Кант", ("правил", "принцип", "уваж", "честн", "морал", "долг", "справедлив")),
+            ("Рационализм и прагматизм", "Р. Декарт, Ч. Пирс, К. Поппер", ("факт", "провер", "гипотез", "логик", "сомнен", "доказат", "практик")),
         ]
-
-        scored = []
-        for s in schools:
-            matches = sum(1 for kw in s["keywords"] if kw in lower)
-            scored.append((matches, s))
-        scored.sort(key=lambda item: item[0], reverse=True)
-
-        best_hits, best = scored[0]
-        words = len([w for w in reflection.split() if w.strip()])
-        depth_score = min(100, max(35, 30 + words * 2 + best_hits * 8))
-
-        if tox_score >= 0.65:
-            return {
-                "engine": engine_used,
-                "model": self.toxicity_model_id if engine_used == "transformers" else "NLP-фильтр",
-                "safe": False,
-                "school": "Требуется редакция",
-                "thinkers": "",
-                "depthScore": 0,
-                "comment": (
-                    "Заметка содержит резкие или деструктивные формулировки. "
-                    "Попробуйте переформулировать мысль спокойнее — через аргумент и личный вывод."
-                ),
-            }
-
+        terms = _words(lower)
+        scored = [(sum(any(word.startswith(stem) for word in terms) for stem in stems), name, thinkers) for name, thinkers, stems in schools]
+        scored.sort(key=lambda row: row[0], reverse=True)
+        hits, name, thinkers = scored[0]
+        if hits < 2 or (len(scored) > 1 and scored[1][0] == hits):
+            name, thinkers = "Недостаточно данных", ""
+        toxicity = self._classify_toxicity(reflection)
+        flagged = toxicity is not None and toxicity >= .8
+        if flagged:
+            comment = "Локальный классификатор отметил возможную резкую формулировку. Он обучен коротким неформальным русским текстам и может ошибаться на цитатах и философских примерах; нужна проверка человеком."
+        elif name == "Недостаточно данных":
+            comment = "Словарных признаков недостаточно, чтобы предложить философскую традицию. Уточните тезис, приведите аргумент и рассмотрите контраргумент."
+        else:
+            comment = f"По совпадению терминов возможна связь с традицией «{name}». Это подсказка для чтения, не вывод о ваших взглядах. Сформулируйте контраргумент."
+        if toxicity is None:
+            comment += " Токсичность автоматически не оценивалась."
         return {
-            "engine": engine_used,
-            "model": self.toxicity_model_id if engine_used == "transformers" else "NLP-анализатор",
-            "safe": True,
-            "school": best["name"],
-            "thinkers": best["thinkers"],
-            "depthScore": depth_score,
-            "comment": (
-                f"По теме «{prompt_text[:60]}…» ваши рассуждения ближе всего к традиции "
-                f"«{best['name']}» ({best['thinkers']}). {best['note']} "
-                "Чтобы усилить аргумент, попробуйте сформулировать один контраргумент к собственной позиции."
-            ),
+            "engine": "transformers" if toxicity is not None else "local-nlp",
+            "model": self.toxicity_model_id if toxicity is not None else "Словарный анализ (без классификации токсичности)",
+            # Compatibility: safe means no automatic block, not a guarantee of
+            # safety when toxicityAssessed is false.
+            "safe": not flagged,
+            "toxicityAssessed": toxicity is not None,
+            "toxicityScore": toxicity,
+            "toxicityStatus": "review-suggested" if flagged else ("classifier-not-flagged" if toxicity is not None else "not-assessed"),
+            "school": name,
+            "thinkers": thinkers,
+            "depthScore": min(100, len(terms) + 5 * hits) if terms else 0,
+            "depthEstimated": True,
+            "comment": comment + " Показатель глубины отражает только объём и словарные признаки, не качество философского рассуждения.",
         }
 
+    @staticmethod
     def evaluate_ege_extended(
-        self,
-        subject: str,
-        task_prompt: str,
-        criteria_key: str | None,
-        rubric: list[dict[str, Any]],
-        user_solution: str,
-        user_numeric: str | None = None,
-        expected_numeric: str | None = None,
+        subject: str, task_prompt: str, criteria_key: str | None,
+        rubric: list[dict[str, Any]], user_solution: str,
+        user_numeric: str | None = None, expected_numeric: str | None = None,
     ) -> dict[str, Any]:
-        """
-        Гибридная проверка развёрнутого ответа ЕГЭ:
-        - Числовой/итоговый ответ (если предусмотрен) строго сверяется с базой данных.
-        - Рассуждение, ход решения и сочинение оцениваются по критериям ФИПИ (2025–2026).
+        """Exact normalized key comparison plus transparent structural checks.
+
+        Unknown content, logic, grammar or factual correctness is not awarded
+        invented points. Zero for a manual criterion means not assessed here.
         """
         text = user_solution.strip()
-        lower = text.lower()
-        words = len([w for w in text.split() if w.strip()])
-
-        numeric_match: bool | None = None
-        if expected_numeric is not None and expected_numeric != "":
-            norm_exp = expected_numeric.strip().lower().replace(",", ".").replace(" ", "")
-            norm_usr = (user_numeric or "").strip().lower().replace(",", ".").replace(" ", "")
-            numeric_match = bool(norm_usr) and (norm_usr == norm_exp)
-
-        warnings: list[str] = []
-        breakdown: list[dict[str, Any]] = []
-
-        # 1. Русский язык — сочинение (задание 27, К1–К10, макс. 22 балла)
+        lower = text.casefold()
+        words = len(_words(text))
+        numeric_match = None
+        if expected_numeric is not None and expected_numeric.strip():
+            norm = lambda s: "".join(s.casefold().replace(",", ".").split())
+            answer = norm(user_numeric or "")
+            numeric_match = bool(answer) and answer == norm(expected_numeric)
+        warnings = ["Тренировочная проверка структуры. Содержательные критерии, факты, вычисления и грамотность без эксперта не подтверждаются; это не итоговая оценка ЕГЭ."]
+        if numeric_match is False:
+            warnings.append("Итоговый ответ не совпал с эталоном в базе.")
+        scores: dict[str, tuple[int, str, str]] = {}
+        # These are signals for review, not semantic judgments; no language
+        # model is imported or called for grading.
         if criteria_key == "russian_essay_27":
             if words < 100:
-                warnings.append(
-                    f"Объём работы {words} слов — ниже порога отсечения ФИПИ (100 слов). "
-                    "По правилам ЕГЭ работа автоматически оценивается в 0 баллов."
-                )
+                warnings.append(f"Объём: {words} слов; ниже минимального порога 100 слов в установленной тренировочной рубрике.")
                 for c in rubric:
-                    breakdown.append(
-                        {"code": c["code"], "name": c["name"], "score": 0, "max": c["max"], "comment": "Порог объёма (<100 слов)."}
-                    )
-                return {
-                    "engine": "local-criteria",
-                    "model": "Критерии ФИПИ К1–К10 (2026)",
-                    "numericMatch": numeric_match,
-                    "totalScore": 0,
-                    "maxScore": sum(c["max"] for c in rubric),
-                    "wordCount": words,
-                    "criteria": breakdown,
-                    "warnings": warnings,
-                    "summary": "Увеличьте объём минимум до 150 слов, чтобы избежать обнуления и ограничений по грамотности.",
-                }
-
-            if words < 150:
-                warnings.append(
-                    f"Объём {words} слов (меньше рекомендуемых 150): по правилам ФИПИ снижается максимум баллов за грамотность (К7–К10)."
-                )
-
-            has_position = bool(re.search(r"(позиция автора|автор считает|автор убежд[её]н|писатель утверждает)", lower))
-            has_ex1 = bool(re.search(r"(во-первых|первый пример|в тексте|предложени|автор описывает|герой)", lower))
-            has_ex2 = bool(re.search(r"(во-вторых|второй пример|далее|также автор|кроме того|ещ[её] один)", lower))
-            has_link = bool(re.search(r"(связ|дополняют|противопоставл|причин|следстви|взаимосвяз|оба примера)", lower))
-            has_own = bool(re.search(r"(я соглас|я не соглас|разделяю позицию|на мой взгляд|считаю, что)", lower))
-            banned_src = bool(re.search(r"(аниме|манг[аиуе]|комикс|фанфик|компьютерн\w+ игр|видеоигр)", lower))
-
-            if banned_src:
-                warnings.append(
-                    "Обнаружена ссылка на запрещённый для К3 источник (аниме/манга/комиксы/фанфики/игры). ФИПИ не засчитывает такие аргументы."
-                )
-
-            k1 = 1 if has_position else 0
-            k2 = 0 if k1 == 0 else min(3, int(has_ex1) + int(has_ex2) + int(has_link))
-            k3 = 0 if k1 == 0 else (0 if banned_src else (2 if has_own and words >= 150 else (1 if has_own else 0)))
-            paragraphs = len([p for p in text.split("\n") if len(p.strip()) > 15])
-            k5 = 2 if paragraphs >= 4 else (1 if paragraphs >= 2 else 0)
-            grammar_cap = 3 if words >= 150 else 1
-
-            scores = {
-                "К1": (k1, "Позиция автора найдена." if k1 else "Добавьте явную формулировку: «Позиция автора заключается в том, что…»"),
-                "К2": (k2, "Проверьте наличие 2 примеров-иллюстраций, пояснений и смысловой связи." if k2 < 3 else "Найдены оба примера и маркер смысловой связи."),
-                "К3": (k3, "Добавьте личную позицию и литературный/жизненный аргумент." if k3 < 2 else "Выражено отношение к позиции автора с аргументом."),
-                "К4": (1, "Фактических противоречий автоматически не выявлено."),
-                "К5": (k5, "Хорошее абзацное членение." if k5 == 2 else "Разбейте текст на 4–5 логических абзацев."),
-                "К6": (1, "Тон изложения корректный."),
-                "К7": (min(grammar_cap, 2), "Оценка ориентировочная — проверьте орфографию словарных слов."),
-                "К8": (min(grammar_cap, 2), "Проверьте запятые в причастных/деепричастных оборотах и СПП."),
-                "К9": (min(grammar_cap, 2), "Проверьте согласование подлежащего и сказуемого."),
-                "К10": (min(grammar_cap, 2), "Избегайте повторов однокоренных слов в соседних предложениях."),
-            }
-            for c in rubric:
-                sc, msg = scores.get(c["code"], (0, "Требует проверки"))
-                breakdown.append({"code": c["code"], "name": c["name"], "score": sc, "max": c["max"], "comment": msg})
-
-        # 2. Точные науки (математика, физика)
-        elif criteria_key in ("math_part2", "physics_part2"):
+                    scores[c["code"]] = (0, "rule", "Порог объёма тренировочной рубрики.")
+            else:
+                if words < 150:
+                    warnings.append(f"Объём: {words} слов; рекомендуется не менее 150.")
+                position = bool(re.search(r"(позици[яию] автора|автор счита[её]т|автор убежд[её]н|писатель утверждает)", lower))
+                ex1 = bool(re.search(r"(во-первых|первый пример|в тексте|в предложени)", lower))
+                ex2 = bool(re.search(r"(во-вторых|второй пример|далее|также автор|ещ[её] один)", lower))
+                link = bool(re.search(r"(связ|дополняют|противопоставл|причин|следстви|оба примера)", lower))
+                own = bool(re.search(r"(я соглас|я не соглас|разделяю позицию|на мой взгляд|считаю, что)", lower))
+                paragraphs = len([p for p in text.splitlines() if p.strip()])
+                # Do not score factual/semantic validity from marker words.
+                scores.update({
+                    "К1": (0, "manual", "Есть маркер позиции автора." if position else "Не найден явный маркер позиции автора. Проверьте её формулировку."),
+                    "К2": (0, "manual", f"Маркеры двух примеров: {int(ex1)+int(ex2)}/2; связи: {'есть' if link else 'не найдено'}. Проверить смысл и опору на исходный текст."),
+                    "К3": (0, "manual", "Есть маркер своего отношения; проверьте аргумент." if own else "Добавьте своё отношение и аргумент."),
+                    "К5": (0, "manual", f"Непустых строк/абзацев: {paragraphs}; логическую связь проверяет эксперт."),
+                })
+        elif criteria_key in {"math_part2", "physics_part2"}:
             has_formula = bool(re.search(r"(=|sin|cos|log|√|\^|²|/|·|\*)", text))
             has_steps = words >= 10 and (len(text.splitlines()) >= 2 or ";" in text or "." in text)
-            has_units_or_domain = bool(re.search(r"(одз|огранич|градус|π|pi|дж|м/с|н\b|кг|%|откуда|следовательно)", lower))
-            k1 = 1 if (has_formula and has_steps) else 0
-            k2 = 1 if (has_formula and has_units_or_domain) else 0
-            k3 = 1 if numeric_match is True else 0
-            if numeric_match is False:
-                warnings.append("Числовой ответ не совпал с эталоном из базы данных.")
-            comments = {
-                "К1": "Формулы и этапы решения присутствуют." if k1 else "Распишите исходные законы/формулы и шаги вывода.",
-                "К2": "Есть обоснование / единицы измерения." if k2 else "Укажите ОДЗ, промежуточные подстановки и единицы измерения.",
-                "К3": "Ответ совпал с БД." if k3 else "Сверьте итоговый ответ с эталоном из базы.",
-            }
-            for c in rubric:
-                val = {"К1": k1, "К2": k2, "К3": k3}.get(c["code"], 0)
-                breakdown.append({"code": c["code"], "name": c["name"], "score": val, "max": c["max"], "comment": comments.get(c["code"], "")})
-
-        # 3. Обществознание — сложный план (№24)
+            scores.update({
+                "К1": (0, "manual", f"Маркеры формул: {'есть' if has_formula else 'не найдены'}; шагов: {'есть' if has_steps else 'не найдены'}. Проверьте корректность вывода."),
+                "К2": (0, "manual", "Автоматическая проверка промежуточных вычислений и условий не выполняется."),
+                "К3": (int(numeric_match is True), "exact" if numeric_match is not None else "manual", "Итог совпал с эталоном." if numeric_match is True else ("Итог не совпал с эталоном." if numeric_match is False else "Эталон итогового ответа не задан.")),
+            })
         elif criteria_key == "social_plan_24":
-            numbered = re.findall(r"(?m)^\s*\d+[\.\)]\s+.+", text)
-            subpoints = re.findall(r"(?m)^\s*[а-яa-z\-•][\.\)]\s+.+", text)
-            p1 = 3 if (len(numbered) >= 3 and len(subpoints) >= 6) else (2 if len(numbered) >= 3 and len(subpoints) >= 3 else (1 if len(numbered) >= 2 else 0))
-            p2 = 1 if p1 >= 2 else 0
-            breakdown = [
-                {"code": "24.1", "name": "Раскрытие темы по существу", "score": p1, "max": 3, "comment": f"Найдено пунктов: {len(numbered)}, подпунктов: {len(subpoints)} (нужно ≥3 пунктов с 3+ подпунктами)."},
-                {"code": "24.2", "name": "Корректность формулировок", "score": p2, "max": 1, "comment": "Проверьте точность обществоведческих терминов."},
-            ]
-
-        # 4. Английский — эссе 38
+            numbered = re.findall(r"(?m)^\s*\d+[.)]\s+\S.+$", text)
+            subpoints = re.findall(r"(?m)^\s*(?:[а-яa-z][.)]|[-•])\s+\S.+$", text, re.I)
+            scores["24.1"] = (0, "manual", f"Структура: пунктов {len(numbered)}, подпунктов {len(subpoints)}. Проверьте полноту именно по теме.")
+            scores["24.2"] = (0, "manual", "Фактическую точность терминов должен проверить эксперт.")
         elif criteria_key == "english_essay_38":
-            paragraphs = len([p for p in text.split("\n") if len(p.strip()) > 10])
-            in_range = 180 <= words <= 275
-            if not in_range:
-                warnings.append(f"Объём {words} слов (норма ФИПИ: 200–250 ±10%, т.е. 180–275 слов).")
-            scores = [
-                ("К1", 3 if (in_range and paragraphs >= 4) else (1 if words >= 100 else 0), "Проверьте наличие всех 5 пунктов плана."),
-                ("К2", 3 if paragraphs >= 5 else 2, f"Абзацев найдено: {paragraphs} (рекомендуется 5)."),
-                ("К3", 2 if words >= 150 else 1, "Используйте академическую лексику уровня B2."),
-                ("К4", 2 if words >= 150 else 1, "Проверьте согласование времён и артикли."),
-                ("К5", 2 if words >= 150 else 1, "Проверьте орфографию и пунктуацию."),
-            ]
-            for c, (code, sc, msg) in zip(rubric, scores):
-                breakdown.append({"code": code, "name": c["name"], "score": sc, "max": c["max"], "comment": msg})
-
-        # 5. Универсальный развёрнутый ответ
+            paragraphs = len([p for p in text.splitlines() if p.strip()])
+            if not 180 <= words <= 275:
+                warnings.append(f"Объём: {words} слов; диапазон тренировочной рубрики 180–275.")
+            scores["К1"] = (0, "manual", "Проверьте все пункты плана и точность фактов.")
+            scores["К2"] = (0, "manual", f"Непустых строк/абзацев: {paragraphs}. Логичность и средства связи требуют проверки.")
         else:
-            k1 = 2 if words >= 25 else (1 if words >= 10 else 0)
-            k2 = 1 if (words >= 15 and (numeric_match is not False)) else 0
-            breakdown = [
-                {"code": "К1", "name": "Полнота раскрытия", "score": k1, "max": 2, "comment": f"Объём рассуждения: {words} слов."},
-                {"code": "К2", "name": "Логика и точность", "score": k2, "max": 1, "comment": "Сверьте ключевые термины с эталонным решением."},
-            ]
-
+            scores["К1"] = (0, "manual", f"Объём: {words} слов. Сверьте ключевые элементы с эталонным решением.")
+            scores["К2"] = (0, "manual", "Проверьте логику, факты и переходы по критериям задания.")
+        breakdown = []
+        for c in rubric:
+            maximum = max(0, int(c["max"]))
+            value, assessment, comment = scores.get(c["code"], (0, "manual", str(c.get("desc") or "Требуется ручная проверка.")))
+            breakdown.append({
+                "code": c["code"], "name": c["name"],
+                "score": min(maximum, max(0, value)), "max": maximum,
+                "comment": comment, "assessment": assessment,
+            })
         total = sum(b["score"] for b in breakdown)
         max_total = sum(b["max"] for b in breakdown)
-
-        # Опциональный комментарий от загруженной Hugging Face модели (если включена)
-        engine_used = "local-criteria"
-        model_label = "Критерии ФИПИ (2025–2026)"
-        pipe = self._ensure_gen_pipeline()
-        summary = (
-            f"Ориентировочная оценка по критериям ФИПИ: {total} из {max_total} первичных баллов. "
-            "Оценивание носит тренировочный характер."
-        )
-        if pipe is not None:
-            try:
-                p = (
-                    f"Кратко (2 предложения) оцени ответ ученика на задание ЕГЭ ({subject}): "
-                    f"«{task_prompt[:300]}». Ответ: «{text[:600]}». Совет по улучшению:"
-                )
-                out = pipe(p, max_new_tokens=120, do_sample=False)
-                generated = str(out[0].get("generated_text", "")).strip()
-                if generated:
-                    summary = generated[-420:]
-                    engine_used = "transformers"
-                    model_label = self.gen_model_id
-            except Exception:
-                pass
-
+        manual_count = sum(b["assessment"] == "manual" for b in breakdown)
+        assessed_max = sum(b["max"] for b in breakdown if b["assessment"] != "manual")
         return {
-            "engine": engine_used,
-            "model": model_label,
+            "engine": "local-criteria",
+            "model": "Локальная сверка ответа и структурная рубрика",
             "numericMatch": numeric_match,
             "totalScore": total,
             "maxScore": max_total,
+            "assessedMaxScore": assessed_max,
+            "requiresReview": manual_count > 0,
+            "estimated": True,
             "wordCount": words,
             "criteria": breakdown,
             "warnings": warnings,
-            "summary": summary,
+            "summary": (
+                f"Автоматически подтверждено {total} из {assessed_max} проверяемых баллов; полная рубрика — {max_total}. "
+                f"Критериев для ручной проверки: {manual_count}. Ноль в непроверенном критерии не означает ошибку и не является экзаменационной оценкой."
+            ),
         }
 
 

@@ -1,7 +1,7 @@
-"""Explicit installer for the five small Apache-2.0 Vosk ASR models.
+"""Explicit installer for the six small Apache-2.0 Vosk ASR models.
 
 Run: python scripts/setup_speech_recognition.py
-Optional: --languages en de fr es zh
+Optional: --languages en de fr es zh ru
 Optional: --mirror (fixed Rhasspy mirror revision, identical pinned SHA-256)
 Inference never invokes this script. No arbitrary download URL is accepted.
 """
@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from speech_asr import ASR_MODELS, MODEL_INSTALL_MARKER, MODEL_ROOT, REQUIRED_MODEL_FILES, model_ready, model_url
 
 MIRROR_BASE = "https://huggingface.co/rhasspy/vosk-models/resolve/e7ac2109d134b5f2404ba95389b2fb51916d4cab/"
+MIRROR_BASE_RU = "https://huggingface.co/localstack/vosk-models/resolve/a0cabdd6801bd201c783afcc096208cde59fa182/"
 MIRROR_CDN_HOSTS = {"us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "cas-bridge.xethub.hf.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.hf.co", "cdn-lfs-us-2.hf.co", "cdn-lfs-eu-1.hf.co"}
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 512 * 1024 * 1024
@@ -63,7 +64,7 @@ class OfficialRedirect(urllib.request.HTTPRedirectHandler):
 def mirror_url(language: str) -> str:
     if language not in ASR_MODELS:
         raise ValueError("Unknown model language")
-    return MIRROR_BASE + language + "/" + str(ASR_MODELS[language]["model"]) + ".zip"
+    return (MIRROR_BASE_RU if language == "ru" else MIRROR_BASE) + language + "/" + str(ASR_MODELS[language]["model"]) + ".zip"
 
 
 def _mirror_url_allowed(url: str, language: str) -> bool:
@@ -222,7 +223,25 @@ def extract_archive(archive_path: Path, staging: Path, model: str) -> Path:
         raise InstallError("Архив модели повреждён или имеет неподдерживаемый формат.") from exc
 
 
-def install_one(language: str, mirror: bool = False) -> str:
+def copy_verified_archive(language: str, source: Path, destination: Path) -> tuple[str, int]:
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise InstallError("Некорректный локальный архив модели.")
+    digest = hashlib.sha256()
+    count = 0
+    with source.open("rb") as incoming, destination.open("xb") as target:
+        for block in iter(lambda: incoming.read(CHUNK), b""):
+            count += len(block)
+            if count > MAX_ARCHIVE_BYTES:
+                raise InstallError("Локальный архив превышает ограничение.")
+            digest.update(block)
+            target.write(block)
+    sha256 = digest.hexdigest()
+    if not count or sha256 != ASR_MODELS[language]["sha256"]:
+        raise InstallError("Контрольная сумма локального архива модели не совпадает.")
+    return sha256, count
+
+
+def install_one(language: str, mirror: bool = False, local_archive: Path | None = None) -> str:
     model = str(ASR_MODELS[language]["model"])
     root = MODEL_ROOT.resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -236,15 +255,16 @@ def install_one(language: str, mirror: bool = False) -> str:
         raise InstallError("Недостаточно места для безопасной установки модели.")
     with tempfile.TemporaryDirectory(prefix=f".install-{language}-", dir=root) as temporary:
         temporary = Path(temporary)
-        sha256, size = download_archive(language, temporary / "model.zip", mirror)
+        sha256, size = (copy_verified_archive(language, local_archive, temporary / "model.zip")
+                        if local_archive is not None else download_archive(language, temporary / "model.zip", mirror))
         staged = temporary / "extract"
         staged.mkdir()
         directory = extract_archive(temporary / "model.zip", staged, model)
         marker = {"model": model, "source_url": model_url(language), "archive_sha256": sha256,
                   "archive_bytes": size, "license": "Apache-2.0",
-                  "download_url": mirror_url(language) if mirror else model_url(language),
+                  "download_url": "local hash-verified archive" if local_archive is not None else mirror_url(language) if mirror else model_url(language),
                   "downloaded_at": datetime.now(timezone.utc).isoformat(),
-                  "sha256_note": "SHA-256 matches two independent pinned Git LFS mirrors; official catalog has no publisher-signed digests."}
+                  "sha256_note": "SHA-256 matches pinned Git LFS mirror metadata; official catalog has no publisher-signed digests."}
         marker_text = json.dumps(marker, ensure_ascii=False, indent=2)
         # Prefer same-filesystem atomic directory rename. Windows antivirus or
         # managed storage may deny it immediately after unpacking a model. In
@@ -268,12 +288,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--languages", nargs="+", choices=list(ASR_MODELS), default=list(ASR_MODELS))
     parser.add_argument("--mirror", action="store_true", help="Use the pinned Rhasspy mirror if the publisher host is unreachable")
+    parser.add_argument("--local-archive", type=Path, help="Reuse a local ZIP with the exact pinned digest; requires one language")
     options = parser.parse_args()
     languages = list(dict.fromkeys(options.languages))
+    if options.local_archive is not None and (len(languages) != 1 or options.mirror):
+        parser.error("--local-archive requires one --languages entry and no --mirror")
     failures = []
     # Two downloads at a time: bound disk, network and decompression overhead.
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {pool.submit(install_one, language, options.mirror): language for language in languages}
+        futures = {pool.submit(install_one, language, options.mirror, options.local_archive): language for language in languages}
         for future in as_completed(futures):
             try:
                 print(future.result(), flush=True)

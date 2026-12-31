@@ -28,6 +28,7 @@ export interface DefenseQuestion {
   category: string;
   documentName?: string;
   srs?: SrsMetadata;
+  evidence?: { excerpt: string; start: number; end: number; sourceLocation: string };
 }
 
 export interface DefenseExplanationSection {
@@ -61,6 +62,11 @@ export interface DefenseResult {
   explanationSections: DefenseExplanationSection[];
   quizSections: DefenseQuizSection[];
   questions: DefenseQuestion[];
+  /** Optional, source-grounded questions for self-review, never MCQ grades. */
+  aiQuestions?: DefenseQuestion[];
+  aiEngine?: 'local-ai';
+  aiModel?: string;
+  aiReason?: string;
 }
 
 export type MathDifficulty = 'elementary' | 'powers' | 'highschool' | 'university';

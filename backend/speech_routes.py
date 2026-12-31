@@ -34,6 +34,7 @@ LOCALES = {
     "fr-fr": "fr-FR", "fr-ca": "fr-CA", "fr-be": "fr-BE", "fr-ch": "fr-CH", "fr": "fr-FR",
     "es-es": "es-ES", "es-mx": "es-MX", "es-ar": "es-AR", "es": "es-ES",
     "zh-cn": "zh-CN", "zh-tw": "zh-TW", "zh": "zh-CN",
+    "ru": "ru-RU", "ru-ru": "ru-RU",
 }
 LOCAL_DEV_ORIGINS = {
     "http://localhost:5173", "http://127.0.0.1:5173",
@@ -111,7 +112,7 @@ async def read_bounded(request: Request, limit: int, types: set[str]) -> bytes:
 
 def locale_of(value: Any) -> str:
     if not isinstance(value, str) or len(value) > 8:
-        raise fail(422, "invalid_locale", "Выберите один из пяти поддерживаемых языков.")
+        raise fail(422, "invalid_locale", "Выберите поддерживаемый язык.")
     locale = LOCALES.get(value.lower())
     if not locale:
         raise fail(422, "invalid_locale", "Выберите один из пяти поддерживаемых языков.")
@@ -169,6 +170,8 @@ async def synthesize(request: Request) -> Response:
     if any((ord(char) < 32 and char not in "\r\n\t") or 0xD800 <= ord(char) <= 0xDFFF for char in text):
         raise fail(422, "invalid_text", "Текст содержит неподдерживаемые символы.")
     locale = locale_of(payload.get("locale"))
+    if locale == "ru-RU":
+        raise fail(422, "invalid_locale", "Русский язык доступен для распознавания речи; русский нейроголос не установлен в этом модуле.")
     rate = payload.get("rate", 1.0)
     if isinstance(rate, bool) or not isinstance(rate, (int, float)):
         raise fail(422, "invalid_rate", "Выберите допустимую скорость.")

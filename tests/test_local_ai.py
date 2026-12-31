@@ -97,7 +97,7 @@ class StreamingLifecycleTests(unittest.TestCase):
         finally:ai._operation.release()
 
     @staticmethod
-    def producer(server,messages,max_tokens,temp,q,stop):
+    def producer(server,messages,max_tokens,temp,q,stop,json_mode=False):
         q.put(("content","Hello "));q.put(("content","there."));q.put(("done",None))
 
     def test_reuse_success_and_cleanup_on_cancel(self):
@@ -112,11 +112,11 @@ class StreamingLifecycleTests(unittest.TestCase):
             it=ai.stream_chat(MESSAGES);next(it);it.close();stop.assert_called_once();self.assertFalse(ai._operation.locked())
 
     def test_failed_or_empty_stream_does_not_fake_success(self):
-        def failed(server,messages,max_tokens,temp,q,stop):q.put(("error",ai.LocalAIError("fixture failure")))
+        def failed(server,messages,max_tokens,temp,q,stop,json_mode=False):q.put(("error",ai.LocalAIError("fixture failure")))
         with patch.object(ai,"_ensure_server",return_value=object()),patch.object(ai,"_read_sse",side_effect=failed),patch.object(ai,"_stop_server") as stop:
             with self.assertRaises(ai.LocalAIError):list(ai.stream_chat(MESSAGES))
             stop.assert_called_once();self.assertFalse(ai._operation.locked())
-        def empty(server,messages,max_tokens,temp,q,stop):q.put(("done",None))
+        def empty(server,messages,max_tokens,temp,q,stop,json_mode=False):q.put(("done",None))
         with patch.object(ai,"_ensure_server",return_value=object()),patch.object(ai,"_read_sse",side_effect=empty),patch.object(ai,"_schedule_idle"):
             with self.assertRaises(ai.LocalAIError):list(ai.stream_chat(MESSAGES))
 
@@ -153,7 +153,7 @@ class StreamingLifecycleTests(unittest.TestCase):
 
 
 class SSEFixtureTests(unittest.TestCase):
-    def fixture(self,events:list[bytes]):
+    def fixture(self,events:list[bytes],json_mode=False):
         observed=[]
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args):pass
@@ -168,7 +168,7 @@ class SSEFixtureTests(unittest.TestCase):
         thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
         fake=SimpleNamespace(port=http.server_address[1],token='test-secret',alias='test-local')
         try:
-            q=queue.Queue(maxsize=32);ai._read_sse(fake,MESSAGES,96,.45,q,threading.Event());results=[]
+            q=queue.Queue(maxsize=32);ai._read_sse(fake,MESSAGES,96,.45,q,threading.Event(),json_mode);results=[]
             while not q.empty():results.append(q.get_nowait())
             return results,observed
         finally:http.shutdown();http.server_close();thread.join(1)
@@ -177,7 +177,15 @@ class SSEFixtureTests(unittest.TestCase):
         def event(delta):return b'data: '+json.dumps({'choices':[{'delta':delta}]}).encode()+b'\n\n'
         results,observed=self.fixture([event({'role':'assistant','reasoning_content':'hidden'}),event({'content':'Bonjour ','reasoning_content':'hidden'}),event({'tool_calls':[{'name':'not_executed'}]}),event({'content':'\u00e0 vous!'}),b'data: [DONE]\n\n'])
         self.assertEqual(results, [('content','Bonjour '),('content','\u00e0 vous!'),('done',None)])
-        path,key,body=observed[0];self.assertEqual(path,'/v1/chat/completions');self.assertEqual(key,'Bearer test-secret');self.assertFalse(body['cache_prompt']);self.assertFalse(body['chat_template_kwargs']['enable_thinking']);self.assertNotIn('tools',body)
+        path,key,body=observed[0];self.assertEqual(path,'/v1/chat/completions');self.assertEqual(key,'Bearer test-secret');self.assertFalse(body['cache_prompt']);self.assertFalse(body['chat_template_kwargs']['enable_thinking']);self.assertNotIn('tools',body);self.assertNotIn('response_format',body)
+
+    def test_json_mode_uses_fixed_object_constraint_only(self):
+        event=b'data: '+json.dumps({'choices':[{'delta':{'content':'{\"ok\":true}'}}]}).encode()+b'\n\n'
+        _,observed=self.fixture([event,b'data: [DONE]\n\n'],json_mode=True)
+        self.assertEqual(observed[0][2]['response_format'],{'type':'json_object'})
+        self.assertNotIn('tools',observed[0][2])
+        for value in (1,0,'true',None,{'type':'json_object'}):
+            with self.assertRaises(ValueError):list(ai.stream_chat(MESSAGES,json_mode=value))
 
     def test_malformed_and_oversize_stream_fails(self):
         for payload in ([b'data: invalid-json\n\n'],[b'data: '+b'x'*(ai.MAX_SSE_LINE+1)+b'\n'],[b'event: ping\n\n']):

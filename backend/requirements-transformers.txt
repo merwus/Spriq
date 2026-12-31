@@ -1,0 +1,7 @@
+# Optional legacy local-only Russian toxicity classifier, NOT required for
+# local llama.cpp, Vosk/Piper, exam grading or document study.
+# Install explicitly, provision a trusted local model.safetensors directory,
+# then set SPRIQ_ENABLE_LOCAL_TOXICITY=true / SPRIQ_LOCAL_TOXICITY_DIR.
+transformers>=4.46.0,<5
+torch>=2.4.0
+safetensors>=0.4.5

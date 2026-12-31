@@ -144,7 +144,7 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
           <span className="tools-eyebrow">Личная библиотека</span>
           <h1 className="page-title">Конспекты</h1>
           <p className="page-subtitle">
-            Структурируйте лекции и документы, создавайте карточки повторения и шпаргалки. Для аудио и видео добавьте расшифровку; для фото доступность OCR зависит от сервера.
+            Структурируйте лекции и документы, создавайте карточки повторения и шпаргалки. Локальные модели могут расшифровать аудио и видео и распознать текст с фото. Если модель недоступна, добавьте текст вручную.
           </p>
         </div>
         <div className="tools-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

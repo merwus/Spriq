@@ -34,6 +34,7 @@ import { CodeDiagnosticModal } from '../components/code/CodeDiagnosticModal';
 import { CodeHubMenu } from '../components/code/CodeHubMenu';
 import { CodePracticeModeBar } from '../components/code/CodePracticeModeBar';
 import { ProjectRoutePractice } from '../components/code/ProjectRoutePractice';
+import { CodeMentorPanel } from '../components/code/StudyCoachPanel';
 import { getProjectRoute, getCustomProjectRoute, getProjectRouteMilestoneForTopic } from '../data/projectRoutes';
 import { getRouteState, PROJECT_ROUTE_CHANGED_EVENT } from '../services/projectRouteStore';
 import { ApplicationCasePanel, ExternalReviewPanel, LessonWorkshopPanel } from '../components/code/LessonWorkshopPanel';
@@ -2891,6 +2892,10 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                 {running&&<button type="button" className="btn btn-ghost" onClick={()=>{cancelCheck();setStatus('idle');setFeedback('');}}>Отменить проверку</button>}
                 {status==='review'&&<button type="button" className="btn btn-secondary" data-testid="code-manual-review" disabled={!code.trim()||running} onClick={handleManualReview}>Я проверил локально</button>}
               </div>
+
+              <CodeMentorPanel key={editorKey+':'+practiceMode} identity={editorKey+':'+practiceMode}
+                lang={language.id} topicTitle={topic.title}
+                taskPrompt={practiceVariant?.prompt??topic.taskPrompt} userCode={code} disabled={running}/>
 
               {hintNote && (
                 <div

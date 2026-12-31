@@ -4,13 +4,20 @@ import {
   type InterviewQuestion,
   type InterviewTrack,
 } from '../data/interviewCatalog';
+import { asRecord, studyText, verifiedStudyEvidence, type StudyEvidence } from './studyEvidence';
 
 export interface AnalyzedVacancy {
   title: string;
   seniority: string;
   skills: string[];
   checklist: string[];
-  engine: string;
+  engine: 'local-rules';
+  aiEngine?: 'local-ai';
+  aiModel?: string;
+  aiRecommendations?: string[];
+  aiQuestions?: Array<StudyEvidence & { question: string }>;
+  aiSkills?: Array<StudyEvidence & { skill: string }>;
+  aiReason?: string;
   assembledTrack: InterviewTrack;
 }
 
@@ -66,40 +73,56 @@ function hasKeyword(text: string, needle: string): boolean {
 export async function analyzeCustomVacancy(
   title: string,
   description: string,
+  signal?: AbortSignal,
 ): Promise<AnalyzedVacancy> {
   const low = `${title} ${description}`.toLowerCase();
 
   let seniority = 'Не указан';
   let skills: string[] = [];
   let checklist: string[] = [];
-  let engine = 'local-rules';
-
-  // Пробуем серверный анализатор
+  let aiModel: string | undefined;
+  let aiReason: string | undefined;
+  let aiRecommendations: string[] = [];
+  let aiQuestions: NonNullable<AnalyzedVacancy['aiQuestions']> = [];
+  let aiSkills: NonNullable<AnalyzedVacancy['aiSkills']> = [];
+  // The graded track remains a deterministic catalog selection. The local model may add
+  // separately labelled, evidence-linked preparation suggestions, never a candidate's history.
   try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 3000);
-    const res = await fetch('/api/interview/analyze', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, description }),
-      signal: ctrl.signal,
+    const timeout=AbortSignal.timeout(120000);
+    const res=await fetch('/api/interview/analyze',{
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({title,description}),signal:signal?AbortSignal.any([signal,timeout]):timeout,
     });
-    window.clearTimeout(timer);
-    if (res.ok) {
-      const data = (await res.json()) as {
-        seniority: string;
-        skills: string[];
-        checklist: string[];
-        engine: string;
-      };
-      seniority = typeof data.seniority === 'string' ? data.seniority : seniority;
-      skills = Array.isArray(data.skills) ? data.skills.filter((s): s is string => typeof s === 'string') : [];
-      checklist = Array.isArray(data.checklist) ? data.checklist.filter((s): s is string => typeof s === 'string') : [];
-      engine = typeof data.engine === 'string' ? data.engine : engine;
+    if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
+    if(res.ok){
+      const data=asRecord(await res.json());
+      if(data?.engine==='local-rules'){
+        skills=Array.isArray(data.skills)?data.skills.filter((s):s is string=>typeof s==='string'&&Boolean(s.trim())).slice(0,40):[];
+        checklist=Array.isArray(data.checklist)?data.checklist.filter((s):s is string=>typeof s==='string'&&Boolean(s.trim())).slice(0,20):[];
+        aiReason=studyText(data.aiReason,350)||undefined;
+        if(data.aiEngine==='local-ai'||data.aiEngine==='llama.cpp'){
+          aiQuestions=(Array.isArray(data.aiQuestions)?data.aiQuestions:[]).slice(0,6).flatMap(raw=>{
+            const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,description),question=studyText(item?.question,400);
+            return evidence&&question&&question.endsWith('?')?[{...evidence,question}]:[];
+          });
+          aiSkills=(Array.isArray(data.aiSkillEvidence)?data.aiSkillEvidence:[]).slice(0,6).flatMap(raw=>{
+            const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,description),skill=studyText(item?.skill,70);
+            return evidence&&skill&&evidence.excerpt.toLowerCase().includes(skill.toLowerCase())?[{...evidence,skill}]:[];
+          });
+          if(aiQuestions.length||aiSkills.length){
+            aiModel=studyText(data.aiModel,150)||undefined;
+            aiRecommendations=(Array.isArray(data.aiRecommendations)?data.aiRecommendations:[]).map(s=>studyText(s,500)).filter(Boolean).slice(0,6);
+          }else{
+            aiReason='Дополнительные вопросы модели не подтверждены фрагментами описания.';
+          }
+        }
+      }
+    }else{
+      aiReason='Сервер разбора вакансии недоступен. Используются правила.';
     }
-  } catch {
-    // Fallback below
+  }catch(error){
+    if(signal?.aborted)throw signal.reason??error;
+    aiReason='Локальная ИИ-модель не ответила; подбор выполнен по правилам.';
   }
 
   // Локальное извлечение навыков и подбор релевантных вопросов
@@ -159,7 +182,7 @@ export async function analyzeCustomVacancy(
       'Есть измеримый результат из прошлого опыта',
       'Назван понятный план первых 30 дней',
     ],
-    modelAnswer: `В прошлых проектах я уже применял ${skills.slice(0, 3).join(', ') || 'профильные инструменты роли'}, что позволило ускорить ключевой процесс. За первые 30 дней я разберусь в текущих метриках и ограничениях, закрою одну небольшую приоритетную задачу и предложу план системных улучшений.`,
+    modelAnswer: 'Шаблон, который нужно заполнить только своими фактами: [требование вакансии] — [реальная задача или учебный проект], [ваша роль и действие], [подтверждённый результат, если он есть]. Если с инструментом не работали, скажите об этом прямо и объясните, как будете восполнять пробел. На первые 30 дней предложите конкретный план изучения продукта, метрик и небольшого первого результата. Не придумывайте опыт или цифры.',
     explanation: 'Конкретная привязка к задачам компании отличает подготовленного кандидата.',
   });
 
@@ -168,7 +191,8 @@ export async function analyzeCustomVacancy(
     seniority,
     skills,
     checklist,
-    engine,
+    engine: 'local-rules',
+    ...((aiQuestions.length||aiSkills.length)?{aiEngine:'local-ai' as const,aiModel,aiQuestions,aiSkills,aiRecommendations}:{ aiReason }),
     assembledTrack: {
       id: `custom_${Date.now()}`,
       title: title.trim() || 'Собственная вакансия',
