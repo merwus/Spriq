@@ -2,6 +2,7 @@ import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVisibleNow } from '../components/useVisibleNow';
+import { isReducedMotion } from '../services/motionPreference';
 import {
   Camera,
   Download,
@@ -58,8 +59,8 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
   const editorRef = useRef<HTMLDivElement>(null);
 
   function revealEditorOnMobile() {
-    if (window.matchMedia('(max-width: 760px)').matches) {
-      window.requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }));
+    if (!document.hidden && window.matchMedia('(max-width: 760px)').matches) {
+      window.requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: 'start', behavior: document.hidden || isReducedMotion() ? 'instant' : 'smooth' }));
     }
   }
 

@@ -37,7 +37,7 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
    const node=doc().querySelector(selector);if(!node)throw Error('Missing motion target '+selector);
    const style=w().getComputedStyle(node),duration=durationMs(kind==='animation'?style.animationDuration:style.transitionDuration);
    if(reducedMotion)check(duration<=1||(kind==='animation'&&style.animationName==='none')||(kind==='transition'&&style.transitionProperty==='none'),label+' reduced motion (no movement)');
-   else check(duration>=110&&duration<=265&&(kind==='animation'?style.animationName!=='none':style.transitionProperty!=='none'),label+' computed '+kind+' '+Math.round(duration)+'ms');
+   else check(duration>=140&&duration<=305&&(kind==='animation'?style.animationName!=='none':style.transitionProperty!=='none'),label+' computed '+kind+' '+Math.round(duration)+'ms');
  }
  function treeAnimations(){
    return [...doc().querySelectorAll('[data-motion-row-id]')].flatMap(e=>e.getAnimations()).filter(a=>a.playState==='running'&&a.effect?.getKeyframes().some(k=>String(k.transform).includes('translate(')));

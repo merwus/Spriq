@@ -75,27 +75,83 @@
 .studio-validation-toggle{padding:10px 12px;min-height:42px}
 @media(max-width:850px){.studio-layout{grid-template-columns:minmax(0,1fr);gap:10px}.studio-outline{position:static;max-height:none;overflow:visible}}
 @media(max-width:480px){.studio-heading{padding:10px}.studio-selected-step{padding:10px;box-shadow:none}.studio-mini-actions .studio-icon{min-width:36px;min-height:36px}.studio-type{min-height:56px}}
-@media(prefers-reduced-motion: reduce){.studio-module-row,.studio-step-row,.studio-type{transition:none}}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .studio-module-row,
+  :where(html[data-motion="reduced"]) .studio-step-row,
+  :where(html[data-motion="reduced"]) .studio-type {transition:none}
+@media(prefers-reduced-motion: reduce) {
+  :where(html:not([data-motion])) .studio-module-row,
+  :where(html:not([data-motion])) .studio-step-row,
+  :where(html:not([data-motion])) .studio-type {transition:none}
+}
 /* Structural motion lives only on rows/steps that the author changes. */
-.studio-module-row,.studio-step-row{position:relative;transition:border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),opacity var(--motion-feedback,120ms) var(--motion-ease)}
+.studio-module-row,.studio-step-row{position:relative;transition:border-color var(--motion-state,240ms) var(--motion-ease),background-color var(--motion-state,240ms) var(--motion-ease),opacity var(--motion-feedback,150ms) var(--motion-ease)}
 .studio-module-row[data-dragging=true],.studio-step-row[data-dragging=true]{opacity:.55}
 .studio-module-row[data-drop-target=true],.studio-step-row[data-drop-target=true]{border-color:var(--accent);background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
-.studio-module-row[data-drop-target=true]::before,.studio-step-row[data-drop-target=true]::before{content:'';position:absolute;inset:7px auto 7px 2px;width:3px;border-radius:4px;background:var(--accent);animation:spriqReveal var(--motion-feedback,120ms) var(--motion-ease);pointer-events:none}
-.studio-outline-select,.studio-handle,.studio-mini-actions .studio-icon,.studio-type,.studio-issue,.studio-swatches button{transition:background-color var(--motion-feedback,120ms) var(--motion-ease),border-color var(--motion-state,200ms) var(--motion-ease),color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.studio-module-row[data-drop-target=true]::before,.studio-step-row[data-drop-target=true]::before{content:'';position:absolute;inset:7px auto 7px 2px;width:3px;border-radius:4px;background:var(--accent);animation:spriqReveal var(--motion-feedback,150ms) var(--motion-ease);pointer-events:none}
+.studio-outline-select,.studio-handle,.studio-mini-actions .studio-icon,.studio-type,.studio-issue,.studio-swatches button{transition:background-color var(--motion-feedback,150ms) var(--motion-ease),border-color var(--motion-state,240ms) var(--motion-ease),color var(--motion-state,240ms) var(--motion-ease),transform var(--motion-feedback,150ms) var(--motion-ease)}
 .studio-handle:active,.studio-mini-actions .studio-icon:active:not(:disabled),.studio-swatches button:active{transform:scale(.92)}
 .studio-type:active:not(:disabled){transform:scale(.99)}
-.studio-module-fields,.studio-selected-step,.studio-step-issues,.studio-notice-message,.studio-ready-state{animation:spriqEnter var(--motion-state,200ms) var(--motion-ease)}
+.studio-module-fields,.studio-selected-step,.studio-step-issues,.studio-notice-message,.studio-ready-state{animation:spriqEnter var(--motion-state,240ms) var(--motion-ease)}
 .studio-ready-state{display:inline-flex}
 .studio-notice-message{display:inline-block}
-.studio-question[open]>*:not(summary),.studio-fields[open]>*:not(summary){animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
-.studio-validation ul{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease)}
-.studio-option-row .input,.studio-field .input{transition:border-color var(--motion-feedback,120ms) var(--motion-ease),background-color var(--motion-feedback,120ms) var(--motion-ease)}
+.studio-question[open]>*:not(summary),.studio-fields[open]>*:not(summary){animation:spriqReveal var(--motion-state,240ms) var(--motion-ease)}
+.studio-validation ul{animation:spriqReveal var(--motion-state,240ms) var(--motion-ease)}
+.studio-option-row .input,.studio-field .input{transition:border-color var(--motion-feedback,150ms) var(--motion-ease),background-color var(--motion-feedback,150ms) var(--motion-ease)}
 @media(hover:hover) and (pointer:fine){
  .studio-type:hover:not(:disabled){transform:translateY(-1px)}
  .studio-type:active:not(:disabled){transform:scale(.99)}
 }
-@media(prefers-reduced-motion:reduce){
- .studio-module-row,.studio-step-row,.studio-outline-select,.studio-handle,.studio-mini-actions .studio-icon,.studio-type,.studio-issue,.studio-swatches button,.studio-option-row .input,.studio-field .input{transition:none!important}
- .studio-module-fields,.studio-selected-step,.studio-step-issues,.studio-ready-state,.studio-notice-message,.studio-question[open]>*:not(summary),.studio-fields[open]>*:not(summary),.studio-validation ul,.studio-module-row::before,.studio-step-row::before{animation:none!important}
- .studio-type:hover,.studio-type:active,.studio-handle:active,.studio-mini-actions .studio-icon:active,.studio-swatches button:active{transform:none!important}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .studio-module-row,
+  :where(html[data-motion="reduced"]) .studio-step-row,
+  :where(html[data-motion="reduced"]) .studio-outline-select,
+  :where(html[data-motion="reduced"]) .studio-handle,
+  :where(html[data-motion="reduced"]) .studio-mini-actions .studio-icon,
+  :where(html[data-motion="reduced"]) .studio-type,
+  :where(html[data-motion="reduced"]) .studio-issue,
+  :where(html[data-motion="reduced"]) .studio-swatches button,
+  :where(html[data-motion="reduced"]) .studio-option-row .input,
+  :where(html[data-motion="reduced"]) .studio-field .input {transition:none!important}
+:where(html[data-motion="reduced"]) .studio-module-fields,
+  :where(html[data-motion="reduced"]) .studio-selected-step,
+  :where(html[data-motion="reduced"]) .studio-step-issues,
+  :where(html[data-motion="reduced"]) .studio-ready-state,
+  :where(html[data-motion="reduced"]) .studio-notice-message,
+  :where(html[data-motion="reduced"]) .studio-question[open]>*:not(summary),
+  :where(html[data-motion="reduced"]) .studio-fields[open]>*:not(summary),
+  :where(html[data-motion="reduced"]) .studio-validation ul,
+  :where(html[data-motion="reduced"]) .studio-module-row::before,
+  :where(html[data-motion="reduced"]) .studio-step-row::before {animation:none!important}
+:where(html[data-motion="reduced"]) .studio-type:hover,
+  :where(html[data-motion="reduced"]) .studio-type:active,
+  :where(html[data-motion="reduced"]) .studio-handle:active,
+  :where(html[data-motion="reduced"]) .studio-mini-actions .studio-icon:active,
+  :where(html[data-motion="reduced"]) .studio-swatches button:active {transform:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .studio-module-row,
+  :where(html:not([data-motion])) .studio-step-row,
+  :where(html:not([data-motion])) .studio-outline-select,
+  :where(html:not([data-motion])) .studio-handle,
+  :where(html:not([data-motion])) .studio-mini-actions .studio-icon,
+  :where(html:not([data-motion])) .studio-type,
+  :where(html:not([data-motion])) .studio-issue,
+  :where(html:not([data-motion])) .studio-swatches button,
+  :where(html:not([data-motion])) .studio-option-row .input,
+  :where(html:not([data-motion])) .studio-field .input {transition:none!important}
+  :where(html:not([data-motion])) .studio-module-fields,
+  :where(html:not([data-motion])) .studio-selected-step,
+  :where(html:not([data-motion])) .studio-step-issues,
+  :where(html:not([data-motion])) .studio-ready-state,
+  :where(html:not([data-motion])) .studio-notice-message,
+  :where(html:not([data-motion])) .studio-question[open]>*:not(summary),
+  :where(html:not([data-motion])) .studio-fields[open]>*:not(summary),
+  :where(html:not([data-motion])) .studio-validation ul,
+  :where(html:not([data-motion])) .studio-module-row::before,
+  :where(html:not([data-motion])) .studio-step-row::before {animation:none!important}
+  :where(html:not([data-motion])) .studio-type:hover,
+  :where(html:not([data-motion])) .studio-type:active,
+  :where(html:not([data-motion])) .studio-handle:active,
+  :where(html:not([data-motion])) .studio-mini-actions .studio-icon:active,
+  :where(html:not([data-motion])) .studio-swatches button:active {transform:none!important}
 }

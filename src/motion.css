@@ -2,25 +2,25 @@
    Properties are explicit; the only layout transitions are a user-controlled rail
    and a fill clamped by its own small track. */
 @keyframes spriqEnter {
-  from { opacity:.72; translate:0 6px; }
+  from { opacity:.52; translate:0 11px; }
   to { opacity:1; translate:none; }
 }
-@keyframes spriqReveal { from { opacity:.72; } to { opacity:1; } }
-@keyframes spriqConfirm { 0%,100% { scale:1; } 48% { scale:1.035; } }
+@keyframes spriqReveal { from { opacity:.5; } to { opacity:1; } }
+@keyframes spriqConfirm { 0%,100% { scale:1; } 45% { scale:1.055; } }
 @keyframes spriqBackdropIn { from { opacity:0; } to { opacity:1; } }
 @keyframes spriqBackdropOut { from { opacity:1; } to { opacity:0; } }
 @keyframes spriqPanelIn {
-  from { opacity:.96; translate:0 -8px; scale:.985; }
+  from { opacity:.25; translate:0 -12px; scale:.975; }
   to { opacity:1; translate:none; scale:none; }
 }
 @keyframes spriqPanelOut {
   from { opacity:1; translate:none; scale:none; }
-  to { opacity:0; translate:0 6px; scale:.99; }
+  to { opacity:0; translate:0 10px; scale:.985; }
 }
 
 /* The suspense content mounts only when ready; the loader never holds up navigation.
    The route is not a permanent transform containing block for sticky/fixed children. */
-.route-scene { min-width:0; animation:spriqEnter 220ms var(--motion-ease); }
+.route-scene { min-width:0; animation:spriqEnter var(--motion-panel) var(--motion-ease); }
 .route-scene:has([role="dialog"]) { animation:none; }
 .page-loader { display:flex;align-items:center;justify-content:center;gap:10px;padding:56px 16px;color:var(--text-secondary);animation:spriqReveal var(--motion-state) var(--motion-ease); }
 .motion-enter { animation:spriqEnter var(--motion-state) var(--motion-ease); }
@@ -29,8 +29,8 @@
 
 /* Scrollable rail is independent of content until the user explicitly pins it. */
 @media (min-width:961px) {
-  .sidebar { transition:width var(--motion-panel) var(--motion-ease),padding-inline var(--motion-panel) var(--motion-ease),box-shadow var(--motion-state) var(--motion-ease); }
-  .main-area { transition:margin-left var(--motion-panel) var(--motion-ease); }
+  .sidebar { transition:width 260ms var(--motion-ease),padding-inline 260ms var(--motion-ease),box-shadow var(--motion-state) var(--motion-ease); }
+  .main-area { transition:margin-left 260ms var(--motion-ease); }
   .sidebar .sidebar-label { transition:opacity var(--motion-state) var(--motion-ease); }
 }
 .nav-item,.mobile-nav-btn {
@@ -88,9 +88,9 @@
 .auth-overlay { isolation:isolate;background:transparent;backdrop-filter:none; }
 .auth-overlay::before { content:'';position:absolute;inset:0;z-index:-1;background:rgba(13,25,22,.58);backdrop-filter:blur(3px);pointer-events:none; }
 .search-drawer,.search-drawer.sidebar-pinned,.auth-panel { animation:spriqPanelIn var(--motion-panel) var(--motion-ease); }
-.search-drawer-catcher.is-closing,.auth-overlay.is-closing::before { animation:spriqBackdropOut var(--motion-state) var(--motion-ease) forwards;pointer-events:none; }
+.search-drawer-catcher.is-closing,.auth-overlay.is-closing::before { animation:spriqBackdropOut 180ms var(--motion-ease) forwards;pointer-events:none; }
 .auth-overlay.is-closing { pointer-events:none; }
-.search-drawer.is-closing,.auth-overlay.is-closing .auth-panel { animation:spriqPanelOut var(--motion-state) var(--motion-ease) forwards;pointer-events:none; }
+.search-drawer.is-closing,.auth-overlay.is-closing .auth-panel { animation:spriqPanelOut 180ms var(--motion-ease) forwards;pointer-events:none; }
 .search-drawer { transition:none; }
 .search-drawer-bar { transition:border-color var(--motion-feedback),box-shadow var(--motion-feedback); }
 .search-drawer-item { transition:background-color var(--motion-state),border-color var(--motion-state),color var(--motion-state); }
@@ -100,7 +100,7 @@
 .auth-avatars button { transition:box-shadow var(--motion-state),scale var(--motion-feedback) var(--motion-ease); }
 .auth-avatars button[aria-pressed='true'] { animation:spriqConfirm var(--motion-state) var(--motion-ease); }
 .auth-avatars button:active:not(:disabled) { scale:.95; }
-.toast { animation:spriqEnter 220ms var(--motion-ease),spriqPanelOut 180ms var(--motion-ease) 2620ms forwards; }
+.toast { animation:spriqEnter var(--motion-state) var(--motion-ease),spriqPanelOut 180ms var(--motion-ease) 2620ms forwards; }
 
 /* These elements are pictures or persistent state indicators, not animation clocks. */
 .ambient-wave-runner,.ambient-dot-halo,.typing-cursor,.thinking-dot,.bs-board-ocean {
@@ -124,23 +124,87 @@
   animation-timing-function:var(--motion-ease);
 }
 .ambient-fade-swap { animation:motionFade var(--motion-state) var(--motion-ease); }
-@keyframes motionFade { from { opacity:.65; } to { opacity:1; } }
+@keyframes motionFade { from { opacity:.5; } to { opacity:1; } }
 
 /* Offscreen interactive demos cancel their JS timer. Hidden documents also pause
    CSS-only feedback; app networking, progress and game logic continue independently. */
-html[data-motion-hidden] *,html[data-motion-hidden] *::before,html[data-motion-hidden] *::after {
+html[data-motion-hidden] *,html[data-motion-hidden] *::before,html[data-motion-hidden] *::after,html[data-motion-hidden] *::backdrop {
   animation-play-state:paused !important;
   transition:none !important;
 }
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]),
+  :where(html[data-motion="reduced"]) *,
+  :where(html[data-motion="reduced"])::before,
+  :where(html[data-motion="reduced"]) *::before,
+  :where(html[data-motion="reduced"])::after,
+  :where(html[data-motion="reduced"]) *::after,
+  :where(html[data-motion="reduced"]) *::backdrop { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+:where(html[data-motion="reduced"]) .card-interactive:hover { transform:none !important; }
+:where(html[data-motion="reduced"]) .btn,
+  :where(html[data-motion="reduced"]) .segmented-btn,
+  :where(html[data-motion="reduced"]) .breadcrumbs button,
+  :where(html[data-motion="reduced"]) .nav-item,
+  :where(html[data-motion="reduced"]) .mobile-nav-btn,
+  :where(html[data-motion="reduced"]) .mobile-nav-icon,
+  :where(html[data-motion="reduced"]) .card-interactive,
+  :where(html[data-motion="reduced"]) .sync-chip,
+  :where(html[data-motion="reduced"]) .profile-chip,
+  :where(html[data-motion="reduced"]) .search-trigger,
+  :where(html[data-motion="reduced"]) .overview-continue > svg:last-child,
+  :where(html[data-motion="reduced"]) .overview-review-link,
+  :where(html[data-motion="reduced"]) .overview-review-link > svg:last-child,
+  :where(html[data-motion="reduced"]) .overview-link,
+  :where(html[data-motion="reduced"]) .overview-link > svg,
+  :where(html[data-motion="reduced"]) .overview-link-icon,
+  :where(html[data-motion="reduced"]) .palette-item-icon,
+  :where(html[data-motion="reduced"]) .auth-avatars button { scale:none !important;translate:none !important; }
+:where(html[data-motion="reduced"]) .nav-item::before { scale:1 1 !important; }
+:where(html[data-motion="reduced"]) .search-drawer.is-closing,
+  :where(html[data-motion="reduced"]) .search-drawer-catcher.is-closing,
+  :where(html[data-motion="reduced"]) .auth-overlay.is-closing { display:none !important; }
+:where(html[data-motion="reduced"]) .chess-capture-burst,
+  :where(html[data-motion="reduced"]) .bs-splash-ring,
+  :where(html[data-motion="reduced"]) .bs-radar-beam { display:none !important; }
+:where(html[data-motion="reduced"]) .bs-aim-cross,
+  :where(html[data-motion="reduced"]) .chess-piece-anim { opacity:1 !important; transform:none; }
 @media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
-  .card-interactive:hover { transform:none !important; }
-  .btn,.segmented-btn,.breadcrumbs button,.nav-item,.mobile-nav-btn,.mobile-nav-icon,.card-interactive,.sync-chip,.profile-chip,.search-trigger,.overview-continue > svg:last-child,.overview-review-link,.overview-review-link > svg:last-child,.overview-link,.overview-link > svg,.overview-link-icon,.palette-item-icon,.auth-avatars button { scale:none !important;translate:none !important; }
-  .nav-item::before { scale:1 1 !important; }
-  .search-drawer.is-closing,.search-drawer-catcher.is-closing,.auth-overlay.is-closing { display:none !important; }
-  .chess-capture-burst,.bs-splash-ring,.bs-radar-beam { display:none !important; }
-  .bs-aim-cross,.chess-piece-anim { opacity:1 !important; transform:none; }
+  :where(html:not([data-motion])),
+  :where(html:not([data-motion])) *,
+  :where(html:not([data-motion]))::before,
+  :where(html:not([data-motion])) *::before,
+  :where(html:not([data-motion]))::after,
+  :where(html:not([data-motion])) *::after,
+  :where(html:not([data-motion])) *::backdrop { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+  :where(html:not([data-motion])) .card-interactive:hover { transform:none !important; }
+  :where(html:not([data-motion])) .btn,
+  :where(html:not([data-motion])) .segmented-btn,
+  :where(html:not([data-motion])) .breadcrumbs button,
+  :where(html:not([data-motion])) .nav-item,
+  :where(html:not([data-motion])) .mobile-nav-btn,
+  :where(html:not([data-motion])) .mobile-nav-icon,
+  :where(html:not([data-motion])) .card-interactive,
+  :where(html:not([data-motion])) .sync-chip,
+  :where(html:not([data-motion])) .profile-chip,
+  :where(html:not([data-motion])) .search-trigger,
+  :where(html:not([data-motion])) .overview-continue > svg:last-child,
+  :where(html:not([data-motion])) .overview-review-link,
+  :where(html:not([data-motion])) .overview-review-link > svg:last-child,
+  :where(html:not([data-motion])) .overview-link,
+  :where(html:not([data-motion])) .overview-link > svg,
+  :where(html:not([data-motion])) .overview-link-icon,
+  :where(html:not([data-motion])) .palette-item-icon,
+  :where(html:not([data-motion])) .auth-avatars button { scale:none !important;translate:none !important; }
+  :where(html:not([data-motion])) .nav-item::before { scale:1 1 !important; }
+  :where(html:not([data-motion])) .search-drawer.is-closing,
+  :where(html:not([data-motion])) .search-drawer-catcher.is-closing,
+  :where(html:not([data-motion])) .auth-overlay.is-closing { display:none !important; }
+  :where(html:not([data-motion])) .chess-capture-burst,
+  :where(html:not([data-motion])) .bs-splash-ring,
+  :where(html:not([data-motion])) .bs-radar-beam { display:none !important; }
+  :where(html:not([data-motion])) .bs-aim-cross,
+  :where(html:not([data-motion])) .chess-piece-anim { opacity:1 !important; transform:none; }
 }
 @media print {
-  *,*::before,*::after { animation:none !important;transition:none !important; }
+  *,*::before,*::after,*::backdrop { animation:none !important;transition:none !important; }
 }

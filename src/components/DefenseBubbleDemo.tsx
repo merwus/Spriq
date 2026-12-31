@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMotionEnvironment } from './useMotionEnvironment';
+import { isReducedMotion, subscribeMotionPreference } from '../services/motionPreference';
 import {
   CheckCircle2,
   Terminal,
@@ -196,12 +197,7 @@ export function DefenseBubbleDemo({
   const {visible,reduced}=useMotionEnvironment(previewRef);
   const [playing,setPlaying]=useState(false);
   const running=playing&&visible&&!reduced;
-  useEffect(()=>{
-    const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const stop=(event:MediaQueryListEvent)=>{if(event.matches)setPlaying(false);};
-    mq.addEventListener('change',stop);
-    return ()=>mq.removeEventListener('change',stop);
-  },[]);
+  useEffect(()=>subscribeMotionPreference(()=>{if(isReducedMotion())setPlaying(false);}),[]);
   useEffect(()=>{
     if(!running||stepIdx>=steps.length-1)return;
     const timer=window.setTimeout(()=>{

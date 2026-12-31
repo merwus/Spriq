@@ -66,3 +66,25 @@
 .route-summary-card p{margin:3px 0;color:var(--text-secondary);font-size:12.5px;line-height:1.5}
 @media(max-width:850px){.route-practice-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.route-practice{padding:13px}.route-progress{grid-template-columns:minmax(0,1fr)}.route-practice-stage-list{grid-template-columns:repeat(2,minmax(0,1fr))}.route-practice-stage{padding:6px;gap:2px 6px;grid-template-columns:23px minmax(0,1fr)}.route-practice-stage-number{width:23px;height:23px}}
+
+/* A new checkpoint is keyed by its actual milestone id. Selection changes
+   the stage immediately; never animate every keystroke or an editor save. */
+.route-practice-grid{animation:spriqReveal var(--motion-state) var(--motion-ease)}
+.route-reference,.route-notice,.route-terminal,.route-table-scroll{animation:spriqEnter var(--motion-state) var(--motion-ease)}
+.route-practice-stage-number,.route-practice-stage.selected{transition:background-color var(--motion-state),color var(--motion-state),border-color var(--motion-state),box-shadow var(--motion-state)}
+.route-practice-stage:active:not(:disabled){scale:.975}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .route-practice-stage:active {scale:none!important}
+:where(html[data-motion="reduced"]) .route-practice-grid,
+  :where(html[data-motion="reduced"]) .route-reference,
+  :where(html[data-motion="reduced"]) .route-notice,
+  :where(html[data-motion="reduced"]) .route-terminal,
+  :where(html[data-motion="reduced"]) .route-table-scroll {animation:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .route-practice-stage:active {scale:none!important}
+  :where(html:not([data-motion])) .route-practice-grid,
+  :where(html:not([data-motion])) .route-reference,
+  :where(html:not([data-motion])) .route-notice,
+  :where(html:not([data-motion])) .route-terminal,
+  :where(html:not([data-motion])) .route-table-scroll {animation:none!important}
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMotionEnvironment } from './useMotionEnvironment';
+import { isReducedMotion, subscribeMotionPreference } from '../services/motionPreference';
 
 /**
  * Серия из 4 минималистичных 5-секундных сцен с людьми в анфас для вкладки «Обучение»:
@@ -494,12 +495,7 @@ export function LearningPeopleShowcase() {
   const [playing,setPlaying]=useState(false);
   const current=SCENES[sceneIdx];
   const running=playing&&visible&&!reduced;
-  useEffect(()=>{
-    const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const stop=(event:MediaQueryListEvent)=>{if(event.matches)setPlaying(false);};
-    mq.addEventListener('change',stop);
-    return ()=>mq.removeEventListener('change',stop);
-  },[]);
+  useEffect(()=>subscribeMotionPreference(()=>{if(isReducedMotion())setPlaying(false);}),[]);
 
   // Only an explicit play action enables a single walkthrough. No per-frame
   // React updates, no hidden scene trees, and no repeating timer at the end.

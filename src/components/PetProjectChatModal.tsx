@@ -1,6 +1,7 @@
 import '../learningTools.css';
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from './useDialogFocus';
+import { isReducedMotion } from '../services/motionPreference';
 import {
   Bot,
   CheckCircle2,
@@ -84,7 +85,7 @@ export function PetProjectChatModal({
   }, [initialPreset, open]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
+    chatEndRef.current?.scrollIntoView({ behavior: document.hidden || isReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
   }, [draft.messages.length, sending]);
 
   if (!open) return null;

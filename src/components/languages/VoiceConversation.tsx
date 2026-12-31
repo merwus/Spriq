@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDown, AudioLines, CheckCircle2, CircleHelp, Languages, Loader2, MessageCircle, Mic, MicOff, RotateCcw, Send, Settings2, Square, ShieldCheck, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { normalizeSpeechLocale, speechLanguage } from '../../services/speechApi';
 import { resolveConversationLocale } from '../../services/conversationApi';
@@ -67,6 +67,15 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
   const clearRef=useRef<HTMLButtonElement>(null);
   const cancelClearRef=useRef<HTMLButtonElement>(null);
   const inputRef=useRef<HTMLTextAreaElement>(null);
+  const panelRef=useRef<HTMLElement>(null);
+  const recordRef=useRef<HTMLButtonElement>(null);
+  const stopRef=useRef<HTMLButtonElement>(null);
+  const cancelMicRef=useRef<HTMLButtonElement>(null);
+  const interruptRef=useRef<HTMLButtonElement>(null);
+  const closeButtonRef=useRef<HTMLButtonElement>(null);
+  // The keyboard owner follows the mic control across permission, recording,
+  // transcription and review. A user who moves focus elsewhere keeps it.
+  const micFocusOwner=useRef(false);
   const base=speechLanguage(locale);
   const canonical=normalizeSpeechLocale(locale)??locale;
   const languageLabel=base?LANGUAGE_LABELS[base]:locale;
@@ -128,7 +137,50 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
     else if(messages.length>0||partial)setHasNew(true);
   },[messages.length,partial]);
   useEffect(()=>{if(confirmClear)cancelClearRef.current?.focus();},[confirmClear]);
-  useEffect(()=>{if(phase==='review')inputRef.current?.focus({preventScroll:true});},[phase]);
+  useEffect(()=>{
+    const onFocus=(event:FocusEvent)=>{
+      if(!micFocusOwner.current)return;
+      const target=event.target;
+      if(target!==document.body&&target!==document.documentElement&&target!==recordRef.current&&target!==stopRef.current&&target!==cancelMicRef.current){
+        micFocusOwner.current=false;
+      }
+    };
+    document.addEventListener('focusin',onFocus);
+    return()=>document.removeEventListener('focusin',onFocus);
+  },[]);
+  useLayoutEffect(()=>{
+    const focused=document.activeElement;
+    const noFocus=focused===null||focused===document.body||focused===document.documentElement;
+    if(!micFocusOwner.current){
+      // A completed manual transcription with no deliberate focus target may
+      // still offer the editable text immediately.
+      if(phase==='review'&&noFocus)inputRef.current?.focus({preventScroll:true});
+      return;
+    }
+    if(!noFocus&&focused!==recordRef.current&&focused!==stopRef.current&&focused!==cancelMicRef.current){
+      micFocusOwner.current=false;return;
+    }
+    if(isRecording){stopRef.current?.focus({preventScroll:true});return;}
+    if(isPermission||isTranscribing){cancelMicRef.current?.focus({preventScroll:true});return;}
+    const next=phase==='review'?inputRef.current:canRecord?recordRef.current:
+      !busy?inputRef.current:interruptRef.current??closeButtonRef.current;
+    micFocusOwner.current=false;
+    if(next&&!next.disabled)next.focus({preventScroll:true});
+  },[phase,isPermission,isRecording,isTranscribing,canRecord,busy]);
+  useEffect(()=>{
+    // React's wrapper handles Escape while focus is inside the panel. This
+    // fallback is only for a removed mic control that temporarily left focus
+    // on the document itself; it must never capture unrelated page shortcuts.
+    if(!onClose)return;
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape'||event.defaultPrevented||!micFocusOwner.current)return;
+      const focused=document.activeElement;
+      if(focused&&focused!==document.body&&focused!==document.documentElement)return;
+      event.preventDefault();micFocusOwner.current=false;dispose();onClose();
+    };
+    document.addEventListener('keydown',onKey);
+    return()=>document.removeEventListener('keydown',onKey);
+  },[dispose,onClose]);
 
   function scrollLatest(){
     const node=transcriptRef.current;
@@ -160,11 +212,16 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
   }
   function record(){
     if(!canRecord)return;
+    micFocusOwner.current=document.activeElement===recordRef.current||document.activeElement===document.body||document.activeElement===document.documentElement;
     followNext();
     void startRecording();
   }
   const actionDisabled=busy||confirmClear;
-  return <section className="voice-conversation" data-testid="voice-conversation" data-voice-phase={phase} aria-label="Разговор с ИИ">
+  return <section ref={panelRef} className="voice-conversation" data-testid="voice-conversation" data-voice-phase={phase} aria-label="Разговор с ИИ"
+    onKeyDown={event=>{if(event.key!=='Escape'||event.defaultPrevented)return;
+      if(confirmClear){event.preventDefault();event.stopPropagation();cancelReset();}
+      else if(onClose){event.preventDefault();event.stopPropagation();close();}
+    }}>
     <header className="voice-conversation-head">
       <div className="voice-conversation-title">
         <span className="voice-conversation-icon"><MessageCircle size={23}/></span>
@@ -177,7 +234,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
         <span className={'voice-engine-badge'+(backendReady?' voice-engine-ready':'')}>
           <span aria-hidden="true" className="voice-state-dot"/>{checkingStatus?'Проверка моделей':backendReady?'Локальная модель доступна':'Модель недоступна'}
         </span>
-        {onClose&&<button type="button" className="btn btn-ghost voice-icon-btn" onClick={close} aria-label="Закрыть разговор" data-testid="voice-close"><X size={20}/></button>}
+        {onClose&&<button type="button" className="btn btn-ghost voice-icon-btn" onClick={close} aria-label="Закрыть разговор" data-testid="voice-close" ref={closeButtonRef}><X size={20}/></button>}
       </div>
     </header>
 
@@ -315,11 +372,11 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
 
     <div className="voice-composer">
       <div className="voice-mic-controls">
-        {isRecording?<><button type="button" className="btn btn-primary voice-record-stop" data-testid="voice-stop-recording" onClick={()=>void stopRecording()}><Square size={17}/> Завершить запись</button>
-          <button type="button" className="btn btn-ghost" data-testid="voice-cancel-recording" onClick={()=>void cancelRecording()}>Отменить запись</button></>:
-          isPermission||isTranscribing?<button type="button" className="btn btn-secondary" data-testid="voice-cancel-recording" onClick={()=>void cancelRecording()}><X size={16}/> Отменить запись</button>:
-          <button type="button" className="btn btn-primary" data-testid="voice-record" disabled={!canRecord} onClick={record}><Mic size={18}/>{isSpeaking||isThinking||isConnecting?'Прервать и говорить':'Начать запись'}</button>}
-        {(isThinking||isSpeaking||isWarmup||isConnecting)&&<button type="button" className="btn btn-secondary" data-testid="voice-interrupt" onClick={()=>void interrupt()}><Square size={16}/> Прервать ответ</button>}
+        {isRecording?<><button type="button" className="btn btn-primary voice-record-stop" data-testid="voice-stop-recording" ref={stopRef} onClick={()=>void stopRecording()}><Square size={17}/> Завершить запись</button>
+          <button type="button" className="btn btn-ghost" data-testid="voice-cancel-recording" ref={cancelMicRef} onClick={()=>void cancelRecording()}>Отменить запись</button></>:
+          isPermission||isTranscribing?<button type="button" className="btn btn-secondary" data-testid="voice-cancel-recording" ref={cancelMicRef} onClick={()=>void cancelRecording()}><X size={16}/> Отменить запись</button>:
+          <button type="button" className="btn btn-primary" data-testid="voice-record" ref={recordRef} disabled={!canRecord} onClick={record}><Mic size={18}/>{isSpeaking||isThinking||isConnecting?'Прервать и говорить':'Начать запись'}</button>}
+        {(isThinking||isSpeaking||isWarmup||isConnecting)&&<button type="button" className="btn btn-secondary" data-testid="voice-interrupt" ref={interruptRef} onClick={()=>void interrupt()}><Square size={16}/> Прервать ответ</button>}
       </div>
       {!micAvailable&&!isPermission&&!checkingStatus&&<p className="voice-small voice-mic-note"><MicOff size={15}/> Микрофон или модель распознавания недоступны. Отвечайте текстом.</p>}
       {!busy&&draft.trim()&&micAvailable&&<p className="voice-small voice-mic-note">Отправьте или очистите черновик, чтобы записать новую реплику.</p>}

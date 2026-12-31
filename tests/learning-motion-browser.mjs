@@ -42,27 +42,27 @@ try{
     const fit=async(label)=>{const result=await ev(`(()=>{const e=document.documentElement;return {scroll:e.scrollWidth,width:e.clientWidth}})()`);assert.ok(result.scroll<=result.width+1,label+' horizontal overflow');checks++;};
     const style=async(selector)=>{await exists(selector);return ev(`(()=>{const s=getComputedStyle(document.querySelector(${JSON.stringify(selector)}));return {animation:s.animationName,duration:Math.round(parseFloat(s.animationDuration)*1000),properties:s.transitionProperty,transitionDuration:s.transitionDuration}})()`);};
     const animated=async(selector,name,duration)=>{const got=await style(selector);if(reduced){assert.equal(got.animation,'none',selector+' reduced animation');}else{assert.equal(got.animation,name,selector+' animation');assert.equal(got.duration,duration,selector+' duration');await sleep(65);}checks++;};
-    await animated('.learning-hero','spriqEnter',260);await fit('hub');
+    await animated('.learning-hero','spriqEnter',300);await fit('hub');
     await click('button[data-track=ege]');await exists('.exam-subject-card');await click('.exam-subject-card','\u0420\u0443\u0441\u0441\u043a\u0438\u0439');
     await exists('.learning-course-summary');
     const progress=await ev(`(()=>{const p=document.querySelector('.learning-course-summary progress'),fill=document.querySelector('.learning-course-summary .learning-progress-fill'),s=getComputedStyle(fill);return {ratio:p.value/p.max,visible:new DOMMatrixReadOnly(s.transform).a,transition:s.transitionProperty,seconds:s.transitionDuration,accessible:!!p.getAttribute('aria-label')}})()`);
     assert.ok(progress.accessible&&Math.abs(progress.visible-progress.ratio)<.001);if(!reduced)assert.equal(progress.transition,'transform');else assert.equal(progress.seconds,'0s');checks++;
-    await click('.learning-course-summary button.btn-primary');await animated('.exam-theory','spriqEnter',260);await fit('exam lesson');
-    await click('.exam-example summary');await animated('.exam-example details[open] > p','spriqReveal',200);
-    await click('.exam-choice','\u0422\u0435\u043c\u0430');await animated('.exam-feedback.is-incorrect','spriqReveal',120);
-    await click('.exam-feedback button');await click('.exam-choice','\u0422\u0435\u0437\u0438\u0441');await animated('.exam-feedback.is-correct','spriqReveal',120);await fit('exam feedback');
-    await click('.learning-back button');await click('button[data-track=code]');await animated('.code-hub-feature','spriqEnter',260);
+    await click('.learning-course-summary button.btn-primary');await animated('.exam-theory','spriqEnter',300);await fit('exam lesson');
+    await click('.exam-example summary');await animated('.exam-example details[open] > p','spriqReveal',240);
+    await click('.exam-choice','\u0422\u0435\u043c\u0430');await animated('.exam-feedback.is-incorrect','spriqReveal',150);
+    await click('.exam-feedback button');await click('.exam-choice','\u0422\u0435\u0437\u0438\u0441');await animated('.exam-feedback.is-correct','spriqReveal',150);await fit('exam feedback');
+    await click('.learning-back button');await click('button[data-track=code]');await animated('.code-hub-feature','spriqEnter',300);
     // Real algorithm state transition with stable chart geometry.
     const algoTitle=await ev("import('/src/data/cs/csHubCatalog.ts').then(m=>m.CS_HUB_SECTIONS.find(s=>s.id==='algorithms').title)");
     await click('.code-hub-card',algoTitle);await exists('.algo-visualizer');await click('.algo-visualizer button','\u0421\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u043a\u0430');
-    await animated('.algo-visualizer .learning-state-enter','spriqReveal',200);
+    await animated('.algo-visualizer .learning-state-enter','spriqReveal',240);
     const before=await ev("[...document.querySelectorAll('.algo-sort-bar')].map(e=>({h:e.offsetHeight,scale:e.style.transform}))");
     for(let i=0;i<5;i++){await click('.algo-visualizer button','\u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u0448\u0430\u0433');await sleep(55);}
     const after=await ev("[...document.querySelectorAll('.algo-sort-bar')].map(e=>({h:e.offsetHeight,scale:e.style.transform}))");
     assert.ok(before.every((bar,i)=>bar.h===after[i].h)&&before.some((bar,i)=>bar.scale!==after[i].scale),'stable sort geometry with changing scale');
     const sortStyle=await style('.algo-sort-bar');if(!reduced){assert.ok(sortStyle.properties.includes('transform')&&!sortStyle.properties.includes('height'));}else assert.equal(sortStyle.transitionDuration,'0s');checks++;
     await click('.algo-visualizer button','BFS');await exists('.algo-graph');await fit('algorithm graph');
-    await click('.cs-lesson-row');await animated('.cs-lesson-sheet','spriqReveal',200);await click('button.cs-quiz-option');
+    await click('.cs-lesson-row');await animated('.cs-lesson-sheet','spriqReveal',240);await click('button.cs-quiz-option');
     assert.equal(await ev("document.querySelector('button.cs-quiz-option').getAttribute('aria-pressed')"),'true');checks++;
     // Existing editor must not be remounted by typing or selection feedback.
     await click('button','\u041a \u0441\u043f\u0438\u0441\u043a\u0443 (');await click('button','\u041a \u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f');
@@ -71,18 +71,18 @@ try{
     const previousLoad=await ev("document.querySelector('.load-calculator-results strong').textContent");
     await ev("(()=>{const e=document.querySelector('.load-calculator-inputs input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'6');e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
     await wait(()=>ev(`document.querySelector('.load-calculator-results strong').textContent!==${JSON.stringify(previousLoad)}`),'calculator result changed');
-    await animated('.load-calculator-results strong','spriqReveal',120);await fit('load calculator');
+    await animated('.load-calculator-results strong','spriqReveal',150);await fit('load calculator');
     await click('button','\u041a \u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f');await click('.code-hub-feature');await click('.code-language-card','TypeScript');
     await click('[data-testid="code-goal-default:typescript"]');await click('.card-interactive','\u041f\u043e\u043b\u043d\u044b\u0439 \u043a\u0443\u0440\u0441');await exists('.code-curriculum');
-    await click('button.code-topic-row:not(.code-project-row)');await animated('.code-theory-sheet','spriqReveal',200);await click('button.segmented-btn','\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430');
-    await animated('.code-practice-shell','spriqReveal',200);await exists('.cm-content');
+    await click('button.code-topic-row:not(.code-project-row)');await animated('.code-theory-sheet','spriqReveal',240);await click('button.segmented-btn','\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430');
+    await animated('.code-practice-shell','spriqReveal',240);await exists('.cm-content');
     await ev("window.originalEditor=document.querySelector('.cm-editor');document.querySelector('.cm-content').focus();true");await send('Input.insertText',{text:'// motion fixture'});await sleep(70);
     assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')&&document.querySelector('.cm-content').textContent.includes('// motion fixture')"),true);checks++;await fit('code practice');
-    await click('.code-mode-segment button:not([aria-pressed=true])');await animated('.code-practice-instructions','spriqReveal',200);assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')"),true);checks++;
-    await click('button','\u041a \u0441\u043f\u0438\u0441\u043a\u0443 \u0442\u0435\u043c');await click('button.segmented-btn','\u041f\u0440\u043e\u0433\u0440\u0435\u0441\u0441');await animated('.project-schema','spriqReveal',200);
-    await click('.project-file-row[role=button]:not([aria-current=true])');await animated('.project-file-preview','spriqReveal',200);
+    await click('.code-mode-segment button:not([aria-pressed=true])');await animated('.code-practice-instructions','spriqReveal',240);assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')"),true);checks++;
+    await click('button','\u041a \u0441\u043f\u0438\u0441\u043a\u0443 \u0442\u0435\u043c');await click('button.segmented-btn','\u041f\u0440\u043e\u0433\u0440\u0435\u0441\u0441');await animated('.project-schema','spriqReveal',240);
+    await click('.project-file-row[role=button]:not([aria-current=true])');await animated('.project-file-preview','spriqReveal',240);
     assert.ok(await ev("!!document.querySelector('.project-file-row[aria-current=true]')"));checks++;await fit('project preview');
-    await click('button.segmented-btn','\u041f\u0440\u043e\u0434\u0443\u043a\u0442');await animated('.project-product','spriqReveal',200);await fit('project product');
+    await click('button.segmented-btn','\u041f\u0440\u043e\u0434\u0443\u043a\u0442');await animated('.project-product','spriqReveal',240);await fit('project product');
 
     await sleep(350);
     const eventState=await ev(`(()=>{const root=document.querySelector('.learning-workspace');const events=window.learningMotionEvents.filter(e=>e.type==='animationstart'&&/spriq/.test(e.name));return {events:events.map(e=>({name:e.name,cls:e.cls})),persistent:root.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations===Infinity).length}})()`);

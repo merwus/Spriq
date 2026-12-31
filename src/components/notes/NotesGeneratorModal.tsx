@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Camera, FileText, Loader2, Mic, Sparkles, Square, Upload, Video, X } from 'lucide-react';
 import { addNoteProvenance, generateNoteFromMediaFile, generateNoteFromText, type GeneratedNoteResult, type NoteStyle } from '../../services/notesAiService';
 import {
@@ -102,6 +102,37 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
     onClose();
   }
   const panel=useDialogFocus(open,close);
+  // The Record/Stop controls replace each other as permission and capture
+  // change. Preserve keyboard focus on the next actionable control rather
+  // than letting it fall back to the page while the microphone is active.
+  const dictationFocus=useRef<HTMLButtonElement|null>(null);
+  function holdDictationFocus(event:MouseEvent<HTMLButtonElement>){
+    if(document.activeElement===event.currentTarget)dictationFocus.current=event.currentTarget;
+  }
+  useLayoutEffect(()=>{
+    const previous=dictationFocus.current;
+    if(!open||!previous){dictationFocus.current=null;return;}
+    const active=document.activeElement;
+    // Never pull focus back from a source field or other chosen control.
+    if(active!==previous&&active!==document.body&&active!==document.documentElement){dictationFocus.current=null;return;}
+    const nextId=dictation.phase==='recording'?'notes-dictation-stop':dictation.phase==='idle'?'notes-dictation-record':'notes-dictation-cancel';
+    const next=panel.current?.querySelector<HTMLButtonElement>(`[data-testid="${nextId}"]:not(:disabled)`);
+    if(next){next.focus({preventScroll:true});dictationFocus.current=next;}
+  },[open,dictation.phase,panel]);
+  // A browser permission prompt, removed focus target, or assistive device
+  // may leave focus outside the panel. Escape still closes this open modal
+  // immediately and cancels pending capture/recognition; no animation delay.
+  const closeRef=useRef(close);closeRef.current=close;
+  useEffect(()=>{
+    if(!open)return;
+    function escapeOutside(event:KeyboardEvent){
+      if(event.key==='Escape'&&!event.defaultPrevented&&!panel.current?.contains(document.activeElement)){
+        event.preventDefault();closeRef.current();
+      }
+    }
+    document.addEventListener('keydown',escapeOutside);
+    return()=>document.removeEventListener('keydown',escapeOutside);
+  },[open,panel]);
   useEffect(()=>{
     mounted.current=true;
     return()=>{mounted.current=false;pendingRef.current?.abort();pendingRef.current=null;};
@@ -289,11 +320,11 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
           </select></label>
           <div className="notes-local-actions">
             {dictation.phase==='recording'?
-              <button type="button" className="btn btn-primary btn-sm" data-testid="notes-dictation-stop" onClick={()=>void dictation.finish()}><Square size={14}/> Завершить запись</button>:
-              <button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-record" disabled={busy||dictation.busy||!dictation.available} onClick={()=>void dictation.start()}>
+              <button type="button" className="btn btn-primary btn-sm" data-testid="notes-dictation-stop" onClick={event=>{holdDictationFocus(event);void dictation.finish();}}><Square size={14}/> Завершить запись</button>:
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-record" disabled={busy||dictation.busy||!dictation.available} onClick={event=>{holdDictationFocus(event);void dictation.start();}}>
                 {dictation.busy?<Loader2 size={14} className="spin"/>:<Mic size={14}/>}
                 {dictation.phase==='requesting'?'Запрашиваем микрофон…':dictation.phase==='transcribing'?'Распознаём…':'Записать с диктофона'}</button>}
-            {dictation.busy&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-cancel" onClick={()=>dictation.cancel('Диктовка отменена. Текст сохранён.')}>Отменить</button>}
+            {dictation.busy&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-dictation-cancel" onClick={event=>{holdDictationFocus(event);dictation.cancel('Диктовка отменена. Текст сохранён.');}}>Отменить</button>}
             {!dictation.available&&!dictation.busy&&!dictation.statusLoading&&<button type="button" className="btn btn-ghost btn-sm" disabled={busy} data-testid="notes-dictation-retry" onClick={dictation.refreshStatus}>Проверить модель</button>}
             {dictation.phase==='recording'&&<span className="badge mono" role="status">{dictation.elapsed.toFixed(1)} / {dictation.maxSeconds} с</span>}
           </div>

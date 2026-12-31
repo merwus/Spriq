@@ -1,0 +1,421 @@
+/* Overview interaction surfaces communicate an action or reveal real data.
+   No continuous animation, pointer-position listeners, or layout interpolation. */
+.overview-workspace .overview-dashboard {
+  --overview-highlight: var(--accent-border);
+}
+.overview-workspace .overview-panel-heading > div {
+  min-width: 0;
+}
+.overview-workspace .overview-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse at 30% 70%, rgba(107, 235, 182, .16), transparent 68%);
+  opacity: 0;
+}
+.overview-workspace .overview-continue {
+  position: relative;
+  isolation: isolate;
+  min-height: 48px;
+}
+.overview-workspace .overview-continue > svg {
+  flex: none;
+}
+.overview-workspace .overview-continue:focus-visible {
+  outline: 2px solid #a6f9d2;
+  outline-offset: 3px;
+  background: #d0f8e1;
+}
+.overview-workspace .overview-quick:focus-within,
+.overview-workspace .overview-activity:focus-within,
+.overview-workspace .overview-rhythm:has(button:focus-visible) {
+  border-color: var(--overview-highlight);
+}
+
+/* Quick destinations are actual buttons; static statistics don't pretend to
+   navigate. Use an accent rail and arrow to make the action apparent. */
+.overview-workspace .overview-link {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 62px;
+  padding-inline-start: 12px;
+}
+.overview-workspace .overview-link::before,
+.overview-workspace .overview-link::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.overview-workspace .overview-link::before {
+  width: 3px;
+  inset: 10px auto 10px 0;
+  background: var(--accent);
+  border-radius: 0 4px 4px 0;
+  opacity: 0;
+}
+.overview-workspace .overview-link::after {
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 14% 50%, var(--accent-soft), transparent 78%);
+  opacity: 0;
+}
+.overview-workspace .overview-link-text strong,
+.overview-workspace .overview-link-text small {
+  overflow-wrap: anywhere;
+}
+.overview-workspace .overview-link > svg {
+  margin-inline-start: auto;
+}
+.overview-workspace .overview-link:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+.overview-workspace .overview-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.overview-workspace .overview-link:focus-visible::before {
+  opacity: 1;
+}
+.overview-workspace .overview-link:focus-visible .overview-link-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.overview-workspace .overview-review-link {
+  min-height: 44px;
+}
+.overview-workspace .overview-review-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Keep the Overview genuinely glanceable: the additional real weekly chart
+   must not push the main calendar far below the initial viewport. */
+.overview-workspace .overview-rhythm { gap: 10px; }
+.overview-workspace .overview-streak { align-items: center; }
+.overview-workspace .overview-streak strong { font-size: clamp(36px,3.5vw,46px); }
+.overview-workspace .overview-streak .overview-streak-caption {
+  flex: 1 1 96px;
+  padding-top: 0;
+  margin-inline-start: 4px;
+  max-width: 20ch;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.overview-workspace .overview-metrics > div { padding: 8px 5px; }
+@media (min-width: 641px) {
+  .overview-workspace .overview-rhythm { padding: 18px; }
+}
+
+/* Data-first seven-day activity plot. Bars use a fixed-height track with a
+   bottom-origin data transform, not animated layout or invented goals. */
+.overview-workspace .overview-weekly {
+  min-width: 0;
+  padding: 8px 10px 7px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.overview-workspace .overview-weekly-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.overview-workspace .overview-weekly-heading > strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 690;
+}
+.overview-workspace .overview-week-active {
+  font-variant-numeric: tabular-nums;
+}
+.overview-workspace .overview-weekplot {
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  gap: 3px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.overview-workspace .overview-weekbar {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  min-width: 0;
+  min-height: 61px;
+  width: 100%;
+  padding: 4px 1px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+}
+.overview-workspace .overview-weekbar[data-today="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.overview-workspace .overview-weekbar-track {
+  position: relative;
+  width: min(74%, 25px);
+  height: 34px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  display: block;
+}
+.overview-workspace .overview-weekbar-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: center bottom;
+  transform: scaleY(var(--overview-week-ratio,0));
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.overview-workspace .overview-weekbar-label {
+  display: block;
+  font-size: 10px;
+  line-height: 1;
+}
+.overview-workspace .overview-weekbar:focus-visible,
+.overview-workspace .overview-weekbar[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.overview-workspace .overview-weekbar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.overview-workspace .overview-week-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-height: 1.55rem;
+  padding: 5px 1px 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.overview-workspace .overview-week-readout > strong {
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* Hover/focus reads a date without committing selection. The preview reserves
+   its footprint; existing selection details and close/focus behavior remain. */
+.overview-workspace .overview-calendar-scroll {
+  overflow-y: hidden;
+}
+.overview-workspace .overview-day:not(:disabled):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 1px var(--accent);
+  z-index: 3;
+}
+.overview-workspace .overview-day-preview {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  margin-top: 11px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.overview-workspace .overview-day-preview[data-preview="pointer"],
+.overview-workspace .overview-day-preview[data-preview="keyboard"],
+.overview-workspace .overview-day-preview[data-preview="selected"] {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.overview-workspace .overview-preview-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.overview-workspace .overview-preview-meta > span {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+.overview-workspace .overview-preview-meta > strong {
+  color: var(--text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.overview-workspace .overview-preview-caption {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+}
+.overview-workspace .overview-preview-count {
+  min-width: 55px;
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.overview-workspace .overview-preview-count > strong {
+  font-size: 25px;
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+.overview-workspace .overview-preview-count > small {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.overview-workspace .overview-day-detail button {
+  min-height: 44px;
+}
+.overview-workspace .overview-activity-note input {
+  min-height: 40px;
+}
+
+/* Full motion is opt-in via the resolved application preference. Only
+   pointer-capable devices get hover lifts/spotlight; keyboard gets an equally
+   clear focus state, no transform or gradient needed to convey information. */
+html[data-motion="full"] .overview-workspace .overview-link,
+html[data-motion="full"] .overview-workspace .overview-review-link,
+html[data-motion="full"] .overview-workspace .overview-weekbar {
+  transition: background-color var(--motion-feedback), border-color var(--motion-feedback),
+    color var(--motion-feedback), transform var(--motion-state) var(--motion-ease);
+}
+html[data-motion="full"] .overview-workspace .overview-link::before,
+html[data-motion="full"] .overview-workspace .overview-link::after,
+html[data-motion="full"] .overview-workspace .overview-hero::after {
+  transition: opacity var(--motion-panel) var(--motion-ease);
+}
+html[data-motion="full"] .overview-workspace .overview-link-icon,
+html[data-motion="full"] .overview-workspace .overview-link > svg,
+html[data-motion="full"] .overview-workspace .overview-continue > svg:last-child,
+html[data-motion="full"] .overview-workspace .overview-review-link > svg:last-child,
+html[data-motion="full"] .overview-workspace .overview-hero-decoration,
+html[data-motion="full"] .overview-workspace .overview-weekbar-track {
+  transition: transform var(--motion-state) var(--motion-ease),
+    background-color var(--motion-feedback), color var(--motion-feedback),
+    border-color var(--motion-feedback), box-shadow var(--motion-feedback);
+}
+/* Don't animate the colors of all 140 cells during a theme change. */
+html[data-motion="full"] .overview-workspace .overview-day {
+  transition: transform var(--motion-state) var(--motion-ease), box-shadow var(--motion-feedback);
+}
+html[data-motion="full"] .overview-workspace .overview-link:active,
+html[data-motion="full"] .overview-workspace .overview-weekbar:active {
+  scale: none;
+  transform: scale(.97);
+}
+html[data-motion="full"] .overview-workspace .overview-day-preview {
+  transition: background-color var(--motion-feedback), border-color var(--motion-feedback);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .overview-workspace .overview-link:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+  .overview-workspace .overview-link:hover::before {
+    opacity: 1;
+  }
+  .overview-workspace .overview-link:hover .overview-link-icon {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .overview-workspace .overview-review-link:hover {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .overview-workspace .overview-weekbar:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  html[data-motion="full"] .overview-workspace .overview-link:hover:not(:active) {
+    transform: translateY(-2px);
+  }
+  html[data-motion="full"] .overview-workspace .overview-link:hover::after,
+  html[data-motion="full"] .overview-workspace .overview-hero:has(.overview-continue:hover)::after {
+    opacity: 1;
+  }
+  html[data-motion="full"] .overview-workspace .overview-link:hover .overview-link-icon {
+    scale: none;
+    transform: scale(1.07);
+  }
+  html[data-motion="full"] .overview-workspace .overview-link:hover > svg,
+  html[data-motion="full"] .overview-workspace .overview-continue:hover > svg:last-child,
+  html[data-motion="full"] .overview-workspace .overview-review-link:hover > svg:last-child {
+    translate: none;
+    transform: translateX(4px);
+  }
+  html[data-motion="full"] .overview-workspace .overview-hero:has(.overview-continue:hover) .overview-hero-decoration {
+    transform: translate(-7px,-5px) rotate(-23deg);
+  }
+  html[data-motion="full"] .overview-workspace .overview-weekbar:hover:not(:active) .overview-weekbar-track {
+    transform: translateY(-2px);
+  }
+  html[data-motion="full"] .overview-workspace .overview-day:hover:not(:disabled) {
+    transform: scale(1.10);
+    z-index: 1;
+  }
+}
+html[data-motion="full"] .overview-workspace .overview-link:focus-visible > svg,
+html[data-motion="full"] .overview-workspace .overview-continue:focus-visible > svg:last-child,
+html[data-motion="full"] .overview-workspace .overview-review-link:focus-visible > svg:last-child {
+  transform: translateX(4px);
+}
+
+/* A resolved reduced setting always wins, regardless of OS preference. The
+   data-bearing fill keeps its static transform; only movement is suppressed. */
+html[data-motion="reduced"] .overview-workspace .overview-link,
+html[data-motion="reduced"] .overview-workspace .overview-link-icon,
+html[data-motion="reduced"] .overview-workspace .overview-link > svg,
+html[data-motion="reduced"] .overview-workspace .overview-continue > svg:last-child,
+html[data-motion="reduced"] .overview-workspace .overview-review-link > svg:last-child,
+html[data-motion="reduced"] .overview-workspace .overview-weekbar,
+html[data-motion="reduced"] .overview-workspace .overview-weekbar-track,
+html[data-motion="reduced"] .overview-workspace .overview-day {
+  transform: none !important;
+  scale: none !important;
+  translate: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+html[data-motion="reduced"] .overview-workspace .overview-link::after,
+html[data-motion="reduced"] .overview-workspace .overview-hero::after {
+  opacity: 0 !important;
+}
+@media (max-width: 390px) {
+  .overview-workspace .overview-weekly { padding-inline: 8px; }
+  .overview-workspace .overview-weekplot { gap: 2px; }
+  .overview-workspace .overview-weekbar { min-height: 61px; padding-inline: 0; }
+  .overview-workspace .overview-day-preview { padding-inline: 9px; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .overview-workspace .overview-day:hover:not(:disabled):not(:focus-visible) { box-shadow: none; }
+  .overview-workspace .overview-continue:hover:not(:focus-visible) { background: #e9fff0; }
+}

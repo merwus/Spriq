@@ -19,7 +19,9 @@ const PROGRAMMING_MAP_PREFIXES = [
 ];
 const PROGRAMMING_DRAFT_PREFIXES = ['spriq_code_draft_v2:', 'spriq_code_mode_v2:'];
 const PROJECT_BUILD_PREFIX = 'spriq_last_compile_v3:';
-const isDerivedBuild = (key: string) => key === 'spriq_last_compile_v2' || key.startsWith(PROJECT_BUILD_PREFIX);
+const ROUTE_BUILD_PREFIX = 'spriq_route_product_build_v1:';
+const DEVICE_MOTION_KEY = 'spriq_motion_preference_v1';
+const isDerivedBuild = (key: string) => key === 'spriq_last_compile_v2' || key.startsWith(PROJECT_BUILD_PREFIX) || key.startsWith(ROUTE_BUILD_PREFIX);
 function programmingScope(key: string, id?: number): boolean | null {
   const scope = id === undefined ? 'guest' : 'account:' + id;
   const encoded = encodeURIComponent(scope);
@@ -31,16 +33,18 @@ function programmingScope(key: string, id?: number): boolean | null {
     const expected = draftPrefix + encoded + ':';
     return key.startsWith(expected) && key.length > expected.length && key.length <= 640;
   }
-  if (key.startsWith(PROJECT_BUILD_PREFIX)) {
+  const buildPrefix = [PROJECT_BUILD_PREFIX, ROUTE_BUILD_PREFIX].find(prefix => key.startsWith(prefix));
+  if (buildPrefix) {
     try {
-      const parts: unknown = JSON.parse(key.slice(PROJECT_BUILD_PREFIX.length));
+      const parts: unknown = JSON.parse(key.slice(buildPrefix.length));
       return Array.isArray(parts) && parts.length === 3 && parts.every(p => typeof p === 'string') && parts[0] === scope;
     } catch { return false; }
   }
   return null;
 }
 function inScope(key: string, id?: number) {
-  if (!key.startsWith(PREFIX)) return false;
+  // Accessibility choice belongs to the device, not a restored learner account.
+  if (!key.startsWith(PREFIX) || key === DEVICE_MOTION_KEY) return false;
   const codeScope = programmingScope(key, id); if (codeScope !== null) return codeScope;
   if (key.startsWith(ACCOUNT_CACHE_PREFIX)) return id !== undefined && key === accountCacheKey(id);
   if (key.startsWith(COURSE_DRAFT_PREFIX)) return key.startsWith(`${COURSE_DRAFT_PREFIX}${id === undefined ? 'guest' : id}_`);

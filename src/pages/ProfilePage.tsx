@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ALL_CS_LESSONS } from '../data/cs/csHubCatalog';
 import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
+import { setMotionPreference, useMotionPreference, type MotionPreference } from '../services/motionPreference';
 import type { SyncStatus } from '../services/progressSync';
 import type { AuthUser } from '../services/authApi';
 import { clearAllSpriqStorage, downloadFullBackup, restoreFullBackup } from '../services/backup';
@@ -62,6 +63,7 @@ export function ProfilePage({
   onResetProgress,
   onToast,
 }: ProfilePageProps) {
+  const motion = useMotionPreference();
   const backupRef = useRef<HTMLInputElement | null>(null);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const initials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
@@ -371,6 +373,28 @@ export function ProfilePage({
               {data.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
               {data.theme === 'dark' ? 'Светлая' : 'Тёмная'}
             </button>
+          </div>
+          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Анимации</div>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 9px' }}>
+              Настройте плавность переходов и реакций на наведение только в SPRIQ. Настройки Windows или браузера не изменятся.
+            </p>
+            <div className="segmented" role="group" aria-label="Режим анимаций" style={{ width: '100%' }}>
+              {([['system','Автоматически'],['full','Плавные'],['reduced','Минимум']] as [MotionPreference,string][]).map(([key,label]) => (
+                <button key={key} type="button" data-testid={`motion-preference-${key}`} aria-pressed={motion.preference === key}
+                  className={`segmented-btn${motion.preference === key ? ' active' : ''}`} style={{ flex: '1 1 92px', minHeight: 42, padding: '7px 8px' }}
+                  onClick={() => setMotionPreference(key)}>{label}</button>
+              ))}
+            </div>
+            <div data-testid="motion-preference-status" aria-live="polite" style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55, marginTop: 9 }}>
+              {motion.preference === 'full'
+                ? 'Плавные переходы, живые карточки и водная карта включены.'
+                : motion.preference === 'reduced'
+                  ? 'Движение сведено к минимуму; подсветка, фокус и результаты действий остаются видимыми.'
+                  : motion.systemReduced
+                    ? 'Система сейчас просит уменьшить движение. Выберите «Плавные», чтобы включить анимации только на этом сайте.'
+                    : 'SPRIQ использует системную настройку: плавные анимации включены.'}
+            </div>
           </div>
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14, marginBottom: 4 }}>

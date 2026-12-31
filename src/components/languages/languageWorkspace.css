@@ -153,7 +153,11 @@
 @media(min-width:1000px){.language-workspace .lang-hub-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.language-workspace .lang-index{grid-template-columns:repeat(3,minmax(0,1fr))}.language-workspace .lang-unit-lessons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.language-workspace .lang-today .lang-today-main{grid-template-columns:minmax(0,1fr)}.language-workspace .lang-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.language-workspace .lang-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.language-workspace .lang-hub-grid,.language-workspace .lang-unit-lessons,.language-workspace .lang-vocab-grid{grid-template-columns:minmax(0,1fr)!important}.language-workspace .lang-review-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.language-workspace .lang-index{grid-template-columns:minmax(0,1fr);max-height:205px}.language-workspace .lang-filterbar{align-items:stretch}.language-workspace .lang-filterbar label{width:100%}.language-workspace .lang-filterbar input,.language-workspace .lang-filterbar select{width:100%!important}.language-workspace .lang-feedback>.btn{width:100%}.language-workspace .lang-course-header{align-items:flex-start}.language-workspace .lang-course-intro{flex:1 1 100%}}
 @media(max-width:390px){.language-workspace .lang-lesson-card{gap:8px!important;padding:11px!important;min-height:94px}.language-workspace .lang-lesson-card .lang-lesson-icon{width:35px!important;height:35px!important}.language-workspace .lang-lesson-card .badge{font-size:10px!important;max-width:54px}.language-workspace .lang-dialogue-turn{padding:11px!important}.language-workspace .lang-session-toolbar .btn{min-width:40px}.language-workspace .lang-modal-panel{max-height:83dvh!important}.language-workspace .lang-glossary .badge{width:100%}.language-workspace .lang-control-row>.btn{max-width:100%}.language-workspace .lang-course-header .lang-course-meta{font-size:12px}}
-@media(prefers-reduced-motion:reduce){.language-workspace *{scroll-behavior:auto!important;transition:none!important;animation-duration:0s!important}}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .language-workspace * {scroll-behavior:auto!important;transition:none!important;animation-duration:0s!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .language-workspace * {scroll-behavior:auto!important;transition:none!important;animation-duration:0s!important}
+}
 
 .language-workspace .lang-control-row>*,.language-workspace .lang-content-card header>*{min-width:0;max-width:100%}
 .language-workspace .lang-dialogue-turn>div:first-child{min-width:0}
@@ -177,91 +181,116 @@
 /* Pedagogical motion: entry reveals the next study task; confirmation belongs to
    the answer that changed. No delayed interaction, timers, 3D flips or looping
    ornaments. Shared motion tokens are maintained in index.css. */
-@keyframes spriqLangCardFront{from{opacity:.72;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
-@keyframes spriqLangCardBack{from{opacity:.68;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@keyframes spriqLangVoiceSignal{from{opacity:.65;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@keyframes spriqLangCardFront{from{opacity:.52;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spriqLangCardBack{from{opacity:.52;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spriqLangVoiceSignal{from{opacity:.48;transform:scale(.90)}to{opacity:1;transform:scale(1)}}
 @keyframes spriqLangWrong{from{box-shadow:inset 0 0 0 2px var(--danger-border)}to{box-shadow:inset 0 0 0 0 transparent}}
 @keyframes spriqLangRight{from{box-shadow:inset 0 0 0 2px var(--success-border)}to{box-shadow:inset 0 0 0 0 transparent}}
 .language-workspace .lang-hub-hero,.language-workspace .lang-today,.language-workspace .lang-result>.card{
-  animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards
+  animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards
 }
 .language-workspace .lang-course-header,.language-workspace .lang-tabs,.language-workspace .lang-path,.language-workspace .lang-vocab,.language-workspace .lang-practice,.language-workspace .lang-grammar{
-  animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards
+  animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards
 }
 .language-workspace .lang-hub-grid .lang-catalog-card{
-  animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards;
-  transition:transform var(--motion-feedback,120ms) var(--motion-ease),border-color var(--motion-feedback,120ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),box-shadow var(--motion-state,200ms) var(--motion-ease)
+  animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards;
+  transition:transform var(--motion-feedback,150ms) var(--motion-ease),border-color var(--motion-feedback,150ms) var(--motion-ease),background-color var(--motion-state,240ms) var(--motion-ease),box-shadow var(--motion-state,240ms) var(--motion-ease)
 }
 .language-workspace .lang-catalog-card:nth-child(2){animation-delay:18ms}
 .language-workspace .lang-catalog-card:nth-child(3){animation-delay:36ms}
 .language-workspace .lang-catalog-card:nth-child(4){animation-delay:54ms}
 .language-workspace .lang-catalog-card:nth-child(5){animation-delay:72ms}
 @media(hover:hover) and (pointer:fine){
-  .language-workspace .lang-catalog-card:not(:disabled):hover,.language-workspace .lang-lesson-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:var(--shadow-xs)}
+  .language-workspace .lang-catalog-card:not(:disabled):hover,.language-workspace .lang-lesson-card:not(:disabled):hover{transform:translateY(-3px);box-shadow:var(--shadow-xs)}
   .language-workspace .lang-word-card:hover{border-color:var(--accent-border)}
 }
 .language-workspace .lang-unit-heading,.language-workspace .lang-lesson-card,.language-workspace .lang-lesson-icon,.language-workspace .lang-word-card,.language-workspace .lang-dialogue-turn,.language-workspace .lang-choice,.language-workspace .lang-vocab-face{
-  transition:background-color var(--motion-state,200ms) var(--motion-ease),border-color var(--motion-feedback,120ms) var(--motion-ease),color var(--motion-feedback,120ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease),box-shadow var(--motion-state,200ms) var(--motion-ease)
+  transition:background-color var(--motion-state,240ms) var(--motion-ease),border-color var(--motion-feedback,150ms) var(--motion-ease),color var(--motion-feedback,150ms) var(--motion-ease),transform var(--motion-feedback,150ms) var(--motion-ease),box-shadow var(--motion-state,240ms) var(--motion-ease)
 }
-.language-workspace .lang-unit-heading[data-unlocked],.language-workspace .lang-unit .lang-lesson-card[data-done="true"]{transition:border-color var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-state,200ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)}
+.language-workspace .lang-unit-heading[data-unlocked],.language-workspace .lang-unit .lang-lesson-card[data-done="true"]{transition:border-color var(--motion-state,240ms) var(--motion-ease),background-color var(--motion-state,240ms) var(--motion-ease),transform var(--motion-feedback,150ms) var(--motion-ease)}
 .language-workspace .btn:not(:disabled),.language-workspace .segmented-btn:not(:disabled){
-  transition:background-color var(--motion-feedback,120ms) var(--motion-ease),border-color var(--motion-feedback,120ms) var(--motion-ease),color var(--motion-feedback,120ms) var(--motion-ease),opacity var(--motion-feedback,120ms) var(--motion-ease),transform var(--motion-feedback,120ms) var(--motion-ease)
+  transition:background-color var(--motion-feedback,150ms) var(--motion-ease),border-color var(--motion-feedback,150ms) var(--motion-ease),color var(--motion-feedback,150ms) var(--motion-ease),opacity var(--motion-feedback,150ms) var(--motion-ease),transform var(--motion-feedback,150ms) var(--motion-ease)
 }
 .language-workspace .btn:not(:disabled):active,.language-workspace .segmented-btn:not(:disabled):active,.language-workspace .lang-choice:not(:disabled):active,.language-workspace .lang-vocab-face:is(button):active,.language-workspace .lang-catalog-card:not(:disabled):active,.language-workspace .lang-lesson-card:not(:disabled):active{
   transform:scale(.985)
 }
 .language-workspace .lang-tabs .segmented-btn{position:relative}
-.language-workspace .lang-tabs .segmented-btn::after{content:"";position:absolute;inset:auto 25% 3px;height:2px;border-radius:2px;background:currentColor;opacity:0;transform:scaleX(.45);transition:opacity var(--motion-state,200ms) var(--motion-ease),transform var(--motion-state,200ms) var(--motion-ease);pointer-events:none}
+.language-workspace .lang-tabs .segmented-btn::after{content:"";position:absolute;inset:auto 25% 3px;height:2px;border-radius:2px;background:currentColor;opacity:0;transform:scaleX(.45);transition:opacity var(--motion-state,240ms) var(--motion-ease),transform var(--motion-state,240ms) var(--motion-ease);pointer-events:none}
 .language-workspace .lang-tabs .segmented-btn.active::after{opacity:.72;transform:scaleX(1)}
 .language-workspace .lang-index .btn[aria-pressed="true"],.language-workspace .lang-practice-controls .btn[aria-pressed="true"]{
-  animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards
+  animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards
 }
-.language-workspace .lang-filterbar input,.language-workspace .lang-filterbar select{transition:border-color var(--motion-feedback,120ms) var(--motion-ease),box-shadow var(--motion-feedback,120ms) var(--motion-ease)}
+.language-workspace .lang-filterbar input,.language-workspace .lang-filterbar select{transition:border-color var(--motion-feedback,150ms) var(--motion-ease),box-shadow var(--motion-feedback,150ms) var(--motion-ease)}
 .language-workspace .lang-vocab-grid,.language-workspace .lang-empty,.language-workspace .lang-grammar-card{
-  animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards
+  animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards
 }
-.language-workspace .lang-word-card{animation:spriqReveal var(--motion-feedback,120ms) var(--motion-ease) backwards}
-.language-workspace .lang-vocab-face[aria-pressed="false"] .lang-word-title,.language-workspace .lang-vocab-face[data-revealed="false"] .lang-word-title{animation:spriqLangCardFront var(--motion-state,200ms) var(--motion-ease) backwards}
+.language-workspace .lang-word-card{animation:spriqReveal var(--motion-feedback,150ms) var(--motion-ease) backwards}
+.language-workspace .lang-vocab-face[aria-pressed="false"] .lang-word-title,.language-workspace .lang-vocab-face[data-revealed="false"] .lang-word-title{animation:spriqLangCardFront var(--motion-state,240ms) var(--motion-ease) backwards}
 .language-workspace .lang-vocab-face[aria-pressed="true"] .lang-word-title,.language-workspace .lang-vocab-face[data-revealed="true"] .lang-word-title,.language-workspace .lang-vocab-reveal,.language-workspace .lang-review-grid{
-  animation:spriqLangCardBack var(--motion-state,200ms) var(--motion-ease) backwards
+  animation:spriqLangCardBack var(--motion-state,240ms) var(--motion-ease) backwards
 }
 .language-workspace .lang-exercise,.language-workspace .lang-content-card,.language-workspace .lang-result.card,.language-workspace .lang-study-item{
-  animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards
+  animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards
 }
-.language-workspace .lang-translation,.language-workspace .lang-response,.language-workspace .lang-dialogue-turn .lang-reply{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards}
-.language-workspace .lang-choice[data-correct="true"]{animation:spriqLangRight var(--motion-feedback,120ms) var(--motion-ease)}
-.language-workspace .lang-choice[data-wrong="true"]{animation:spriqLangWrong var(--motion-feedback,120ms) var(--motion-ease)}
-.language-workspace .lang-feedback,.language-workspace .lang-answer-note{animation:spriqReveal var(--motion-feedback,120ms) var(--motion-ease) backwards}
+.language-workspace .lang-translation,.language-workspace .lang-response,.language-workspace .lang-dialogue-turn .lang-reply{animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards}
+.language-workspace .lang-choice[data-correct="true"]{animation:spriqLangRight var(--motion-feedback,150ms) var(--motion-ease)}
+.language-workspace .lang-choice[data-wrong="true"]{animation:spriqLangWrong var(--motion-feedback,150ms) var(--motion-ease)}
+.language-workspace .lang-feedback,.language-workspace .lang-answer-note{animation:spriqReveal var(--motion-feedback,150ms) var(--motion-ease) backwards}
 .language-workspace .lang-feedback[data-outcome="correct"] svg:first-child,.language-workspace .lang-response[data-outcome="correct"] svg:first-child,.language-workspace .lang-answer-note[data-outcome="correct"] svg:first-child{
-  animation:spriqConfirm var(--motion-state,200ms) var(--motion-ease)
+  animation:spriqConfirm var(--motion-state,240ms) var(--motion-ease)
 }
 .language-workspace .lang-feedback[data-outcome="wrong"] svg:first-child,.language-workspace .lang-response[data-outcome="review"] svg:first-child,.language-workspace .lang-answer-note[data-outcome="wrong"] svg:first-child{
-  animation:spriqLangVoiceSignal var(--motion-feedback,120ms) var(--motion-ease)
+  animation:spriqLangVoiceSignal var(--motion-feedback,150ms) var(--motion-ease)
 }
-.language-workspace .progress-track>div{transition:width var(--motion-state,200ms) var(--motion-ease),background-color var(--motion-feedback,120ms) var(--motion-ease)}
+.language-workspace .progress-track>div{transition:width var(--motion-state,240ms) var(--motion-ease),background-color var(--motion-feedback,150ms) var(--motion-ease)}
 .language-workspace .lang-dialogue-turn[data-active="true"]{box-shadow:inset 0 0 0 1px var(--accent)}
-.language-workspace .lang-dialogue-turn[data-active="true"] .lang-role,.language-workspace .lang-dialogue-turn[data-active="true"] .lang-play-mark{animation:spriqLangVoiceSignal var(--motion-state,200ms) var(--motion-ease)}
+.language-workspace .lang-dialogue-turn[data-active="true"] .lang-role,.language-workspace .lang-dialogue-turn[data-active="true"] .lang-play-mark{animation:spriqLangVoiceSignal var(--motion-state,240ms) var(--motion-ease)}
 .language-workspace .lang-voice-notice[data-phase="loading"],.language-workspace .lang-voice-notice[data-phase="playing"],.language-workspace [data-testid="english-speech-status"][data-phase="loading"],.language-workspace [data-testid="english-speech-status"][data-phase="playing"]{
-  animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards
+  animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards
 }
 .language-workspace .lang-voice-notice[data-phase="playing"] .badge,.language-workspace [data-testid="english-speech-status"][data-phase="playing"]>svg{
-  animation:spriqLangVoiceSignal var(--motion-state,200ms) var(--motion-ease)
+  animation:spriqLangVoiceSignal var(--motion-state,240ms) var(--motion-ease)
 }
-.language-workspace .lang-modal{animation:spriqReveal var(--motion-feedback,120ms) var(--motion-ease) backwards}
-.language-workspace .lang-modal-panel,.language-workspace .lang-settings{animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards}
-@media(prefers-reduced-motion:reduce){
-  .language-workspace,.language-workspace *,.language-workspace *::before,.language-workspace *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-  .language-workspace .btn:active,.language-workspace .segmented-btn:active,.language-workspace .lang-choice:active,.language-workspace .lang-catalog-card:hover,.language-workspace .lang-lesson-card:hover,.language-workspace .lang-vocab-face:active{transform:none!important}
+.language-workspace .lang-modal{animation:spriqReveal var(--motion-feedback,150ms) var(--motion-ease) backwards}
+.language-workspace .lang-modal-panel,.language-workspace .lang-settings{animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .language-workspace,
+  :where(html[data-motion="reduced"]) .language-workspace *,
+  :where(html[data-motion="reduced"]) .language-workspace *::before,
+  :where(html[data-motion="reduced"]) .language-workspace *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+:where(html[data-motion="reduced"]) .language-workspace .btn:active,
+  :where(html[data-motion="reduced"]) .language-workspace .segmented-btn:active,
+  :where(html[data-motion="reduced"]) .language-workspace .lang-choice:active,
+  :where(html[data-motion="reduced"]) .language-workspace .lang-catalog-card:hover,
+  :where(html[data-motion="reduced"]) .language-workspace .lang-lesson-card:hover,
+  :where(html[data-motion="reduced"]) .language-workspace .lang-vocab-face:active {transform:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .language-workspace,
+  :where(html:not([data-motion])) .language-workspace *,
+  :where(html:not([data-motion])) .language-workspace *::before,
+  :where(html:not([data-motion])) .language-workspace *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  :where(html:not([data-motion])) .language-workspace .btn:active,
+  :where(html:not([data-motion])) .language-workspace .segmented-btn:active,
+  :where(html:not([data-motion])) .language-workspace .lang-choice:active,
+  :where(html:not([data-motion])) .language-workspace .lang-catalog-card:hover,
+  :where(html:not([data-motion])) .language-workspace .lang-lesson-card:hover,
+  :where(html:not([data-motion])) .language-workspace .lang-vocab-face:active {transform:none!important}
 }
 
 .language-workspace .lang-vocab-reveal{display:grid;gap:6px;min-width:0}
-.language-workspace .lang-translation-inline,.language-workspace .lang-play-mark{animation:spriqReveal var(--motion-state,200ms) var(--motion-ease) backwards}
+.language-workspace .lang-translation-inline,.language-workspace .lang-play-mark{animation:spriqReveal var(--motion-state,240ms) var(--motion-ease) backwards}
 .language-workspace .lang-play-mark{font-size:11.5px;font-weight:650;color:var(--accent)}
-@media(prefers-reduced-motion:reduce){.language-workspace .lang-translation-inline,.language-workspace .lang-play-mark{animation:none!important}}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .language-workspace .lang-translation-inline,
+  :where(html[data-motion="reduced"]) .language-workspace .lang-play-mark {animation:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .language-workspace .lang-translation-inline,
+  :where(html:not([data-motion])) .language-workspace .lang-play-mark {animation:none!important}
+}
 
 
 /* Free conversation is an independent speaking route, not a lesson answer. */
-.language-workspace .lang-ai-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px;border-color:var(--accent-border);background:var(--lang-tint);animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards}
+.language-workspace .lang-ai-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px;border-color:var(--accent-border);background:var(--lang-tint);animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards}
 .language-workspace .lang-ai-entry-copy{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:13px;min-width:0}
 .language-workspace .lang-ai-entry-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border);flex-shrink:0}
 .language-workspace .lang-ai-entry p{margin:0;line-height:1.55;overflow-wrap:anywhere}
@@ -270,7 +299,7 @@
 .language-workspace .lang-practice-voice-entry h3{margin:0;font-size:16px;line-height:1.4}
 .language-workspace .lang-lesson-context{align-items:center;flex-wrap:wrap}
 .language-workspace .lang-lesson-voice{margin-inline-start:auto;min-height:40px;max-width:100%;white-space:normal;height:auto}
-.language-workspace .lang-voice-conversation-workspace,.lang-voice-conversation-workspace{min-width:0;max-width:100%;animation:spriqEnter var(--motion-panel,260ms) var(--motion-ease) backwards}
+.language-workspace .lang-voice-conversation-workspace,.lang-voice-conversation-workspace{min-width:0;max-width:100%;animation:spriqEnter var(--motion-panel,300ms) var(--motion-ease) backwards}
 .language-workspace .lang-voice-conversation-head{display:grid;gap:12px;padding:16px 18px;min-width:0}
 .language-workspace .lang-voice-conversation-head>.btn{justify-self:start}
 .language-workspace .lang-voice-conversation-head h1{overflow-wrap:anywhere;margin:0}
@@ -280,4 +309,10 @@
   .language-workspace .lang-lesson-voice{margin-inline-start:0}
 }
 @media(max-width:390px){.language-workspace .lang-ai-entry{padding:13px;gap:12px}.language-workspace .lang-ai-entry-icon{width:40px;height:40px}.language-workspace .lang-ai-entry-copy{gap:9px}}
-@media(prefers-reduced-motion:reduce){.language-workspace .lang-ai-entry,.lang-voice-conversation-workspace{animation:none!important}}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .language-workspace .lang-ai-entry,
+  :where(html[data-motion="reduced"]) .lang-voice-conversation-workspace {animation:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .language-workspace .lang-ai-entry,
+  :where(html:not([data-motion])) .lang-voice-conversation-workspace {animation:none!important}
+}

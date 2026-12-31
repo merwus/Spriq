@@ -53,3 +53,22 @@
  .notes-local-footer .notes-local-actions .btn{flex:1 1 126px;justify-content:center}
  .notes-source-tabs .segmented-btn{flex:1 1 116px}
 }
+
+/* Reveal actual recognition/recording outcomes once. Text may update in
+   place without restarting any animation or moving the form. */
+.notes-file-card,.notes-media-controls,.notes-dictation{animation:spriqReveal var(--motion-state) var(--motion-ease)}
+.notes-local-result,.notes-local-error{animation:spriqEnter var(--motion-state) var(--motion-ease)}
+.notes-source-tabs .segmented-btn{transition:background-color var(--motion-state),border-color var(--motion-state),color var(--motion-state),scale var(--motion-feedback) var(--motion-ease)}
+/* Site reduced motion applies regardless of OS; the media block below is the no-JS fallback. */
+:where(html[data-motion="reduced"]) .notes-file-card,
+  :where(html[data-motion="reduced"]) .notes-media-controls,
+  :where(html[data-motion="reduced"]) .notes-dictation,
+  :where(html[data-motion="reduced"]) .notes-local-result,
+  :where(html[data-motion="reduced"]) .notes-local-error {animation:none!important}
+@media(prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .notes-file-card,
+  :where(html:not([data-motion])) .notes-media-controls,
+  :where(html:not([data-motion])) .notes-dictation,
+  :where(html:not([data-motion])) .notes-local-result,
+  :where(html:not([data-motion])) .notes-local-error {animation:none!important}
+}

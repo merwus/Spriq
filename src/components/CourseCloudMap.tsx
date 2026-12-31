@@ -278,7 +278,7 @@ export function CourseCloudMap({
     </header>
     <div style={{padding:'12px 16px 0',color:'var(--text-secondary)',fontSize:12.5,lineHeight:1.55}}>
       Нажмите на область или выберите направление в списке. Размер области отражает оценку спроса.
-      <span className="cloud-water-hint"> На компьютере карта отзывается мягкой волной на движение курсора.</span>
+      <span className="cloud-water-hint"> Движение курсора мягко изгибает области, а щелчок оставляет расходящуюся волну.</span>
       {filterActive&&<span className="badge" style={{marginLeft:6}}>{matchingCourses.length} по фильтрам</span>}
     </div>
     <div className="cloud-water-surface">
@@ -294,11 +294,21 @@ export function CourseCloudMap({
               <stop offset="100%" stopColor={isDark?style.subShadesDark[1]:style.subShadesLight[1]}/>
             </linearGradient>;
           })}
-          <radialGradient id={svgId+'-shine'}>
+          <radialGradient id={svgId+'-shine'} cx="43%" cy="40%" fx="38%" fy="34%">
             <stop offset="0%" stopColor={isDark?'#bff8e9':'#ffffff'} stopOpacity={isDark?.23:.55}/>
             <stop offset="46%" stopColor={isDark?'#9df4dd':'#ffffff'} stopOpacity={isDark?.11:.26}/>
             <stop offset="85%" stopColor={isDark?'#5edac4':'#d7f0f8'} stopOpacity=".045"/>
             <stop offset="100%" stopColor={isDark?'#5edac4':'#ffffff'} stopOpacity="0"/>
+          </radialGradient>
+          {/* Radial annulus: a broad crest and a darker trough without SVG blur filters. */}
+          <radialGradient id={svgId+'-crest'}>
+            <stop offset="0%" stopColor={isDark?'#083e38':'#075b59'} stopOpacity="0"/>
+            <stop offset="68%" stopColor={isDark?'#083e38':'#075b59'} stopOpacity="0"/>
+            <stop offset="78%" stopColor={isDark?'#041b20':'#075b59'} stopOpacity={isDark?.20:.13}/>
+            <stop offset="85%" stopColor={isDark?'#7cebd5':'#ffffff'} stopOpacity={isDark?.17:.32}/>
+            <stop offset="91%" stopColor={isDark?'#c9fff3':'#ffffff'} stopOpacity={isDark?.40:.53}/>
+            <stop offset="96%" stopColor={isDark?'#63e2c7':'#ffffff'} stopOpacity={isDark?.18:.22}/>
+            <stop offset="100%" stopColor={isDark?'#63e2c7':'#ffffff'} stopOpacity="0"/>
           </radialGradient>
         </defs>
         {layout.cells.map((cell,index)=>{
@@ -314,8 +324,9 @@ export function CourseCloudMap({
         <g className="cloud-water-effects" aria-hidden="true" pointerEvents="none">
           <circle data-water-sheen="" cx="0" cy="0" r="1" opacity="0" fill={'url(#'+svgId+'-shine)'} />
           {Array.from({length:WATER_MAX_WAVES},(_,i)=><g key={i} data-water-ripple={i} opacity="0" fill="none">
-            <circle r="1" stroke={isDark?'#a7f3e8':'#ffffff'} strokeWidth={1.7} strokeOpacity=".85" vectorEffect="non-scaling-stroke"/>
-            <circle r=".94" stroke={isDark?'#5eead4':'#075b59'} strokeWidth={1} strokeOpacity={isDark?.32:.24} vectorEffect="non-scaling-stroke"/>
+            <circle r="1" fill={'url(#'+svgId+'-crest)'} stroke="none" opacity=".8"/>
+            <circle r=".98" stroke={isDark?'#bff8e9':'#ffffff'} strokeWidth={1.8} strokeOpacity=".86" vectorEffect="non-scaling-stroke"/>
+            <circle r=".88" stroke={isDark?'#4edabb':'#075b59'} strokeWidth={1.1} strokeOpacity={isDark?.35:.26} vectorEffect="non-scaling-stroke"/>
           </g>)}
         </g>
         {/* Labels remain above the translucent water layer. They follow pressure

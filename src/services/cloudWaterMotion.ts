@@ -1,4 +1,5 @@
 import type { VoronoiMapLayout } from './voronoiCloudEngine';
+import { isReducedMotion, subscribeMotionPreference } from './motionPreference';
 import {
   deformWaterPath,hoverEnvelope,isWaterActive,prepareWaterPath,rippleRadius,waterOffset,waterRadius,waveProgress,
   WATER_MAX_WAVES,type WaterPoint,type WaterHover,type WaterWave,type WaterField,
@@ -24,7 +25,6 @@ export function mountCloudWaterMotion(svg:SVGSVGElement,layout:VoronoiMapLayout)
   }));
   const sheen=svg.querySelector<SVGCircleElement>('[data-water-sheen]');
   const ripples=[...svg.querySelectorAll<SVGGElement>('[data-water-ripple]')];
-  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const fine=window.matchMedia('(any-hover: hover) and (any-pointer: fine)');
   let visible=typeof IntersectionObserver==='undefined';
   let raf:number|null=null,lastRender=0,hover:WaterHover|null=null,previous:WaterHover|null=null;
@@ -43,7 +43,7 @@ export function mountCloudWaterMotion(svg:SVGSVGElement,layout:VoronoiMapLayout)
     pendingMove=null;pendingClick=null;hover=null;previous=null;waves=[];lastWave=null;lastWaveAt=-Infinity;lastRender=0;
     restore();
   }
-  const enabled=()=>!disposed&&visible&&!document.hidden&&!reduced.matches&&fine.matches;
+  const enabled=()=>!disposed&&visible&&!document.hidden&&!isReducedMotion()&&fine.matches;
   const sample=(e:PointerEvent):PointerSample=>({clientX:e.clientX,clientY:e.clientY,at:performance.now()});
   const accepts=(e:PointerEvent)=>e.pointerType!=='touch'&&enabled();
 
@@ -137,7 +137,7 @@ export function mountCloudWaterMotion(svg:SVGSVGElement,layout:VoronoiMapLayout)
     if(entry){visible=entry.isIntersecting;conditionsChanged();}
   },{threshold:0}):null;
   observer?.observe(svg);
-  reduced.addEventListener('change',conditionsChanged);
+  const unsubscribeMotion=subscribeMotionPreference(conditionsChanged);
   fine.addEventListener('change',conditionsChanged);
   document.addEventListener('visibilitychange',conditionsChanged);
   svg.addEventListener('pointermove',pointerMove,{passive:true});
@@ -147,7 +147,7 @@ export function mountCloudWaterMotion(svg:SVGSVGElement,layout:VoronoiMapLayout)
   restore();
   return ()=>{
     disposed=true;stop();observer?.disconnect();
-    reduced.removeEventListener('change',conditionsChanged);fine.removeEventListener('change',conditionsChanged);
+    unsubscribeMotion();fine.removeEventListener('change',conditionsChanged);
     document.removeEventListener('visibilitychange',conditionsChanged);
     svg.removeEventListener('pointermove',pointerMove);svg.removeEventListener('pointerdown',pointerDown);
     svg.removeEventListener('pointerleave',pointerLeave);svg.removeEventListener('pointercancel',stop);

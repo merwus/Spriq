@@ -13,21 +13,32 @@
   isolation:isolate;
 }
 .cloud-water-svg .cloud-map-cell {
-  transition:opacity var(--motion-feedback,120ms) ease;
+  transition:opacity var(--motion-feedback,150ms) ease;
 }
+/* Effects are painted only by the coalesced SVG driver: no independent timer,
+   filter or CSS loop. A touch-only surface remains a static accessible map. */
 .cloud-water-svg .cloud-water-effects {
   pointer-events:none;
+  display:none;
 }
 .cloud-water-hint {
   color:var(--text-muted);
   font-size:12px;
+  display:none;
 }
-@media (prefers-reduced-motion:reduce),(any-hover:none),(any-pointer:coarse) {
-  .cloud-water-hint { display:none; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .cloud-water-svg .cloud-water-effects {display:inline;}
+  .cloud-water-hint {display:inline;}
 }
-@media (prefers-reduced-motion:reduce),(any-hover:none) {
-  .cloud-water-svg .cloud-water-effects {display:none;}
-  .cloud-water-svg .cloud-map-cell {transition:none;}
+:root[data-motion='reduced'] .cloud-water-hint,
+:root[data-motion='reduced'] .cloud-water-svg .cloud-water-effects {display:none;}
+:root[data-motion='reduced'] .cloud-water-svg .cloud-map-cell {transition:none;}
+/* Before the device setting hydrates, honor the OS; an explicit site "full"
+   preference intentionally takes precedence over OS reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .cloud-water-hint,
+  :root:not([data-motion='full']) .cloud-water-svg .cloud-water-effects {display:none;}
+  :root:not([data-motion='full']) .cloud-water-svg .cloud-map-cell {transition:none;}
 }
 @media (max-width:390px) {
   .cloud-water-surface {margin:9px 10px;padding:8px;}

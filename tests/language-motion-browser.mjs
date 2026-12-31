@@ -34,7 +34,7 @@ async function client(){
  const tab=name=>button(b=>b.classList.contains('segmented-btn')&&b.textContent.startsWith(name),name);
  const motionEvent=e=>{if(events.length<15000)events.push({target:e.target,name:e.animationName,type:e.type})};
  let reduced=false;
- async function pref(value){await fetch('/__lang_motion_pref?reduced='+(value?1:0));reduced=value;await wait(()=>w().matchMedia('(prefers-reduced-motion: reduce)').matches===value,'media query switched to '+value);check(true,'real media query '+value);}
+ async function pref(value){await fetch('/__lang_motion_pref?reduced='+(value?1:0));reduced=value;await wait(()=>w().matchMedia('(prefers-reduced-motion: reduce)').matches===value&&d().documentElement.dataset.motionPreference==='system'&&d().documentElement.dataset.motion===(value?'reduced':'full'),'effective system motion preference switched to '+value);check(true,'real media query '+value);}
  async function animated(el,name,duration,label,settle=true){
    const target=await wait(()=>typeof el==='string'?q(el):el,label);
    const css=w().getComputedStyle(target);
@@ -59,21 +59,21 @@ async function client(){
  async function feedback(correct,label){
    const el=await wait(()=>q('.lang-feedback'),label+' feedback');
    check(el.dataset.outcome===(correct?'correct':'wrong'),label+' semantic outcome');
-   await animated(el,'spriqReveal',120,label+' answer feedback');
+   await animated(el,'spriqReveal',150,label+' answer feedback');
  }
  async function flow(id,lesson){
    const label=id+' '+(reduced?'reduced':'normal');
    await button(b=>b.classList.contains('lang-catalog-card')&&b.textContent.includes(id==='en'?'Английский':'Немецкий'),label+' course');
-   await animated('.lang-course-header','spriqReveal',200,label+' course entry');
+   await animated('.lang-course-header','spriqReveal',240,label+' course entry');
    await tab('Путь');
-   transition(q('.lang-today .progress-track>div'),'width',200,label+' progress');
-   transition(q('.lang-tabs .segmented-btn'),'background-color',120,label+' tabs');
+   transition(q('.lang-today .progress-track>div'),'width',240,label+' progress');
+   transition(q('.lang-tabs .segmented-btn'),'background-color',150,label+' tabs');
    const rules=await wait(()=>[...d().querySelectorAll('button')].find(x=>x.textContent.trim()==='Правила'),'rules');
-   rules.focus();rules.click();await animated('.lang-modal-panel','spriqEnter',260,label+' modal entrance');
+   rules.focus();rules.click();await animated('.lang-modal-panel','spriqEnter',300,label+' modal entrance');
    d().activeElement.dispatchEvent(new (w().KeyboardEvent)('keydown',{key:'Escape',bubbles:true,cancelable:true}));
    await wait(()=>!q('.lang-modal-panel'),'modal closed');check(d().activeElement===rules,label+' Escape focus restoration immediate');
    await classButton('lang-lesson-card',lesson.title);
-   const first=await animated('.lang-exercise','spriqEnter',260,label+' exercise one');
+   const first=await animated('.lang-exercise','spriqEnter',300,label+' exercise one');
    if(id==='en'){
      const choice=lesson.exercises[0];await clickChoice(choice.options.find((_,i)=>i!==choice.correctIndex));await feedback(false,label);
      await closeLesson();await classButton('lang-lesson-card',lesson.title);await wait(()=>q('.lang-exercise'),'reopened exercise');
@@ -85,26 +85,26 @@ async function client(){
    const previous=q('.lang-exercise');await button('Далее');
    const next=await wait(()=>q('.lang-exercise')!==previous&&q('.lang-exercise'),'new exercise DOM');
    check(next!==first,label+' exercise keyed by content, not answer state');
-   await animated(next,'spriqEnter',260,label+' next exercise');
+   await animated(next,'spriqEnter',300,label+' next exercise');
    if(id==='de'){const c=lesson.exercises[1];await clickChoice(c.options.find((_,i)=>i!==c.correctIndex));await feedback(false,label);}
    await closeLesson();
-   await tab('Словарь');await animated('.lang-vocab','spriqReveal',200,label+' vocabulary tab');
+   await tab('Словарь');await animated('.lang-vocab','spriqReveal',240,label+' vocabulary tab');
    await wait(()=>q('.lang-word-card'),'words');
-   await button('Карточки SM-2');await animated('.lang-vocab-face .lang-word-title','spriqLangCardFront',200,label+' flashcard front');
+   await button('Карточки SM-2');await animated('.lang-vocab-face .lang-word-title','spriqLangCardFront',240,label+' flashcard front');
    if(id==='en'){q('.lang-vocab-face').click();await sleep(50);}
    else await button('Показать перевод');
-   await animated(id==='en'?'.lang-vocab-face .lang-word-title':'.lang-vocab-reveal','spriqLangCardBack',200,label+' flashcard reveal');
+   await animated(id==='en'?'.lang-vocab-face .lang-word-title':'.lang-vocab-reveal','spriqLangCardBack',240,label+' flashcard reveal');
    noOverflow(label+' flashcard');
-   await tab('Грамматика');await animated('.lang-grammar','spriqReveal',200,label+' grammar tab');
+   await tab('Грамматика');await animated('.lang-grammar','spriqReveal',240,label+' grammar tab');
    await set(q('.lang-grammar input[type=search],.lang-grammar input[aria-label]'),'zzq нет такого правила');
-   await animated('.lang-empty','spriqReveal',200,label+' empty filter result');
+   await animated('.lang-empty','spriqReveal',240,label+' empty filter result');
    await button('Сбросить фильтры');await wait(()=>q('.lang-grammar-card'),'grammar restored');
    await tab('Практика');await button(b=>b.textContent.trim().startsWith('Диалоги'),label+' dialogue tab');
    const turn=await wait(()=>q('.lang-dialogue-turn'),'dialogue');
    const play=[...turn.querySelectorAll('button')].find(b=>b.textContent.includes('Слушать')||b.getAttribute('aria-label')?.startsWith('Озвучить'));
    play.click();
    const active=await wait(()=>{const e=q('.lang-dialogue-turn[data-active=true] .lang-play-mark');return e?.textContent.includes('Звучит')&&e;},label+' actual playback signal');
-   await animated(active,'spriqLangVoiceSignal',200,label+' finite playback mark',false);
+   await animated(active,'spriqLangVoiceSignal',240,label+' finite playback mark',false);
    await wait(()=>!q('.lang-dialogue-turn[data-active=true]'),label+' playback inactive');
    check(!q('.lang-play-mark'),label+' playback marker removed on real audio end');
    noOverflow(label+' dialogue');await button('Все языки');
@@ -120,9 +120,9 @@ async function client(){
    frame.src='/#/learning';await wait(()=>q('[data-track=languages]'),'learning');
    d().addEventListener('animationstart',motionEvent,true);d().addEventListener('animationend',motionEvent,true);
    await pref(false);await button(b=>b.dataset.track==='languages','languages');
-   await animated('.lang-hub-hero','spriqEnter',260,'catalog');
+   await animated('.lang-hub-hero','spriqEnter',300,'catalog');
    await flow('en',enLesson);await flow('de',deLesson);
-   await pref(true);await animated('.lang-hub-hero','spriqEnter',260,'catalog reduced');
+   await pref(true);await animated('.lang-hub-hero','spriqEnter',300,'catalog reduced');
    const started=events.length;await flow('en',enLesson);await flow('de',deLesson);
    check(!events.slice(started).some(e=>e.type==='animationstart'&&(e.name.startsWith('spriqLang')||['spriqEnter','spriqReveal','spriqConfirm'].includes(e.name))), 'No language state animation starts with reduced motion');
    await fetch('/__lang_motion_result',{method:'POST',body:JSON.stringify({ok:true,checks})});

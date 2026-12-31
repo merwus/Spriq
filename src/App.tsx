@@ -22,6 +22,7 @@ import { BrandMark } from './components/BrandMark';
 import { CommandPalette, type CommandPaletteTarget } from './components/CommandPalette';
 import { OverviewPage } from './pages/OverviewPage';
 import { fetchBackendHealth } from './services/api';
+import { isReducedMotion, subscribeMotionPreference } from './services/motionPreference';
 import {
   fetchCurrentUser,
   logoutUser,
@@ -110,7 +111,7 @@ function useOverlayMotion() {
     if (next) {
       phase.current = 'open';
       setState(prev => ({ phase: 'open', cycle: prev.cycle + 1 }));
-    } else if (document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    } else if (document.hidden || isReducedMotion()) {
       closeImmediately();
     } else {
       phase.current = 'closing';
@@ -119,15 +120,14 @@ function useOverlayMotion() {
     }
   }, [closeImmediately]);
   useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onChange = () => {
-      if (phase.current === 'closing' && (document.hidden || preference.matches)) closeImmediately();
+      if (phase.current === 'closing' && (document.hidden || isReducedMotion())) closeImmediately();
     };
     document.addEventListener('visibilitychange', onChange);
-    preference.addEventListener('change', onChange);
+    const unsubscribeMotion=subscribeMotionPreference(onChange);
     return () => {
       document.removeEventListener('visibilitychange', onChange);
-      preference.removeEventListener('change', onChange);
+      unsubscribeMotion();
       if (timer.current !== null) clearTimeout(timer.current);
     };
   }, [closeImmediately]);
@@ -298,7 +298,7 @@ export function App() {
         ...prev,
         [targetRoute]: (prev[targetRoute] ?? 0) + 1,
       }));
-      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      window.scrollTo({ top: 0, behavior: document.hidden || isReducedMotion() ? 'instant' : 'smooth' });
       return;
     }
     setRoute(targetRoute);
@@ -684,7 +684,7 @@ export function App() {
 
         <main id="main-content" tabIndex={-1} aria-label={sectionName} className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
           <Suspense fallback={<PageLoader />}>
-            <div className="route-scene">
+            <div className="route-scene" data-route={route}>
           {route === 'overview' && (
             <OverviewPage
               data={data}

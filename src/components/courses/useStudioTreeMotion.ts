@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CustomCourse } from '../../data/customCoursesCatalog';
+import { isReducedMotion, subscribeMotionPreference } from '../../services/motionPreference';
 
 type Point={x:number;y:number};
 const rowSelector='[data-motion-row-id]';
-const preference='(prefers-reduced-motion: reduce)';
-const motionAllowed=()=>typeof document!=='undefined'&&document.visibilityState!=='hidden'&&!window.matchMedia(preference).matches;
+const motionAllowed=()=>typeof document!=='undefined'&&document.visibilityState!=='hidden'&&!isReducedMotion();
 
 function visibleRows(root:HTMLElement){
   const rows:{id:string;node:HTMLElement;rect:DOMRect}[]=[];
@@ -59,12 +59,11 @@ export function useStudioTreeMotion(modules:CustomCourse['modules']){
 
   useEffect(()=>{
     const active=running.current;
-    const media=window.matchMedia(preference);
-    const cancelWhenHidden=()=>{if(media.matches||document.hidden){for(const a of active)a.cancel();active.clear();}};
-    media.addEventListener('change',cancelWhenHidden);
+    const cancelWhenHidden=()=>{if(isReducedMotion()||document.hidden){pending.current=null;for(const a of active)a.cancel();active.clear();}};
+    const unsubscribe=subscribeMotionPreference(cancelWhenHidden);
     document.addEventListener('visibilitychange',cancelWhenHidden);
     return()=>{
-      media.removeEventListener('change',cancelWhenHidden);
+      unsubscribe();
       document.removeEventListener('visibilitychange',cancelWhenHidden);
       for(const a of active)a.cancel();
       active.clear();
