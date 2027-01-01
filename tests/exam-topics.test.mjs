@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getSubjectsForExam, getVariantSummaries, buildFullVariantTasks } from '../src/data/examCatalog.ts';
 import { EXAM_STUDY_SOURCES, getExamTopics, topicAnswerMatches } from '../src/data/examTopics.ts';
 
-test('all 22 existing exam tracks have ordered, substantive and uniquely identified lessons and graduated exercises',()=>{
+test('all 23 existing exam tracks have ordered, substantive and uniquely identified lessons and graduated exercises',()=>{
   let tracks=0,positions=0;
   const unique=new Set();
   for(const exam of ['ege','oge'])for(const subject of getSubjectsForExam(exam)){
@@ -31,7 +31,7 @@ test('all 22 existing exam tracks have ordered, substantive and uniquely identif
       }
     }
   }
-  assert.equal(tracks,22);
+  assert.equal(tracks,23);
   assert.ok(unique.size>=129&&positions>=221);
   assert.ok(getExamTopics('ege','math_prof').some(t=>t.id==='derivative'));
   assert.ok(!getExamTopics('oge','math').some(t=>t.id==='derivative'));

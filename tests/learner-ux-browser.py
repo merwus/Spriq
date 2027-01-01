@@ -41,7 +41,7 @@ def run(port,args):
             p.locator('.overview-history-toggle').click(); expect(p.locator('.overview-day')).to_have_count(140)
             p.locator('.overview-history-toggle').click();expect(p.locator('.overview-day')).to_have_count(0)
             ok(tag+' optional history remains functional')
-            p.locator('.overview-continue').click();expect(p.locator('.learning-track')).to_have_count(4)
+            p.locator('.overview-continue').click();expect(p.locator('.learning-track')).to_have_count(5);expect(p.locator('.learning-track[data-track=digital]')).to_be_visible()
             p.locator('.learning-track[data-track=ege]').click();expect(p.get_by_role('button',name='Все разделы обучения')).to_be_visible()
             ok(tag+' two-click first course journey ignores stale previous subsection')
             def home():

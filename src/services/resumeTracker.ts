@@ -1,4 +1,4 @@
-export type LearningSectionId = 'ege' | 'oge' | 'code' | 'languages';
+export type LearningSectionId = 'ege' | 'oge' | 'code' | 'languages' | 'digital';
 
 export interface LastLearningSpot {
   route: 'learning' | 'custom_courses';
@@ -11,7 +11,7 @@ export interface LastLearningSpot {
 }
 
 const RESUME_KEY = 'spriq_last_learning_spot_v2_';
-const sections = ['ege','oge','code','languages'];
+const sections = ['ege','oge','code','languages','digital'];
 const boundedText = (s:unknown, max:number): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
 export const LEARNING_SECTION_KEY = 'spriq_learning_section_v1';
 export const EXAM_NAV_KEY = 'spriq_exam_nav_v1';
@@ -71,7 +71,7 @@ export function saveLearningSection(section: LearningSectionId | null): void {
 export function loadLearningSection(): LearningSectionId | null {
   try {
     const raw = window.localStorage.getItem(LEARNING_SECTION_KEY);
-    if (raw === 'ege' || raw === 'oge' || raw === 'code' || raw === 'languages') return raw;
+    if (raw === 'ege' || raw === 'oge' || raw === 'code' || raw === 'languages' || raw === 'digital') return raw;
   } catch {
     // Ignore storage errors
   }

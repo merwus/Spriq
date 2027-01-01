@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Code2, GraduationCap, Languages, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Code2, GraduationCap, Languages, Loader2, Table2 } from 'lucide-react';
 import './learningWorkspace.css';
 import { LearningPeopleShowcase } from '../components/LearningPeopleShowcase';
 import {
@@ -8,6 +8,7 @@ import {
   type LearningSectionId, type LastLearningSpot,
 } from '../services/resumeTracker';
 
+const DigitalSkillsPage = lazy(() => import('./DigitalSkillsPage').then(m=>({default:m.DigitalSkillsPage})));
 const CodePage = lazy(() => import('./CodePage').then((m) => ({ default: m.CodePage })));
 const ExamPage = lazy(() => import('./ExamPage').then((m) => ({ default: m.ExamPage })));
 const ForeignLanguagesPage = lazy(() =>
@@ -77,17 +78,6 @@ export function LearningPage({
     saveLearningSection(null);
   }, [resetSignal]);
 
-  useEffect(() => {
-    if (!section) {
-      document.documentElement.setAttribute('data-no-scroll', '1');
-    } else {
-      document.documentElement.removeAttribute('data-no-scroll');
-    }
-    return () => {
-      document.documentElement.removeAttribute('data-no-scroll');
-    };
-  }, [section]);
-
   function openSection(next: LearningSectionId | null) {
     setSection(next);
     saveLearningSection(next);
@@ -99,12 +89,14 @@ export function LearningPage({
     const tracks = [
       { id: 'ege' as const, title: 'ЕГЭ', eyebrow: '10–11 класс', count: '12 предметов', icon: GraduationCap,
         desc: '25 полных пробников на предмет и тренажёр каждого номера.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : '' },
-      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '10 предметов', icon: BookOpen,
+      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '11 предметов', icon: BookOpen,
         desc: '25 полных пробников на предмет, отдельные задания и разбор ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : '' },
       { id: 'code' as const, title: 'Программирование', eyebrow: 'Карьера и проекты', count: '7 языков', icon: Code2,
         desc: 'Изучайте теорию и собирайте свой работающий проект.', progress: allSolvedCode.length > 0 ? `Освоено глав: ${allSolvedCode.length}` : '' },
       { id: 'languages' as const, title: 'Языки', eyebrow: 'Иностранные языки', count: '5 языков', icon: Languages,
         desc: 'Тренируйте словарь, произношение и разговорную речь.', progress: '' },
+      { id: 'digital' as const, title: 'Цифровые навыки', eyebrow: 'Прикладная мастерская', count: '2 маршрута', icon: Table2,
+        desc: 'Соберите отчёт по данным или проверьте выводы ИИ по источникам.', progress: '' },
     ];
     return (
       <div className="learning-hub learning-workspace">
@@ -160,6 +152,7 @@ export function LearningPage({
           <CodePage key={learnerScope} solvedIds={allSolvedCode} onSolve={onCodeSolve} learnerScope={learnerScope} />
         )}
 
+        {section === 'digital' && <DigitalSkillsPage key={learnerScope} scope={learnerScope}/>}
         {section === 'languages' && (
           <ForeignLanguagesPage learnerScope={learnerScope} resume={languageResume} onConsumeResume={onConsumeLanguageResume}
             onLessonSolved={onForeignLangSolved}

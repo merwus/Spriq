@@ -26,7 +26,7 @@ def run(port,args,assets):
             context=browser.new_context(viewport={'width':width,'height':840},service_workers='block')
             page=context.new_page(); errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
             page.goto(origin+'/#/learning')
-            expect(page.locator('.learning-track')).to_have_count(4)
+            expect(page.locator('.learning-track')).to_have_count(5);expect(page.locator('.learning-track[data-track=digital]')).to_be_visible()
             bank_paths=lambda:page.evaluate("performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/assets/exam-full-'))")
             ok(f'{width}: no mock bank requests on learning landing',not bank_paths())
             track=page.locator('.learning-track[data-track='+exam+']')

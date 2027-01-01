@@ -7,13 +7,13 @@ import { ALL_INTERVIEW_QUESTIONS } from '../src/data/interviewCatalog.ts';
 
 const expectedCounts = {
   ege: {russian:27,math_prof:19,math_base:21,informatics:27,physics:26,chemistry:34,biology:28,history:22,social:25,geography:29,literature:11,english:42},
-  oge: {russian:13,math:25,informatics:16,physics:22,chemistry:23,biology:26,history:23,social:20,geography:30,english:38},
+  oge: {russian:13,math:25,informatics:16,physics:22,chemistry:23,biology:26,history:23,social:20,geography:30,english:38,literature:5},
 };
 const expectedMaxDuration = {
   ege: {russian:[50,210],math_prof:[32,235],math_base:[21,180],informatics:[29,235],physics:[45,235],chemistry:[56,210],biology:[57,235],history:[43,210],social:[58,210],geography:[38,180],literature:[48,235],english:[82,207]},
-  oge: {russian:[38,235],math:[31,235],informatics:[21,150],physics:[39,180],chemistry:[38,180],biology:[47,150],history:[35,180],social:[32,180],geography:[31,150],english:[68,135]},
+  oge: {russian:[38,235],math:[31,235],informatics:[21,150],physics:[39,180],chemistry:[38,180],biology:[47,150],history:[35,180],social:[32,180],geography:[31,150],english:[68,135],literature:[40,235]},
 };
-test('each of the 22 existing tracks has 25 full authored mock exams, official 2027 numbering, unique stable tests and honest marks', () => {
+test('each of the 23 existing tracks has 25 full authored mock exams, official 2027 numbering, unique stable tests and honest marks', () => {
   const ids = new Set();
   let tracks=0,variants=0,items=0,manual=0,short=0;
   for (const exam of ['ege', 'oge']) {
@@ -80,7 +80,7 @@ test('each of the 22 existing tracks has 25 full authored mock exams, official 2
       for(const [i,set] of distinctPerNumber.entries()) assert.equal(set.size,25,`${label}: №${i+1} has repeated stimuli`);
     }
   }
-  assert.equal(tracks,22); assert.equal(variants,550);assert.ok(items>10000&&short>0&&manual>0);
+  assert.equal(tracks,23); assert.equal(variants,575);assert.ok(items>10000&&short>0&&manual>0);
   console.log({tracks,variants,items,short,manual});
 });
 test('historical four-question exercise IDs remain stable and cannot collide with full 2027 mocks',()=>{

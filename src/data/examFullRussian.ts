@@ -1,10 +1,12 @@
 
+import { buildOgeLiterature } from './ogeLiterature.ts';
 import type { FullExamSpec, FullExamTaskSeed } from './examFullTypes.ts';
 type Task=FullExamTaskSeed; type Exam='ege'|'oge';
 const official=(e:Exam,c:string)=>`https://doc.fipi.ru/${e}/demoversii-specifikacii-kodifikatory/2027/${c}_2027.zip`;
 export const russianExamSpecs:Record<string,FullExamSpec>={
 'ege:russian':{totalTasks:27,durationMinutes:210,maxPrimary:50,part1Count:26,part2Start:27,sourceUrl:official('ege','ru_11'),notes:'№8 и №22 допускают неполный балл. Сочинение оценивает эксперт.'},
 'oge:russian':{totalTasks:13,durationMinutes:235,maxPrimary:38,part1Count:1,part2Start:2,sourceUrl:official('oge','ru_9'),sharedManualPoints:13,notes:'Три части: №1 — изложение (6), №2–12 — краткие ответы (11), №13 — сочинение (8). Ещё до 13 баллов эксперт ставит за грамотность и фактическую точность изложения и сочинения вместе.'},
+'oge:literature':{totalTasks:5,durationMinutes:235,maxPrimary:40,part1Count:4,part2Start:5,sourceUrl:official('oge','li_9'),notes:'Все ответы развёрнутые. Из 12 формулировок выполняют 5 заданий: 1–3 с выбором, сопоставление и сочинение из пяти тем. За задания — 5, 5, 5, 8 и 17 баллов; только ручная проверка.'},
 'ege:literature':{totalTasks:11,durationMinutes:235,maxPrimary:48,part1Count:10,part2Start:11,sourceUrl:official('ege','li_11'),notes:'Проза или драма №1–5, лирика №6–10, большое сочинение №11. В №4 и №9 выбирают один из двух вопросов, в №11 — одну из пяти тем.'}};
 const q=(taskNumber:number,topic:string,prompt:string,correctAnswer:string|null,solutionText:string,maxPoints=1,part:1|2=1):Task=>({taskNumber,part,topic,prompt,options:null,correctAnswer,solutionText,maxPoints,...(correctAnswer===null?{manualReason:'Оцените содержание по образцу и критериям вместе с преподавателем.'}:{})});
 function shuffle<T>(arr:readonly T[],seed:number):T[]{const a=[...arr];let s=seed>>>0;for(let i=a.length-1;i>0;i--){s=(Math.imul(s,1664525)+1013904223)>>>0;const j=Math.floor(s/4294967296*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -454,6 +456,7 @@ function literature(n:number):Task[]{
 }
 export function buildRussianExam(exam:Exam,subjectId:string,n:number):FullExamTaskSeed[]{
  if(!Number.isInteger(n)||n<1||n>25)throw new RangeError('Номер варианта должен быть от 1 до 25');
+ if(exam==='oge'&&subjectId==='literature')return buildOgeLiterature(n);
  if(exam==='ege'&&subjectId==='literature')return literature(n-1);
  if(subjectId==='russian'&&(exam==='ege'||exam==='oge'))return exam==='ege'?egeRus(n-1):ogeRus(n-1);
  throw new RangeError('Неизвестный предмет русского набора: '+exam+':'+subjectId);

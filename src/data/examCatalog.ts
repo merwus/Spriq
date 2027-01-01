@@ -220,6 +220,9 @@ const OGE_SUBJECTS_BASE: ExamSubjectMeta[] = [
     notes2026: 'Письменная часть: электронное письмо другу (№35, 100–120 слов).',
     rubricKey: 'english_essay_38',
   },
+  {id:'literature',name:'Литература (ОГЭ)',shortName:'Литература',part1Count:4,part2Start:5,totalTasks:5,maxPrimary:40,
+   sources:[{id:'bank_oge_lit',name:'Открытый банк ФИПИ',url:'https://fipi.ru/oge/otkrytyy-bank-zadaniy-oge'}],
+   notes2026:'Анализ эпизода, лирика, сопоставление и сочинение.',rubricKey:'general_extended'},
 ];
 
 // Обогащаем список источников ЕГЭ проверенными онлайн-школами (Школково, NeoFamily, Яндекс Учебник)

@@ -70,7 +70,7 @@ async function scenario(){
       covered++;await click('Выйти');(await until(()=>doc().querySelector('[role=alertdialog] .btn-primary'),'confirm exit')).click();await click('Все предметы');
     }
   }
-  check(covered===22,'All 22 subject tracks reached through the product');
+  check(covered===23,'All 23 subject tracks reached through the product');
   await fetch('/__exam_result',{method:'POST',body:JSON.stringify({ok:true,checks,errors})});
  }catch(e){await fetch('/__exam_result',{method:'POST',body:JSON.stringify({ok:false,checks,error:String(e),text:txt().slice(0,2000)})})}
 }

@@ -1,6 +1,7 @@
 import {ContextTutor} from '../components/learning/ContextTutor';
 import {ExamInsights} from '../components/adaptive/ExamInsights';
 import {handoffKey,readDestination,type ExamDestination} from '../components/adaptive/PlanCard';
+import { ExamLanguagePilots } from '../components/exams/ExamLanguagePilots';
 import { FullExamWorkspace } from '../components/exams/FullExamWorkspace';
 import { ExamDrill } from '../components/exams/ExamDrill';
 import { examKey,loadExamValue } from '../components/exams/examAttempt';
@@ -202,6 +203,7 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
         return <button key={s.id} type="button" className="card card-interactive exam-subject-card" style={{...stack,textAlign:'left'}} onClick={()=>chooseSubject(s.id)}><div className="exam-topic-meta"><span className="learning-track-icon"><BookOpen size={19}/></span><span className="badge badge-accent">Вариантов: {catalog.length}</span></div>
         <strong style={{fontSize:18}}>{s.shortName}</strong><span className="exam-subject-desc">{catalog[0]?.totalTasks??s.totalTasks} заданий в пробном · Тем: {ts.length}</span>
         {done>0&&<LearningProgress max={ts.length||1} value={done} aria-label={'Пройдено тем '+done+' из '+ts.length}/>}<div className="exam-topic-foot"><span>К подготовке</span><ArrowRight size={17}/></div></button>})}</div>
+      <ExamLanguagePilots key={exam} exam={exam}/>
       {!subjects.some(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase()))&&<p role="status">Такого предмета нет. Попробуйте другое название.</p>}</>:
       <>{adaptive?<ExamInsights scope={learnerScope} exam={exam} subject={subject.id} view={adaptive.view} skillId={adaptive.skill} onNavigate={(view,skill)=>setAdaptive({subject:subject.id,view,skill})} onClose={()=>{setAdaptive(null);set({opened:false})}} onAnswer={onAnswer}/>:<>{!active&&<><div className="exam-subject-nav" style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseSubject(null)}><ArrowLeft size={14}/> Все предметы</button><button type="button" className="btn btn-ghost btn-sm" onClick={()=>setAdaptive({subject:subject.id,view:'overview'})}>Готовность к экзамену</button></div>
         <div className="learning-mode-tabs" style={flex} aria-label="Режим подготовки">{([['variants','Пробные варианты'],['number','По номеру'],['topics','Учебные темы'],['criteria','Как проверяется']] as const).map(([v,title])=><button type="button" key={v} className={'btn btn-sm '+(nav.mode===v?'btn-primary':'btn-secondary')} aria-pressed={nav.mode===v} onClick={()=>set({mode:v,opened:false})}>{title}</button>)}</div></>}
