@@ -128,30 +128,36 @@ def check(browser, url, width):
     expect(back).to_have_count(0)
     # Exercise the actual preparation roadmaps, not mocked navigation callbacks.
     role = p.get_by_test_id('interview-role')
-    def open_recommendation(stage_id, course_id):
-        stage = p.locator('[data-roadmap-stage="' + stage_id + '"]')
-        toggle = stage.get_by_role('button', expanded=False)
-        if toggle.count():
-            toggle.first.click()
-        stage.locator('[data-testid=roadmap-open-course][data-course-id="' + course_id + '"]').click()
+    def open_recommendation(track_id, course_id):
+        # Curriculum order can legitimately change. Locate the exact real resource
+        # in this role's path, not in a hard-coded numbered stage from an older curriculum.
+        for stage in p.locator('[data-roadmap-stage^="' + track_id + ':"]').all():
+            toggle=stage.locator('.interview-roadmap-expand')
+            if toggle.get_attribute('aria-expanded') != 'true':
+                toggle.click()
+            resource=stage.locator('[data-testid=roadmap-open-course][data-course-id="' + course_id + '"]')
+            if resource.count():
+                resource.click()
+                return
+        raise AssertionError(f'No course {course_id} in {track_id} preparation path')
 
     spec.select_option('it_python')
-    open_recommendation('it_python:1', 'py_lists')
+    open_recommendation('it_python', 'py_lists')
     expect(p.locator('.code-lesson')).to_contain_text('Списки и основные методы')
     p.go_back()
     expect(spec).to_have_value('it_python')
     spec.select_option('it_backend')
-    open_recommendation('it_backend:1', 'algorithms')
+    open_recommendation('it_backend', 'algorithms')
     expect(p.get_by_role('heading', name='Алгоритмы и структуры данных', exact=True).first).to_be_visible()
     p.go_back()
     expect(spec).to_have_value('it_backend')
     role.select_option('data_analytics')
-    open_recommendation('data_analytics:1', 'data')
+    open_recommendation('data_analytics', 'data')
     expect(p.get_by_role('heading', name='От таблицы к решению', exact=True)).to_be_visible()
     p.go_back()
     expect(role).to_have_value('data_analytics')
     enrollment = p.evaluate("localStorage.getItem('spriq_custom_enrolled_v1')")
-    open_recommendation('data_analytics:2', 'cc_sql_dwh')
+    open_recommendation('data_analytics', 'cc_sql_dwh')
     expect(p.locator('.cp-lesson-title')).to_be_visible()
     expect(p.get_by_text('SQL-аналитика на реальной SQLite', exact=True).first).to_be_attached()
     assert p.evaluate("localStorage.getItem('spriq_custom_enrolled_v1')") == enrollment

@@ -88,7 +88,7 @@ test('all role roadmaps lead to a real bank and only to existing built-in course
   const courseIds = new Set(STARTER_CUSTOM_COURSES.map(c => c.id));
   assert.deepEqual(Object.keys(roadmaps).sort(), roles);
   for (const [role, steps] of Object.entries(roadmaps)) {
-    assert.ok(steps.length >= 4 && steps.length <= 6, role); distinct(steps.map(s => s.title));
+    assert.ok(steps.length >= 5 && steps.length <= 10, role); distinct(steps.map(s => s.title));
     assert.ok(steps.some(s => s.courseIds?.length), role);
     for (const step of steps) {
       assert.ok(step.knowledge.length >= 2 && step.practice.length >= 48 && step.check.length >= 48, step.title);

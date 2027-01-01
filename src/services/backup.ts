@@ -56,7 +56,7 @@ function interviewScope(key: string, id: number | undefined, resetting: boolean)
     return resetting && key.startsWith(prefix) && key.length>prefix.length;
   }
   if(!key.startsWith('spriq_interview_'))return null;
-  if(['spriq_interview_setup_v2:','spriq_interview_roadmap_v1:'].some(p=>key===p+scope))return true;
+  if(['spriq_interview_setup_v2:','spriq_interview_roadmap_v1:','spriq_interview_roadmap_v2:'].some(p=>key===p+scope))return true;
   return resetting && ['spriq_interview_active_v2:','spriq_interview_history_v2:'].some(p=>key===p+scope);
 }
 function inScope(key: string, id?: number, resetting=false) {

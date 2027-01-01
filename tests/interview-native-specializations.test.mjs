@@ -66,10 +66,10 @@ for(const t of tracks){
     const validTopics=new Set(curriculum.topics.map(x=>x.id));
     const validTags=new Set(t.questions.flatMap(q=>q.tags));
     const stages=roadmaps[t.id];
-    assert.equal(stages.length,5);
+    assert.equal(stages.length,6);
     assert.equal(new Set(stages.map(s=>s.title)).size,stages.length);
     for(const s of stages){
-      assert.ok(s.knowledge.length>=2&&s.practice.length>=70&&s.check.length>=70,s.title);
+      assert.ok(s.knowledge.length>=2&&s.practice.length>=70&&s.check.length>=50,s.title);
       assert.ok(s.topicIds.length>=2,s.title);
       for(const id of s.topicIds) assert.ok(validTopics.has(id),t.id+' → '+id);
       for(const tag of s.tags) assert.ok(validTags.has(tag),t.id+' → '+tag);

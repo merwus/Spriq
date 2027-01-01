@@ -181,7 +181,8 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
       const topic = language?.topics.find(t => t.id === recommendation.topicId);
       return { hubTab: language ? 'languages' : (recommendation.csSection ?? null),
         langId: language?.id ?? null, langSubTab: topic ? 'learn' : null,
-        selectedTopicId: topic?.id ?? null, selectedCsLessonId: null, viewingPetProject: false, topicTab: 'theory' };
+        selectedTopicId: topic?.id ?? null, selectedCsLessonId: null, viewingPetProject: false, topicTab: 'theory',
+        practiceKind: topic && language && !getAllSavedPetProjectIds(learnerScope)[language.id] ? 'standalone' : 'project' };
     }
     return loadCodeNav(learnerScope);
   });
@@ -373,8 +374,12 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
     return()=>{window.removeEventListener(PROJECT_ROUTE_CHANGED_EVENT,refresh);window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh);};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[routePlan,projectScope?.projectId,learnerScope]);
-  const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || !activePetProject));
-  const editorIdentity: DraftIdentity | null = projectScope && language && topic && !needsPetSelection && !projectPractice && hubTab==='languages' ? {...projectScope, langId: language.id, topicId: topic.id} : null;
+  // A direct lesson link is not an implicit enrollment in a pet project. Reuse
+  // the existing standalone navigation marker so reload/return restore it.
+  const goalFreeLesson = !activePetProject && !choosingPetProject && Boolean(topic) && langSubTab==='learn' && practiceKind==='standalone' && !viewingPetProject;
+  const needsPetSelection = Boolean(baseLanguage && (choosingPetProject || (!activePetProject && !goalFreeLesson)));
+  const editorScope = projectScope ?? (goalFreeLesson ? {learnerScope,projectId:'standalone:lesson'} : null);
+  const editorIdentity: DraftIdentity | null = editorScope && language && topic && !needsPetSelection && !projectPractice && hubTab==='languages' ? {...editorScope, langId: language.id, topicId: topic.id} : null;
   const editorKey = editorIdentity ? draftIdentityKey(editorIdentity) : '';
   const [editorDraft, setEditorDraft] = useState<CodeDraft>(()=>createCodeDraft(''));
   const {code, hintStep, hintTotal, hintNote, revealedSolution: hintRevealedSolution} = editorDraft;
@@ -450,14 +455,14 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
     setLastEngine('');
     setSavedFile(null);
     setCarriedFromFile(null);
-    if (!editorIdentity || !language || !topic || !projectScope) return;
+    if (!editorIdentity || !language || !topic) return;
     let file: SavedCodeFile | null = null;
     let mode: PracticeMode = 'build';
     try {
-      file=getProjectFile(language.id,topic.id,projectScope);
+      file=projectScope?getProjectFile(language.id,topic.id,projectScope):null;
       setSavedFile(file);
       mode=readCodeMode(editorIdentity);
-      if (!file && language.id!=='sql' && !topic.addonId) {
+      if (projectScope && !file && language.id!=='sql' && !topic.addonId) {
         const previous=getPreviousWorkingFile(language,language.topics.findIndex(t=>t.id===topic.id),projectScope);
         setCarriedFromFile(previous?.filename ?? null);
       }
@@ -682,26 +687,31 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
   }
 
   function saveCheckedFile(verification: 'executed'|'manual'|'type-checked', checked: CodeDraft, mode: PracticeMode, detail: string, quality: 2|3|4) {
-    if (!language || !topic || !projectScope) return;
+    if (!language || !topic || (!projectScope && !(goalFreeLesson && editorIdentity))) return;
     try {
       const assisted=checked.revealedSolution || mode==='refactor' || verification==='manual';
-      const saved=saveProjectFile(language,topic,Math.max(0,topicIndex),checked.code,projectScope,{verification,assisted});
-      setSavedFile(saved);
+      if (projectScope) {
+        setSavedFile(saveProjectFile(language,topic,Math.max(0,topicIndex),checked.code,projectScope,{verification,assisted}));
+      } else if (editorIdentity) {
+        // A verified, isolated exercise is a learner draft, not a portfolio file or milestone.
+        saveCodeDraft(editorIdentity,mode,checked);
+        setDraftStorage('saved');
+      }
       try {
         gradeCodeTopicSrs(language.id,topic.id,quality,assisted,learnerScope);
         setSrsVersion(v=>v+1);
-      } catch(error) { setStorageNotice('Файл сохранён, но расписание повторений не записано. '+(error instanceof Error?error.message:'')); }
+      } catch(error) { setStorageNotice('Решение сохранено, но расписание повторений не записано. '+(error instanceof Error?error.message:'')); }
       onSolve(topic.id);
       setStatus(verification==='manual'?'manual':'pass');
       setFeedback(detail);
     } catch(error) {
       setStatus('fail');
-      setFeedback('Проверка завершена, но файл не сохранён. Прогресс не отмечен. '+(error instanceof Error?error.message:'Хранилище недоступно.'));
+      setFeedback('Проверка завершена, но решение не сохранено. Прогресс не отмечен. '+(error instanceof Error?error.message:'Хранилище недоступно.'));
     }
   }
 
   async function handleCheck() {
-    if (!language || !topic || !editorIdentity || !projectScope || pendingCheck.current) return;
+    if (!language || !topic || !editorIdentity || (!projectScope && !goalFreeLesson) || pendingCheck.current) return;
     const snapshot=editorRef.current, mode=modeRef.current;
     if (!snapshot.code.trim()) { setStatus('fail');setFeedback('Редактор пуст — напишите решение.');return; }
     if (mode==='refactor') {
@@ -2137,7 +2147,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
               className="btn btn-secondary btn-sm"
               onClick={() => setSelectedTopicId(null)}
             >
-              <ArrowLeft size={14} /> К списку тем
+              <ArrowLeft size={14} /> {goalFreeLesson?'К выбору учебного проекта':'К списку тем'}
             </button>
 
             <div className="segmented">
@@ -2158,6 +2168,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
             </div>
           </div>
 
+          {goalFreeLesson&&<p className="learning-muted" data-testid="code-standalone-lesson">Самостоятельный урок. Для теории и упражнения выбирать проект не нужно; черновик сохраняется отдельно.</p>}
           {mappedRoute&&routePlan&&topicTab==='theory'&&<div className="route-summary-card"><div><strong>Связанный этап {mappedRoute.index+1}/{routePlan.milestones.length}: {mappedRoute.milestone.title}</strong><p>Эта теория применяется в модуле <code>{mappedRoute.milestone.path}</code>. Практика продолжает ваш накопленный код; самостоятельное упражнение остаётся для повторения.</p></div><button type="button" className="btn btn-primary btn-sm" onClick={()=>changePracticeKind('project')}>Практика проекта <ArrowRight size={15}/></button></div>}
           {routeExtension&&<div className="route-summary-card"><div><strong>Дополнительная идея для выбранного проекта</strong><p>{routeExtension}</p><small>Не обязательна для учебного MVP. Самостоятельное упражнение проверяет тему отдельно.</small></div></div>}
           {topicTab === 'theory' && (
@@ -2205,7 +2216,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                 )}
                 {topic.masteryGroup && <span className="badge badge-info">{topic.masteryGroup}</span>}
                 <span className="badge">{topic.level}</span>
-                {isTopicOptional && (
+                {isTopicOptional && !goalFreeLesson && (
                   <span className="badge">опционально для проекта</span>
                 )}
                 {solvedIds.includes(topic.id) && (
@@ -2533,7 +2544,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                     marginBottom: 4,
                   }}
                 >
-                  <Layers size={14} /> Роль в пет-проекте
+                  <Layers size={14} /> {goalFreeLesson?'Пример применения в проекте':'Роль в пет-проекте'}
                 </div>
                 <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                   {expandedTheory.capstoneConnection}
@@ -2649,7 +2660,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                   )}
                   <strong>{topic.title}</strong>
                 </div>
-                <span className="badge">{language.capstoneTitle}</span>
+                <span className="badge">{goalFreeLesson?language.name:language.capstoneTitle}</span>
               </div>
 
               <div className="code-practice-left">
@@ -2681,7 +2692,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                 }}
               ><div className="learning-kicker"><Target size={15}/> ЗАДАНИЕ И КРИТЕРИИ</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-                  <span className="badge badge-warning">Создайте файл</span>
+                  <span className="badge badge-warning">{goalFreeLesson?'Самостоятельный файл упражнения':'Создайте файл'}</span>
                   <code
                     className="mono"
                     style={{
@@ -2693,7 +2704,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                       border: '1px solid var(--border)',
                     }}
                   >
-                    {getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
+                    {goalFreeLesson?`${topic.id}${language.fileExt.startsWith('.')?'':'.'}${language.fileExt}`:getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
                   </code>
                 </div>
                 <CodePracticeModeBar
@@ -2829,7 +2840,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
+                      {goalFreeLesson?`${topic.id}${language.fileExt.startsWith('.')?'':'.'}${language.fileExt}`:getTopicFilename(language, topic, topicIndex, projectScope??undefined)}
                     </span>
                     <span
                       className="mono"
@@ -3061,13 +3072,13 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                         setLangSubTab('progress');
                       }}
                     >
-                      <GitBranch size={13} /> Прогресс и дерево
+                      <GitBranch size={13} /> {goalFreeLesson?'Выбрать учебный проект':'Прогресс и дерево'}
                     </button>
                     {topicIndex + 1 < language.topics.length && (
                       <button
                         type="button"
                         className="btn btn-ink btn-sm"
-                        onClick={() => openTopic(language.topics[topicIndex + 1].id)}
+                        onClick={() => openTopic(language.topics[topicIndex + 1].id,'theory',goalFreeLesson?'standalone':'project')}
                       >
                         К этапу {topicIndex + 2} <ArrowRight size={14} />
                       </button>

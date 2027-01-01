@@ -6,6 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript-browser';
 import { IT_DYNAMIC_SPECIALIZATIONS as tracks } from '../src/data/interviewSpecializationsDynamic.ts';
+import { INTERVIEW_COURSE_INDEX } from '../src/data/interviewCourseIndex.ts';
 import { INTERVIEW_DYNAMIC_ROADMAPS as maps } from '../src/data/interviewDynamicRoadmaps.ts';
 import { solutions, counterexamples } from './interview-dynamic-solutions.mjs';
 const seed=readFileSync(new URL('../src/services/sqlRunner.ts',import.meta.url),'utf8').match(/(?:const|let) SEED_SQL\s*=\s*`([\s\S]*?)`/)[1];
@@ -26,13 +27,10 @@ test('Dynamic interview: unique, balanced, checkable original catalog',()=>{
 });
 test('Each roadmap link names a real topic in its corresponding course, including JS → TS',()=>{
  for(const t of tracks){
-  const steps=maps[t.id];assert.equal(steps.length,5);
+  const steps=maps[t.id];assert.equal(steps.length,t.id==='it_python'?6:7);
   const course=t.id==='it_javascript'?'typescript':t.id.slice(3);
-  const curriculum=readFileSync(new URL('../src/data/programmingCurriculum.ts',import.meta.url),'utf8');
-  const fundamentals=curriculum.split("    id: '"+course+"',")[1].split(/\n    id: '/)[0];
-  const mastery=readFileSync(new URL('../src/data/mastery/'+course+'Mastery.ts',import.meta.url),'utf8');
-  const names=new Set([...((fundamentals+'\n'+mastery).matchAll(/(?:mTopic|makeTopic)\(\s*'([^']+)'/g))].map(x=>x[1]));
-  for(const s of steps){assert.ok(s.knowledge.length>=2&&s.practice.length>40&&s.check.length>40);assert.ok(s.topicIds.every(id=>names.has(id)),s.title);assert.ok(s.tags.every(tag=>t.questions.some(q=>q.tags.includes(tag))),s.title);}
+  const names=new Set(INTERVIEW_COURSE_INDEX.languages.find(l=>l.id===course).topics.map(topic=>topic.id));
+  for(const s of steps){assert.ok(s.knowledge.length>=2&&s.practice.length>40&&s.check.length>40);assert.ok(s.topicIds.every(id=>names.has(id)),s.title);assert.ok(s.topicIds.length||s.courseIds?.length||s.externalResources?.length,s.title);assert.ok(s.tags.every(tag=>t.questions.some(q=>q.tags.includes(tag))),s.title);}
  }
 });
 const py=process.env.SPRIQ_PYTHON||(process.platform==='win32'?'python':'python3');

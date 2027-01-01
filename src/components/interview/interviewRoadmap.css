@@ -172,3 +172,31 @@
 .interview-roadmap-jump {display:flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;font-weight:650;cursor:pointer;min-height:40px;padding:3px 4px;line-height:1.4;border-radius:6px}
 .interview-roadmap-jump svg {flex:none;transition:transform var(--motion-feedback,150ms)}
 @media(hover:hover) {.interview-roadmap-jump:hover {text-decoration:underline}.interview-roadmap-jump:hover svg{transform:translateY(2px)}}
+
+/* Skill-first navigation: optional stages do not inflate the foundation meter. */
+.interview-roadmap-legend{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary)}
+.interview-roadmap-legend span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.interview-roadmap-legend i{width:9px;height:9px;display:inline-block;flex:none;border-radius:50%;background:var(--accent)}
+.interview-roadmap-legend i.role-specific{background:transparent;border:2px solid var(--accent)}
+.interview-roadmap-legend i.advanced{background:transparent;border:1px dashed var(--text-secondary)}
+.interview-roadmap-step.tier-role-specific:not(.is-active):not(.is-done) .interview-roadmap-node{border-color:var(--accent)}
+.interview-roadmap-step.tier-advanced:not(.is-active):not(.is-done) .interview-roadmap-node{border-style:dashed}
+.interview-roadmap-step-name .interview-roadmap-step-summary{color:var(--text-secondary);font-size:11px;font-weight:400;line-height:1.35}
+.interview-roadmap-outcome{padding:10px 12px;border-left:3px solid var(--accent);border-radius:0 10px 10px 0;background:var(--accent-soft);margin:0!important}
+.interview-roadmap-outcome strong{color:var(--text)}
+.interview-roadmap-completion-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.interview-roadmap-next{min-height:42px;color:var(--accent)}
+
+.interview-roadmap-external a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.interview-roadmap-external a svg{vertical-align:middle;display:inline-block}
+.interview-roadmap-external small{font-size:11px;color:var(--text-secondary)}
+
+.interview-roadmap-ai-focus{margin-top:10px;font-size:12px;min-width:0}
+.interview-roadmap-ai-focus summary{cursor:pointer;color:var(--accent);font-weight:650;min-height:32px;padding:5px 0}
+.interview-roadmap-ai-focus ul{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
+.interview-roadmap-ai-focus li{padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
+
+.interview-roadmap-back-map{display:none;align-items:center;gap:6px;justify-self:start;min-height:36px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;font-weight:650;cursor:pointer;padding:4px 5px}
+.interview-roadmap-detail-heading h3,.interview-roadmap-expand{scroll-margin-top:100px}
+.interview-roadmap-detail-heading h3:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+@container(max-width:620px){.interview-roadmap-back-map{display:inline-flex}}
