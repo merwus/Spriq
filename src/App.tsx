@@ -1,3 +1,4 @@
+import {PrivateStudySession} from './services/privateStudySync';
 import { Component, type ReactNode, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -199,6 +200,11 @@ export function App() {
   const learnerScope=authUser?'account:'+authUser.id:'guest';
   const [routeResetSeq, setRouteResetSeq] = useState<Partial<Record<RouteId, number>>>({});
   const progressRef = useRef<ProgressSession | null>(null);
+  const [studySession,setStudySession]=useState<PrivateStudySession|null>(null);
+  useEffect(()=>{
+    if(!authUser?.id){setStudySession(null);return;}
+    const session=new PrivateStudySession(authUser.id);setStudySession(session);session.start();return()=>session.close();
+  },[authUser?.id]);
   const authGeneration = useRef(0);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('loading');
 
@@ -748,7 +754,7 @@ export function App() {
             )}
 
             {route === 'study_assistant' && (
-              <StudyAssistantPage
+              <StudyAssistantPage key={learnerScope} learnerScope={learnerScope}
                 initialNotesTab={notesReviewScope===learnerScope?'cards':undefined}
                 data={data}
                 onCompleteDefense={handleCompleteDefense}
@@ -797,7 +803,7 @@ export function App() {
             )}
 
             {route === 'profile' && (
-              <ProfilePage key={learnerScope}
+              <ProfilePage key={learnerScope} studySession={studySession?.userId===authUser?.id?studySession:null}
                 data={data}
                 authUser={authUser}
                 syncStatus={syncStatus}

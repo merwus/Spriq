@@ -1,3 +1,4 @@
+import {accountOrLegacy,editedStudy} from './privateStudyKey.ts';
 import type { CefrLevel } from '../data/englishTypes';
 import type { ReviewQuality } from '../types';
 
@@ -17,15 +18,16 @@ export type WordSrsMap = Record<string, WordSrsRecord>;
 
 const SRS_STORAGE_KEY = 'spriq_en_srs_v1';
 
+export const englishSrsKey=(scope='guest')=>accountOrLegacy(scope,SRS_STORAGE_KEY,'language','en:srs');
 function todayIso(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().slice(0, 10);
 }
 
-export function loadEnglishSrsMap(): WordSrsMap {
+export function loadEnglishSrsMap(scope='guest'): WordSrsMap {
   try {
-    const raw = window.localStorage.getItem(SRS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(englishSrsKey(scope));
     if (!raw) return {};
     return JSON.parse(raw) as WordSrsMap;
   } catch {
@@ -33,9 +35,9 @@ export function loadEnglishSrsMap(): WordSrsMap {
   }
 }
 
-export function saveEnglishSrsMap(map: WordSrsMap): void {
+export function saveEnglishSrsMap(map: WordSrsMap,scope='guest'): void {
   try {
-    window.localStorage.setItem(SRS_STORAGE_KEY, JSON.stringify(map));
+    window.localStorage.setItem(englishSrsKey(scope), JSON.stringify(map));editedStudy();
   } catch {
     // Ignore storage quota errors
   }

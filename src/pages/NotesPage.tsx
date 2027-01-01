@@ -1,3 +1,4 @@
+import {watchStudyKeys} from '../services/privateStudyKey.ts';
 import '../learningTools.css';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -23,7 +24,7 @@ import { NotesGeneratorModal } from '../components/notes/NotesGeneratorModal';
 import {
   extractFlashcardsFromNote,
   STARTER_NOTES,
-  loadFlashcards,
+  loadFlashcards, noteKeys, mergeNoteEdits,
   loadNotes,
   saveFlashcards,
   saveNotes,
@@ -33,6 +34,8 @@ import {
 } from '../services/notesStore';
 
 interface NotesPageProps {
+  learnerScope?:string;
+  initialTab?:NotesTab;
   onActivity: () => void;
   onToast?: (msg: string) => void;
 }
@@ -47,11 +50,11 @@ function SourceBadge({ kind }: { kind: NoteSourceKind }) {
   return <span className="badge"><FileText size={11} /> Текст</span>;
 }
 
-export function NotesPage({ onActivity, onToast }: NotesPageProps) {
-  const [notes, setNotes] = useState<StudyNote[]>(() => loadNotes());
-  const [cards, setCards] = useState<NoteFlashcard[]>(() => loadFlashcards());
-  const [tab, setTab] = useState<NotesTab>('notes');
-  const [selectedId, setSelectedId] = useState<string>(() => loadNotes()[0]?.id ?? '');
+export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTab='notes' }: NotesPageProps) {
+  const [notes, setNotes] = useState<StudyNote[]>(() => loadNotes(learnerScope));
+  const [cards, setCards] = useState<NoteFlashcard[]>(() => loadFlashcards(learnerScope));
+  const [tab, setTab] = useState<NotesTab>(initialTab);
+  const [selectedId, setSelectedId] = useState<string>(() => loadNotes(learnerScope)[0]?.id ?? '');
   const [query, setQuery] = useState('');
   const [editMode, setEditMode] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
@@ -64,8 +67,24 @@ export function NotesPage({ onActivity, onToast }: NotesPageProps) {
     }
   }
 
-  useEffect(() => saveNotes(notes), [notes]);
-  useEffect(() => saveFlashcards(cards), [cards]);
+  const previousNotes=useRef(notes),previousCards=useRef(cards);
+  useEffect(()=>watchStudyKeys(learnerScope,noteKeys(learnerScope),()=>{
+    const n=loadNotes(learnerScope),c=loadFlashcards(learnerScope);
+    previousNotes.current=n;previousCards.current=c;setNotes(n);setCards(c);
+  }),[learnerScope]);
+  useEffect(()=>{
+    if(previousNotes.current===notes)return;
+    try{const merged=mergeNoteEdits(previousNotes.current,notes,loadNotes(learnerScope));
+      saveNotes(merged,learnerScope);previousNotes.current=merged;setNotes(merged);}
+    catch{onToast?.('Конспект не сохранён на устройстве. Скопируйте текст перед выходом.');}
+  },[notes,learnerScope]);
+  useEffect(()=>{
+    if(previousCards.current===cards)return;
+    try{const stored=window.localStorage.getItem(noteKeys(learnerScope)[1])===null?previousCards.current:loadFlashcards(learnerScope);
+      const merged=mergeNoteEdits(previousCards.current,cards,stored);
+      saveFlashcards(merged,learnerScope);previousCards.current=merged;setCards(merged);}
+    catch{onToast?.('Карточки не сохранены. Проверьте свободное место браузера.');}
+  },[cards,learnerScope]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

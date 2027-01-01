@@ -1,3 +1,4 @@
+import {accountOrLegacy,editedStudy} from '../services/privateStudyKey.ts';
 export type CefrLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 
 export type EnglishSkillKind = 'vocab' | 'grammar' | 'listening' | 'speaking';
@@ -184,9 +185,10 @@ export function getDefaultEnglishProgress(): EnglishProgressState {
   };
 }
 
-export function loadEnglishProgress(): EnglishProgressState {
+export const englishProgKey=(scope='guest')=>accountOrLegacy(scope,ENGLISH_PROGRESS_KEY,'language','en:progress');
+export function loadEnglishProgress(scope='guest'): EnglishProgressState {
   try {
-    const raw = window.localStorage.getItem(ENGLISH_PROGRESS_KEY);
+    const raw = window.localStorage.getItem(englishProgKey(scope));
     if (!raw) return getDefaultEnglishProgress();
     const parsed = JSON.parse(raw) as Partial<EnglishProgressState>;
     const today = todayStr();
@@ -214,9 +216,9 @@ export function loadEnglishProgress(): EnglishProgressState {
   }
 }
 
-export function saveEnglishProgress(state: EnglishProgressState): void {
+export function saveEnglishProgress(state: EnglishProgressState,scope='guest'): void {
   try {
-    window.localStorage.setItem(ENGLISH_PROGRESS_KEY, JSON.stringify(state));
+    window.localStorage.setItem(englishProgKey(scope), JSON.stringify(state));editedStudy();
   } catch {
     // Ignore storage errors
   }

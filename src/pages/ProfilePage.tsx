@@ -1,3 +1,5 @@
+import {PrivateStudyControls} from '../components/PrivateStudyControls';
+import type {PrivateStudySession} from '../services/privateStudySync';
 import '../learningTools.css';
 import { useRef, useState } from 'react';
 import {
@@ -25,6 +27,7 @@ import { daysUntilDefense, formatNextReview, isDueForReview } from '../services/
 import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 
 interface ProfilePageProps {
+  studySession?:PrivateStudySession|null;
   data: AppDataState;
   authUser: AuthUser | null;
   syncStatus: SyncStatus;
@@ -48,7 +51,7 @@ const AVATAR_COLORS = ['#0f766e', '#0284c7', '#7c3aed', '#ea580c', '#e11d48', '#
 export function ProfilePage({
   data,
   authUser,
-  syncStatus,
+  syncStatus, studySession,
   onRetrySync,
   onResolveSync,
   backendHealth,
@@ -124,8 +127,12 @@ export function ProfilePage({
     }
   }
 
-  function handleFullWipe() {
-    if (!window.confirm('Сбросить весь прогресс Spriq на этом устройстве? Конспекты, карточки и файлы проектов будут удалены. При входе сбросятся также синхронизируемые счётчики аккаунта. Сначала экспортируйте JSON, если нужна копия.')) return;
+  async function handleFullWipe() {
+    if (!window.confirm('Сбросить весь прогресс Spriq на этом устройстве? Конспекты, карточки и файлы проектов будут удалены. Для аккаунта будут удалены и серверные копии учебных материалов и статистики. Сначала экспортируйте JSON, если нужна копия.')) return;
+    if(authUser){
+      if(!studySession){onToast('Дождитесь загрузки аккаунта.');return;}
+      try{await studySession.erase();}catch{onToast('Сервер не подтвердил удаление. Обновите копию и повторите.');return;}
+    }
     const deleted = clearAllSpriqStorage(authUser?.id);
     onResetProgress();
     onToast(`Полный сброс выполнен (очищено записей: ${deleted})`);
@@ -235,12 +242,13 @@ export function ProfilePage({
           conflict: 'Серверная и локальная версии изменились независимо. Автозапись остановлена: выберите, какую оставить.',
           'storage-full': 'Не удалось сохранить локальную копию. Экспортируйте важные данные и проверьте свободное место браузера.',
         })[syncStatus]}</p>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>В аккаунт сохраняются статистика обучения, настройки и сложные вопросы. Конспекты, карточки и файлы проектов остаются в этом браузере. Локальный режим без входа имеет отдельную статистику.</p>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>В аккаунт сохраняются статистика обучения, настройки и сложные вопросы. Синхронизация личных материалов включается отдельно. Локальный режим без входа имеет отдельную статистику.</p>
         {(syncStatus === 'offline' || syncStatus === 'storage-full') && <button className="btn btn-secondary" onClick={onRetrySync}>Повторить синхронизацию</button>}
         {syncStatus === 'conflict' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить локальную статистику данными аккаунта? Сначала экспортируйте JSON, если нужна локальная копия.')) onResolveSync(true); }}>Загрузить с сервера</button>
           <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить ранее прочитанную серверную версию прогрессом этого устройства?')) onResolveSync(false); }}>Оставить данные устройства</button>
         </div>}
+        {studySession&&<PrivateStudyControls session={studySession}/>}
       </section>}
 
       {/* Раздельная сводная статистика */}

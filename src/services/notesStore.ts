@@ -1,3 +1,4 @@
+import {accountOrLegacy,editedStudy} from './privateStudyKey.ts';
 export type NoteSourceKind = 'text' | 'image' | 'audio' | 'video' | 'document';
 
 export interface StudyNote {
@@ -28,6 +29,7 @@ export interface NoteFlashcard {
 
 const NOTES_KEY = 'spriq_study_notes_v1';
 const CARDS_KEY = 'spriq_note_flashcards_v1';
+export const noteKeys=(scope='guest')=>[accountOrLegacy(scope,NOTES_KEY,'notes','all'),accountOrLegacy(scope,CARDS_KEY,'flashcards','all')];
 const DAY_MS = 86_400_000;
 
 export const STARTER_NOTES: StudyNote[] = [
@@ -169,9 +171,9 @@ export const STARTER_NOTES: StudyNote[] = [
 },
 ];
 
-export function loadNotes(): StudyNote[] {
+export function loadNotes(scope='guest'): StudyNote[] {
   try {
-    const raw = window.localStorage.getItem(NOTES_KEY);
+    const raw = window.localStorage.getItem(noteKeys(scope)[0]);
     if (!raw) return STARTER_NOTES;
     const parsed = JSON.parse(raw) as StudyNote[];
     return Array.isArray(parsed) ? parsed : STARTER_NOTES;
@@ -180,17 +182,13 @@ export function loadNotes(): StudyNote[] {
   }
 }
 
-export function saveNotes(notes: StudyNote[]): void {
-  try {
-    window.localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-  } catch {
-    // ignore quota
-  }
+export function saveNotes(notes: StudyNote[],scope='guest'): void {
+  window.localStorage.setItem(noteKeys(scope)[0], JSON.stringify(notes)); editedStudy();
 }
 
-export function loadFlashcards(): NoteFlashcard[] {
+export function loadFlashcards(scope='guest'): NoteFlashcard[] {
   try {
-    const raw = window.localStorage.getItem(CARDS_KEY);
+    const raw = window.localStorage.getItem(noteKeys(scope)[1]);
     if (!raw) return extractFlashcardsFromNote(STARTER_NOTES[0]);
     const parsed = JSON.parse(raw) as NoteFlashcard[];
     return Array.isArray(parsed) ? parsed : [];
@@ -199,12 +197,21 @@ export function loadFlashcards(): NoteFlashcard[] {
   }
 }
 
-export function saveFlashcards(cards: NoteFlashcard[]): void {
-  try {
-    window.localStorage.setItem(CARDS_KEY, JSON.stringify(cards));
-  } catch {
-    // ignore quota
+export function saveFlashcards(cards: NoteFlashcard[],scope='guest'): void {
+  window.localStorage.setItem(noteKeys(scope)[1], JSON.stringify(cards)); editedStudy();
+}
+
+/** Preserve parallel edits to different notes and retain divergent content as an independent local copy. */
+export function mergeNoteEdits<T extends {id:string}>(base:T[],edited:T[],stored:T[]):T[]{
+  const before=new Map(base.map(v=>[v.id,v])), after=new Map(edited.map(v=>[v.id,v]));
+  const live=new Map(stored.map(v=>[v.id,v])), eq=(a:T|undefined,b:T|undefined)=>JSON.stringify(a)===JSON.stringify(b);
+  for(const id of new Set([...before.keys(),...after.keys()])){
+    const old=before.get(id),next=after.get(id),cur=live.get(id);
+    if(eq(old,next)||eq(next,cur))continue;
+    if(eq(old,cur)){if(next)live.set(id,next);else live.delete(id);continue;}
+    if(next){const copy={...next,id:id+'_'+crypto.randomUUID().slice(0,8),...('title' in next?{title:String(next.title)+' (параллельная копия)'}:{})};live.set(copy.id,copy);}
   }
+  return [...live.values()];
 }
 
 export function makeFlashcard(

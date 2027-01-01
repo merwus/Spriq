@@ -1,3 +1,4 @@
+import {accountOrLegacy,editedStudy} from './privateStudyKey.ts';
 import type { WorldLangId, WorldLangProgress } from '../data/languages/types';
 
 const DAY_MS = 86_400_000;
@@ -41,12 +42,13 @@ export function defaultLangProgress(defaultAccent: string): WorldLangProgress {
   };
 }
 
+export const worldLangKey=(lang:string,kind:'srs'|'prog',scope='guest')=>accountOrLegacy(scope,`spriq_lang_${kind}_${lang}_v1`,'language',lang+':'+kind);
 export function loadWorldLangProgress(
   langId: WorldLangId,
-  defaultAccent: string,
+  defaultAccent: string, scope='guest',
 ): WorldLangProgress {
   try {
-    const raw = window.localStorage.getItem(`spriq_lang_prog_${langId}_v1`);
+    const raw = window.localStorage.getItem(worldLangKey(langId,'prog',scope));
     if (!raw) return defaultLangProgress(defaultAccent);
     const parsed = JSON.parse(raw) as Partial<WorldLangProgress>;
     const today = todayStr();
@@ -67,9 +69,9 @@ export function loadWorldLangProgress(
   }
 }
 
-export function saveWorldLangProgress(langId: WorldLangId, state: WorldLangProgress): void {
+export function saveWorldLangProgress(langId: WorldLangId, state: WorldLangProgress,scope='guest'): void {
   try {
-    window.localStorage.setItem(`spriq_lang_prog_${langId}_v1`, JSON.stringify(state));
+    window.localStorage.setItem(worldLangKey(langId,'prog',scope), JSON.stringify(state));editedStudy();
   } catch {
     // ignore quota
   }
@@ -88,18 +90,18 @@ export function bumpWorldStreak(
   return { streakDays: 1, lastStudyDate: today };
 }
 
-export function loadWorldSrs(langId: WorldLangId): LangWordSrsMap {
+export function loadWorldSrs(langId: WorldLangId,scope='guest'): LangWordSrsMap {
   try {
-    const raw = window.localStorage.getItem(`spriq_lang_srs_${langId}_v1`);
+    const raw = window.localStorage.getItem(worldLangKey(langId,'srs',scope));
     return raw ? (JSON.parse(raw) as LangWordSrsMap) : {};
   } catch {
     return {};
   }
 }
 
-export function saveWorldSrs(langId: WorldLangId, map: LangWordSrsMap): void {
+export function saveWorldSrs(langId: WorldLangId, map: LangWordSrsMap,scope='guest'): void {
   try {
-    window.localStorage.setItem(`spriq_lang_srs_${langId}_v1`, JSON.stringify(map));
+    window.localStorage.setItem(worldLangKey(langId,'srs',scope), JSON.stringify(map));editedStudy();
   } catch {
     // ignore
   }
@@ -108,9 +110,9 @@ export function saveWorldSrs(langId: WorldLangId, map: LangWordSrsMap): void {
 export function gradeWorldWord(
   langId: WorldLangId,
   wordId: string,
-  quality: 1 | 2 | 3 | 4,
+  quality: 1 | 2 | 3 | 4, scope='guest',
 ): LangWordSrsMap {
-  const map = loadWorldSrs(langId);
+  const map = loadWorldSrs(langId,scope);
   const prev = map[wordId];
   let reps = prev?.reps ?? 0;
   let intervalDays = prev?.intervalDays ?? 1;
@@ -136,7 +138,7 @@ export function gradeWorldWord(
   }
 
   map[wordId] = { reps, intervalDays, ease: Number(ease.toFixed(2)), dueAt: Date.now() + intervalDays * DAY_MS, lapses };
-  saveWorldSrs(langId, map);
+  saveWorldSrs(langId, map,scope);
   return map;
 }
 

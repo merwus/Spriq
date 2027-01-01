@@ -1,3 +1,4 @@
+import {watchStudyKeys} from '../../services/privateStudyKey.ts';
 import './languageWorkspace.css';
 import { useDialogFocus } from '../useDialogFocus';
 import { worldMethod } from '../../data/languages/worldMethod.ts';
@@ -31,7 +32,7 @@ import {
 } from '../../data/languages/types';
 import {
   bumpWorldStreak,
-  gradeWorldWord,
+  gradeWorldWord, worldLangKey,
   loadWorldLangProgress,
   loadWorldSrs,
   saveWorldLangProgress,
@@ -74,8 +75,11 @@ export function GenericLanguagePage({
   const { meta, units, dialogues, readings, writings, placement, specialDrill } = pack;
   const defaultAccent = meta.accents[0].code;
 
-  const [progress, setProgress] = useState(() => loadWorldLangProgress(meta.id, defaultAccent));
-  const [srsMap, setSrsMap] = useState<LangWordSrsMap>(() => loadWorldSrs(meta.id));
+  const [progress, setProgress] = useState(() => loadWorldLangProgress(meta.id, defaultAccent,learnerScope));
+  const [srsMap, setSrsMap] = useState<LangWordSrsMap>(() => loadWorldSrs(meta.id,learnerScope));
+  useEffect(()=>watchStudyKeys(learnerScope,[worldLangKey(meta.id,'prog',learnerScope),worldLangKey(meta.id,'srs',learnerScope)],()=>{
+    setProgress(loadWorldLangProgress(meta.id,defaultAccent,learnerScope));setSrsMap(loadWorldSrs(meta.id,learnerScope));
+  }),[meta.id,defaultAccent,learnerScope]);
   const [tab, setTab] = useState<MainTab>('path');
   const [practiceTab, setPracticeTab] = useState<PracticeSubTab>(
     specialDrill && specialDrill.length > 0 ? 'drill' : 'reading',
@@ -224,7 +228,7 @@ export function GenericLanguagePage({
   function updateProg(fn: (prev: typeof progress) => typeof progress) {
     setProgress((prev) => {
       const next = fn(prev);
-      saveWorldLangProgress(meta.id, next);
+      saveWorldLangProgress(meta.id, next,learnerScope);
       return next;
     });
   }
@@ -1003,7 +1007,7 @@ export function GenericLanguagePage({
                           type="button"
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
-                            setSrsMap(gradeWorldWord(meta.id, w.id, q));
+                            setSrsMap(gradeWorldWord(meta.id, w.id, q,learnerScope));
                             setCardFlipped(false);
                             setCardIdx((i) => dueOnly ? 0 : (i + 1) % cardQueue.length);
                           }}

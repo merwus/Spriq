@@ -12,6 +12,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const browser = process.env.SPRIQ_BROWSER || (process.platform === 'win32' ? path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe') : 'chromium');
 let resolveResult;
 const result = new Promise(r => { resolveResult = r; });
+const privateDocs=new Map();let privateClock=0;
 const puts = [];
 let revision = 'v1', state = { mathSolved: 23, mathCorrect: 20 };
 const user = { id: 7, username: 'Учебный профиль', avatarColor:'#0f766e', email:'fixture@example.invalid', isPro:false, role:'user' };
@@ -25,10 +26,20 @@ const click=async (condition,label)=>{const b=await wait(()=>[...(doc()?.querySe
 const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label);void fetch('/__smoke-progress',{method:'POST',body:JSON.stringify({label})}).catch(()=>{});};
 try {
   const due=Date.now()-10000;
-  localStorage.setItem('spriq_note_flashcards_v1',JSON.stringify(['Первый','Второй','Третий'].map((front,i)=>({id:'smoke'+i,noteId:null,subject:'Тест',front,back:'Ответ',reps:0,intervalDays:1,ease:2.5,dueAt:i===2?due+86400000:due}))));
+  const guestCard={id:'g',noteId:null,subject:'Гость',front:'Только гостевой вопрос',back:'Ответ',reps:0,intervalDays:1,ease:2.5,dueAt:due};
+  localStorage.setItem('spriq_note_flashcards_v1',JSON.stringify([guestCard]));
+  localStorage.setItem('spriq_private_v1:'+JSON.stringify(['account:7','flashcards','all']),JSON.stringify(['Первый','Второй','Третий'].map((front,i)=>({id:'smoke'+i,noteId:null,subject:'Тест',front,back:'Ответ',reps:0,intervalDays:1,ease:2.5,dueAt:i===2?due+86400000:due}))));
   app.src='/#/profile';
   await wait(()=>txt().includes('(23 задач)') && txt().includes('Серверная версия проверена.'),'account hydration');
   check((await (await fetch('/__stats')).json()).puts===0,'Startup does not write progress');
+  const settings=await wait(()=>doc().querySelector('.study-sync-controls summary'),'material sync controls');settings.click();
+  check(!(await (await fetch('/__stats')).json()).privateKeys.length,'No private document uploads without opt-in');
+  await click(b=>b.textContent.includes('Включить синхронизацию материалов'),'opt-in');
+  await wait(()=>txt().includes('Последняя сверка завершена'),'confirm private sync');
+  const remote=(await (await fetch('/__stats')).json()).privateKeys;
+  check(remote.length===1&&remote[0].includes('account:7'),'Only account flashcards uploaded, not guest records');
+  await click(b=>b.textContent.includes('Приостановить на устройстве'),'disable private sync');
+  await wait(()=>txt().includes('Только на этом устройстве'),'pause acknowledged');
   await click(b=>b.textContent.trim()==='Тёмная','Theme');
   await wait(()=>doc().documentElement.dataset.theme==='dark','Theme state');
   await sleep(900);
@@ -36,6 +47,7 @@ try {
   await click(b=>b.classList.contains('mobile-nav-btn')&&b.textContent.trim()==='Помощник','Assistant');
   await click(b=>b.textContent.includes('Конспекты')&&b.classList.contains('card-interactive'),'Notes');
   await click(b=>b.classList.contains('segmented-btn')&&b.textContent.includes('Карточки'),'Flashcards');
+  check(!txt().includes('Только гостевой вопрос'),'Guest flashcards not visible in authenticated account');
   await click(b=>b.textContent.includes('Повторить (2)'),'Due session');
   for(const [i,title] of ['Первый','Второй'].entries()){
     await wait(()=>txt().includes('Карточка '+(i+1)+' из 2')&&txt().includes(title),'Card '+title);
@@ -98,9 +110,15 @@ try {
       const url=req.url?.split('?')[0];const json=(v,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(v));};
       if(url==='/__smoke'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
       if(url==='/__smoke-progress'){let body='';for await(const part of req)body+=part;console.log('Smoke:',JSON.parse(body).label);json({ok:true});return;}
-      if(url==='/__stats'){json({puts:puts.length});return;}
+      if(url==='/__stats'){json({puts:puts.length,privateKeys:[...privateDocs.keys()]});return;}
       if(url==='/__result'){let body=''; for await(const part of req)body+=part;json({ok:true});resolveResult(JSON.parse(body));return;}
       if(url==='/api/auth/me'){json({authenticated:true,user});return;}
+      if(url==='/api/user/study'){
+        if(req.method==='GET'){const after=Number(new URL(req.url,'http://fixture.invalid').searchParams.get('after'));json({userId:user.id,rows:[...privateDocs.values()].filter(r=>r.revision>after).sort((a,b)=>a.revision-b.revision),more:false});return;}
+        let text='';for await(const part of req)text+=part;const v=JSON.parse(text);
+        if(v.userId!==user.id||v.expected!==(privateDocs.get(v.key)?.revision??0)){json({},409);return;}
+        privateDocs.set(v.key,{key:v.key,value:v.value,revision:++privateClock});json({userId:user.id,revision:privateClock});return;
+      }
       if(url==='/api/user/progress'){
         if(req.method==='GET'){json({userId:user.id,progress:{state,updatedAt:revision}});return;}
         let body='';for await(const part of req)body+=part;const value=JSON.parse(body);

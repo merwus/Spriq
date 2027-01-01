@@ -1,3 +1,4 @@
+import {accountOrLegacy,watchStudyKeys} from '../services/privateStudyKey.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
@@ -44,7 +45,7 @@ import {
   TOTAL_ENGLISH_LESSONS,
   evaluatePlacementLevel,
   evaluateTypedEnglish,
-  loadEnglishProgress,
+  loadEnglishProgress, englishProgKey,
   normalizeEnglishAnswer,
   recordEnglishStudyStreak,
   saveEnglishProgress,
@@ -67,7 +68,7 @@ import {
 import {
   nextEnglishReview,
   gradeWordSrs,
-  loadEnglishSrsMap,
+  loadEnglishSrsMap, englishSrsKey,
   saveEnglishSrsMap,
   type WordSrsMap,
 } from '../services/englishSrs';
@@ -162,7 +163,7 @@ export function ForeignLanguagesPage({
   const [showEnSkills, setShowEnSkills] = useState(false);
   const [enCompletedReadings, setEnCompletedReadings] = useState<string[]>(() => {
     try {
-      const r = window.localStorage.getItem('spriq_en_readings_v1');
+      const r = window.localStorage.getItem(accountOrLegacy(learnerScope,'spriq_en_readings_v1','language','en:readings'));
       return r ? (JSON.parse(r) as string[]) : [];
     } catch {
       return [];
@@ -170,14 +171,14 @@ export function ForeignLanguagesPage({
   });
   const [enCompletedWritings, setEnCompletedWritings] = useState<string[]>(() => {
     try {
-      const r = window.localStorage.getItem('spriq_en_writings_v1');
+      const r = window.localStorage.getItem(accountOrLegacy(learnerScope,'spriq_en_writings_v1','language','en:writings'));
       return r ? (JSON.parse(r) as string[]) : [];
     } catch {
       return [];
     }
   });
   const [progress, setProgress] = useState<EnglishProgressState>(() =>
-    loadEnglishProgress(),
+    loadEnglishProgress(learnerScope),
   );
   // Preserve the actual learner UI (lesson answers, lab filters, dialogue selection)
   // while disabling its media and hotkeys. The pronunciation widget itself is
@@ -186,7 +187,16 @@ export function ForeignLanguagesPage({
     <div style={{display:voiceContext?'none':'contents'}} inert={Boolean(voiceContext)}>{content}</div>
     {voiceContext&&<EnglishVoicePanel key={voiceContext.source+':'+voiceContext.level+':'+progress.accent} context={voiceContext} accent={progress.accent} onClose={closeEnglishVoice}/>}
   </>;
-  const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap());
+  const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap(learnerScope));
+  useEffect(()=>{
+    const r=accountOrLegacy(learnerScope,'spriq_en_readings_v1','language','en:readings'),w=accountOrLegacy(learnerScope,'spriq_en_writings_v1','language','en:writings');
+    return watchStudyKeys(learnerScope,[englishProgKey(learnerScope),englishSrsKey(learnerScope),r,w],()=>{
+      setProgress(loadEnglishProgress(learnerScope));setSrsMap(loadEnglishSrsMap(learnerScope));
+      for(const [key,set] of [[r,setEnCompletedReadings],[w,setEnCompletedWritings]] as const){
+        try{const v=JSON.parse(window.localStorage.getItem(key)??'[]');if(Array.isArray(v))set(v.filter(i=>typeof i==='string'));}catch{/* keep local state */}
+      }
+    });
+  },[learnerScope]);
   const [manifest, setManifest] = useState<VocabManifest>(ENGLISH_MANIFEST_FALLBACK);
 
   const [guideModalUnit, setGuideModalUnit] = useState<EnglishUnit | null>(null);
@@ -264,18 +274,18 @@ export function ForeignLanguagesPage({
     (updater: (prev: EnglishProgressState) => EnglishProgressState) => {
       setProgress((prev) => {
         const next = updater(prev);
-        saveEnglishProgress(next);
+        saveEnglishProgress(next,learnerScope);
         return next;
       });
     },
-    [],
+    [learnerScope],
   );
 
   const gradeWord = useCallback(
     (item: EnglishVocabItem, quality: ReviewQuality) => {
       setSrsMap((prev) => {
         const next = { ...prev, [item.id]: gradeWordSrs(prev[item.id], quality) };
-        saveEnglishSrsMap(next);
+        saveEnglishSrsMap(next,learnerScope);
         return next;
       });
       if (quality === 'good' || quality === 'easy') {
@@ -292,7 +302,7 @@ export function ForeignLanguagesPage({
         }));
       }
     },
-    [updateProgress],
+    [updateProgress,learnerScope],
   );
 
   const playText = useCallback(
@@ -484,7 +494,7 @@ export function ForeignLanguagesPage({
             ...prev,
             [ex.vocabId!]: gradeWordSrs(prev[ex.vocabId!], ok ? (almost||speechRetried ? 'hard' : 'good') : 'again'),
           };
-          saveEnglishSrsMap(next);
+          saveEnglishSrsMap(next,learnerScope);
           return next;
         });
       }
@@ -614,7 +624,7 @@ export function ForeignLanguagesPage({
     const otherStats = (['de', 'fr', 'es', 'zh'] as const).reduce(
       (acc, id) => {
         const meta = languageMeta(id);
-        const prog = loadWorldLangProgress(id, meta.accents[0].code);
+        const prog = loadWorldLangProgress(id, meta.accents[0].code,learnerScope);
         const total = WORLD_OTHER_LESSON_TOTALS[id];
         acc[id] = { done: Object.keys(prog.completedLessons).length, total };
         return acc;
@@ -1638,7 +1648,7 @@ export function ForeignLanguagesPage({
               onComplete={(id) => {
                 setEnCompletedReadings((prev) => {
                   const next = prev.includes(id) ? prev : [...prev, id];
-                  try { window.localStorage.setItem('spriq_en_readings_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  try { window.localStorage.setItem(accountOrLegacy(learnerScope,'spriq_en_readings_v1','language','en:readings'), JSON.stringify(next)); } catch { /* ignore */ }
                   return next;
                 });
                 updateProgress((prev) => ({
@@ -1660,7 +1670,7 @@ export function ForeignLanguagesPage({
               onComplete={(id) => {
                 setEnCompletedWritings((prev) => {
                   const next = prev.includes(id) ? prev : [...prev, id];
-                  try { window.localStorage.setItem('spriq_en_writings_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  try { window.localStorage.setItem(accountOrLegacy(learnerScope,'spriq_en_writings_v1','language','en:writings'), JSON.stringify(next)); } catch { /* ignore */ }
                   return next;
                 });
                 updateProgress((prev) => ({

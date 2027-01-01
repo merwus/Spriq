@@ -56,6 +56,7 @@ function SectionLoader() {
 }
 
 interface StudyAssistantPageProps {
+  learnerScope?:string;
   data: AppDataState;
   onCompleteDefense: (res: DefenseResult) => void;
   onToggleHard: (q: DefenseQuestion) => void;
@@ -70,6 +71,7 @@ interface StudyAssistantPageProps {
 }
 
 export function StudyAssistantPage({
+  learnerScope='guest',
   data,
   onCompleteDefense,
   onToggleHard,
@@ -145,7 +147,7 @@ export function StudyAssistantPage({
           />
         )}
         {section === 'notes' && (
-          <NotesPage initialTab={initialNotesTab} onActivity={onNotesActivity} onToast={onToast} />
+          <NotesPage key={learnerScope} learnerScope={learnerScope} initialTab={initialNotesTab} onActivity={onNotesActivity} onToast={onToast} />
         )}
         {section === 'interview' && (
           <InterviewPage

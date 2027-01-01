@@ -93,6 +93,12 @@ def init_auth_db() -> None:
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS study_documents (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                key TEXT NOT NULL, value TEXT, bytes INTEGER NOT NULL, revision INTEGER NOT NULL,
+                PRIMARY KEY (user_id, key), UNIQUE (user_id, revision)
+            );
+
             CREATE TABLE IF NOT EXISTS rate_limits (
                 bucket TEXT NOT NULL,
                 client_ip TEXT NOT NULL,

@@ -1,3 +1,4 @@
+import {PRIVATE_PREFIX, PRIVATE_META, legacyOnlyKey, scopeForKey} from './privateStudyKey.ts';
 /**
  * Единый экспорт, импорт и полный сброс всех локальных данных Spriq (все ключи `spriq_*`).
  */
@@ -49,6 +50,9 @@ function programmingScope(key: string, id?: number): boolean | null {
 function inScope(key: string, id?: number) {
   // Accessibility choice belongs to the device, not a restored learner account.
   if (!key.startsWith(PREFIX) || key === DEVICE_MOTION_KEY) return false;
+  if (key.startsWith(PRIVATE_META)||key.startsWith('spriq_private_sync_')) return false;
+  if (key.startsWith(PRIVATE_PREFIX)) return scopeForKey(key)===(id===undefined?'guest':'account:'+id);
+  if (legacyOnlyKey(key)||key==='spriq_app_state_v1') return id===undefined;
   if (LEGACY_EXAM_KEYS.has(key)) return id === undefined;
   if (key.startsWith(EXAM_LEARNER_PREFIX)) {
     try { const parts: unknown = JSON.parse(key.slice(EXAM_LEARNER_PREFIX.length)); return Array.isArray(parts) && parts.length === 3 && parts[0] === (id === undefined ? 'guest' : 'account:'+id) && ['ege','oge'].includes(parts[1]) && typeof parts[2] === 'string' && parts[2].length <= 180 && (/^(nav|topics)$/.test(parts[2]) || /^(mock|practice):[a-z0-9_]+$/.test(parts[2])); }
@@ -145,6 +149,13 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
     if (!inScope(k, id) || isDerivedBuild(k)) continue;
     if (typeof v !== 'string') throw new Error('В копии есть некорректная запись.');
     let next = v;
+    if(k.startsWith(PRIVATE_PREFIX)){
+      if(v.length>2_500_000)throw Error('Слишком большой учебный документ.');
+      const parsed=JSON.parse(v);if(!parsed||typeof parsed!=='object')throw Error('Некорректный учебный документ.');
+      const [,kind] = JSON.parse(k.slice(PRIVATE_PREFIX.length));
+      if(kind==='notes'&&(!Array.isArray(parsed)||!parsed.every(n=>n&&typeof n.id==='string'&&typeof n.title==='string'&&typeof n.content==='string'&&typeof n.subject==='string'&&typeof n.updatedAt==='string'&&Array.isArray(n.tags)&&n.tags.every((t:unknown)=>typeof t==='string'))))throw Error('Некорректный конспект.');
+      if(kind==='flashcards'&&(!Array.isArray(parsed)||!parsed.every(c=>c&&typeof c.id==='string'&&typeof c.front==='string'&&typeof c.back==='string'&&typeof c.subject==='string'&&Number.isFinite(c.dueAt))))throw Error('Некорректная карточка.');
+    }
     if (k.startsWith(ACCOUNT_CACHE_PREFIX)) {
       const draft = JSON.parse(v);
       if (!draft?.state || typeof draft.state !== 'object' || Array.isArray(draft.state)) throw new Error('В копии повреждена статистика аккаунта.');
