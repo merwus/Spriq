@@ -204,3 +204,12 @@ button.route-file-row:not(:disabled):active{scale:.98}
   :where(html:not([data-motion])) .route-code-view,
   :where(html:not([data-motion])) .project-visual-workspace {animation:none!important}
 }
+
+.route-product-draft { display:grid; gap:.65rem; min-width:0; }
+.route-product-draft h3,.route-product-draft p { margin:0; }
+.route-product-draft pre { max-width:100%; overflow:auto; margin:0; padding:.75rem; background:var(--surface-subtle); border:1px solid var(--border); border-radius:.5rem; }
+.route-product-draft .btn { justify-self:start; }
+.route-run-actions { margin-top:.75rem; }
+.route-run-actions[hidden] { display:none; }
+.route-runtime-settings>summary { cursor:pointer; padding:.5rem 0; min-height:44px; font-weight:600; }
+.route-runtime-settings>summary:focus-visible { outline:2px solid currentColor; outline-offset:3px; }

@@ -110,7 +110,7 @@ function ProjectProductInner({
   const fresh = !!build && (runSnapshot === snapshot || (!!fingerprint && build.fingerprint === fingerprint));
   const verifyingCache = !!build && runSnapshot === null && digest?.snapshot !== snapshot;
   const buildIsForSelected = fresh && build?.entryPath === entryPath && build.includeProjectFiles === includeProjectFiles;
-  const terminalResult = fresh ? build : null;
+  const terminalResult = buildIsForSelected && !running ? build : null;
   const stale = !!build && !fresh && !verifyingCache;
   function cancelRun() {
     activeRun.current?.abort();

@@ -88,3 +88,8 @@
   :where(html:not([data-motion])) .route-terminal,
   :where(html:not([data-motion])) .route-table-scroll {animation:none!important}
 }
+
+.route-stage-picker>summary{cursor:pointer;padding:.6rem 0;min-height:44px;font-weight:600}
+.route-stage-picker>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.route-stage-picker>summary span{margin-inline-start:.6rem;font-size:.875em;font-weight:400;color:var(--text-secondary)}
+.route-stage-picker[open] .route-practice-stage-list{margin-top:.75rem}

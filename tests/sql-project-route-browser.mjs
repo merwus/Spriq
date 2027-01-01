@@ -59,7 +59,7 @@ try{
    await wait(()=>ev('(()=>{const e=[...document.querySelectorAll('+j(selector)+')].find(x=>x.getClientRects().length&&!x.disabled&&x.textContent.includes('+j(text)+'));if(!e)return false;e.scrollIntoView({block:"nearest"});e.click();return true})()'),selector+' '+text);
    await sleep(55);
  }
- const byId=id=>click(button(id));
+ const byId=async id=>{if(id.startsWith('route-milestone-'))await ev("document.querySelector('[data-testid=route-stage-picker]:not([open])>summary')?.click()");await click(button(id));};
  const resize=async(width,height=900)=>{await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(110);};
  async function fit(label){const measure=await ev("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})");check(measure.scroll<=measure.width+1,label+' width '+measure.width+' / scroll '+measure.scroll);}
  async function key(key,code=key,modifiers=0){await send('Input.dispatchKeyEvent',{type:'keyDown',key,code,modifiers});await send('Input.dispatchKeyEvent',{type:'keyUp',key,code,modifiers});}

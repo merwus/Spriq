@@ -197,9 +197,11 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
       </div>
       <button type="button" className="btn btn-secondary btn-sm" data-testid="route-standalone-toggle" onClick={()=>{cancel();onStandalone();}}><BookOpen size={15}/> Самостоятельное упражнение</button>
     </header>
+    <details className="route-stage-picker" data-testid="route-stage-picker">
+      <summary>План проекта <span>Этап {milestoneIndex+1} из {total}</span></summary>
     <div className="route-progress" aria-label="Прогресс накопленного проекта">
       <div><strong>{reviewed}/{total}</strong><span>Файлы этапов сохранены (вкл. самопроверку)</span><LearningProgress aria-label="Этапы сохранены" max={total} value={reviewed}/></div>
-      <div><strong>{verified}/{total}</strong><span>Подтверждены автоматическими тестами</span><LearningProgress aria-label="Этапы подтверждены" max={total} value={verified}/></div>
+      <div><strong>{verified}/{total}</strong><span>Проверены автоматически</span><LearningProgress aria-label="Этапы подтверждены" max={total} value={verified}/></div>
     </div>
     <nav className="route-practice-stage-list" aria-label="Этапы проекта">
       {plan.milestones.map((stage,i)=>{
@@ -210,6 +212,7 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
         </button>;
       })}
     </nav>
+    </details>
     {locked&&<div className="route-notice" role="status"><AlertCircle size={17}/><div><strong>{state?.storageError||!state?'Хранилище маршрута недоступно.':'Сначала сохраните предыдущие этапы.'}</strong><p>Можно читать условие и готовить черновик, но проверка требует фактических предыдущих файлов. Эталон вместо них не используется.</p>{state&&!state.storageError&&state.nextIndex<total&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>onGoToMilestone(plan.milestones[state.nextIndex].id)}>Перейти к доступному этапу <ArrowRight size={14}/></button>}</div></div>}
     {stale&&<div className="route-notice"><GitBranch size={16}/><div>Предыдущий модуль изменён или контракт маршрута обновился. Старые снимки сохранены в истории; этот этап нужно проверить снова.
       {recoverable&&<p><button type="button" className="btn btn-secondary btn-sm" onClick={()=>{if(window.confirm('Восстановить код архивной версии в текущий черновик? Он не будет считаться проверенным, пока не выполните тесты нового контракта.'))update({code:recoverable.code,revealedSolution:recoverable.assisted});}}>Восстановить архивный черновик</button></p>}</div></div>}

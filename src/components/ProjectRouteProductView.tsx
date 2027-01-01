@@ -91,7 +91,7 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
   const freshBuild=!!build&&(buildSignature===runSignature||Boolean(currentDigest&&build.fingerprint===currentDigest));
   const verifyingCache=!!build&&buildSignature===null&&digest?.signature!==runSignature;
   const staleBuild=!!build&&!freshBuild&&!verifyingCache;
-  const visibleBuild=freshBuild?build:null;
+  const visibleBuild=freshBuild&&busy!=='run'&&busy!=='compile'?build:null;
   useEffect(()=>{
     let current=true;
     void productFingerprint(runSignature).then(value=>{if(current)setDigest({signature:runSignature,value});});
@@ -150,6 +150,26 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
   }
   const goNext=()=>state.nextIndex<route.milestones.length&&onOpenRouteCheckpoint?onOpenRouteCheckpoint(route.milestones[state.nextIndex].id):onOpenLearning();
 
+  const latest=state.activeSnapshots.at(-1);
+  const next=route.milestones[state.nextIndex];
+  const pendingProject=state.storageError?<p className="route-error" role="alert">{state.storageError}</p>:!entry&&<div className="route-product-draft" data-testid="route-product-draft">
+    {latest?<><span className="project-muted">Сохранённый код · этап {latest.milestoneIndex+1}</span>
+      <h3>{route.milestones[latest.milestoneIndex].title}</h3>
+      <p><code>{latest.path}</code> · {latest.verification==='executed'?'проверен тестами этапа':latest.verification==='type-checked'?'проверен компилятором, без запуска':'отмечен после самопроверки'}.</p>
+      <pre aria-label="Фрагмент вашего сохранённого кода"><code>{latest.code.split('\n',9).slice(0,8).join('\n').slice(0,850)}</code></pre>
+      <p className="project-muted">Это исходник, а не результат запуска. Проект можно будет запустить, когда появится <code>{route.entryPath}</code>.</p>
+    </>:<><h3>Начните с первого файла</h3><p>{next?'На первом этапе вы напишете '+next.path+'. Здесь появится ваш код.':'В этом маршруте пока нет этапов.'}</p></>}
+    {next&&<button type="button" className="btn btn-primary" data-testid="route-product-next" onClick={goNext}>{latest?'Продолжить':'Начать'} этап {state.nextIndex+1}<ArrowRight size={15}/></button>}
+  </div>;
+  const runControls=<div className="project-product-actions route-run-actions" hidden={!entry}>
+        <button type="button" className="btn btn-primary" data-testid="route-run" disabled={!canRun||Boolean(busy)} onClick={()=>void run('run')}>
+          {busy==='run'?<Loader2 size={16} className="spin"/>:<Play size={16}/>} {busy==='run'?'Выполняется…':visibleBuild?'Запустить ещё раз':'Запустить проект'}
+        </button>
+        {!isBrowserProjectLanguage(route.langId)&&<button type="button" className="btn btn-secondary" data-testid="route-compile" disabled={!canRun||Boolean(busy)}
+          onClick={()=>void run('compile')}>{busy==='compile'?<Loader2 size={16} className="spin"/>:<Terminal size={16}/>} Проверить компиляцию</button>}
+        {(busy==='run'||busy==='compile')&&<button type="button" className="btn btn-ghost" onClick={cancel}>Отменить</button>}
+      </div>;
+
   return <div className="project-product project-route-product" data-testid="route-product" data-project-id={route.projectId}>
     <section className="card project-product-head">
       <div className="project-product-heading">
@@ -161,9 +181,12 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       <div className="project-product-actions">
         <button type="button" className="btn btn-secondary" data-testid="route-export-current" disabled={Boolean(state.storageError)||(!state.files.length&&!workspace.length)}
           onClick={exportCurrent}><Download size={15}/> Скачать текущий ZIP</button>
-        <button type="button" className="btn btn-secondary" onClick={goNext}>К контрольному этапу <ArrowRight size={15}/></button>
       </div>
     </section>
+    <ProjectVisualWorkspace language={language} scope={scope} files={visualFiles} rootSlug={root}
+      result={visibleBuild} busy={busy==='run'||busy==='compile'} stale={staleBuild}
+      canRun={canRun&&!busy} onRun={()=>void run('run')} onOpenLearning={goNext} pendingProject={pendingProject} runControls={runControls}/>
+
     <section className="card route-readiness" aria-label="Готовность накопленного проекта">
       <div><h3><ShieldCheck size={18}/> Готовность продукта</h3>
         <span className={'badge '+(integrationPassed?'badge-success':'badge-warning')} data-testid="route-final-status" data-final-status={integrationPassed?'verified':allReviewed?'needs-check':'incomplete'}>
@@ -174,7 +197,7 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
         {state.reviewedCount>state.completedCount?' Ручных подтверждений: '+(state.reviewedCount-state.completedCount)+'.':''}
         {integrationPassed?' Финальный критерий текущей версии подтверждён реальным запуском. Это не гарантия всех возможных сценариев и готовности к публикации.':
           ' Пройденные этапы, видимый макет и наличие файлов сами по себе не подтверждают интеграцию.'}</p>
-      {allReviewed&&<button type="button" className="btn btn-primary" data-testid="route-integrated-check" disabled={Boolean(busy)} onClick={()=>void checkIntegration()}>
+      {allReviewed&&<button type="button" className="btn btn-secondary" data-testid="route-integrated-check" disabled={Boolean(busy)} onClick={()=>void checkIntegration()}>
         {busy==='integration'?<Loader2 className="spin" size={16}/>:<ShieldCheck size={16}/>} Проверить интеграцию
       </button>}
       {busy==='integration'&&<button type="button" className="btn btn-ghost" onClick={cancel}>Отменить проверку</button>}
@@ -186,12 +209,8 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       </div>}
     </section>
 
-    <ProjectVisualWorkspace language={language} scope={scope} files={visualFiles} rootSlug={root}
-      result={busy==='run'||busy==='compile'?null:visibleBuild} busy={busy==='run'||busy==='compile'} stale={staleBuild}
-      canRun={canRun&&!busy} onRun={()=>void run('run')} onOpenLearning={goNext}/>
-
-    <section className="card project-run-panel">
-      <h3><FileCode2 size={17}/> Выполнение текущей версии</h3>
+    <details className="card project-run-panel route-runtime-settings">
+      <summary>Параметры запуска <span className="project-muted">· входные данные и файлы</span></summary>
       <p className="project-muted">{route.mode==='sql-script'?'Реальные накопленные SQL-скрипты выполняются в порядке этапов на одной учебной базе.':
         'Выполняется точка входа текущего графа файлов: последние сохранённые версии модулей и инфраструктура. Старые упражнения и эталоны не запускаются.'}</p>
       <p><strong>Точка входа:</strong> <code>{route.mode==='sql-script'?entry??'первый SQL-сценарий':route.entryPath}</code></p>
@@ -208,7 +227,6 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
           onChange={event=>setDataDrafts(old=>({...old,[currentDataPath]:event.target.value}))}/>
         <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(busy)} onClick={()=>setDataDrafts({...defaultData})}>Вернуть исходный пример</button>
         {jsonData&&<p className="project-muted">JSON передаётся TypeScript-программе одной строкой, с сохранением всех значений.</p>}
-        {inputError&&<p role="alert" className="route-error">{inputError}</p>}
       </details>}
       {route.mode!=='sql-script'&&!jsonData&&<details className="route-input-details" open={sampleCases.length>0||undefined}>
         <summary>Входные данные для запуска</summary>
@@ -220,18 +238,11 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
         <textarea id="route-stdin" data-testid="route-stdin" value={input} rows={4} maxLength={32000} disabled={Boolean(busy)} onChange={event=>{setInput(event.target.value);setInputCase('custom');}}/>
         <p className="project-muted">Этот ввод передаётся реальной программе. Можно менять данные и повторять запуск; это не автоматический зачёт.</p>
       </details>}
-      <div className="project-product-actions">
-        <button type="button" className="btn btn-primary" data-testid="route-run" disabled={!canRun||Boolean(busy)} onClick={()=>void run('run')}>
-          {busy==='run'?<Loader2 size={16} className="spin"/>:<Play size={16}/>} {busy==='run'?'Выполняется…':'Запустить накопленный проект'}
-        </button>
-        {!isBrowserProjectLanguage(route.langId)&&<button type="button" className="btn btn-secondary" data-testid="route-compile" disabled={!canRun||Boolean(busy)}
-          onClick={()=>void run('compile')}>{busy==='compile'?<Loader2 size={16} className="spin"/>:<Terminal size={16}/>} Проверить компиляцию</button>}
-        {(busy==='run'||busy==='compile')&&<button type="button" className="btn btn-ghost" onClick={cancel}>Отменить</button>}
-      </div>
       {verifyingCache&&<p role="status">Проверяем актуальность предыдущего выполнения…</p>}
-      {staleBuild&&<p className="route-warning" role="status" data-testid="route-build-stale">Граф, ревизии или входные данные изменились. Старый результат скрыт; выполните повторный запуск.</p>}
       {!allReviewed&&canRun&&<p className="project-muted">Это частичный продукт: оставшиеся этапы ещё не сохранены. Успешный запуск не означает полную готовность.</p>}
-    </section>
+    </details>
+    {inputError&&<p role="alert" className="route-error">{inputError} Откройте параметры запуска, чтобы исправить данные.</p>}
+    {staleBuild&&<p className="route-warning" role="status" data-testid="route-build-stale">Граф, ревизии или входные данные изменились. Старый результат скрыт; выполните повторный запуск.</p>}
 
     {visibleBuild&&<section className="card project-build-result learning-state-enter" data-testid="route-build-result" data-build-status={visibleBuild.status}>
       <header className="project-terminal-head"><div><Terminal size={15}/><strong>Фактический результат · {visibleBuild.engine}</strong></div>

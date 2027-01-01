@@ -50,7 +50,7 @@ try{
  async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;}
  const j=JSON.stringify,q=s=>'document.querySelector('+j(s)+')';
  const exists=s=>wait(()=>ev('!!'+q(s)),s);
- async function click(id){const sel='[data-testid='+j(id)+']';await exists(sel);await wait(()=>ev('(()=>{const e='+q(sel)+';if(!e||e.disabled||!e.getClientRects().length)return false;e.scrollIntoView({block:"nearest"});e.click();return true;})()'),id);await sleep(75);}
+ async function click(id){if(id.startsWith('route-milestone-'))await ev("document.querySelector('[data-testid=route-stage-picker]:not([open])>summary')?.click()");const sel='[data-testid='+j(id)+']';await exists(sel);await wait(()=>ev('(()=>{const e='+q(sel)+';if(!e||e.disabled||!e.getClientRects().length)return false;e.scrollIntoView({block:"nearest"});e.click();return true;})()'),id);await sleep(75);}
  async function setField(id,value){
    const selector='[data-testid='+j(id)+']';await exists(selector);
    await ev('(()=>{const e='+q(selector)+';const p=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:e instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,"value").set.call(e,'+j(value)+');e.dispatchEvent(new Event(e instanceof HTMLSelectElement?"change":"input",{bubbles:true}));return true;})()');
@@ -73,6 +73,11 @@ try{
    const plan=await openRoute(lang),index=0,first=plan.milestones[index];
    check(await ev("document.querySelector('[data-testid=route-practice]').dataset.milestoneId==="+j(first.id)),lang+' route starts at first milestone, not generic exercise');
    equal((await text()).trim(),first.starter.trim(),lang+' unsolved stage opens authored starter only');
+   check(await ev("!document.querySelector('[data-testid=route-stage-picker]').open"),lang+' stage list defaults closed above the editor');
+   async function togglePlanWithKeyboard(){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'char',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});}
+   await ev("document.querySelector('[data-testid=route-stage-picker]>summary').focus()");await togglePlanWithKeyboard();
+   check(await ev("document.querySelector('[data-testid=route-stage-picker]').open"),lang+' keyboard opens full plan');
+   await togglePlanWithKeyboard();
    check((await routeState(lang,plan.projectId)).reviewedCount===0,lang+' no generated completion');
    for(const width of [320,390,1280])await fit(width,lang+' route practice');
    await click('route-standalone-toggle');const generic='.code-practice-shell .cm-content';
@@ -84,6 +89,7 @@ try{
    const wrong=lang==='python'?'raise AssertionError("incorrect fixture")':'throw new Error("incorrect fixture");';
    await edit(wrong);await sleep(150);
    await send('Page.reload');await exists('[data-testid=route-practice]');
+   await wait(async()=>(await text()).trim()===wrong,lang+' editor rehydration');
    equal((await text()).trim(),wrong,lang+' stage draft restored after reload');
    await click('route-check');const failed=await outcome();check(failed.status==='fail',lang+' wrong runtime rejected: '+failed.text);
    equal((await routeState(lang,plan.projectId)).reviewedCount,0,lang+' wrong code did not advance');

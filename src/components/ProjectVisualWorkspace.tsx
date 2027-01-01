@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Code2, Expand, FileCode2, LayoutTemplate, Monitor, Smartphone, X } from 'lucide-react';
 import type { ProgLanguage } from '../data/programmingCurriculum';
 import type { AssembledProjectFile, ProjectScope } from '../services/projectFilesStore';
@@ -16,6 +16,8 @@ interface Props {
   rootSlug: string;
   onRun: () => void;
   onOpenLearning: () => void;
+  pendingProject?: ReactNode;
+  runControls?: ReactNode;
 }
 type DocumentText = { html: string; css: string };
 type Draft = DocumentText & { baseHtml: string; baseCss: string };
@@ -70,7 +72,7 @@ function DataTable({ columns, rows, label, testId }: { columns:string[]; rows: A
   </div>;
 }
 
-export function ProjectVisualWorkspace({language, scope, files, result, busy, stale, canRun, rootSlug, onRun, onOpenLearning}: Props) {
+export function ProjectVisualWorkspace({language, scope, files, result, busy, stale, canRun, rootSlug, onRun, onOpenLearning, pendingProject, runControls}: Props) {
   const localHtmlPath = rootSlug + '/workspace/index.html';
   const localCssPath = rootSlug + '/workspace/styles.css';
   const savedHtmlFile = files.find(f => f.origin === 'user' && f.path === localHtmlPath);
@@ -85,6 +87,7 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
   const [size, setSize] = useState<Size>('desktop');
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState(false);
+  const [discarded, setDiscarded] = useState<Draft|null>(null);
   const [expanded, setExpanded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -147,18 +150,24 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
   const data = isRuntime && result?.status === 'ok' && !src && !result.sqlTable
     ? structuredResult(result.stdout) : null;
 
+  const hasDisplay = Boolean(src || (isRuntime && (result?.sqlTable?.columns.length || data || (result?.action === 'run' && result.stdout && ['ok','warn'].includes(result.status)))));
+  const chooseSource = hasWorkspace || otherHtml.length > 0;
+
   function beginEdit() { setEditing(true); setSource('workspace'); setSaveMessage(''); }
   function update(field: keyof DocumentText, value: string) {
+    setDiscarded(null);
     setDraft(old => ({ ...old, [field]: value }));
     setSource('workspace');
     setSaveMessage('');
   }
   function resetEditor() {
+    setDiscarded(draft);
     setDraft({ ...saved, baseHtml:saved.html, baseCss:saved.css });
     setSaveMessage('Восстановлены сохранённые файлы.');
     setSaveError(false);
   }
   function applyExample() {
+    setDiscarded(null);
     setEditing(true);
     setSource('workspace');
     setDraft(old=>({ ...old, html:EXAMPLE_HTML, css:EXAMPLE_CSS }));
@@ -166,6 +175,7 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
     setSaveMessage('Учебный пример добавлен в черновик. Измените его под свою задачу; файлы пока не сохранены.');
   }
   function save() {
+    setDiscarded(null);
     if (conflict) { setSaveError(true);setSaveMessage('Сохранённый файл изменился вне этого редактора. Загрузите актуальную версию, чтобы не потерять изменения.');return; }
     let baseHtml = draft.baseHtml, baseCss = draft.baseCss;
     const failures: string[] = [];
@@ -195,27 +205,27 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
       <p className="project-preview-safety">Статический HTML/CSS · без скриптов, активных форм, внешних ресурсов и доступа к данным SPRIQ. Ограниченный размер предпросмотра (HTML 200 000, CSS 20 000 символов).</p>
     </>;
     if (isRuntime && busy) return <div className="project-preview-placeholder" role="status"><Code2 size={26}/><strong>Выполняем сохранённый код</strong><p>Фактический результат появится здесь после завершения проверки.</p></div>;
-    if (isRuntime && result?.status==='error') return <div className="project-preview-placeholder project-preview-failure"><strong>{result.action==='compile'?'Ошибка компиляции':'Ошибка выполнения'}</strong><p>Продукт не сформирован. Исправьте код и повторите запуск.</p>{result.stderr&&<pre>{result.stderr}</pre>}</div>;
-    if (isRuntime && result?.status==='unavailable') return <div className="project-preview-placeholder"><strong>Среда выполнения недоступна</strong><p>Успешный запуск не подтверждён. Можно скачать проект или открыть статический интерфейс.</p></div>;
+    if (isRuntime && result?.status==='error') return <div className="project-preview-placeholder project-preview-failure" role="alert"><strong>{result.action==='compile'?'Ошибка компиляции':'Ошибка выполнения'}</strong><p>Продукт не сформирован. Исправьте код и повторите запуск.</p>{result.stderr&&<pre>{result.stderr}</pre>}</div>;
+    if (isRuntime && result?.status==='unavailable') return <div className="project-preview-placeholder" role="status"><strong>Среда выполнения недоступна</strong><p>Успешный запуск не подтверждён. Можно скачать проект или открыть статический интерфейс.</p></div>;
     if (isRuntime && result?.sqlTable?.columns.length) return <DataTable columns={result.sqlTable.columns} rows={result.sqlTable.rows} label="Реальные данные SQLite" testId={modal?undefined:'project-sql-table'}/>;
     if (isRuntime && data) return <DataTable {...data} label="Структурированные данные из фактического JSON-вывода" testId={modal?undefined:'project-json-table'}/>;
     if (isRuntime && result?.action==='run' && result.stdout) return <div className="project-preview-cli"><p className="project-muted">Фактический текстовый вывод приложения</p><pre data-testid={modal?undefined:'project-display-output'}>{result.stdout}</pre></div>;
-    if (isRuntime && result?.action==='compile' && (result.status==='compiled'||result.status==='warn')) return <div className="project-preview-placeholder"><strong>{result.status==='compiled'?'Компиляция завершилась':'Компиляция требует проверки'}</strong><p>Приложение ещё не выполнено, поэтому визуальный или текстовый результат не сформирован.</p><button className="btn btn-primary" type="button" onClick={onRun}>Запустить сохранённый файл</button></div>;
+    if (isRuntime && result?.action==='compile' && (result.status==='compiled'||result.status==='warn')) return <div className="project-preview-placeholder"><strong>{result.status==='compiled'?'Компиляция завершилась':'Компиляция требует проверки'}</strong><p>Приложение ещё не выполнено, поэтому визуальный или текстовый результат не сформирован.</p>{!runControls&&<button className="btn btn-primary" type="button" onClick={onRun}>Запустить сохранённый файл</button>}</div>;
     if (isRuntime && result && (result.status==='ok'||result.status==='warn')) return <div className="project-preview-placeholder"><strong>Программа завершилась без видимого результата</strong><p>Добавьте вывод, таблицу, HTML или JSON, если нужно показать результат пользователю.</p></div>;
+    if (isRuntime && pendingProject) return pendingProject;
     return <div className="project-preview-placeholder" data-testid="project-preview-empty">
-      <LayoutTemplate size={32}/><strong>{isRuntime && stale?'Результат устарел — запустите снова':isWorkspace?'Добавьте разметку HTML':'Пока нет результата для показа'}</strong>
-      <p>{isRuntime && stale?'Исходники, точка входа или состав запуска изменились. Старый результат скрыт, чтобы не вводить в заблуждение.':isWorkspace?'Введённый HTML появится в этом окне сразу. CSS подключается ссылкой на styles.css.':'Запустите сохранённую программу, чтобы увидеть её настоящий вывод, или создайте собственный интерфейс HTML/CSS.'}</p>
+      <LayoutTemplate size={32}/><strong>{isRuntime && stale?'Результат устарел — запустите снова':isWorkspace?'Добавьте разметку HTML':canRun?'Проект готов к запуску':'Пока нет результата для показа'}</strong>
+      <p>{isRuntime && stale?'Исходники, точка входа или состав запуска изменились. Старый результат скрыт, чтобы не вводить в заблуждение.':isWorkspace?'Введённый HTML появится в этом окне сразу. CSS подключается ссылкой на styles.css.':'Запустите свою программу. Здесь появится её интерфейс, таблица или текстовый вывод.'}</p>
       <div className="project-product-actions">
-        {isRuntime && canRun && <button className="btn btn-primary" type="button" disabled={busy} onClick={onRun}>Показать результат запуска</button>}
-        {!editing && <button className="btn btn-secondary" type="button" onClick={beginEdit}>Создать интерфейс</button>}
-        {!canRun && !editing && <button className="btn btn-ghost" type="button" onClick={onOpenLearning}>Перейти к обучению</button>}
+        {isRuntime && canRun && !runControls && <button className="btn btn-primary" type="button" disabled={busy} onClick={onRun}>Показать результат запуска</button>}
+        {!canRun && !runControls && !editing && <button className="btn btn-ghost" type="button" onClick={onOpenLearning}>Перейти к обучению</button>}
       </div>
     </div>;
   }
 
   return <section className="card project-visual-workspace learning-state-enter" data-testid="project-visual-workspace">
     <header className="project-visual-head">
-      <div><span className="learning-kicker"><LayoutTemplate size={15}/> ВАШ ПРОДУКТ</span><h2>Результат работы</h2><p className="project-muted">Живое представление ваших фактических файлов и вывода кода, а не демонстрационный макет.</p></div>
+      <div><span className="learning-kicker"><LayoutTemplate size={15}/> ВАШ ПРОДУКТ</span><h2>Результат работы</h2><p className="project-muted">Ваш код и его результат.</p></div>
       <button type="button" className="btn btn-secondary" data-testid="project-editor-toggle" aria-expanded={editing}
         onClick={()=>editing?setEditing(false):beginEdit()}><FileCode2 size={16}/>{editing?'Скрыть редактор':'Редактор интерфейса'}</button>
     </header>
@@ -234,30 +244,32 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
         <div className="project-product-actions">
           <button type="button" className="btn btn-primary" data-testid="project-save-web" disabled={!dirty||conflict} onClick={save}>Сохранить файлы</button>
           {(!draft.html.trim()&&!draft.css.trim())&&<button type="button" className="btn btn-secondary" data-testid="project-load-web-example" onClick={applyExample}>Начать с примера</button>}
+          {discarded&&<button type="button" className="btn btn-ghost" onClick={()=>{setDraft(discarded);setDiscarded(null);setSaveError(false);setSaveMessage('Черновик восстановлен.');}}>Отменить сброс</button>}
           {dirty&&<button type="button" className="btn btn-ghost" onClick={resetEditor}>Вернуть сохранённое</button>}
         </div>
         {saveMessage&&<p role={saveError?'alert':'status'} className={saveError?'project-web-error':'project-muted'}>{saveMessage}</p>}
       </section>}
       <div className="project-preview-pane">
-        <div className="project-preview-toolbar">
-          <div className="project-preview-source">
+        {(chooseSource || hasDisplay) && <div className="project-preview-toolbar">
+          {chooseSource && <div className="project-preview-source">
             <label htmlFor="project-preview-source">Источник</label>
             <select id="project-preview-source" data-testid="project-preview-source" value={visibleSource} onChange={e=>setSource(e.target.value)}>
               <option value="run">Вывод программы</option>
               {hasWorkspace&&<option value="workspace">{dirty?'HTML/CSS · черновик':'HTML/CSS · файлы интерфейса'}</option>}
               {otherHtml.map(f=><option key={f.path} value={f.path}>{f.path}</option>)}
             </select>
-          </div>
-          <div className="project-preview-controls" role="group" aria-label="Размер предпросмотра">
-            <button type="button" className="btn btn-ghost" aria-label="Широкий экран по доступной ширине" aria-pressed={size==='desktop'} onClick={()=>setSize('desktop')}><Monitor size={18}/></button>
-            <button type="button" className="btn btn-ghost" aria-label="Мобильный экран 390 пикселей" aria-pressed={size==='mobile'} onClick={()=>setSize('mobile')}><Smartphone size={18}/></button>
+          </div>}
+          {hasDisplay && <div className="project-preview-controls" role="group" aria-label="Размер предпросмотра">
+            {src && <><button type="button" className="btn btn-ghost" aria-label="Широкий экран по доступной ширине" aria-pressed={size==='desktop'} onClick={()=>setSize('desktop')}><Monitor size={18}/></button>
+            <button type="button" className="btn btn-ghost" aria-label="Мобильный экран 390 пикселей" aria-pressed={size==='mobile'} onClick={()=>setSize('mobile')}><Smartphone size={18}/></button></>}
             <button type="button" className="btn btn-ghost" aria-label="Увеличить предпросмотр" ref={expandButton} onClick={()=>setExpanded(true)}><Expand size={18}/></button>
-          </div>
-        </div>
+          </div>}
+        </div>}
         {isWorkspace&&<p className="project-preview-provenance">{dirty?'Черновик: ваши изменения видны сразу, но ещё не сохранены.':savedHtmlFile||savedCssFile?'Сохранённые файлы проекта: index.html и styles.css.':'Новый редактор; файлы пока не созданы.'}</p>}
         {isRuntime&&result&&<p className="project-preview-provenance">Выбранный запуск: <code>{result.entryPath}</code>{result.status==='warn'?' · есть предупреждения':''}</p>}
         {htmlFile&&<p className="project-preview-provenance">Сохранённый файл: <code>{htmlFile.path}</code></p>}
         {previewBody()}
+        {isRuntime && runControls}
       </div>
     </div>
     <dialog ref={dialog} className="project-preview-dialog" aria-label="Предпросмотр продукта" onClose={closeExpanded} onCancel={()=>setExpanded(false)}>
