@@ -77,14 +77,14 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
     try{const merged=mergeNoteEdits(previousNotes.current,notes,loadNotes(learnerScope));
       saveNotes(merged,learnerScope);previousNotes.current=merged;setNotes(merged);}
     catch{onToast?.('Конспект не сохранён на устройстве. Скопируйте текст перед выходом.');}
-  },[notes,learnerScope]);
+  },[notes,learnerScope,onToast]);
   useEffect(()=>{
     if(previousCards.current===cards)return;
     try{const stored=window.localStorage.getItem(noteKeys(learnerScope)[1])===null?previousCards.current:loadFlashcards(learnerScope);
       const merged=mergeNoteEdits(previousCards.current,cards,stored);
       saveFlashcards(merged,learnerScope);previousCards.current=merged;setCards(merged);}
     catch{onToast?.('Карточки не сохранены. Проверьте свободное место браузера.');}
-  },[cards,learnerScope]);
+  },[cards,learnerScope,onToast]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

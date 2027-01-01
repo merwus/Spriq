@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {useVisibleNow} from '../useVisibleNow';
 import {PRIVATE_EDITED,PRIVATE_REMOTE,PRIVATE_PREFIX} from '../../services/privateStudyKey';
 import {TALK_CARDS} from '../../data/conversationCards';
 import {checkPhrase,phraseQueue,reviewExamples,savePhrase,phraseKey,type PhraseRecord} from '../../services/conversationReview';
@@ -39,17 +40,18 @@ export function ConversationRecap({scope,locale,messages,onResume}:{scope:string
 export function PhraseQueue({scope,locale,startDue=false}:{scope:string;locale:string;startDue?:boolean}){return <Queue key={scope+':'+locale} scope={scope} locale={locale} startDue={startDue}/>;}
 function Queue({scope,locale,startDue}:{scope:string;locale:string;startDue:boolean}){
   const [open,setOpen]=useState(startDue);
+  const [now]=useVisibleNow();
   const [rows,setRows]=useState<PhraseRecord[]>([]),[error,setError]=useState(''),[active,setActive]=useState<PhraseRecord|null>(null),[input,setInput]=useState(''),[verdict,setVerdict]=useState('');
   useEffect(()=>{
     function refresh(){try{setRows(phraseQueue(scope,locale));setError('');}catch{setError('Не удалось прочитать очередь повторения выражений.');}}
     const storage=(e:StorageEvent)=>{if(e.key===null||e.key.startsWith(PRIVATE_PREFIX)){setActive(null);refresh();}};
     refresh();if(startDue){try{setActive(phraseQueue(scope,locale).find(r=>r.dueAt<=Date.now())??null);}catch{/* refresh already reports storage error */}}
-    const remote=()=>{setActive(null);refresh();};window.addEventListener(PRIVATE_REMOTE,remote);window.addEventListener('storage',storage);window.addEventListener('spriq-phrase-update',refresh);
+    const remote=(e:Event)=>{const change=(e as CustomEvent<{scope:string;keys:string[]}>).detail;if(change?.scope===scope&&change.keys.some(k=>k.startsWith(PRIVATE_PREFIX)&&k.includes('speaking-practice'))){setActive(null);refresh();}};window.addEventListener(PRIVATE_REMOTE,remote);window.addEventListener('storage',storage);window.addEventListener('spriq-phrase-update',refresh);
     return()=>{window.removeEventListener(PRIVATE_REMOTE,remote);window.removeEventListener('storage',storage);window.removeEventListener('spriq-phrase-update',refresh);};
   },[scope,locale,startDue]);
   const card=active&&TALK_CARDS.find(c=>c.id===active.cardId);
   if(!rows.length&&!error)return null;
-  const now=Date.now(),date=(n:number)=>new Date(n).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+  const date=(n:number)=>new Date(n).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)} className="phrase-recap" data-testid="talk-queue"><summary>Фразы из разговоров · {rows.filter(r=>r.dueAt<=now).length} к повторению</summary><div className="phrase-recap-content">
     {error&&<p role="alert">{error}</p>}
     {card&&active?<div className="phrase-review-row"><strong>{card.label} · новая ситуация</strong>

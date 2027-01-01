@@ -362,27 +362,6 @@ export function ForeignLanguagesPage({
     });
   }
 
-  const appliedResume=useRef(false);
-  useEffect(()=>{
-    if(!resume||appliedResume.current)return;
-    appliedResume.current=true;
-    if('review' in resume&&resume.review===true){
-      setReviewTarget(resume.id);
-      if(resume.id==='en'){
-        if(hasDuePhrase(learnerScope,'en'))setInnerTab('dialogues');
-        else if(dueReview.due>0)void launchDynamicSession('srs_review',dueReview.level);
-      }
-    }else if(resume.id==='en'&&resume.lessonId){
-      const unit=ENGLISH_UNITS.find(candidate=>candidate.lessons.some(lesson=>lesson.id===resume.lessonId));
-      const lesson=unit?.lessons.find(candidate=>candidate.id===resume.lessonId);
-      if(unit&&lesson)startLesson(unit,lesson);
-      else onToast?.('Этот урок изменился. Открыта программа языка.');
-    }
-    onConsumeResume?.();
-    // Only an explicit overview continuation should restart a lesson.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[resume]);
-
   async function launchDynamicSession(
     kind: DynamicSessionKind,
     cefr: CefrLevel,
@@ -420,6 +399,28 @@ export function ForeignLanguagesPage({
   const currentLevelUnit = ENGLISH_UNITS[currentLevelIdx] ?? ENGLISH_UNITS[0];
   const preferredReviewLevel = currentLevelUnit.cefr;
   const dueReview = useMemo(() => nextEnglishReview(srsMap, preferredReviewLevel), [srsMap, preferredReviewLevel]);
+
+  const appliedResume=useRef(false);
+  useEffect(()=>{
+    if(!resume||appliedResume.current)return;
+    appliedResume.current=true;
+    if('review' in resume&&resume.review===true){
+      setReviewTarget(resume.id);
+      if(resume.id==='en'){
+        if(hasDuePhrase(learnerScope,'en'))setInnerTab('dialogues');
+        else if(dueReview.due>0)void launchDynamicSession('srs_review',dueReview.level);
+      }
+    }else if(resume.id==='en'&&resume.lessonId){
+      const unit=ENGLISH_UNITS.find(candidate=>candidate.lessons.some(lesson=>lesson.id===resume.lessonId));
+      const lesson=unit?.lessons.find(candidate=>candidate.id===resume.lessonId);
+      if(unit&&lesson)startLesson(unit,lesson);
+      else onToast?.('Этот урок изменился. Открыта программа языка.');
+    }
+    onConsumeResume?.();
+    // Only an explicit overview continuation should restart a lesson.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[resume]);
+
 
   const currentItem =
     activeSession && !activeSession.finished && activeSession.queue.length > 0
@@ -524,7 +525,7 @@ export function ForeignLanguagesPage({
       setFeedback({ok,almost,correctText,speechVerified,speechRetried,speechEvidence,
         explanation:speechVerified?'Слова распознаны с достаточной уверенностью. Это проверка совпадения текста, а не оценка акцента, фонем или произношения. '+ex.explanation:ex.explanation});
     },
-    [currentItem, feedback, progress.softHearts, updateProgress],
+    [currentItem, feedback, progress.softHearts, updateProgress,learnerScope],
   );
 
   const checkCurrentExercise = useCallback(() => {

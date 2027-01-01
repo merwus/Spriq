@@ -31,7 +31,8 @@ def run(port,args):
             p.reload();expect(p.locator('.overview-continue')).to_have_text('Выбрать направление')
             tag=f'{width}/{theme}'
             ok(tag+' no chart placeholder buttons',p.locator('.overview-weekbar,.overview-day').count()==0)
-            ok(tag+' main exposes five actions',p.locator('main button:visible').count()==5)
+            ok(tag+' main exposes six actions including optional study plan',p.locator('main button:visible').count()==6)
+            expect(p.get_by_role('button',name='Настроить мой план')).to_be_visible()
             ok(tag+' no horizontal overflow',p.evaluate('document.documentElement.scrollWidth<=innerWidth'))
             if args.screenshot_dir:
                 Path(args.screenshot_dir).mkdir(parents=True,exist_ok=True)
