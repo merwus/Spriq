@@ -3,27 +3,36 @@ import { CheckCircle2, Eye, EyeOff, PenLine, Volume2 } from 'lucide-react';
 import type { WorldWritingPrompt } from '../../data/languages/types';
 import { speakLangText, stopLangSpeech } from '../../services/multiLangSpeech';
 import { WorldVoiceNotice } from './WorldPronunciation';
+import { LANGUAGE_WRITING_DRAFT_LIMIT, languageWritingDraftKey, readLanguageWritingDraft, writeLanguageWritingDraft } from '../../services/languageWritingDraft';
 import './languageWorkspace.css';
 
 interface LanguageWritingLabProps {
   prompts: WorldWritingPrompt[];
   accentCode: string;
+  learnerScope?: string;
   completedIds: string[];
   accentColor: string;
   onComplete: (id: string) => void;
 }
 
-export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:LanguageWritingLabProps) {
+export function LanguageWritingLab(props:LanguageWritingLabProps) {
+  // Remount the in-memory draft cache when the active learner or language changes.
+  // Regional speech accents keep the same language's written answer.
+  return <ScopedWritingLab key={languageWritingDraftKey(props.learnerScope??'guest',props.accentCode,'')} {...props}/>;
+}
+function ScopedWritingLab({prompts,accentCode,learnerScope='guest',completedIds,onComplete}:LanguageWritingLabProps) {
   const [selectedId,setSelectedId]=useState(prompts[0]?.id??'');
-  // Keep the text when switching between prompts during this study visit.
-  const [drafts,setDrafts]=useState<Record<string,string>>({});
+  const draftKey=(id:string)=>languageWritingDraftKey(learnerScope,accentCode,id);
+  // Read only this learner's writing prompts; cache unsaved input in the active view.
+  const [drafts,setDrafts]=useState(()=>Object.fromEntries(prompts.map(prompt=>[prompt.id,readLanguageWritingDraft(draftKey(prompt.id))])));
   const [checked,setChecked]=useState(false);
   const [showModel,setShowModel]=useState(false);
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{return()=>stopLangSpeech();},[selectedId,accentCode,showModel]);
   const prompt=prompts.find(p=>p.id===selectedId)??prompts[0];
   if(!prompt)return <div className="lang-empty">На этой ступени нет письменных заданий. Выберите другой уровень.</div>;
-  const draft=drafts[prompt.id]??'',isCjk=accentCode.startsWith('zh'),unit=isCjk?'иероглифов':'слов';
+  const saved=drafts[prompt.id]??readLanguageWritingDraft(draftKey(prompt.id));
+  const draft=saved.text,isCjk=accentCode.startsWith('zh'),unit=isCjk?'иероглифов':'слов';
   const wordsCount=isCjk?(draft.match(/\p{Script=Han}/gu)??[]).length:draft.trim()?draft.trim().split(/\s+/).length:0;
   const lowDraft=draft.toLowerCase(),matchedKeywords=prompt.targetKeywords.filter(k=>lowDraft.includes(k.toLowerCase()));
   const enoughLength=wordsCount>=prompt.minWords,passed=enoughLength&&matchedKeywords.length>=Math.max(1,prompt.targetKeywords.length-1);
@@ -53,7 +62,14 @@ export function LanguageWritingLab({prompts,accentCode,completedIds,onComplete}:
       <div style={{display:'grid',gap:8}}>
         <label htmlFor="language-written-answer" style={{fontWeight:650}}>Ваш письменный ответ</label>
         <textarea id="language-written-answer" aria-label="Ваш письменный ответ" lang={accentCode} className="textarea lang-write-body"
-          value={draft} placeholder="Напишите свой ответ здесь…" onChange={e=>{setDrafts(prev=>({...prev,[prompt.id]:e.target.value}));if(checked)setChecked(false);}}/>
+          value={draft} maxLength={LANGUAGE_WRITING_DRAFT_LIMIT} placeholder="Напишите свой ответ здесь…" onChange={e=>{
+            const text=e.currentTarget.value;
+            const persisted=writeLanguageWritingDraft(draftKey(prompt.id),text);
+            setDrafts(prev=>({...prev,[prompt.id]:{text,persisted}}));
+            if(checked)setChecked(false);
+          }}/>
+        {!saved.persisted?<p className="lang-answer-note" role="alert" style={{margin:0,color:'var(--danger)'}}>Черновик не сохранён. Скопируйте ответ, прежде чем менять уровень, вкладку или закрывать страницу.</p>:
+          draft.trim()&&<small style={{color:'var(--text-secondary)'}}>Черновик сохранён в этом браузере для этого ученика.</small>}
         <div className="lang-control-row" style={{justifyContent:'space-between'}}>
           <span className={`badge mono ${enoughLength?'badge-success':''}`}>{wordsCount} / {prompt.minWords} {unit}</span>
           <span style={{fontSize:12,color:'var(--text-secondary)'}}>Маркеры: {matchedKeywords.length}/{prompt.targetKeywords.length}</span>

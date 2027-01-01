@@ -89,6 +89,7 @@ const languageMeta = (id:WorldLangId) => WORLD_LANGS_META.find(m=>m.id===id)!;
 const SELECTED_LANG_KEY = 'spriq_lang_selected_v1';
 
 interface ForeignLanguagesPageProps {
+  learnerScope?: string;
   onLessonSolved: (lessonId: string, xp: number) => void;
   onToast?: (msg: string) => void;
 }
@@ -111,6 +112,7 @@ function deterministicShuffle<T>(items: T[], seed: string): T[] {
 }
 
 export function ForeignLanguagesPage({
+  learnerScope='guest',
   onLessonSolved,
   onToast,
 }: ForeignLanguagesPageProps) {
@@ -627,7 +629,7 @@ export function ForeignLanguagesPage({
   if (selectedLang !== 'en') {
     return (
       <Suspense fallback={<section className="language-workspace"><button type="button" className="btn btn-secondary btn-sm" onClick={()=>setSelectedLang(null)} style={{justifySelf:'start'}}><ArrowLeft size={15}/> Все языки</button><div className="card lang-empty" role="status">Загружаем учебный маршрут…</div></section>}>
-        <OtherLanguageRoute key={selectedLang} id={selectedLang} onBack={()=>setSelectedLang(null)} onLessonSolved={onLessonSolved} onToast={onToast}/>
+        <OtherLanguageRoute key={selectedLang} learnerScope={learnerScope} id={selectedLang} onBack={()=>setSelectedLang(null)} onLessonSolved={onLessonSolved} onToast={onToast}/>
       </Suspense>
     );
   }
@@ -1631,7 +1633,7 @@ export function ForeignLanguagesPage({
 
           {enPracticeSub === 'writing' && (
             <LanguageWritingLab
-              key={practiceLevel} prompts={practiceWritings}
+              key={practiceLevel} learnerScope={learnerScope} prompts={practiceWritings}
               accentCode={progress.accent}
               completedIds={enCompletedWritings}
               accentColor="#0b5d6b"

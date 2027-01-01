@@ -52,6 +52,7 @@ import { LanguageWritingLab } from './LanguageWritingLab';
 import { WorldPronunciationButton, WorldPronunciationPanel, WorldVoiceNotice, vocabularyPronunciationTarget, type WorldPronunciationTarget } from './WorldPronunciation';
 
 interface GenericLanguagePageProps {
+  learnerScope?: string;
   pack: WorldLanguagePack;
   onBack: () => void;
   onLessonSolved: (lessonId: string, xp: number) => void;
@@ -64,6 +65,7 @@ type VoiceEntry = {source:'overview'|'practice'|'lesson';level:string;topic?:str
 const VoiceConversation=lazy(()=>import('./VoiceConversation').then(module=>({default:module.VoiceConversation})));
 
 export function GenericLanguagePage({
+  learnerScope='guest',
   pack,
   onBack,
   onLessonSolved,
@@ -120,6 +122,16 @@ export function GenericLanguagePage({
   const [grammarModalUnit, setGrammarModalUnit] = useState<WorldLevelUnit | null>(null);
   const grammarDialog = useDialogFocus(Boolean(grammarModalUnit), () => setGrammarModalUnit(null));
   const placementDialog = useDialogFocus(showPlacement, () => setShowPlacement(false));
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const placementFocus = useRef<HTMLHeadingElement>(null);
+  const placementWasOpen = useRef(false);
+  const previousPlacementStep = useRef<string|null>(null);
+  // Opening the placement test removes the settings menu (its immediate opener).
+  // Restore focus to the persistent settings trigger when the modal closes.
+  useEffect(()=>{
+    if(!showPlacement&&placementWasOpen.current)settingsTrigger.current?.focus({preventScroll:true});
+    placementWasOpen.current=showPlacement;
+  },[showPlacement]);
   const [pronunciationTarget,setPronunciationTarget]=useState<WorldPronunciationTarget|null>(null);
   const closePronunciation=()=>{stopLangSpeech();setPronunciationTarget(null);};
   const pronunciationDialog=useDialogFocus(Boolean(pronunciationTarget),closePronunciation);
@@ -162,6 +174,14 @@ export function GenericLanguagePage({
   const [plIdx, setPlIdx] = useState(0);
   const [plAnswers, setPlAnswers] = useState<Record<string, number>>({});
   const [plDone, setPlDone] = useState(false);
+  // Next is disabled after advancing; on the last question it is also removed.
+  // Move focus intentionally to the new question/result instead of leaving it on BODY.
+  useLayoutEffect(()=>{
+    if(!showPlacement){previousPlacementStep.current=null;return;}
+    const current=plDone?'result':'question:'+plIdx;
+    if(previousPlacementStep.current!==null&&previousPlacementStep.current!==current)placementFocus.current?.focus();
+    previousPlacementStep.current=current;
+  },[showPlacement,plIdx,plDone]);
 
   // Active Lesson session
   const [session, setSession] = useState<{
@@ -667,6 +687,7 @@ export function GenericLanguagePage({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
+          ref={settingsTrigger}
           onClick={() => setSettingsOpen((o) => !o)}
           aria-expanded={settingsOpen} aria-controls="world-lang-settings"
         >
@@ -1102,6 +1123,7 @@ export function GenericLanguagePage({
           {practiceTab === 'writing' && (
             <LanguageWritingLab
               key={practiceLevel}
+              learnerScope={learnerScope}
               prompts={levelWritings}
               accentCode={progress.accentCode}
               completedIds={progress.completedWritings}
@@ -1260,7 +1282,7 @@ export function GenericLanguagePage({
               return (
                 <>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Вопрос {plIdx + 1} из {placement.length} ({q.level})</div>
-                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>{q.prompt}</div>
+                  <h3 ref={placementFocus} tabIndex={-1} style={{ margin:0,fontWeight:700,fontSize:15.5 }}>{q.prompt}</h3>
                   {q.sentence && <div className="card-subtle mono">{q.sentence}</div>}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {q.options.map((opt, oi) => (
@@ -1302,7 +1324,7 @@ export function GenericLanguagePage({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'center', alignItems: 'center' }}>
                   <div className="badge badge-accent mono">Рекомендуемый старт: {lvl}</div>
                   <p style={{margin: 0}}>Это краткая навигация по курсу, а не официальная оценка уровня.</p>
-                  <h3 style={{ margin: 0 }}>Верных ответов: {score} / {placement.length}</h3>
+                  <h3 ref={placementFocus} tabIndex={-1} style={{ margin: 0 }}>Верных ответов: {score} / {placement.length}</h3>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button
                       type="button"
