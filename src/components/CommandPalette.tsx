@@ -25,6 +25,7 @@ export interface CommandPaletteTarget {
   langId?: string;
   topicId?: string;
   csLessonId?: string;
+  practiceReview?: boolean;
 }
 
 interface CommandItem {

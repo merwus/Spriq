@@ -3,7 +3,7 @@ export type LearningSectionId = 'ege' | 'oge' | 'code' | 'languages';
 export interface LastLearningSpot {
   route: 'learning' | 'custom_courses';
   learningSection?: LearningSectionId;
-  language?: { id:'en'|'de'|'fr'|'es'|'zh'; lessonId?:string };
+  language?: { id:'en'|'de'|'fr'|'es'|'zh'; lessonId?:string; review?:boolean };
   course?: { id: string; stepId: string; private: boolean };
   label: string;
   subtitle: string;
@@ -46,7 +46,7 @@ export function getLastLearningSpot(scope='guest'): LastLearningSpot | null {
     if (spot.route==='learning' && sections.includes(spot.learningSection))
       return {route:'learning',learningSection:spot.learningSection,
         ...(spot.learningSection==='languages'&&['en','de','fr','es','zh'].includes(spot.language?.id)?
-          {language:{id:spot.language.id,...(boundedText(spot.language.lessonId,256)?{lessonId:spot.language.lessonId}:{})}}:{}),
+          {language:{id:spot.language.id,...(boundedText(spot.language.lessonId,256)?{lessonId:spot.language.lessonId}:{}),...(spot.language.review===true?{review:true}:{})}}:{}),
         label:spot.label,subtitle:spot.subtitle,updatedAt:spot.updatedAt};
     if (spot.route==='custom_courses' && boundedText(spot.course?.id,256) && boundedText(spot.course?.stepId,256) && typeof spot.course.private==='boolean')
       return {route:'custom_courses',course:{id:spot.course.id,stepId:spot.course.stepId,private:spot.course.private},label:spot.label,subtitle:spot.subtitle,updatedAt:spot.updatedAt};

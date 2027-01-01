@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { BrandMark } from './components/BrandMark';
+import type { ReviewTarget } from './services/reviewQueue';
 import type { CommandPaletteTarget } from './components/CommandPalette';
 import { OverviewPage } from './pages/OverviewPage';
 import { fetchBackendHealth } from './services/api';
@@ -193,6 +194,7 @@ export function App() {
     useState<LearningSectionId | null>(null);
   const [requestedAssistantSection, setRequestedAssistantSection] =
     useState<StudyAssistantSectionId | null>(null);
+  const [notesReviewScope,setNotesReviewScope]=useState<string|null>(null);
   const [courseResume,setCourseResume]=useState<{scope:string;spot:LastLearningSpot}|null>(null);
   const learnerScope=authUser?'account:'+authUser.id:'guest';
   const [routeResetSeq, setRouteResetSeq] = useState<Partial<Record<RouteId, number>>>({});
@@ -292,6 +294,7 @@ export function App() {
   }
 
   function handleNavClick(targetRoute: RouteId) {
+    setNotesReviewScope(null);
     setCourseResume(null);
     if (targetRoute==='learning') {
       saveLearningSection(null);
@@ -324,6 +327,7 @@ export function App() {
   }
 
   function handlePaletteSelect(target: CommandPaletteTarget) {
+    setNotesReviewScope(null);
     setCourseResume(null);
     if (target.route==='learning' && !target.learningSection) {handleNavClick('learning');return;}
     if (target.learningSection) {
@@ -359,7 +363,8 @@ export function App() {
               langSubTab: target.topicId ? 'learn' : null,
               selectedTopicId: target.topicId ?? null,
               viewingPetProject: false,
-              topicTab: 'theory',
+              topicTab: target.practiceReview?'practice':'theory',
+              practiceKind:target.practiceReview?'standalone':'project',
             };
         // Для CS-главы определяем точную вкладку по id
         if (target.csLessonId) {
@@ -390,6 +395,12 @@ export function App() {
       setRequestedLearningSection(spot.learningSection);
     }
     setRoute('learning');
+  }
+
+  function handleOpenReview(target:ReviewTarget){
+    if(target.kind==='code'){handlePaletteSelect({route:'learning',learningSection:'code',langId:target.langId,topicId:target.topicId,practiceReview:true});return;}
+    if(target.kind==='language'){handleResumeLearning({route:'learning',learningSection:'languages',language:{id:target.id,review:true},label:'Повторение слов',subtitle:'По расписанию',updatedAt:new Date().toISOString()});return;}
+    handlePaletteSelect({route:'study_assistant',studyAssistantSection:'notes'});setNotesReviewScope(learnerScope);
   }
 
   async function handleAuthSuccess(user: AuthUser) {
@@ -711,6 +722,7 @@ export function App() {
               learnerScope={learnerScope}
               onNavigate={handleNavClick}
               onResumeLearning={handleResumeLearning}
+              onOpenReview={handleOpenReview}
             />
           )}
 
@@ -737,6 +749,7 @@ export function App() {
 
             {route === 'study_assistant' && (
               <StudyAssistantPage
+                initialNotesTab={notesReviewScope===learnerScope?'cards':undefined}
                 data={data}
                 onCompleteDefense={handleCompleteDefense}
                 onToggleHard={handleToggleHard}

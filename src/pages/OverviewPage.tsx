@@ -5,12 +5,15 @@ import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
 import type { ActivityCategory, AppDataState, RouteId } from '../types';
 import './overviewMotion.css';
+import { ReviewQueue } from '../components/review/ReviewQueue';
+import type { ReviewTarget } from '../services/reviewQueue';
 
 interface OverviewPageProps {
   data: AppDataState;
   learnerScope?:string;
   onNavigate: (route: RouteId) => void;
   onResumeLearning: (spot: LastLearningSpot | null) => void;
+  onOpenReview: (target:ReviewTarget)=>void;
 }
 
 const CAT_LABELS: Record<ActivityCategory, string> = {
@@ -74,6 +77,7 @@ export function OverviewPage({
   learnerScope='guest',
   onNavigate,
   onResumeLearning,
+  onOpenReview,
 }: OverviewPageProps) {
   const streak = computeStreak(data.activityByDay);
   const lastSpot = useMemo(() => getLastLearningSpot(learnerScope), [learnerScope]);
@@ -374,6 +378,7 @@ export function OverviewPage({
           </div>
         </section>
       </div>
+      <ReviewQueue key={learnerScope} scope={learnerScope} onOpen={onOpenReview}/>
       {!hasActivity&&<button type="button" className="overview-history-toggle" aria-expanded={showEmptyHistory} onClick={()=>setShowEmptyHistory(!showEmptyHistory)}><CalendarClock size={15} aria-hidden="true"/>{showEmptyHistory?'Скрыть историю занятий':'История занятий'}</button>}
     </div>
   );

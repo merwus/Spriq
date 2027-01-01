@@ -66,6 +66,7 @@ interface StudyAssistantPageProps {
   requestedSection?: StudyAssistantSectionId | null;
   onClearRequestedSection?: () => void;
   resetSignal?: number;
+  initialNotesTab?:'notes'|'cards'|'print';
 }
 
 export function StudyAssistantPage({
@@ -79,6 +80,7 @@ export function StudyAssistantPage({
   requestedSection = null,
   onClearRequestedSection,
   resetSignal = 0,
+  initialNotesTab,
 }: StudyAssistantPageProps) {
   const [section, setSection] = useState<StudyAssistantSectionId | null>(() =>
     loadSavedSection(),
@@ -143,7 +145,7 @@ export function StudyAssistantPage({
           />
         )}
         {section === 'notes' && (
-          <NotesPage onActivity={onNotesActivity} onToast={onToast} />
+          <NotesPage initialTab={initialNotesTab} onActivity={onNotesActivity} onToast={onToast} />
         )}
         {section === 'interview' && (
           <InterviewPage
