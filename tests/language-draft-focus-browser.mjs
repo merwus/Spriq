@@ -38,7 +38,7 @@ try{
  ws=new WebSocket(page.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
  let id=0;const commands=new Map();
- ws.addEventListener('message',e=>{const r=JSON.parse(e.data);if(commands.has(r.id)){const {resolve,reject}=commands.get(r.id);commands.delete(r.id);r.error?reject(Error(JSON.stringify(r.error))):resolve(r.result);}});
+ ws.addEventListener('message',e=>{const r=JSON.parse(e.data);if(commands.has(r.id)){const {resolve,reject}=commands.get(r.id);commands.delete(r.id);if(r.error)reject(Error(JSON.stringify(r.error)));else resolve(r.result);}});
  const send=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;commands.set(key,{resolve,reject});ws.send(JSON.stringify({id:key,method,params}));});
  const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
  const checks=[];function check(c,label){assert.ok(c,label);checks.push(label);}
