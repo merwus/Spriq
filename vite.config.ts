@@ -38,9 +38,15 @@ export default defineConfig({
         // on first Python execution; never precache these files with the shell.
         // The authored exam banks are sizable but optional. Load on the first
         // exam visit rather than with the overview; keep immutable assets offline thereafter.
-        globIgnores: ['**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js'],
+        globIgnores: ['**/html2canvas-*.js', '**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // Rasterization is needed only when a learner explicitly captures a web UI.
+            urlPattern: /\/assets\/html2canvas-[^/]+\.js$/i,
+            handler: 'CacheFirst',
+            options: { cacheName: 'spriq-portfolio-renderer-v1', expiration: { maxEntries: 2, maxAgeSeconds: 7776000 } },
+          },
           {
             urlPattern: /\/assets\/tsCompiler\.worker-[^/]+\.js$/i,
             handler: 'CacheFirst',

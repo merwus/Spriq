@@ -3,6 +3,8 @@ import { Code2, Expand, FileCode2, LayoutTemplate, Monitor, Smartphone, X } from
 import type { ProgLanguage } from '../data/programmingCurriculum';
 import type { AssembledProjectFile, ProjectScope } from '../services/projectFilesStore';
 import { saveWorkspaceFile } from '../services/projectFilesStore';
+import { CaptureProduct } from '../features/portfolio/CaptureProduct';
+import type { CheckInput } from '../features/portfolio/model';
 import { looksLikeHtml, makeStaticProjectPreview, type ProductBuild } from '../services/projectProduct';
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
   rootSlug: string;
   onRun: () => void;
   onOpenLearning: () => void;
+  projectTitle?:string;
+  portfolioChecks?:CheckInput[];
   pendingProject?: ReactNode;
   runControls?: ReactNode;
 }
@@ -72,7 +76,7 @@ function DataTable({ columns, rows, label, testId }: { columns:string[]; rows: A
   </div>;
 }
 
-export function ProjectVisualWorkspace({language, scope, files, result, busy, stale, canRun, rootSlug, onRun, onOpenLearning, pendingProject, runControls}: Props) {
+export function ProjectVisualWorkspace({language, scope, files, result, busy, stale, canRun, rootSlug, onRun, onOpenLearning, pendingProject, runControls,projectTitle,portfolioChecks}: Props) {
   const localHtmlPath = rootSlug + '/workspace/index.html';
   const localCssPath = rootSlug + '/workspace/styles.css';
   const savedHtmlFile = files.find(f => f.origin === 'user' && f.path === localHtmlPath);
@@ -272,6 +276,11 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
         {isRuntime && runControls}
       </div>
     </div>
+    <CaptureProduct scope={scope.learnerScope} input={{project:language.id+':'+scope.projectId,title:projectTitle??language.petProject.title,
+      files,html:src,result:isRuntime?result:null,checks:portfolioChecks,width:size==='mobile'?390:820}}
+      unavailable={busy?'Дождитесь окончания запуска.':isWorkspace&&dirty?'Сначала сохраните изменения HTML/CSS.':
+        isWorkspace&&(previewDraft.html!==saved.html||previewDraft.css!==saved.css)?'Обновляем предпросмотр сохранённых файлов…':
+        !hasDisplay?'Сначала покажите сохранённый интерфейс или запустите программу.':undefined}/>
     <dialog ref={dialog} className="project-preview-dialog" aria-label="Предпросмотр продукта" onClose={closeExpanded} onCancel={()=>setExpanded(false)}>
       <header><strong>Предпросмотр продукта</strong><button type="button" className="btn btn-ghost" aria-label="Закрыть увеличенный предпросмотр" onClick={closeExpanded}><X size={20}/></button></header>
       {expanded&&previewBody(true)}

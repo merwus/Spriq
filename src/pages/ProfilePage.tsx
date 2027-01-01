@@ -1,6 +1,7 @@
 import {PrivateStudyControls} from '../components/PrivateStudyControls';
 import type {PrivateStudySession} from '../services/privateStudySync';
 import '../learningTools.css';
+import { PortfolioPanel } from '../features/portfolio/PortfolioPanel';
 import { useRef, useState } from 'react';
 import {
   BookmarkX,
@@ -297,6 +298,8 @@ export function ProfilePage({
           </div>
         </div>
       </div>
+
+      <PortfolioPanel key={authUser?.id??'guest'} owner={authUser?.id??null}/>
 
       {/* Резервное копирование и полный сброс */}
       <div className="card profile-backup" style={{ marginBottom: 16 }}>

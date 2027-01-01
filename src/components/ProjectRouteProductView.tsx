@@ -183,7 +183,10 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
           onClick={exportCurrent}><Download size={15}/> Скачать текущий ZIP</button>
       </div>
     </section>
-    <ProjectVisualWorkspace language={language} scope={scope} files={visualFiles} rootSlug={root}
+    <ProjectVisualWorkspace projectTitle={route.title}
+      portfolioChecks={state.activeSnapshots.flatMap(s=>s.verification==='manual'?[]:[{label:route.milestones[s.milestoneIndex].title,
+        kind:s.verification,at:s.updatedAt,code:s.code}])}
+      language={language} scope={scope} files={visualFiles} rootSlug={root}
       result={visibleBuild} busy={busy==='run'||busy==='compile'} stale={staleBuild}
       canRun={canRun&&!busy} onRun={()=>void run('run')} onOpenLearning={goNext} pendingProject={pendingProject} runControls={runControls}/>
 

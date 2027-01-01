@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './motion.css'
@@ -14,8 +14,10 @@ syncMotionVisibility()
 document.addEventListener('visibilitychange',syncMotionVisibility)
 if(import.meta.hot) import.meta.hot.dispose(()=>{document.removeEventListener('visibilitychange',syncMotionVisibility);disposeMotionPreference()})
 
+const SharedPortfolio=lazy(()=>import('./features/portfolio/SharedPortfolio'))
+const portfolioViewer=new URLSearchParams(location.search).get('view')==='portfolio'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {portfolioViewer?<Suspense fallback={<p role="status">Открываем снимок…</p>}><SharedPortfolio/></Suspense>:<App/>}
   </StrictMode>,
 )

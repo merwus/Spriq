@@ -1,0 +1,20 @@
+.portfolio-capture,.portfolio-display details,.portfolio-stack>details{border-top:1px solid var(--border,#d9dfdc);padding:12px 0;margin-top:12px}
+.portfolio-profile{margin-bottom:16px}
+.portfolio-profile summary,.portfolio-capture summary,.portfolio-display summary,.portfolio-stack>details>summary{cursor:pointer;font-weight:650;line-height:1.55}
+.portfolio-profile>summary svg,.portfolio-capture>summary svg{vertical-align:middle;margin:0 6px 2px;color:var(--accent)}
+.portfolio-stack,.portfolio-display,.portfolio-public{min-width:0;overflow-wrap:anywhere}
+.portfolio-stack{display:grid;gap:12px;margin:12px 0}
+.portfolio-stack label{display:grid;gap:5px;font-weight:550}
+.portfolio-stack input,.portfolio-stack textarea{width:100%;max-width:100%;border:1px solid var(--border,#b5c3be);border-radius:8px;color:var(--text);background:var(--surface,#fff);padding:8px 10px;font:inherit}
+.portfolio-stack button{justify-self:start}
+.portfolio-public{width:min(820px,100%);margin:clamp(12px,5vw,56px) auto;padding:clamp(14px,3vw,30px);color:var(--text);background:var(--surface,#fff);border-radius:16px}
+.portfolio-display img{display:block;width:auto;max-width:100%;height:auto;border-radius:10px;border:1px solid var(--border,#d9dfdc)}
+.portfolio-display pre,.portfolio-scroll{max-width:100%;max-height:420px;overflow:auto;background:var(--surface-2,#f3f5f4);padding:12px;border-radius:8px}
+.portfolio-display pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.portfolio-display table{border-collapse:collapse}.portfolio-display th,.portfolio-display td{border:1px solid var(--border,#d9dfdc);padding:5px 8px;text-align:left}
+.portfolio-display code{font-size:.85em;overflow-wrap:anywhere}.portfolio-display details p,.portfolio-display small,.portfolio-toolbar span{color:var(--text-secondary)}
+.portfolio-toolbar,.portfolio-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.portfolio-toolbar{justify-content:space-between;margin:9px 0}
+.portfolio-list{padding:0;list-style:none;display:grid;gap:6px;max-height:460px;overflow-y:auto}
+.portfolio-list button{display:grid;gap:4px;text-align:left;border:1px solid var(--border,#d9dfdc);border-radius:9px;background:var(--surface);color:inherit;cursor:pointer;width:100%;padding:10px}
+.portfolio-list button:is(:hover,:focus-visible){border-color:var(--accent)}.portfolio-list small{color:var(--text-secondary)}

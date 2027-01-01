@@ -74,6 +74,7 @@ from speech_routes import router as speech_router
 from code_runner_routes import router as code_runner_router
 from conversation_routes import router as conversation_router
 from lesson_tutor import router as lesson_tutor_router
+from portfolio_routes import init_portfolio_db, router as portfolio_router
 from local_ai import shutdown_local_ai, local_ai_status
 from study_ai import summarize_note, suggest_defense_questions, suggest_interview, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
@@ -90,6 +91,7 @@ from nlp_engine import engine
 init_db()
 init_auth_db()
 init_courses_db()
+init_portfolio_db()
 start_background_scheduler()
 
 @asynccontextmanager
@@ -113,6 +115,7 @@ app.include_router(speech_router)
 app.include_router(code_runner_router)
 app.include_router(conversation_router)
 app.include_router(lesson_tutor_router)
+app.include_router(portfolio_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -134,8 +137,8 @@ async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    if request.url.path.startswith(("/api/auth/", "/api/user/")):
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith(("/api/auth/", "/api/user/", "/api/portfolio/")):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
