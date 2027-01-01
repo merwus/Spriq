@@ -12,6 +12,7 @@ import { buildHumanitiesExam, humanitiesExamSpecs } from './examFullHumanities.t
 import { buildRussianExam, russianExamSpecs } from './examFullRussian.ts';
 import { buildEnglishExam, englishExamSpecs } from './examFullEnglish.ts';
 import type { FullExamSpec, FullExamTaskSeed } from './examFullTypes.ts';
+import { additionalExamSources } from './examExternalSources.ts';
 
 const FULL_SPECIFICATIONS: Readonly<Record<string,FullExamSpec>> = {
   ...mathExamSpecs, ...scienceExamSpecs, ...humanitiesExamSpecs, ...russianExamSpecs, ...englishExamSpecs,
@@ -252,7 +253,9 @@ export const EXAM_RUBRICS: Record<string, CriterionItem[]> = {
 function withFullSpec(exam:ExamKind,subject:ExamSubjectMeta):ExamSubjectMeta {
   const spec=getExamSpecification(exam,subject.id);
   if(!spec)return subject;
-  return {...subject,part1Count:spec.part1Count,part2Start:spec.part2Start,totalTasks:spec.totalTasks,maxPrimary:spec.maxPrimary,notes2026:spec.notes};
+  const links=[{id:'fipi_subject_spec_2027',name:'ФИПИ · документы предмета 2027',url:spec.sourceUrl},...additionalExamSources(exam,subject.id),...subject.sources];
+  const sources=links.filter((link,i)=>links.findIndex(other=>other.url===link.url)===i);
+  return {...subject,part1Count:spec.part1Count,part2Start:spec.part2Start,totalTasks:spec.totalTasks,maxPrimary:spec.maxPrimary,notes2026:spec.notes,sources};
 }
 export const OGE_SUBJECTS_CATALOG=OGE_SUBJECTS_BASE.map(s=>withFullSpec('oge',s));
 export const ENHANCED_EGE_CATALOG=ENHANCED_EGE_BASE.map(s=>withFullSpec('ege',s));

@@ -91,7 +91,7 @@ function validExamBackup(key:string,raw:string):boolean {
       if(!row||typeof row!=='object'||Array.isArray(row))return false;
       const r=row as Record<string,unknown>;
       if(slot.startsWith('practice:'))return /^[1-9]\d{0,2}$/.test(id)&&typeof r.input==='string'&&r.input.length<=30000&&typeof r.checked==='boolean';
-      return id.length<=220&&/^[a-zA-Z0-9_:\-]+$/.test(id)&&
+      return id.length<=220&&/^[a-zA-Z0-9_:-]+$/.test(id)&&
         (r.input===undefined||typeof r.input==='string'&&r.input.length<=30000)&&
         (r.correct===undefined||typeof r.correct==='boolean')&&(r.reviewed===undefined||typeof r.reviewed==='boolean');
     });

@@ -13,7 +13,7 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
   const [initial]=useState(()=>loadExamValue(storageKey)),stored=useRef(initial);
   const [data,setData]=useState(()=>readRun(initial)),ref=useRef(data);
   const [open,setOpen]=useState(restoreOpen&&data!==null),[timed,setTimed]=useState(false);
-  const [warning,setWarning]=useState<null|'conflict'|'unavailable'|'invalid'>(initial&&!data?'invalid':null);
+  const [warning,setWarning]=useState<null|'conflict'|'unavailable'|'invalid'>(initial&&!data?'invalid':null),[savedDurably,setSavedDurably]=useState(true);
   const [dialog,setDialog]=useState<null|'finish'|'leave'|'reset'>(null),[now,setNow]=useState(Date.now);
   const [filter,setFilter]=useState<Filter>('all'),[review,setReview]=useState(false),[reviewNumber,setReviewNumber]=useState(1);
   const durable=useRef(true),focusOnNav=useRef(false),heading=useRef<HTMLHeadingElement>(null),confirmFocus=useRef<HTMLButtonElement>(null),originFocus=useRef<HTMLElement|null>(null);
@@ -22,7 +22,7 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
   useEffect(()=>{if(dialog)confirmFocus.current?.focus()},[dialog]);
   function flip(b:boolean){setOpen(b);onOpen(b);}
   function write(run:ExamRun){
-    let r:ReturnType<typeof saveRun>;try{r=saveRun(localStorage,storageKey,stored.current,run)}catch{r={state:'unavailable',raw:stored.current}};setWarning(r.state==='saved'?null:r.state);durable.current=r.state==='saved';
+    let r:ReturnType<typeof saveRun>;try{r=saveRun(localStorage,storageKey,stored.current,run)}catch{r={state:'unavailable',raw:stored.current}};setWarning(r.state==='saved'?null:r.state);durable.current=r.state==='saved';setSavedDurably(durable.current);
     if(r.state==='conflict')return false;
     stored.current=r.raw;ref.current=run;setData(run);return true;
   }
@@ -50,7 +50,7 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
     if(write(initial)){setNow(initial.started);setDialog(null);setReview(false);setFilter('all');focusOnNav.current=true;flip(true);}
   }
   useEffect(()=>{if(restoreOpen&&!data)onOpen(false)},[restoreOpen,data,onOpen]);
-  function reload(){const raw=loadExamValue(storageKey);stored.current=raw;const next=readRun(raw);ref.current=next;setData(next);durable.current=true;setWarning(raw&&!next?'invalid':null);setDialog(null);setReview(false);if(!next)flip(false);}
+  function reload(){const raw=loadExamValue(storageKey);stored.current=raw;const next=readRun(raw);ref.current=next;setData(next);durable.current=true;setSavedDurably(true);setWarning(raw&&!next?'invalid':null);setDialog(null);setReview(false);if(!next)flip(false);}
   function goto(n:number){focusOnNav.current=true;if(data?.ended!==null)setReviewNumber(n);else patch(r=>({...r,cursor:n}));}
   const answers=data?.answers??{},summary=summarizeRun(tasks,answers);
   const result=Boolean(data?.ended),available=tasks.filter(t=>{if(!result||!review||filter==='all')return true;const s=scoreAnswer(t,answers[t.taskNumber]);return filter==='missed'?s.status==='incorrect'||s.status==='partial':filter==='empty'?s.status==='empty':s.pending>0||s.status==='manual';});
@@ -90,7 +90,7 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
         </article>}{!result&&index<available.length-1&&<button type="button" className="btn btn-ghost btn-sm exam-early" onClick={()=>prompt('finish')}><Flag size={14}/> Завершить досрочно</button>}</>}
     {dialog&&<div className="exam-prompt-backdrop" onClick={e=>{if(e.target===e.currentTarget)dismiss()}}><div className="card exam-confirm" role="alertdialog" aria-modal="true" aria-labelledby="exam-confirm-title" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();dismiss()}else if(e.key==='Tab'){const b=e.currentTarget.querySelectorAll('button');const first=b[0],last=b[b.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}}}>
       <h3 id="exam-confirm-title">{dialog==='finish'?'Сдать вариант?':dialog==='leave'?'Выйти из варианта?':'Начать новую попытку?'}</h3>
-      <p>{dialog==='finish'?'Заполнено '+summary.answered+' из '+tasks.length+'. После сдачи ответы изменить нельзя.':dialog==='leave'?(durable.current?'Ответы сохранены на этом устройстве. ':'Ответы не сохранены. Скопируйте их перед выходом. ')+(data?.deadline?'Время продолжит идти.':'Можно вернуться позже.'):'Текущая попытка этого варианта будет заменена. Остальные варианты и общая статистика сохранятся.'}</p>
+      <p>{dialog==='finish'?'Заполнено '+summary.answered+' из '+tasks.length+'. После сдачи ответы изменить нельзя.':dialog==='leave'?(savedDurably?'Ответы сохранены на этом устройстве. ':'Ответы не сохранены. Скопируйте их перед выходом. ')+(data?.deadline?'Время продолжит идти.':'Можно вернуться позже.'):'Текущая попытка этого варианта будет заменена. Остальные варианты и общая статистика сохранятся.'}</p>
       {dialog==='reset'&&<label className="exam-check"><input type="checkbox" checked={timed} disabled={!variant.durationMinutes} onChange={e=>setTimed(e.target.checked)}/> С таймером ({variant.durationMinutes||'—'} мин)</label>}
       <div className="exam-actions"><button ref={confirmFocus} className="btn btn-secondary" type="button" onClick={dismiss}>Отмена</button><button type="button" className="btn btn-primary" onClick={()=>{if(dialog==='finish')finish();else if(dialog==='reset')start();else{setDialog(null);flip(false)}}}>{dialog==='finish'?'Сдать работу':dialog==='reset'?'Начать заново':'Выйти'}</button></div></div></div>}
   </section>;

@@ -36,7 +36,9 @@ export default defineConfig({
         // Do not download it with the app shell; cache its hashed URL on first use.
         // Pyodide mirror is up to 13.2 MiB. The runner lazily caches verified bytes
         // on first Python execution; never precache these files with the shell.
-        globIgnores: ['**/tsCompiler.worker-*.js', '**/runtime/pyodide/**'],
+        // The authored exam banks are sizable but optional. Load on the first
+        // exam visit rather than with the overview; keep immutable assets offline thereafter.
+        globIgnores: ['**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -45,6 +47,14 @@ export default defineConfig({
             options: {
               cacheName: 'spriq-ts-compiler-v1',
               expiration: { maxEntries: 3, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            urlPattern: /\/assets\/exam-full-(?:math|science|humanities|russian|english)-[^/]+\.js$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'spriq-exam-mocks-2027-v1',
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 90 },
             },
           },
           {
@@ -89,9 +99,10 @@ export default defineConfig({
             return 'curriculum-addons';
           }
           if (id.includes('src/data/cs/')) return 'cs-handbook';
-          if (id.includes('src/data/egeCatalog') || id.includes('src/data/examCatalog')) {
-            return 'exam-catalog';
-          }
+          const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English)\.ts$/);
+          if(examBank)return 'exam-full-'+examBank[1].toLowerCase();
+          // Let exam metadata follow the lazy page. Forcing it into one
+          // manual chunk would recursively capture all five exam banks.
           return undefined;
         },
       },

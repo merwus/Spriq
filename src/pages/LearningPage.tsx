@@ -98,9 +98,9 @@ export function LearningPage({
   if (!section) {
     const tracks = [
       { id: 'ege' as const, title: 'ЕГЭ', eyebrow: '10–11 класс', count: '12 предметов', icon: GraduationCap,
-        desc: 'Теория по темам, разобранные примеры и авторские тренировочные задания.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : '' },
+        desc: '25 полных пробников на предмет и тренажёр каждого номера.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : '' },
       { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '10 предметов', icon: BookOpen,
-        desc: 'Подготовка от основных понятий до самостоятельной практики и разбора ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : '' },
+        desc: '25 полных пробников на предмет, отдельные задания и разбор ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : '' },
       { id: 'code' as const, title: 'Программирование', eyebrow: 'Карьера и проекты', count: '7 языков', icon: Code2,
         desc: 'Изучайте теорию и собирайте свой работающий проект.', progress: allSolvedCode.length > 0 ? `Освоено глав: ${allSolvedCode.length}` : '' },
       { id: 'languages' as const, title: 'Языки', eyebrow: 'Иностранные языки', count: '5 языков', icon: Languages,
