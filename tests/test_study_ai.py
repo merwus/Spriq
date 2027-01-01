@@ -153,6 +153,19 @@ class StudyAITests(unittest.TestCase):
         self.assertTrue(self.calls[0][1]["json_mode"])
         self.assertLessEqual(self.calls[0][1]["max_tokens"],ai.MAX_TOKENS)
 
+    def test_roadmap_compact_numeric_selection_resolves_verified_catalog_and_source(self):
+        fixture = self._roadmap_fixture()
+        self.result = {"r":[2,1,3]}
+        result = ai.suggest_interview_roadmap("Аналитик", VACANCY, fixture)
+        self.assertIsNotNone(result)
+        self.assertEqual([x["stageId"] for x in result["roadmap"]],["sql:joins","python:syntax","reporting"])
+        for row in result["roadmap"]:
+            self.assertEqual(row["excerpt"],VACANCY[row["start"]:row["end"]])
+        self.assertLessEqual(self.calls[-1][1]["max_tokens"],64)
+        for invalid in ({"r":[1,1]}, {"r":[99]}, {"r":["SQL"]}):
+            self.result=invalid
+            self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+
     def test_roadmap_rejects_forged_ids_sources_indices_duplicates_and_unknown_keys(self):
         fixture = self._roadmap_fixture()
         for rows in ([[0,1,1,1]],[[4,1,1,1]],[[1,99,1,1]],[[1,1,3,1]],[[3,2,1,1]],[[1,1,-1,0]],[[1,1,True,0]],[[1,1,1,0],[1,2,1,0]],[["sql:joins",1,1,1]],[[1,1,1,1,"new course"]]):

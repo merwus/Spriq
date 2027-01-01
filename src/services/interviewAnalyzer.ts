@@ -50,6 +50,8 @@ const SKILLS: Skill[] = [
   {name:'CI/CD',tag:'ci/cd',terms:['ci/cd','ci-cd']},
   {name:'Redis',tag:'redis',terms:['redis']},
   {name:'Kafka',tag:'kafka',terms:['kafka']},
+  {name:'Асинхронность и конкурентность',tag:'async',terms:['async','await','асинхрон','конкурент','goroutine','concurrency','многопоточ']},
+  {name:'Наблюдаемость',tag:'monitoring',terms:['мониторинг','observability','monitoring','логирование','metrics','slo']},
   {name:'Тестирование',tag:'testing',terms:['тестирован','автотест','testing','pytest','junit']},
   {name:'Алгоритмы',tag:'алгоритмы',terms:['алгоритм','algorithms','data structures','структуры данных']},
   {name:'Архитектура',tag:'архитектура',terms:['архитектур','system design','микросервис','distributed systems']},
@@ -108,7 +110,7 @@ const normalizeTag=(s:string)=>s.toLowerCase().trim();
 const TAG_EQUIVALENTS:Record<string,string[]> = {
   sql:['postgresql','sqlite','базы данных','витрины','sql'], postgresql:['postgres','sql','индексы','транзакции'],
   javascript:['js','node.js','frontend','ecmascript','typescript'], typescript:['ts','javascript','типизация','frontend'],
-  'c++':['cpp','c++'], testing:['тестирование','тесты','автотесты','test','qa'],
+  'c++':['cpp','c++'], testing:['тестирование','тесты','автотесты','test','qa'], async:['асинхронность','concurrency','asyncio','конкурентность','event loop'],monitoring:['наблюдаемость','мониторинг','observability','метрики','логи'],
   аналитика:['данные','аналитика данных','data','analytics'], 'a/b':['ab','эксперимент','статистика','эксперименты'],
   архитектура:['system design','распределенные системы','системный дизайн','design','масштабирование'],
   api:['http','rest','сети','backend'], kpi:['метрики','показатели','metrics'], ltv:['cac','юнит-экономика'],

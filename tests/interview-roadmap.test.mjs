@@ -54,10 +54,11 @@ test('vacancy uses role and explicit language, not mere substrings; SQL and mult
   assert.deepEqual(buildVacancyPlan('Junior JavaScript Developer','JavaScript, React, тестирование, HTML и CSS.'),js);
 });
 test('personal roadmap assembles existing roles and courses, prioritizing primary title and explicit English requirement',()=>{
-  const p=buildVacancyPlan('Middle Python developer','Python, REST API, SQL, английский B2 для встреч.');
+  const p=buildVacancyPlan('Middle Python developer','Python, async/await, REST API, SQL, английский B2 для встреч.');
   const stages=buildInterviewRoadmap(p.assembledTrack,p);
   assert.ok(stages.length<=9&&stages.length>=5);
   assert.ok(stages.some(s=>s.trackId==='it_python')&&stages.some(s=>s.trackId==='it_sql'));
+  assert.ok(p.skills.includes('Асинхронность и конкурентность')&&stages.some(s=>s.id==='it_python:4'));
   assert.ok(stages.some(s=>s.id==='custom:business-english'&&s.recommendations.some(r=>r.target.courseId==='cc_eng_sprint_a2')));
   const candidates=buildRoadmapCandidates(p);
   assert.equal(candidates.length,stages.length);

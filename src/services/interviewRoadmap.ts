@@ -122,16 +122,20 @@ export function buildInterviewRoadmap(track:InterviewTrack,plan?:AnalyzedVacancy
   if(!sources.length)sources.push(TRACKS.find(t=>t.id==='behavioral_general')!);
   const sourceStages=sources.flatMap(t=>trackStages(t));
   const search=[...plan.skills,plan.title,...plan.assembledTrack.questions.flatMap(q=>[q.competency,...q.tags])].join(' ');
-  const ranked=sourceStages.map(s=>({s,score:matchScore(search,[s.title,...s.knowledge,...s.tags].join(' '))}))
+  const ranked=sourceStages.map(s=>({s,score:matchScore(search,[s.title,...s.knowledge,...s.tags].join(' '))+5*matchScore(plan.skills.join(' '),[s.title,...s.knowledge,...s.tags].join(' '))}))
     .sort((a,b)=>b.score-a.score||a.s.id.localeCompare(b.s.id,'en'));
   const picked:RoadmapStage[]=[];
   // Anchor the roadmap in the vacancy role, then bring in linked languages
   // and topics from the existing question banks. At most ten stages.
-  for(const t of sources.slice(0,5)){
+  for(const [i,t] of sources.slice(0,4).entries()){
     const first=sourceStages.find(s=>s.trackId===t.id);
     if(first)picked.push(first);
-    const most=ranked.find(x=>x.s.trackId===t.id&&!picked.some(p=>p.id===x.s.id));
-    if(most&&picked.length<8)picked.push(most.s);
+    // Primary role gets deeper coverage; secondary skills retain their own
+    // starting stage and a relevant practical checkpoint.
+    for(let n=0;n<(i===0?(sources.length<=3?4:2):1);n++){
+      const most=ranked.find(x=>x.s.trackId===t.id&&!picked.some(p=>p.id===x.s.id));
+      if(most&&picked.length<9)picked.push(most.s);
+    }
   }
   for(const x of ranked){if(picked.length>=9)break;if(!picked.some(p=>p.id===x.s.id))picked.push(x.s);}
   // Preserve actual study progression within each chosen role; optional AI

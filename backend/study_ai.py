@@ -121,7 +121,7 @@ def _parse_json(raw: str) -> Any:
 
 
 def _model_response(system: str, data: dict[str, Any], *, max_tokens: int = MAX_TOKENS, json_mode: bool = True,
-                    temperature: float = TEMPERATURE, retry_malformed: bool = False) -> tuple[Any, str] | None:
+                    temperature: float = TEMPERATURE, retry_malformed: bool = False, timeout_seconds: float | None = None) -> tuple[Any, str] | None:
     """Collect a bounded stream and cancel on one overall deadline.
 
     Runtime owns the non-blocking slot shared with voice. Never retry a busy,
@@ -148,7 +148,8 @@ def _model_response(system: str, data: dict[str, Any], *, max_tokens: int = MAX_
     except Exception:
         return None
     cancel = threading.Event()
-    timer = threading.Timer(TIMEOUT_SECONDS, cancel.set)
+    deadline_seconds = TIMEOUT_SECONDS if timeout_seconds is None else min(73.0, max(1.0, timeout_seconds))
+    timer = threading.Timer(deadline_seconds, cancel.set)
     timer.daemon = True
     iterator = None
     started = time.monotonic()
@@ -178,7 +179,7 @@ def _model_response(system: str, data: dict[str, Any], *, max_tokens: int = MAX_
             parsed = _parse_json("".join(output))
             if parsed is not None:
                 return parsed, model
-            if attempt or not retry_malformed or time.monotonic() - started > TIMEOUT_SECONDS - 8:
+            if attempt or not retry_malformed or time.monotonic() - started > deadline_seconds - 8:
                 return None
             close = getattr(iterator, "close", None)
             if callable(close):
@@ -599,7 +600,7 @@ def _roadmap_packet(title: str, description: str, stages: list[dict[str, Any]], 
     title_terms = _roadmap_terms(title)
     # Keep every stage available to Qwen. Offer indexed, compact labels of actual catalog entries; the
     # original index remains unchanged even if the labels are presented in relevance (not array) order.
-    rows = [[i, _roadmap_clip(c["title"], 46), _roadmap_clip(c["focus"], 48), [], []] for i, c in enumerate(stages, 1)]
+    rows = [[i, _roadmap_clip(c["title"], 42), _roadmap_clip(c["focus"], 40), [], []] for i, c in enumerate(stages, 1)]
     orders: list[tuple[list[int], list[int]]] = []
     for c in stages:
         def ranked_indices(key: str) -> list[int]:
@@ -615,14 +616,14 @@ def _roadmap_packet(title: str, description: str, stages: list[dict[str, Any]], 
                     continue
                 n = order[rank]
                 slot = row[group + 3]
-                limit = 54 if key == "courses" else 66
+                limit = 42 if key == "courses" else 50
                 slot.append([n + 1, _roadmap_clip(stages[idx][key][n], limit)])
-                if _roadmap_size(rows) > 2500:
+                if _roadmap_size(rows) > 1900:
                     slot.pop()
                     if rank == 0:
                         # Shorten a first label only as far as necessary, never substitute another index.
                         slot.append([n + 1, _roadmap_clip(stages[idx][key][n], 24)])
-                        if _roadmap_size(rows) > 2500:
+                        if _roadmap_size(rows) > 1900:
                             slot.pop()
     packet = {"title": _roadmap_clip(title, 160), "stages": rows, "source": []}
     # Prioritize snippets containing skills also present in candidate materials. Terms useful to one
@@ -684,14 +685,22 @@ def suggest_interview_roadmap(title: str, description: str, candidates: Any) -> 
     if source_packet is None:
         return None
     data, parts, complete = source_packet
-    prompt = _BASE + (
-        "Вакансия не описывает умения кандидата. Составь порядок подготовки. stages: [номер этапа, название, тема, [[номер курса, название]], [[номер вопроса, текст]]]. "
-        "Выбери полезные этапы, первыми самые важные для вакансии; каждый номер этапа только один раз. "
-        "Укажи основание — номер фрагмента source, где прямо назван подходящий навык или задача, и номера одного курса и вопроса из этого этапа. "
-        "0 означает не выбрать курс или вопрос. Не придумывай номера, ссылки и темы. Формат r: [этап,фрагмент,курс,вопрос]. "
-        'Верни JSON {"r":[[2,1,1,3],[1,2,0,1]]}. Номера в примере условные. По желанию s: до трех точных навыков из source; q: один [номер фрагмента,"Вопрос?"] из текста вакансии.'
+    # Small CPU models are much more reliable at choosing numbered options
+    # than emitting nested evidence/course tuples. The server independently
+    # resolves each selected stage against exact vacancy evidence and offered
+    # catalogue labels. It still accepts the strict legacy 4-index format.
+    choices = []
+    for row in data["stages"]:
+        course = row[3][0][1] if row[3] else ""
+        question = row[4][0][1] if row[4] else ""
+        choices.append(f"{row[0]}. {row[1]} | {row[2]} | {course} | {question}")
+    compact = {"vacancy": data["title"] + "\\n" + "\\n".join(p.text for p in parts), "options": choices}
+    prompt = (
+        "Choose the most useful study stages for this job vacancy. Each option begins with its numeric ID. "
+        "Return ONLY one JSON object with key r, whose value is an array of 2 to 5 integer option IDs in priority order. "
+        'Example: {"r":[4,2,1]}. Use only numbers from options, no strings, no extra keys, no prose.'
     )
-    response = _model_response(prompt, data)
+    response = _model_response(prompt, compact, max_tokens=64, temperature=0.0, timeout_seconds=72.0)
     if response is None:
         return None
     value, model = response
@@ -699,7 +708,30 @@ def suggest_interview_roadmap(title: str, description: str, candidates: Any) -> 
         return None
     indexed = {p.id: p for p in parts}
     roadmap, selected_stages = [], set()
-    for row in value["r"]:
+    rows = value["r"]
+    if all(type(n) is int for n in rows):
+        if len(set(rows)) != len(rows) or any(not 1 <= n <= len(stages) for n in rows):
+            return None
+        resolved = []
+        for n in rows:
+            offered = data["stages"][n-1]
+            labels = [offered[1], offered[2], *[label for _,label in offered[3]], *[label for _,label in offered[4]]]
+            terms = _roadmap_terms(" ".join(labels))
+            def overlap(text: str, words: set[str]) -> int:
+                actual = _roadmap_terms(text)
+                return len(actual & words) + sum(1 for word in words-actual if _same_russian_family(word, actual))
+            evidence = max(parts, key=lambda p:(overlap(p.text,terms),-p.start))
+            if overlap(evidence.text,terms)==0:
+                continue
+            # Only pick an actually offered resource, preferring the one most
+            # directly related to the verified excerpt. A linked stage has a
+            # curated topic, so its first relevant resource is a valid fallback.
+            evidence_words = _roadmap_terms(evidence.text)
+            course = max(offered[3],key=lambda item:(overlap(item[1],evidence_words),-item[0]))[0] if offered[3] else 0
+            question = max(offered[4],key=lambda item:(overlap(item[1],evidence_words),-item[0]))[0] if offered[4] else 0
+            resolved.append([n,evidence.id,course,question])
+        rows=resolved
+    for row in rows:
         if type(row) is not list or len(row) != 4 or any(type(n) is not int for n in row):
             return None
         n, evidence_id, course, question = row
