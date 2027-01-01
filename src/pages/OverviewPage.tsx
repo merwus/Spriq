@@ -1,3 +1,4 @@
+import {PlanCard} from '../components/adaptive/PlanCard';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { ArrowRight, BookOpen, CalendarClock, Calculator, Clock3, Flame, FolderKanban, Play, Sparkles, Target } from 'lucide-react';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
@@ -252,7 +253,7 @@ export function OverviewPage({
         <div className="overview-date"><CalendarClock size={17} aria-hidden="true"/><span>{formattedDate}</span></div>
       </header>
       <div className={'overview-dashboard'+(!showAnalytics?' is-first-visit':'')}>
-        <section className="overview-hero" aria-label="Продолжение обучения">
+        <PlanCard key={learnerScope} scope={learnerScope} today={today} onResume={onResumeLearning} whenUnconfigured={(onConfigure,onSkills)=><section className="overview-hero" aria-label="Продолжение обучения">
           <div className="overview-hero-decoration" aria-hidden="true"><div/><div/><div/></div>
           <div className="overview-hero-content">
             <div className="overview-hero-kicker"><span className="overview-hero-icon"><BookOpen size={19} aria-hidden="true"/></span>{lastSpot?'Последнее занятие':'Начало маршрута'}</div>
@@ -261,8 +262,9 @@ export function OverviewPage({
             <button type="button" className="btn overview-continue" onClick={()=>onResumeLearning(lastSpot)}>
               <Play size={16} fill="currentColor" aria-hidden="true"/>{lastSpot?'Продолжить обучение':'Выбрать направление'}<ArrowRight size={17} aria-hidden="true"/>
             </button>
+            <button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onConfigure}><CalendarClock size={15}/> Настроить мой план</button>{onSkills&&<button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onSkills}>Мои ошибки и навыки</button>}
           </div>
-        </section>
+        </section>}/>
 
         {showAnalytics && <>
         <section className="card overview-rhythm" aria-labelledby="overview-rhythm-title">

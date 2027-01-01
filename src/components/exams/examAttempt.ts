@@ -9,15 +9,16 @@ export function nextVariation(current:number,checked:readonly boolean[]):number{
   return current%checked.length+1;
 }
 export interface ScoreTask {taskNumber:number;correctAnswer?:string|null;answerAliases?:string[];maxPoints:number;caseSensitive?:boolean;scoring?:'positional'|'pair'|'exact'}
-export interface ExamRun {v:1;revision:number;started:number;deadline:number|null;ended:number|null;expired:boolean;cursor:number;answers:Record<string,string>}
+export interface ExamRun {v:1;id?:string;revision:number;started:number;deadline:number|null;ended:number|null;expired:boolean;cursor:number;answers:Record<string,string>}
 export function newRun(now:number,minutes:number|null):ExamRun {
-  return {v:1,revision:0,started:now,deadline:minutes!==null&&Number.isFinite(minutes)&&minutes>0?now+Math.round(minutes*60000):null,ended:null,expired:false,cursor:1,answers:{}};
+  const id=globalThis.crypto?.randomUUID?.()??now.toString(36)+'-'+Math.random().toString(36).slice(2,14);
+  return {v:1,id,revision:0,started:now,deadline:minutes!==null&&Number.isFinite(minutes)&&minutes>0?now+Math.round(minutes*60000):null,ended:null,expired:false,cursor:1,answers:{}};
 }
 export function readRun(raw:string|null):ExamRun|null {
   if(!raw)return null;
   try {
     const v=JSON.parse(raw);
-    if(v?.v!==1||!Number.isSafeInteger(v.revision)||v.revision<0||!Number.isFinite(v.started)||v.started<=0||
+    if(v?.v!==1||(v.id!==undefined&&(typeof v.id!=='string'||!/^[-a-z0-9]{5,64}$/i.test(v.id)))||!Number.isSafeInteger(v.revision)||v.revision<0||!Number.isFinite(v.started)||v.started<=0||
       !(v.ended===null||(Number.isFinite(v.ended)&&v.ended>=v.started))||
       !(v.deadline===null||(Number.isFinite(v.deadline)&&v.deadline>=v.started))||
       typeof v.expired!=='boolean'||!Number.isInteger(v.cursor)||v.cursor<1||v.cursor>150||

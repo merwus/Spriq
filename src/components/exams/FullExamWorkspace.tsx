@@ -1,3 +1,6 @@
+import {archive,skillTag} from '../../services/adaptiveExam';
+import {RequestReview} from '../teacher/RequestReview';
+import {Passport} from '../adaptive/ExamInsights';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,Clock3,Flag,ListOrdered,Play,RotateCcw} from 'lucide-react';
 import type {VariantSummary} from '../../data/examCatalog';
@@ -9,7 +12,7 @@ const clock=(s:number)=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>S
 const verdict={correct:'Верно',incorrect:'Не совпало с ключом',manual:'Нужна проверка',empty:'Без ответа',partial:'Частично верно'};
 type Filter='all'|'missed'|'manual'|'empty';
 const filters:[Filter,string][]=[['all','Все задания'],['missed','Ошибки'],['manual','Нужна проверка'],['empty','Без ответа']];
-export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,restoreOpen=false}:{variant:Summary;tasks:ExamTask[];storageKey:string;onAnswer:(correct:boolean)=>void;onOpen:(open:boolean)=>void;restoreOpen?:boolean}){
+export function FullExamWorkspace({variant,tasks,scope,onInsights,storageKey,onAnswer,onOpen,restoreOpen=false}:{variant:Summary;tasks:ExamTask[];scope:string;onInsights:(skill?:string)=>void;storageKey:string;onAnswer:(correct:boolean)=>void;onOpen:(open:boolean)=>void;restoreOpen?:boolean}){
   const [initial]=useState(()=>loadExamValue(storageKey)),stored=useRef(initial);
   const [data,setData]=useState(()=>readRun(initial)),ref=useRef(data);
   const [open,setOpen]=useState(restoreOpen&&data!==null),[timed,setTimed]=useState(false);
@@ -42,10 +45,17 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
     tick();const id=window.setInterval(tick,1000);document.addEventListener('visibilitychange',tick);
     return ()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick)};
   },[deadline,ended,warning]);
-  useEffect(()=>{const cross=(e:StorageEvent)=>{if((e.key===storageKey||e.key===null)&&loadExamValue(storageKey)!==stored.current)setWarning('conflict')};window.addEventListener('storage',cross);return()=>window.removeEventListener('storage',cross)},[storageKey]);
+  useEffect(()=>{const cross=(e:StorageEvent)=>{if((e.key===storageKey||e.key===null)&&loadExamValue(storageKey)!==stored.current)setWarning('conflict')};const remote=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.scope===scope&&d.keys?.includes(storageKey)&&loadExamValue(storageKey)!==stored.current)setWarning('conflict');};window.addEventListener('storage',cross);window.addEventListener('spriq:private-study-remote',remote);return()=>{window.removeEventListener('storage',cross);window.removeEventListener('spriq:private-study-remote',remote)}},[storageKey,scope]);
   useEffect(()=>{if(focusOnNav.current){focusOnNav.current=false;heading.current?.focus()}},[data?.cursor,data?.ended,open,review,reviewNumber]);
   function patch(f:(r:ExamRun)=>ExamRun){const r=ref.current;if(!r||r.ended!==null||warning==='conflict')return;if(r.deadline&&Date.now()>=r.deadline){finish(true);return;}write({...f(r),revision:r.revision+1});}
+  const [archiveError,setArchiveError]=useState(false);
+  function preserve(r:ExamRun){
+    try{const ok=archive(scope,variant,tasks,r);setArchiveError(!ok);return ok;}catch{setArchiveError(true);return false;}
+  }
+  // Also migrate a completed pre-journal run before a learner can replace its draft.
+  useEffect(()=>{if(data?.ended)preserve(data)},[scope,variant.id,data?.started,data?.ended]);
   function start(){
+    if(ref.current?.ended&&!preserve(ref.current)){setDialog(null);return;}
     const initial=newRun(Date.now(),timed&&variant.durationMinutes?variant.durationMinutes:null);
     if(write(initial)){setNow(initial.started);setDialog(null);setReview(false);setFilter('all');focusOnNav.current=true;flip(true);}
   }
@@ -59,7 +69,8 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
   const autoMax=tasks.reduce((a,t)=>a+(t.correctAnswer?t.maxPoints:0),0),manualMax=tasks.reduce((a,t)=>a+(!t.correctAnswer?t.maxPoints:0),variant.sharedManualPoints??0);
   const timer=data?.deadline?Math.max(0,Math.ceil((data.deadline-now)/1000)):null;
   return <section className="full-exam" aria-label="Полный пробный вариант">
-    {warning&&<div className="card-subtle exam-alert" role="alert">{warning==='conflict'?'В другой вкладке есть более свежая запись. Чужие изменения не перезаписаны.':warning==='invalid'?'Сохранённая попытка повреждена. Начните заново только если она больше не нужна.':'Браузер не смог сохранить попытку. Пока страница открыта, ответы остаются здесь. Скопируйте важные ответы перед выходом.'}
+    {archiveError&&<p role="alert" className="card-subtle">История не сохранена. Новая попытка не заменит этот результат, пока запись не удастся сохранить. <button className="btn btn-secondary btn-sm" onClick={()=>data?.ended&&preserve(data)}>Повторить сохранение</button></p>}
+    {warning&&<div className="card-subtle exam-alert" role="alert">{warning==='conflict'?'В другой вкладке или на другом устройстве есть более свежая запись. Чужие изменения не перезаписаны.':warning==='invalid'?'Сохранённая попытка повреждена. Начните заново только если она больше не нужна.':'Браузер не смог сохранить попытку. Пока страница открыта, ответы остаются здесь. Скопируйте важные ответы перед выходом.'}
       {warning==='conflict'&&<button type="button" className="btn btn-secondary btn-sm" onClick={reload}>Загрузить сохранённую версию</button>}</div>}
     {!open||!data?<article className="card exam-intro"><span className="learning-kicker"><ListOrdered size={16}/> ПОЛНЫЙ ПРОБНЫЙ</span><h2 className="section-title">{variant.title}</h2>
       <p className="exam-muted">Весь вариант от первого до последнего задания. Ответы и разбор откроются после сдачи.</p>
@@ -73,7 +84,7 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
         {data.expired&&<p role="status">Время истекло. Учтены ответы, сохранённые до окончания.</p>}
         <div className="exam-metrics"><div><strong>{summary.answered}/{tasks.length}</strong><span>Заданий с ответом</span></div><div><strong>{summary.points}/{autoMax}</strong><span>Баллы по ключу</span></div><div><strong>{summary.skipped}</strong><span>Без ответа</span></div></div>
         <p>Проверено по ключам. {manualMax>0?'До '+manualMax+' баллов за задания и критерии с ручной проверкой. ':''}{variant.sharedManualPoints?'Из них '+variant.sharedManualPoints+' баллов за общие критерии всей работы. ':''}{summary.pending>0?'Часть ответов требует проверки по образцу. ':''}Это не официальный балл экзамена.</p>
-        <div className="exam-actions"><button type="button" className="btn btn-primary" onClick={()=>{focusOnNav.current=true;setReview(true);setReviewNumber(1);setFilter('all')}}>Разбор заданий <ArrowRight size={16}/></button><button type="button" className="btn btn-secondary" onClick={()=>flip(false)}>К вариантам</button></div></article>:
+        <div className="exam-actions">{tasks.some(t=>{const s=scoreAnswer(t,answers[t.taskNumber]);return !s.pending&&(s.status==='incorrect'||s.status==='partial')})&&<button type="button" className="btn btn-secondary" onClick={()=>{const t=tasks.find(t=>{const s=scoreAnswer(t,answers[t.taskNumber]);return !s.pending&&(s.status==='incorrect'||s.status==='partial')});if(t&&preserve(data)){flip(false);onInsights(skillTag(variant.exam,variant.subjectId,t).id);}}}>Исправить слабую тему</button>}<button type="button" className="btn btn-primary" onClick={()=>{focusOnNav.current=true;setReview(true);setReviewNumber(1);setFilter('all')}}>Разбор заданий <ArrowRight size={16}/></button><button type="button" className="btn btn-secondary" onClick={()=>flip(false)}>К вариантам</button><button type="button" className="btn btn-ghost btn-sm" onClick={()=>{if(preserve(data)){flip(false);onInsights()}}}>История и навыки</button></div><Passport variant={variant}/></article>:
       <><header className="exam-run-head"><div className="exam-meta"><strong>Вариант {variant.number}</strong><span>{result?'Разбор ответов':'Заполнено: '+summary.answered+' / '+tasks.length}</span>{!result&&timer!==null&&<span role="timer" aria-label="Оставшееся время"><Clock3 size={15}/>{clock(timer)}</span>}</div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={()=>result?setReview(false):prompt('leave')}>{result?'К результату':'Выйти'}</button></header>
         {result&&<label className="exam-field">Показать<select className="select" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setReviewNumber(1)}}>{filters.map(([v,title])=><option key={v} value={v}>{title}</option>)}</select></label>}
@@ -83,14 +94,14 @@ export function FullExamWorkspace({variant,tasks,storageKey,onAnswer,onOpen,rest
           <h3 ref={heading} tabIndex={-1}>{task.topic}</h3><div className="exam-pre">{task.prompt}</div><ExamMaterials task={task} review={result}/>
           {result&&score?<div className="card-subtle exam-worked"><strong>{verdict[score.status]}{score.status==='correct'||score.status==='partial'?' · '+score.points+' б.':''}</strong>
             <p className="exam-pre"><b>Ваш ответ: </b>{answers[task.taskNumber]?.trim()||'Не записан'}</p>{task.correctAnswer&&<p className="exam-pre"><b>Ключ: </b>{task.correctAnswer}</p>}
-            <h4>{task.correctAnswer?'Разбор':'Образец и критерии самопроверки'}</h4><p className="exam-pre">{task.solutionText}</p>{task.manualReason&&<p>{task.manualReason}</p>}{score.pending>0&&task.correctAnswer&&<small>Проверка по точному ключу не исключает частичного балла при ручной оценке.</small>}</div>:
+            <h4>{task.correctAnswer?'Разбор':'Образец и критерии самопроверки'}</h4><p className="exam-pre">{task.solutionText}</p>{task.manualReason&&<p>{task.manualReason}</p>}{!task.correctAnswer&&answers[task.taskNumber]?.trim()&&<RequestReview accountId={/^account:[1-9]\d*$/.test(scope)?Number(scope.slice(8)):null} title={variant.title+' · № '+task.taskNumber} workKey={variant.id+':'+data.started+':'+task.taskNumber} answer={answers[task.taskNumber]} prompt={task.prompt} rubric={[task.manualReason||'Проверить полноту и обоснование ответа.',task.solutionText]}/>}<Passport variant={variant} number={task.taskNumber}/>{score.pending>0&&task.correctAnswer&&<small>Проверка по точному ключу не исключает частичного балла при ручной оценке.</small>}</div>:
             <ExamResponse task={task} input={answers[task.taskNumber]??''} setInput={s=>patch(r=>({...r,answers:{...r.answers,[task.taskNumber]:s}}))} disabled={warning==='conflict'}/>}
           <div className="exam-pager"><button type="button" className="btn btn-secondary btn-sm" disabled={index<=0} onClick={()=>goto(available[index-1].taskNumber)}><ArrowLeft size={15}/> Назад</button>
             {index<available.length-1?<button type="button" className="btn btn-primary btn-sm" onClick={()=>goto(available[index+1].taskNumber)}>Следующее <ArrowRight size={15}/></button>:<button type="button" className="btn btn-primary btn-sm" onClick={()=>result?setReview(false):prompt('finish')}>{result?'К результату':'Сдать вариант'} <Flag size={14}/></button>}</div>
         </article>}{!result&&index<available.length-1&&<button type="button" className="btn btn-ghost btn-sm exam-early" onClick={()=>prompt('finish')}><Flag size={14}/> Завершить досрочно</button>}</>}
     {dialog&&<div className="exam-prompt-backdrop" onClick={e=>{if(e.target===e.currentTarget)dismiss()}}><div className="card exam-confirm" role="alertdialog" aria-modal="true" aria-labelledby="exam-confirm-title" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();dismiss()}else if(e.key==='Tab'){const b=e.currentTarget.querySelectorAll('button');const first=b[0],last=b[b.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}}}>
       <h3 id="exam-confirm-title">{dialog==='finish'?'Сдать вариант?':dialog==='leave'?'Выйти из варианта?':'Начать новую попытку?'}</h3>
-      <p>{dialog==='finish'?'Заполнено '+summary.answered+' из '+tasks.length+'. После сдачи ответы изменить нельзя.':dialog==='leave'?(savedDurably?'Ответы сохранены на этом устройстве. ':'Ответы не сохранены. Скопируйте их перед выходом. ')+(data?.deadline?'Время продолжит идти.':'Можно вернуться позже.'):'Текущая попытка этого варианта будет заменена. Остальные варианты и общая статистика сохранятся.'}</p>
+      <p>{dialog==='finish'?'Заполнено '+summary.answered+' из '+tasks.length+'. После сдачи ответы изменить нельзя.':dialog==='leave'?(savedDurably?'Ответы сохранены на этом устройстве. ':'Ответы не сохранены. Скопируйте их перед выходом. ')+(data?.deadline?'Время продолжит идти.':'Можно вернуться позже.'):(data?.ended?'Завершённая работа останется в истории вместе со сданными ответами.':'Незавершённый черновик этого варианта будет заменён. Остальные варианты сохранятся.')}</p>
       {dialog==='reset'&&<label className="exam-check"><input type="checkbox" checked={timed} disabled={!variant.durationMinutes} onChange={e=>setTimed(e.target.checked)}/> С таймером ({variant.durationMinutes||'—'} мин)</label>}
       <div className="exam-actions"><button ref={confirmFocus} className="btn btn-secondary" type="button" onClick={dismiss}>Отмена</button><button type="button" className="btn btn-primary" onClick={()=>{if(dialog==='finish')finish();else if(dialog==='reset')start();else{setDialog(null);flip(false)}}}>{dialog==='finish'?'Сдать работу':dialog==='reset'?'Начать заново':'Выйти'}</button></div></div></div>}
   </section>;

@@ -1,4 +1,6 @@
 import {ContextTutor} from '../components/learning/ContextTutor';
+import {ExamInsights} from '../components/adaptive/ExamInsights';
+import {handoffKey,readDestination,type ExamDestination} from '../components/adaptive/PlanCard';
 import { FullExamWorkspace } from '../components/exams/FullExamWorkspace';
 import { ExamDrill } from '../components/exams/ExamDrill';
 import { examKey,loadExamValue } from '../components/exams/examAttempt';
@@ -163,7 +165,10 @@ export function ExamPage(props:ExamPageProps){
 function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='guest'}:ExamPageProps){
   const label=exam==='ege'?'ЕГЭ':'ОГЭ';
   const subjects=useMemo(()=>getSubjectsForExam(exam),[exam]);
-  const [nav,setNav]=useState(()=>readNav(learnerScope,exam));
+  const [incoming]=useState(()=>readDestination(learnerScope,exam));
+  const [adaptive,setAdaptive]=useState<ExamDestination|null>(incoming?.view==='mock'?null:incoming);
+  const [nav,setNav]=useState(()=>{const base=readNav(learnerScope,exam);return incoming?{...base,...(incoming.view==='mock'?{mode:'variants' as const}:{}),subjectId:incoming.subject,opened:false}:base;});
+  useEffect(()=>{if(incoming)try{sessionStorage.removeItem(handoffKey(learnerScope,exam));}catch{/* optional handoff */}},[learnerScope,exam,incoming]);
   const [subjectQuery,setSubjectQuery]=useState(''),[attempts,setAttempts]=useState<Attempts>(()=>scopedAttempts(learnerScope,exam)),[storageError,setStorageError]=useState(false);
   const subject=subjects.find(s=>s.id===nav.subjectId);
   const topics=useMemo(()=>subject?getExamTopics(exam,subject.id):[],[exam,subject]);
@@ -174,7 +179,7 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
   const tasks=useMemo(()=>subject&&variant&&(nav.mode==='variants'||nav.mode==='number')?buildFullVariantTasks(exam,subject.id,variant):[],[exam,subject,variant,nav.mode]);
   const accuracy=totalSolved?Math.round(totalCorrect*100/totalSolved):0;
   const set=(p:Partial<ExamNav>)=>setNav(x=>({...x,...p}));
-  const chooseSubject=(id:string|null)=>set({subjectId:id,number:1,selected:1,topicId:null,mode:'variants',opened:false});
+  const chooseSubject=(id:string|null)=>{setAdaptive(null);set({subjectId:id,number:1,selected:1,topicId:null,mode:'variants',opened:false});};
   function patch(id:string,delta:Attempt){const next={...attempts,[id]:{...attempts[id],...delta}};setAttempts(next);try{localStorage.setItem(examKey(learnerScope,exam,'topics'),JSON.stringify(next));setStorageError(false)}catch{setStorageError(true)}}
   useEffect(()=>{
     try{localStorage.setItem(examKey(learnerScope,exam,'nav'),JSON.stringify(nav));}catch{/* Keep navigation available in memory. */}
@@ -182,7 +187,7 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
   },[nav,subject,exam,label,learnerScope,currentTopic,variant]);
   const flex={display:'flex',gap:8,flexWrap:'wrap' as const,alignItems:'center'};
   const stack={display:'grid',gap:12,minWidth:0};
-  const active=nav.mode==='variants'&&nav.opened;
+  const active=!adaptive&&nav.mode==='variants'&&nav.opened;
   const subjectLinks=(subject?.sources??[]).filter((s,i,a)=>a.findIndex(x=>x.url===s.url)===i&&s.url!==EXAM_STUDY_SOURCES[exam].documents&&s.url!==EXAM_STUDY_SOURCES[exam].navigator);
   const resources=<details className="card-subtle exam-resources"><summary>Дополнительные задания и официальные варианты у источников</summary><p>Задания и разборы подготовлены Spriq. Это тренировочные варианты, а не официальные КИМ. Для сравнения структуры и требований используйте спецификацию ФИПИ.</p><div style={flex}><a href={EXAM_STUDY_SOURCES[exam].documents} target="_blank" rel="noreferrer" className="badge badge-info">Спецификации ФИПИ <ExternalLink size={11}/></a><a href={EXAM_STUDY_SOURCES[exam].navigator} target="_blank" rel="noreferrer" className="badge badge-info">Навигатор подготовки <ExternalLink size={11}/></a></div>{subjectLinks.length?<><p>Банки заданий и другие площадки для самостоятельной практики. Ссылки открываются отдельно; их материалы не выданы за авторские варианты Spriq.</p><div style={flex}>{subjectLinks.map(s=><a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="badge badge-info">{s.name} <ExternalLink size={11}/></a>)}</div></>:null}</details>;
   return <div className="exam-workspace learning-workspace" style={{...stack,gap:16}}>
@@ -198,13 +203,13 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
         <strong style={{fontSize:18}}>{s.shortName}</strong><span className="exam-subject-desc">{catalog[0]?.totalTasks??s.totalTasks} заданий в пробном · Тем: {ts.length}</span>
         {done>0&&<LearningProgress max={ts.length||1} value={done} aria-label={'Пройдено тем '+done+' из '+ts.length}/>}<div className="exam-topic-foot"><span>К подготовке</span><ArrowRight size={17}/></div></button>})}</div>
       {!subjects.some(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase()))&&<p role="status">Такого предмета нет. Попробуйте другое название.</p>}</>:
-      <>{!active&&<><div className="exam-subject-nav" style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseSubject(null)}><ArrowLeft size={14}/> Все предметы</button></div>
+      <>{adaptive?<ExamInsights scope={learnerScope} exam={exam} subject={subject.id} view={adaptive.view} skillId={adaptive.skill} onNavigate={(view,skill)=>setAdaptive({subject:subject.id,view,skill})} onClose={()=>{setAdaptive(null);set({opened:false})}} onAnswer={onAnswer}/>:<>{!active&&<><div className="exam-subject-nav" style={flex}><button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseSubject(null)}><ArrowLeft size={14}/> Все предметы</button><button type="button" className="btn btn-ghost btn-sm" onClick={()=>setAdaptive({subject:subject.id,view:'overview'})}>Готовность к экзамену</button></div>
         <div className="learning-mode-tabs" style={flex} aria-label="Режим подготовки">{([['variants','Пробные варианты'],['number','По номеру'],['topics','Учебные темы'],['criteria','Как проверяется']] as const).map(([v,title])=><button type="button" key={v} className={'btn btn-sm '+(nav.mode===v?'btn-primary':'btn-secondary')} aria-pressed={nav.mode===v} onClick={()=>set({mode:v,opened:false})}>{title}</button>)}</div></>}
       {nav.mode==='topics'?<ExamTopicStudy key={subject.id} exam={exam} subjectId={subject.id} topics={topics} topicId={nav.topicId} onTopic={id=>set({topicId:id})} attempts={attempts} onPatch={patch} onAnswer={onAnswer}/>:
        nav.mode==='criteria'?<article className="card learning-screen-panel" style={stack}><h2 className="section-title">Как проверяется работа</h2><p>В пробном варианте можно менять ответы до сдачи. Краткие ответы сравниваются с ключами. Если указан числовой ответ, десятичную дробь можно писать с точкой или запятой.</p><p>Решения, сочинения, устные и практические ответы сверяются с образцом. Баллы за длину текста не присваиваются. Результат по ключу не переводится в официальную экзаменационную оценку.</p></article>:
        variant?<>{!active&&nav.mode==='variants'&&<div className="exam-list-controls"><label className="exam-field exam-field-short">Выберите вариант<select className="select" value={variant.number} onChange={e=>set({number:+e.target.value,opened:false})}>{sets.map(v=><option key={v.id} value={v.number}>Вариант {v.number} из {sets.length}</option>)}</select></label></div>}
-       {nav.mode==='variants'?<FullExamWorkspace key={variant.id} variant={variant} tasks={tasks} storageKey={examKey(learnerScope,exam,'mock:'+variant.id)} onAnswer={onAnswer} restoreOpen={active} onOpen={b=>set({opened:b})}/>:
-        <ExamDrill key={variant.id} tasks={tasks} variantKeys={drillKeys} variation={variant.number} onVariation={n=>set({number:n,opened:false})} selected={nav.selected} onSelect={n=>set({selected:n})} storeKey={examKey(learnerScope,exam,'practice:'+variant.id)} onAnswer={onAnswer}/>}</>:<p role="status">Для этого предмета нет вариантов.</p>}
-      {!active&&resources}</>}
+       {nav.mode==='variants'?<FullExamWorkspace key={variant.id} variant={variant} tasks={tasks} scope={learnerScope} onInsights={(skill)=>setAdaptive({subject:subject.id,view:skill?'review':'overview',skill})} storageKey={examKey(learnerScope,exam,'mock:'+variant.id)} onAnswer={onAnswer} restoreOpen={active} onOpen={b=>set({opened:b})}/>:
+        <ExamDrill key={variant.id} scope={learnerScope} variant={variant} tasks={tasks} variantKeys={drillKeys} variation={variant.number} onVariation={n=>set({number:n,opened:false})} selected={nav.selected} onSelect={n=>set({selected:n})} storeKey={examKey(learnerScope,exam,'practice:'+variant.id)} onAnswer={onAnswer}/>}</>:<p role="status">Для этого предмета нет вариантов.</p>}
+      {!active&&resources}</>}</>}
   </div>;
 }

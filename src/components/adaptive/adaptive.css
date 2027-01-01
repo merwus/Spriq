@@ -1,0 +1,31 @@
+.adaptive-card{display:grid;align-content:start;gap:12px;min-width:0}
+.adaptive-card h2,.adaptive-card h3,.adaptive-card p,.adaptive-card ol,.adaptive-card ul,.adaptive-form p{margin:0}
+.adaptive-plan{grid-column:1/-1}
+.adaptive-line,.adaptive-actions,.adaptive-days,.adaptive-fields{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.adaptive-line{justify-content:space-between}
+.adaptive-card p,.adaptive-card small,.adaptive-form small{color:var(--text-secondary,var(--text-2));line-height:1.55}
+.adaptive-form{display:grid;gap:12px;min-width:0}
+.adaptive-form label,.adaptive-fields label{display:grid;gap:4px;min-width:0}
+.adaptive-fields{align-items:flex-end}
+.adaptive-fields>label{flex:1 1 145px}
+.adaptive-form fieldset{margin:0;border:0;padding:0}
+.adaptive-days label{display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:8px;background:var(--surface-2);}
+.adaptive-form details>summary,.adaptive-card details>summary{cursor:pointer;line-height:1.5}
+.adaptive-week ol{list-style:none;padding:8px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:5px}
+.adaptive-week li{padding:7px;display:grid;gap:3px;border:1px solid var(--border);border-radius:8px;font-size:.81rem}
+.adaptive-week li[data-active=true]{background:var(--accent-soft)}
+.adaptive-plan-invite{grid-column:1/-1;order:0}
+.adaptive-history{display:grid;gap:8px}
+.adaptive-history>details,.adaptive-skill,.adaptive-card details.adaptive-passport{border-top:1px solid var(--border);padding-top:9px}
+.adaptive-skill{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.adaptive-skill .btn,.adaptive-history .btn{justify-self:start}
+.adaptive-history dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.adaptive-history dd{margin:0;font-variant-numeric:tabular-nums}
+.adaptive-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto}
+.adaptive-trend{display:flex;gap:4px;align-items:end;min-height:44px;list-style:none;padding:0}
+.adaptive-trend li{display:grid;align-content:end;min-width:18px;gap:1px;text-align:center;font-size:.72rem}
+.adaptive-trend i{display:block;background:var(--accent);border-radius:4px 4px 0 0;min-height:1px}
+.adaptive-card .btn{height:auto;min-height:34px;white-space:normal;text-align:start}
+.overview-hero .adaptive-plan-link{display:inline-flex;justify-self:start;margin-top:3px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.overview-dashboard>.adaptive-plan{grid-area:hero}
+.adaptive-skill-meter{width:min(100%,260px);height:6px;accent-color:var(--accent)}
