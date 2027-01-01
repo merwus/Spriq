@@ -6,6 +6,8 @@ import {
   questionKind, questionAnswered, correctResponse, gradeAssessment,
   assignmentDraftKey, assessmentDraftKey, assessmentRevision, DRAFT_LIMIT,
 } from '../../services/coursePlayer';
+import { RequestReview } from '../teacher/RequestReview';
+import type { SignalKind } from '../../services/learningFeedback';
 import './course-player.css';
 
 
@@ -34,11 +36,12 @@ interface Props {
   preview?: boolean;
   completed?: boolean;
   onComplete: () => void;
+  onSignal?:(kind:SignalKind)=>void;
   onPreviewComplete?: () => void;
 }
 interface BlockProps {
   step: RichStepData; preview: boolean; done: boolean; complete: () => void;
-  courseId: string; scope: string;
+  courseId: string; scope: string; onSignal?:(kind:SignalKind)=>void;
 }
 
 function readLocal(key: string): string {
@@ -66,11 +69,11 @@ function CompleteButton({ done, preview, disabled, label, onClick }: { done:bool
     ? <p className="cp-status" role="status"><CheckCircle2 size={18} aria-hidden="true"/>{preview?'Пробное завершение. Реальный прогресс не изменился.':'Шаг отмечен как завершённый.'}</p>
     : <button className="btn btn-primary" type="button" disabled={disabled} onClick={onClick}>{label}</button>;
 }
-function Hints({ hint }: { hint?:string }) {
-  return hint?.trim() ? <details className="cp-reveal"><summary>Подсказка автора</summary><Plain>{hint}</Plain></details> : null;
+function Hints({ hint,onSignal }: { hint?:string;onSignal?:(kind:SignalKind)=>void }) {
+  return hint?.trim() ? <details className="cp-reveal" onToggle={e=>{if(e.currentTarget.open)onSignal?.('help');}}><summary>Подсказка автора</summary><Plain>{hint}</Plain></details> : null;
 }
 
-function MediaBlock({step, done, preview, complete}: BlockProps) {
+function MediaBlock({step, done, preview, complete,onSignal}: BlockProps) {
   const url = safeCourseUrl(step.mediaUrl);
   const kind = step.mediaKind ?? 'link';
   const [loaded,setLoaded] = useState(false);
@@ -93,13 +96,13 @@ function MediaBlock({step, done, preview, complete}: BlockProps) {
       <ArrowUpRight size={16} aria-hidden="true"/> {kind==='link'?'Открыть медиаматериал в новой вкладке':'Открыть исходный файл'}
     </a>
     {step.transcript?.trim() && <details className="cp-reveal" onToggle={e=>{if(e.currentTarget.open)setTranscriptRead(true);}}><summary>Расшифровка / текстовая версия</summary><Plain>{step.transcript}</Plain></details>}
-    <Hints hint={step.hint}/>
+    <Hints hint={step.hint} onSignal={onSignal}/>
     <Note>Материал можно изучить в удобном темпе; воспроизведение файла не засчитывает его автоматически.</Note>
     <CompleteButton done={done} preview={preview} disabled={!opened&&!transcriptRead} label="Отметить материал изученным" onClick={complete}/>
   </div>;
 }
 
-function ResourceBlock({step,done,preview,complete}: BlockProps) {
+function ResourceBlock({step,done,preview,complete,onSignal}: BlockProps) {
   const url = safeCourseUrl(step.resourceUrl);
   const [opened,setOpened] = useState(false);
   if (!url) return <Problem>Ссылка на ресурс отсутствует или небезопасна. Проверьте её в редакторе.</Problem>;
@@ -113,13 +116,13 @@ function ResourceBlock({step,done,preview,complete}: BlockProps) {
       </div>
     </div>
     <a href={url} rel="noopener noreferrer" target="_blank" className="btn btn-secondary cp-link" onClick={()=>setOpened(true)}><ArrowUpRight size={16} aria-hidden="true"/> Открыть ресурс</a>
-    <Hints hint={step.hint}/>
+    <Hints hint={step.hint} onSignal={onSignal}/>
     <Note>Изучите содержание и только затем отметьте выполнение. Само открытие ссылки не даёт зачёт.</Note>
     <CompleteButton done={done} preview={preview} disabled={!opened} label="Отметить ресурс изученным" onClick={complete}/>
   </div>;
 }
 
-function AssignmentBlock({step,done,preview,complete,courseId,scope}: BlockProps) {
+function AssignmentBlock({step,done,preview,complete,courseId,scope,onSignal}: BlockProps) {
   const key = assignmentDraftKey(courseId,step.id,scope);
   const [draft,setDraft] = useState(()=>preview?'':readLocal(key).slice(0,DRAFT_LIMIT));
   const [checked,setChecked] = useState<number[]>([]);
@@ -136,12 +139,12 @@ function AssignmentBlock({step,done,preview,complete,courseId,scope}: BlockProps
   const allChecked = rubric.every((_,i)=>checked.includes(i));
   return <div className="cp-stack">
     <Plain>{step.body}</Plain>
-    <Hints hint={step.hint}/>
+    <Hints hint={step.hint} onSignal={onSignal}/>
     <label htmlFor={draftId} className="cp-strong">Ваше решение</label>
     <textarea id={draftId} className="textarea cp-draft" rows={6} maxLength={DRAFT_LIMIT} value={draft} onChange={e=>changeDraft(e.target.value)} placeholder="Запишите ответ или ход решения своими словами."/>
     <Note>{preview?'Черновик доступен только в этом пробном просмотре.':storageFailed?'Не удалось сохранить черновик в браузере. Не закрывайте страницу, пока не скопируете свой ответ.':'Черновик сохраняется только в браузере для этого ученика; он не отправляется автору курса.'}</Note>
     {step.sampleAnswer?.trim() && <div className="cp-stack">
-      <button className="btn btn-secondary" type="button" disabled={!hasDraft} aria-expanded={model} onClick={()=>setModel(v=>!v)}>{model?'Скрыть образец':'Свериться с образцом после попытки'}</button>
+      <button className="btn btn-secondary" type="button" disabled={!hasDraft} aria-expanded={model} onClick={()=>{if(!model)onSignal?.('help');setModel(v=>!v);}}>{model?'Скрыть образец':'Свериться с образцом после попытки'}</button>
       {model && <div className="cp-model"><strong>Один из возможных вариантов решения</strong><Plain>{step.sampleAnswer}</Plain></div>}
     </div>}
     <fieldset className="cp-field">
@@ -151,7 +154,8 @@ function AssignmentBlock({step,done,preview,complete,courseId,scope}: BlockProps
       <p className="cp-note">{checked.length} из {rubric.length} критериев отмечено.</p>
     </fieldset>
     <Note>Это самостоятельная оценка, а не проверка преподавателем или автоматическая оценка решения.</Note>
-    <CompleteButton done={done} preview={preview} disabled={!hasDraft||!allChecked} label="Завершить самостоятельную работу" onClick={complete}/>
+    <CompleteButton done={done} preview={preview} disabled={!hasDraft||!allChecked} label="Завершить самостоятельную работу" onClick={()=>{onSignal?.('attempt');complete();}}/>
+    {!preview&&hasDraft&&<RequestReview workKey={courseId+':'+step.id} title={step.title} prompt={step.body} answer={draft} rubric={rubric} accountId={scope.startsWith('account:')?Number(scope.slice(8)):null}/>}
   </div>;
 }
 
@@ -171,7 +175,7 @@ function AssessmentBlock(props: BlockProps) {
   const gradingKey=JSON.stringify([assessmentRevision(step.questions),threshold,step.questions.map(q=>[q.correctIndices,q.acceptedAnswers])]);
   return <AssessmentAttempt key={gradingKey} {...props} questions={step.questions} threshold={threshold}/>;
 }
-function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,threshold}:BlockProps&{questions:AssessmentQuestion[];threshold:number}) {
+function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,threshold,onSignal}:BlockProps&{questions:AssessmentQuestion[];threshold:number}) {
   const key=assessmentDraftKey(courseId,step.id,scope);
   const revision=assessmentRevision(questions), prefix=useId(), resultRef=useRef<HTMLDivElement>(null);
   const [responses,setResponses]=useState<Responses>(()=>preview?{}:loadAssessmentDraft(key,revision,questions));
@@ -185,7 +189,7 @@ function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,
   function submit() {
     const graded=gradeAssessment(questions,responses,threshold);
     if(!graded||result)return;
-    setResult(graded);
+    setResult(graded);onSignal?.(graded.passed?'pass':'miss');
     if(graded.passed)complete();
     requestAnimationFrame(()=>resultRef.current?.focus());
   }
@@ -233,7 +237,7 @@ function AssessmentAttempt({step,courseId,scope,done,preview,complete,questions,
   </div>;
 }
 
-function Block({step,courseId,learnerScope,preview=false,completed=false,onComplete,onPreviewComplete}:Props) {
+function Block({step,courseId,learnerScope,preview=false,completed=false,onComplete,onPreviewComplete,onSignal}:Props) {
   const existingDone=completed&&(!preview||Boolean(onPreviewComplete));
   const [localDone,setLocalDone] = useState(existingDone);
   const called=useRef(existingDone);
@@ -245,7 +249,7 @@ function Block({step,courseId,learnerScope,preview=false,completed=false,onCompl
     if (preview) onPreviewComplete?.();
     else onComplete();
   }
-  const props:BlockProps={step,courseId,scope:learnerScope?.trim()||'guest',done,preview,complete};
+  const props:BlockProps={step,courseId,scope:learnerScope?.trim()||'guest',done,preview,complete,onSignal};
   return <section className="cp-player" aria-label={step.title}>
     {preview && <p className="cp-preview">Предпросмотр ученика · прогресс и ответы не сохраняются</p>}
     {step.type==='media' ? <MediaBlock {...props}/> : step.type==='resource' ? <ResourceBlock {...props}/> : step.type==='assignment' ? <AssignmentBlock {...props}/> : step.type==='assessment' ? <AssessmentBlock {...props}/> : null}

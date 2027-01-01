@@ -1,0 +1,10 @@
+.lf-panel,.lf-desk{border:1px solid var(--border);border-radius:var(--radius,14px);padding:14px 16px;margin:12px 0;background:var(--surface);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.lf-panel summary,.lf-desk summary{cursor:pointer;font-weight:650;font-size:.92rem}
+.lf-stack,.lf-ticket,.lf-list,.lf-panel label,.lf-desk label{display:grid;min-width:0;gap:8px}
+.lf-stack{gap:12px;margin:12px 0 2px}.lf-stack p,.lf-desk p,.lf-panel p{margin:0;line-height:1.55;white-space:pre-wrap}
+.lf-stack ul{margin:0;padding-inline-start:1.4rem}.lf-stack small,.lf-desk small{font-size:.82rem;color:var(--text-secondary)}
+.lf-stack>button,.lf-ticket button{justify-self:start}.lf-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lf-panel input,.lf-desk input,.lf-desk textarea,.lf-panel textarea,.lf-desk select{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+.lf-stack pre,.lf-desk pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:8px;background:var(--bg);margin:0;max-height:24em;overflow:auto}
+.lf-stack article,.lf-list article{padding:10px;border-inline-start:3px solid var(--accent);min-width:0}.lf-row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.lf-ticket{padding:12px;border:1px solid var(--success-border,var(--border));border-radius:10px}
+.lf-stack h2,.lf-stack h3,.lf-stack h4{margin:0}.lf-analysis{display:grid;gap:12px}.lf-analysis dl{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.85rem;margin:.5rem 0}.lf-analysis dd{margin:0}.lf-consent{display:flex;align-items:flex-start;gap:7px;line-height:1.45;font-size:.85rem}.lf-consent input{margin-top:3px}.lf-desk textarea,.lf-panel textarea{resize:vertical}

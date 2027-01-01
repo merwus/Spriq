@@ -30,6 +30,9 @@ import {
 import { CodeEditor } from '../components/CodeEditor';
 import { useCourseStudio } from '../components/course-studio-shell/useCourseStudio';
 import { CourseStudioShell } from '../components/course-studio-shell/CourseStudioShell';
+import { feedbackTarget } from '../services/learningFeedback';
+import { TeacherDesk } from '../components/teacher/TeacherDesk';
+import { useCourseSignals } from '../components/teacher/CourseAnalytics';
 import { RichCourseStep } from '../components/course-player/RichCourseStep';
 import { isRichCourseStep } from '../services/coursePlayer';
 import { fetchCourses } from '../services/customCoursesApi';
@@ -152,7 +155,8 @@ export function CustomCoursesPage({
   const restrictedPlay=Boolean(previewCourse||privateCourse);
   const doneSteps=isPreview?previewDone:authUser?solvedStepIds:guestDone;
   const runEpoch=useRef(0);
-  const [tab, setTab] = useState<CoursesTab>('all');
+  const [tab, setTab] = useState<CoursesTab>(()=>window.location.hash.includes('?desk=1')?'learning':'all');
+  const [invitation,setInvitation]=useState(()=>feedbackTarget(window.location.hash));
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('Все');
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
@@ -246,6 +250,7 @@ export function CustomCoursesPage({
   }, [activeCourse]);
 
   const activeStep = flatSteps.find((s) => s.id === activeStepId) ?? flatSteps[0] ?? null;
+  const signals=useCourseSignals(!restrictedPlay&&activeCourse?.isServerBacked&&activeCourse.visibility==='public'&&activeCourse.authorUserId!==authUser?.id?activeCourse.id:undefined,activeCourse?.publishedRevision??undefined,activeStep?.id,authUser?.id,!!activeStep&&doneSteps.includes(activeStep.id));
 
   // Перемешанный правый столбец для matching
   const shuffledRightIndices = useMemo(() => {
@@ -400,6 +405,7 @@ export function CustomCoursesPage({
     res=enforceCourseStdout(activeStep.lang??'javascript',activeStep.expectedOutput,res);
     setRunResult(res);
     setRunning(false);
+    if(typeof res.passedTest==='boolean') signals.record(res.passedTest?'pass':'miss');
     if (res.passedTest) {
       markDone(activeStep.id);
       onToast('Задача пройдена!');
@@ -590,6 +596,13 @@ export function CustomCoursesPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[resume,deepLinkId,courses,catalogLoaded,catalogOnline,studio.rows,studio.mineState]);
 
+  useEffect(()=>{const update=()=>{
+    setInvitation(feedbackTarget(window.location.hash));
+    if(window.location.hash==='#/custom_courses?desk=1'){setActiveCourseId(null);setActiveStepId(null);setPreviewCourse(null);setPrivateCourse(null);setTab('learning');}
+  };window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update);},[]);
+  const publishedCourses=courses.filter(c=>c.isServerBacked&&c.visibility==='public');
+  if(invitation)return <TeacherDesk key={invitation.token} target={invitation} accountId={authUser?.id} onOpenAuth={onOpenAuth} courses={publishedCourses}
+    onExit={()=>{window.history.replaceState(null,'','#/custom_courses');setInvitation(null);setTab('learning');}}/>;
   // Плеер открытой программы
   if (activeCourse && activeStep) {
     const stepIdx = flatSteps.findIndex((s) => s.id === activeStep.id);
@@ -613,6 +626,7 @@ export function CustomCoursesPage({
           <div className="cp-toolbar-actions">
             <span className="badge badge-accent mono">{doneInCourse} / {total} шагов</span>
             {!isPreview&&<details className="cp-extra-actions"><summary>Действия с программой</summary><div>
+              {signals.control}
               {!restrictedPlay&&activeCourse.isServerBacked&&authUser?.id!==activeCourse.authorUserId&&<div role="group" aria-label="Оценить программу" className="cp-stars">
                 {[1,2,3,4,5].map(st=><button type="button" className="btn btn-ghost btn-sm" key={st} aria-label={`Оценка: ${st} из 5`} aria-pressed={myRating===st} onClick={()=>void handleRate(st)}><Star size={16} fill={st<=myRating?'currentColor':'none'}/></button>)}
               </div>}
@@ -682,7 +696,7 @@ export function CustomCoursesPage({
           {!isRichCourseStep(activeStep.type)&&<p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '0 0 16px', whiteSpace: 'pre-wrap', overflowWrap:'anywhere' }}>
             {activeStep.body}
           </p>}
-          {isRichCourseStep(activeStep.type)&&<RichCourseStep key={activeStep.id} courseId={activeCourse.id} step={activeStep} preview={isPreview} onPreviewComplete={()=>markDone(activeStep.id)} completed={doneSteps.includes(activeStep.id)} learnerScope={authUser?`account:${authUser.id}`:'guest'} onComplete={()=>markDone(activeStep.id)}/>}
+          {isRichCourseStep(activeStep.type)&&<RichCourseStep key={activeStep.id} courseId={activeCourse.id} step={activeStep} preview={isPreview} onSignal={signals.record} onPreviewComplete={()=>markDone(activeStep.id)} completed={doneSteps.includes(activeStep.id)} learnerScope={authUser?`account:${authUser.id}`:'guest'} onComplete={()=>markDone(activeStep.id)}/>}
 
           {/* 1. THEORY */}
           {activeStep.type === 'theory' && (
@@ -771,6 +785,7 @@ export function CustomCoursesPage({
                           return [...quizMultiChoices].sort().join(',') === target;
                         })()
                       : quizChoice === (activeStep.correctIndex ?? 0);
+                    signals.record(ok?'pass':'miss');
                     if (ok) {
                       markDone(activeStep.id);
                       onToast('Верно!');
@@ -806,6 +821,7 @@ export function CustomCoursesPage({
                     const accepted = (activeStep.acceptedAnswers ?? []).map(normText);
                     const ok = accepted.includes(normText(shortInput));
                     setShortChecked(ok ? 'ok' : 'err');
+                    signals.record(ok?'pass':'miss');
                     if (ok) {
                       markDone(activeStep.id);
                       onToast('Верный ответ!');
@@ -950,6 +966,7 @@ export function CustomCoursesPage({
                   onClick={() => {
                     const ok = activeStep.pairs!.every((_, i) => matchedPairs[i] === i);
                     setMatchChecked(ok ? 'ok' : 'err');
+                    signals.record(ok?'pass':'miss');
                     if (ok) {
                       markDone(activeStep.id);
                       onToast('Все пары совпали!');
@@ -1026,6 +1043,7 @@ export function CustomCoursesPage({
                     const target = activeStep.orderedItems ?? [];
                     const ok = orderList.length === target.length && orderList.every((v, i) => v === target[i]);
                     setOrderChecked(ok ? 'ok' : 'err');
+                    signals.record(ok?'pass':'miss');
                     if (ok) {
                       markDone(activeStep.id);
                       onToast('Верный порядок!');
@@ -1086,6 +1104,7 @@ export function CustomCoursesPage({
                   onClick={() => {
                     const ok = blankParts.answers.every((ans, i) => normText(blankInputs[i] ?? '') === normText(ans));
                     setBlankChecked(ok ? 'ok' : 'err');
+                    signals.record(ok?'pass':'miss');
                     if (ok) {
                       markDone(activeStep.id);
                       onToast('Все пропуски заполнены верно!');
@@ -1186,7 +1205,7 @@ export function CustomCoursesPage({
                     Запустить и проверить
                   </button>
                   {activeStep.hint && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowHint((h) => !h)}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => {if(!showHint)signals.record('help');setShowHint(h=>!h);}}>
                       <Lightbulb size={14} /> Подсказка
                     </button>
                   )}
@@ -1316,6 +1335,7 @@ export function CustomCoursesPage({
         <p className="page-subtitle">Выберите учебный маршрут или соберите программу для своих учеников.</p>
       </div>
 
+      {tab==='learning'&&<TeacherDesk accountId={authUser?.id} onOpenAuth={onOpenAuth} expanded={window.location.hash.includes('?desk=1')} courses={publishedCourses}/>}
       <input ref={importRef} data-testid="studio-import" type="file" accept=".json,application/json" hidden onChange={handleImportJson} />
       {deepLinkId&&catalogLoaded&&catalogOnline&&!courses.some(c=>c.id===deepLinkId&&c.isServerBacked&&c.status==='published'&&c.visibility==='public')&&<div className="card-subtle" role="status" style={{marginBottom:12}}>По этой ссылке нет доступной опубликованной программы. Возможно, автор снял её с публикации или ограничил доступ. <button className="btn btn-ghost btn-sm" onClick={()=>{window.history.replaceState(null,'','#/custom_courses');setDeepLinkId(null);}}>К каталогу</button></div>}
       {catalogLoaded&&!catalogOnline&&tab!=='my'&&<div className="card-subtle" role="status" style={{marginBottom:12,fontSize:13}}>Серверный каталог недоступен. Показаны встроенные программы и ранее полученные данные. <button type="button" className="btn btn-ghost btn-sm" onClick={()=>void refreshPublic()}>Повторить</button></div>}
@@ -1582,7 +1602,8 @@ export function CustomCoursesPage({
         </div>
       )}
 
-      {tab === 'my' && <CourseStudioShell studio={studio} authenticated={Boolean(authUser)} onOpenAuth={onOpenAuth} importRef={importRef} onPreview={openPreview} onLearnLocally={openLocalLearning}/>}
+
+      {tab === 'my' && <CourseStudioShell accountId={authUser?.id} studio={studio} authenticated={Boolean(authUser)} onOpenAuth={onOpenAuth} importRef={importRef} onPreview={openPreview} onLearnLocally={openLocalLearning}/>}
     </div>
   );
 }

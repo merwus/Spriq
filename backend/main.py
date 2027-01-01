@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from private_study import router as private_study_router
+from learning_feedback import router as learning_feedback_router, init_learning_feedback
 from auth import (
     check_rate_limit,
     clear_session_cookie,
@@ -92,6 +93,7 @@ init_db()
 init_auth_db()
 init_courses_db()
 init_portfolio_db()
+init_learning_feedback()
 start_background_scheduler()
 
 @asynccontextmanager
@@ -110,6 +112,7 @@ app = FastAPI(
 )
 
 app.include_router(private_study_router)
+app.include_router(learning_feedback_router)
 app.include_router(course_assets_router)
 app.include_router(speech_router)
 app.include_router(code_runner_router)
@@ -138,7 +141,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    if request.url.path.startswith(("/api/auth/", "/api/user/", "/api/portfolio/")):
+    if request.url.path.startswith(("/api/auth/", "/api/user/", "/api/portfolio/", "/api/learning-feedback/")):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 

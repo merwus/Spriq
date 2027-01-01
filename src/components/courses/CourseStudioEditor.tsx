@@ -10,6 +10,7 @@ import './courseStudio.css';
 
 export interface CourseStudioEditorProps {
   course:CustomCourse;
+  focusStep?:{id:string;seq:number}|null;
   onChange:(next:CustomCourse)=>void;
   onPreview:()=>void;
   readOnly?:boolean;
@@ -20,7 +21,7 @@ const accents=[['#0d9488','Бирюзовый'],['#0891b2','Голубой'],['#
 const stepTypes=Object.keys(STEP_TYPE_META) as CustomStepType[];
 type DragPayload={kind:'module';id:string}|{kind:'step';moduleId:string;id:string};
 
-export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,canUploadAssets=false}:CourseStudioEditorProps){
+export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly=false,canUploadAssets=false}:CourseStudioEditorProps){
   const [picked,setPicked]=useState<Selection>({});
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
   const [target,setTarget]=useState('');
@@ -47,6 +48,8 @@ export function CourseStudioEditor({course,onChange,onPreview,readOnly=false,can
     const control=workpane.current?.querySelector<HTMLInputElement>(selector);
     control?.focus({preventScroll:true});control?.scrollIntoView({block:'nearest'});
   },[picked.moduleId,picked.stepId]);
+  useEffect(()=>{if(!focusStep)return;const m=latest.current.modules.find(m=>m.steps.some(s=>s.id===focusStep.id));
+    if(m){setFilter('');setPicked({moduleId:m.id,stepId:focusStep.id});}},[focusStep]);
   const issues=useMemo(()=>validateCourse(course),[course]);
   const errors=issues.filter(x=>x.severity==='error');
   const warnings=issues.length-errors.length;

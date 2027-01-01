@@ -4,6 +4,7 @@ import type { CustomCourse } from '../../data/customCoursesCatalog';
 import { countCourseSteps } from '../../data/customCoursesCatalog';
 import { exportCourseJson } from '../../services/courseBuilder';
 import { copyCourseLink } from '../../services/courseLinks';
+import { CourseAnalytics } from '../teacher/CourseAnalytics';
 import { CourseStudioEditor } from '../courses/CourseStudioEditor';
 import { CourseTemplatePicker } from '../course-templates/CourseTemplatePicker';
 import type { CourseStudioController, StudioRow } from './useCourseStudio';
@@ -24,11 +25,12 @@ function publication(row:StudioRow) {
 const field={display:'flex',flexWrap:'wrap' as const,gap:8,alignItems:'center' as const};
 const card={display:'flex',flexDirection:'column' as const,gap:12,minWidth:0};
 
-export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onLearnLocally,importRef}: {
-  studio:CourseStudioController;authenticated:boolean;onOpenAuth?:()=>void;
+export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onPreview,onLearnLocally,importRef}: {
+  studio:CourseStudioController;accountId?:number;authenticated:boolean;onOpenAuth?:()=>void;
   onPreview:(course:CustomCourse)=>void;onLearnLocally:(course:CustomCourse)=>void;
   importRef:React.RefObject<HTMLInputElement|null>;
 }) {
+  const [focusStep,setFocusStep]=useState<{id:string;seq:number}|null>(null);
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'all'|'draft'|'published'>('all');
   const [picker,setPicker]=useState(false);
@@ -109,7 +111,9 @@ export function CourseStudioShell({studio,authenticated,onOpenAuth,onPreview,onL
           </div>)}
         </div>}
       </div>
-      <CourseStudioEditor key={editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
+      {authenticated&&studio.serverWorking?.hasPublishedVersion&&<CourseAnalytics key={editing.course.id} courseId={editing.course.id} account={accountId}
+        canOpen={id=>editing.course.modules.some(m=>m.steps.some(s=>s.id===id))} onStep={id=>setFocusStep(prev=>({id,seq:(prev?.seq??0)+1}))}/>}
+      <CourseStudioEditor focusStep={focusStep} key={editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
     </section>:<>
       <div className="card studio-library-header">
         <div style={{...field,justifyContent:'space-between'}}>
