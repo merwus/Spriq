@@ -104,7 +104,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
 
   function createEmptyNote() {
     const n: StudyNote = {
-      id: `note_${Date.now()}`,
+      id: 'note_'+crypto.randomUUID(),
       title: 'Новый конспект',
       subject: 'Общее',
       tags: [],
@@ -141,7 +141,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
     }
     const existingFronts = new Set(cards.filter((c) => c.noteId === activeNote.id).map((c) => c.front.toLowerCase()));
     const fresh = generated.filter((g) => !existingFronts.has(g.front.toLowerCase()));
-    setCards((prev) => [...fresh, ...prev]);
+    setCards((prev) => {const seen=new Set(prev.filter(c=>c.noteId===activeNote.id).map(c=>c.front.toLowerCase()));return [...fresh.filter(c=>!seen.has(c.front.toLowerCase())),...prev];});
     onActivity();
     onToast?.(`Создано карточек повторения: ${fresh.length}`);
   }
@@ -364,7 +364,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
         onToast={onToast}
         onGenerated={(res, subject, customPrompt) => {
           const newNote: StudyNote = {
-            id: `note_${Date.now()}`,
+            id: 'note_'+crypto.randomUUID(),
             title: res.title,
             subject: subject || 'Общее',
             tags: [res.sourceKind],

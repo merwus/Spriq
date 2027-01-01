@@ -32,15 +32,17 @@ interface MathPageProps {
   onAnswer: (correct: boolean, currentStreak: number) => void;
   onToast: (message: string) => void;
   resetSignal?: number;
+  learnerScope?: string;
 }
 
 type SprikiSection = 'math' | 'logic' | 'finance' | 'blitz' | 'games';
 
 const SPRIKI_SECTION_KEY = 'spriq_spriki_section_v1';
 
-function loadSprikiSection(): SprikiSection | null {
+const sectionKey=(scope:string)=>scope==='guest'?SPRIKI_SECTION_KEY:'spriq_spriki_section_v2:'+encodeURIComponent(scope);
+function loadSprikiSection(scope:string): SprikiSection | null {
   try {
-    const raw = window.localStorage.getItem(SPRIKI_SECTION_KEY);
+    const raw = window.localStorage.getItem(sectionKey(scope));
     if (raw === 'math' || raw === 'logic' || raw === 'finance' || raw === 'blitz' || raw === 'games') {
       return raw;
     }
@@ -372,14 +374,15 @@ export function MathPage({
   onAnswer,
   onToast,
   resetSignal = 0,
+  learnerScope = 'guest',
 }: MathPageProps) {
-  const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection());
+  const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection(learnerScope));
   const [courseOpen, setCourseOpen] = useState(false);
 
   useEffect(() => {
     try {
-      if (section === null) window.localStorage.removeItem(SPRIKI_SECTION_KEY);
-      else window.localStorage.setItem(SPRIKI_SECTION_KEY, section);
+      if (section === null) window.localStorage.removeItem(sectionKey(learnerScope));
+      else window.localStorage.setItem(sectionKey(learnerScope), section);
     } catch {
       // ignore
     }
@@ -391,7 +394,7 @@ export function MathPage({
     return () => {
       document.documentElement.removeAttribute('data-no-scroll');
     };
-  }, [section]);
+  }, [section,learnerScope]);
   const [difficulty, setDifficulty] = useState<MathDifficulty | null>(null);
   const [problem, setProblem] = useState<MathProblem>(() =>
     generateMathProblem('elementary', !isPro),
@@ -400,6 +403,7 @@ export function MathPage({
   const [textIdx, setTextIdx] = useState(0);
   const [textSelected, setTextSelected] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
+  const [reporting,setReporting]=useState(false),[reportedId,setReportedId]=useState<string|null>(null);
 
   useEffect(() => {
     if (!resetSignal) return;
@@ -409,11 +413,11 @@ export function MathPage({
     setSelected(null);
     setTextSelected(null);
     try {
-      window.localStorage.removeItem(SPRIKI_SECTION_KEY);
+      window.localStorage.removeItem(sectionKey(learnerScope));
     } catch {
       // ignore
     }
-  }, [resetSignal]);
+  }, [resetSignal,learnerScope]);
 
   const nextMath = useCallback(
     (diff: MathDifficulty = difficulty ?? 'elementary') => {
@@ -458,7 +462,7 @@ export function MathPage({
   const answered = selected !== null;
   const isCorrect = selected === problem.correctAnswer;
 
-  if (section && courseOpen) return <div className="tools-page spriki-learning-page" style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
+  if (section && courseOpen) return <div className="tools-page spriki-learning-page" style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse learnerScope={learnerScope} area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
 
   return (
     <div className="tools-page spriki-page" style={{ maxWidth: 780 }}>
@@ -688,12 +692,17 @@ export function MathPage({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => {
-              void submitFeedback('spriki_math', problem.id, problem.question);
-              onToast('Спасибо, сообщение об ошибке зафиксировано');
+            disabled={reporting||reportedId===problem.id}
+            onClick={async () => {
+              if(reporting||reportedId===problem.id)return;
+              const id=problem.id;setReporting(true);
+              try{
+                if(await submitFeedback('spriki_math',id,problem.question)){setReportedId(id);onToast('Спасибо, сообщение об ошибке сохранено');}
+                else onToast('Не удалось отправить сообщение об ошибке. Попробуйте позже.');
+              }finally{setReporting(false);}
             }}
           >
-            <Flag size={14} /> Сообщить об ошибке в задаче
+            <Flag size={14} /> {reporting?'Отправка…':reportedId===problem.id?'Сообщение отправлено':'Сообщить об ошибке в задаче'}
           </button>
         </>
       )}
@@ -712,6 +721,7 @@ export function MathPage({
       {/* Подраздел: Мини-игры */}
       {section === 'games' && (
         <GamesPage
+          learnerScope={learnerScope}
           gamesWon={gamesWon}
           gamesPlayed={gamesPlayed}
           onGameEnd={onGameEnd}

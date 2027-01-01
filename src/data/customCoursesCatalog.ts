@@ -389,76 +389,47 @@ export function deleteUserCourse(courseId: string): CustomCourse[] {
   return next;
 }
 
-export function getEnrolledCourseIds(): string[] {
+type CourseLearnerScope = 'guest' | string;
+const scopedCourseList=(base:string,scope:CourseLearnerScope)=>scope==='guest'?base:base.replace('_v1','_v2')+':'+encodeURIComponent(scope);
+function readIds(key:string):string[]{
   try {
-    const raw = window.localStorage.getItem(ENROLLED_KEY);
-    if (!raw) return ['cc_finance_life'];
-    const parsed = JSON.parse(raw) as string[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+    const value:unknown=JSON.parse(window.localStorage.getItem(key)??'[]');
+    return Array.isArray(value)?[...new Set(value.filter((id):id is string=>typeof id==='string'&&id.length>0&&id.length<=400))]:[];
+  }catch{return [];}
 }
-
-export function toggleEnrollCourse(courseId: string): string[] {
-  const cur = new Set(getEnrolledCourseIds());
-  if (cur.has(courseId)) cur.delete(courseId);
-  else cur.add(courseId);
-  const next = Array.from(cur);
-  try {
-    window.localStorage.setItem(ENROLLED_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+function toggleId(key:string,id:string):string[]{
+  const cur=new Set(readIds(key));
+  if(cur.has(id))cur.delete(id);else cur.add(id);
+  const next=Array.from(cur);
+  try{window.localStorage.setItem(key,JSON.stringify(next));}catch{/* no durable storage */}
   return next;
 }
-
-export function getDoneCustomStepIds(): string[] {
-  try {
-    const raw = window.localStorage.getItem(STEP_DONE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as string[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+export function getEnrolledCourseIds(scope:CourseLearnerScope='guest'):string[]{
+  return readIds(scopedCourseList(ENROLLED_KEY,scope));
 }
-
-export function markCustomStepDone(stepId: string): string[] {
-  const cur = new Set(getDoneCustomStepIds());
-  cur.add(stepId);
-  const next = Array.from(cur);
-  try {
-    window.localStorage.setItem(STEP_DONE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+export function toggleEnrollCourse(courseId:string,scope:CourseLearnerScope='guest'):string[]{
+  return toggleId(scopedCourseList(ENROLLED_KEY,scope),courseId);
+}
+export function getDoneCustomStepIds():string[]{return readIds(STEP_DONE_KEY);}
+export function markCustomStepDone(stepId:string):string[]{
+  const next=[...new Set([...getDoneCustomStepIds(),stepId])];
+  try{window.localStorage.setItem(STEP_DONE_KEY,JSON.stringify(next));}catch{/* no durable storage */}
   return next;
 }
-
-export function getFavoriteCourseIds(): string[] {
-  try {
-    const raw = window.localStorage.getItem(FAVORITES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as string[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+export function getFavoriteCourseIds(scope:CourseLearnerScope='guest'):string[]{
+  return readIds(scopedCourseList(FAVORITES_KEY,scope));
 }
-
-export function toggleFavoriteCourse(courseId: string): string[] {
-  const cur = new Set(getFavoriteCourseIds());
-  if (cur.has(courseId)) cur.delete(courseId);
-  else cur.add(courseId);
-  const next = Array.from(cur);
-  try {
-    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-  return next;
+export function toggleFavoriteCourse(courseId:string,scope:CourseLearnerScope='guest'):string[]{
+  return toggleId(scopedCourseList(FAVORITES_KEY,scope),courseId);
 }
+/** The old raw step IDs are safe only for the bundled curriculum. An author may
+ * pick the same step ID in another course. Never treat a legacy raw ID as proof
+ * of completing independently authored content or a different public revision. */
+export function courseCompletionKey(course:Pick<CustomCourse,'id'|'isUserCreated'|'isServerBacked'|'publishedRevision'>,stepId:string,privateStudy=false):string{
+  if(!course.isUserCreated&&!course.isServerBacked)return stepId;
+  return 'course_step_v2:'+JSON.stringify([course.id,stepId,privateStudy?'private':course.publishedRevision??0]);
+}
+export function isBuiltInCourseId(id:string):boolean{return STARTER_CUSTOM_COURSES.some(c=>c.id===id);}
 
 export function countCourseSteps(course: CustomCourse): number {
   return course.modules.reduce((sum, m) => sum + m.steps.length, 0);

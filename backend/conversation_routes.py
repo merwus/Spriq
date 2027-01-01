@@ -9,10 +9,10 @@ import threading
 import time
 from collections import OrderedDict, deque
 from typing import Any, Iterator
-from urllib.parse import urlsplit
 
 import anyio
 from ai_guard import AiRefusal, VOICE_MODEL_INSTRUCTION, check_model_reply, inspect_request
+from request_security import browser_origin_allowed, origin_tuple
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
@@ -243,39 +243,12 @@ def _fail(status: int, code: str, message: str, **headers: str) -> HTTPException
     return HTTPException(status, detail={"code": code, "message": message}, headers={**NO_STORE, **headers})
 
 
-def _origin_tuple(value: str) -> tuple[str, str, int] | None:
-    if not value or value != value.strip() or any(ord(c) < 33 or ord(c) == 127 for c in value):
-        return None
-    try:
-        parts = urlsplit(value)
-        if (parts.scheme not in {"http", "https"} or not parts.hostname or parts.path or parts.query or
-                parts.fragment or parts.username is not None or parts.password is not None):
-            return None
-        port = parts.port
-        if port is not None and port < 1:
-            return None
-        return parts.scheme, parts.hostname.lower(), port if port is not None else (443 if parts.scheme == "https" else 80)
-    except (ValueError, UnicodeError):
-        return None
+_origin_tuple = origin_tuple
 
 
 def _check_origin(request: Request) -> None:
-    fetch_site = request.headers.get("sec-fetch-site", "").lower()
-    origins = request.headers.getlist("origin")
-    if fetch_site == "cross-site" or len(origins) > 1:
+    if not browser_origin_allowed(request):
         raise _fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
-    if not origins:
-        if fetch_site == "same-site":
-            raise _fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
-        return  # same-origin browser GET and local command-line clients
-    origin = origins[0]
-    source = _origin_tuple(origin)
-    target = _origin_tuple(f"{request.url.scheme}://{request.url.netloc}")
-    if source and target and source == target:
-        return
-    if source and target and origin.lower() in LOCAL_DEV_ORIGINS and target[0] == "http" and target[1] in {"localhost", "127.0.0.1", "::1"}:
-        return
-    raise _fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
 
 
 def _rate_limit(request: Request, bucket: str, maximum: int) -> None:

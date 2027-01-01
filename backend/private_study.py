@@ -1,5 +1,6 @@
 """Private per-document learning sync, with transactional compare-and-swap and deletion markers."""
 import json
+import math
 import re
 from urllib.parse import unquote
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -46,6 +47,14 @@ def kind_of(key, uid):
         pass
     raise HTTPException(422, "Неизвестный документ или другая область хранения.")
 
+def _reject_constant(_):
+    raise ValueError('non-finite JSON constant')
+
+def _finite_json_float(raw):
+    value=float(raw)
+    if not math.isfinite(value):raise ValueError('non-finite JSON number')
+    return value
+
 def packed(row):
     return {"key":row["key"],"revision":row["revision"],"value":row["value"]}
 
@@ -90,7 +99,7 @@ async def put(request: Request):
         if kind=="mode" and value not in ("build","debug","refactor","blank"): raise HTTPException(422,"Неизвестный режим.")
         if kind not in ("mode","text"):
             try:
-                parsed=json.loads(value)
+                parsed=json.loads(value,parse_constant=_reject_constant,parse_float=_finite_json_float)
                 if not isinstance(parsed,(dict,list)):raise ValueError()
                 if kind=="notes":
                     if not isinstance(parsed,list) or not all(isinstance(n,dict) and all(isinstance(n.get(k),str) for k in ("id","title","subject","content","updatedAt")) and isinstance(n.get("tags"),list) and all(isinstance(t,str) for t in n["tags"]) for n in parsed):raise ValueError()

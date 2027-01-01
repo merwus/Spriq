@@ -211,7 +211,10 @@ export function mergeNoteEdits<T extends {id:string}>(base:T[],edited:T[],stored
     if(eq(old,cur)){if(next)live.set(id,next);else live.delete(id);continue;}
     if(next){const copy={...next,id:id+'_'+crypto.randomUUID().slice(0,8),...('title' in next?{title:String(next.title)+' (параллельная копия)'}:{})};live.set(copy.id,copy);}
   }
-  return [...live.values()];
+  // Keep the latest intended insertion order (new notes/cards are inserted
+  // first). Concurrent items and divergent copies remain accessible.
+  const ordered=[...new Set([...edited.map(item=>item.id),...stored.map(item=>item.id),...live.keys()])];
+  return ordered.flatMap(id=>live.has(id)?[live.get(id)!]:[]);
 }
 
 export function makeFlashcard(

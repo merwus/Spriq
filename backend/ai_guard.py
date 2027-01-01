@@ -221,26 +221,27 @@ def check_model_reply(parsed, raw: str, *, voice: bool = False) -> None:
 
 def inspect_request(route: str, data: Mapping) -> None:
     """route-specific semantics: material is not a user instruction; a wrong answer is not nonsense."""
-    def intent(key, *, scope=None, terse=False):
-        if isinstance(data.get(key), str) and data[key].strip():
-            check_text(data[key], scope=scope or route, kind="utterance" if terse else "request")
+    def intent(key, *, scope=None, terse=False, required=False):
+        value=data.get(key)
+        if isinstance(value,str) and (value.strip() or required):
+            check_text(value, scope=scope or route, kind="utterance" if terse else "request")
     def context(*keys):
         for key in keys:
             inspect_values(data.get(key))
     if route == "interview":
-        intent("description"); intent("title"); context("roadmapCandidates")
+        intent("description", required=True); intent("title"); context("roadmapCandidates")
     elif route == "notes":
-        intent("rawText", scope="notes-source"); intent("customPrompt"); context("title")
+        intent("rawText", scope="notes-source", required=True); intent("customPrompt"); context("title")
     elif route == "defense":
-        intent("text", scope="defense-source"); intent("customPrompt"); context("documentName")
+        intent("text", scope="defense-source", required=True); intent("customPrompt"); context("documentName")
     elif route == "code-generate":
-        intent("topicTitle"); context("level")
+        intent("topicTitle", required=True); context("level")
     elif route == "code-mentor":
-        intent("question"); intent("topicTitle"); context("taskPrompt", "userCode")
+        intent("question"); intent("topicTitle", required=True); context("taskPrompt", "userCode")
     elif route == "code-hint":
         context("userCode", "solutionCode", "hintNotes", "lang")
     elif route == "project":
-        intent("userMessage"); context("currentTitle", "spec")
+        intent("userMessage", required=True); context("currentTitle", "spec")
     elif route == "lesson":
         intent("answer", terse=True); context("title", "prompt", "excerpts")
     elif route == "exam":

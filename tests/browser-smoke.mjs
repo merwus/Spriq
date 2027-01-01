@@ -50,7 +50,7 @@ try {
   check(!txt().includes('Только гостевой вопрос'),'Guest flashcards not visible in authenticated account');
   await click(b=>b.textContent.includes('Повторить (2)'),'Due session');
   for(const [i,title] of ['Первый','Второй'].entries()){
-    await wait(()=>txt().includes('Карточка '+(i+1)+' из 2')&&txt().includes(title),'Card '+title);
+    await wait(()=>txt().includes('Проверено: '+i+' · Осталось: '+(2-i))&&txt().includes(title),'Card '+title);
     await click(b=>b.textContent.trim()==='Показать ответ','Show');
     await click(b=>b.textContent.includes('3 · Хорошо'),'Grade');
   }

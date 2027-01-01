@@ -16,6 +16,12 @@ from course_validation import CourseValidationError, validate_course, ID_RE, ASS
 
 COURSES_DB_PATH = Path(__file__).parent / "spriq_courses.db"
 HISTORY_LIMIT = 50
+# Built-in IDs are stable route identities, not claimable community program IDs.
+BUILT_IN_COURSE_IDS = frozenset({
+    'cc_finance_life', 'cc_history_20', 'cc_js_lab', 'cc_sql_dwh', 'cc_eng_sprint_a2',
+    'cc_exam_strategy', 'cc_design_ui', 'cc_productivity_focus', 'cc_health_sleep',
+    'cc_history_world', 'cc_law_basics', 'cc_math_prob',
+})
 CLOUD_MAP_INTERVAL_DAYS = 7
 
 
@@ -167,7 +173,7 @@ def _owner(row: sqlite3.Row, user_id: int | None) -> bool:
 
 
 def _public_content(row: sqlite3.Row) -> dict[str, Any] | None:
-    if row["published_visibility"] != "public" or row["published_snapshot_json"] is None:
+    if str(row["id"]) in BUILT_IN_COURSE_IDS or row["published_visibility"] != "public" or row["published_snapshot_json"] is None:
         return None
     content = _load(row["published_snapshot_json"], {})
     return content if content else None
@@ -287,6 +293,17 @@ def is_course_owner(course_id: str, user_id: int | None) -> bool:
         return row is not None and _owner(row, user_id)
 
 
+def retired_course_ids(ids: set[str]) -> set[str]:
+    """Only explicit permanent course deletions create retirement tombstones."""
+    if not ids:
+        return set()
+    with get_courses_conn() as conn:
+        return {r[0] for r in conn.execute(
+            "SELECT id FROM course_deleted_ids WHERE id IN (" + ",".join("?" for _ in ids) + ")",
+            tuple(ids),
+        )}
+
+
 def can_view_course_asset(course_id: str, asset_url: str, user_id: int | None) -> bool:
     if not ASSET_RE.fullmatch(asset_url):
         return False
@@ -345,6 +362,8 @@ def upsert_course(course: dict[str, Any], author_user_id: int | None = None,
     with get_courses_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         previous = conn.execute("SELECT * FROM custom_courses WHERE id=?", (content["id"],)).fetchone()
+        if previous is None and content["id"] in BUILT_IN_COURSE_IDS:
+            raise CourseValidationError("course.id", "Идентификатор встроенного курса зарезервирован. Создайте отдельную копию.")
         if previous is not None and not _owner(previous, author_user_id):
             raise PermissionError("Изменить программу может только её владелец.")
         if previous is None and conn.execute("SELECT 1 FROM course_deleted_ids WHERE id=?", (content["id"],)).fetchone():
@@ -358,6 +377,8 @@ def upsert_course(course: dict[str, Any], author_user_id: int | None = None,
 
 def publish_course(course_id: str, requester_user_id: int, expected_revision: int,
                    visibility: str = "public") -> dict[str, Any]:
+    if course_id in BUILT_IN_COURSE_IDS:
+        raise CourseValidationError("course.id", "Встроенные курсы нельзя публиковать как программу сообщества. Создайте копию.")
     if visibility not in {"public", "private"}:
         raise CourseValidationError("visibility", "Допустимы public или private.")
     with get_courses_conn() as conn:

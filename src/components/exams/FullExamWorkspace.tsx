@@ -5,7 +5,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,Clock3,Flag,ListOrdered,Play,RotateCcw} from 'lucide-react';
 import type {VariantSummary} from '../../data/examCatalog';
 import {ExamMaterials,ExamResponse,type ExamTask} from './ExamMaterials';
-import {loadExamValue,newRun,readRun,saveRun,scoreAnswer,summarizeRun,type ExamRun} from './examAttempt';
+import {completeExamRun,loadExamValue,newRun,readRun,saveRun,scoreAnswer,summarizeRun,type ExamRun} from './examAttempt';
 import './fullExam.css';
 type Summary=VariantSummary&{durationMinutes?:number;notes?:string;sharedManualPoints?:number};
 const clock=(s:number)=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -29,11 +29,14 @@ export function FullExamWorkspace({variant,tasks,scope,onInsights,storageKey,onA
     if(r.state==='conflict')return false;
     stored.current=r.raw;ref.current=run;setData(run);return true;
   }
-  function finish(expired=false){
+  function countCompleted(run:ExamRun){
+    for(const task of tasks){const input=run.answers[task.taskNumber];if(task.correctAnswer&&input?.trim()){const s=scoreAnswer(task,input);if(!s.pending&&s.status!=='partial')onAnswer(s.status==='correct');}}
+  }
+  function finish(){
     const r=ref.current;if(!r||r.ended!==null)return;
-    const updated={...r,ended:Math.max(r.started,expired&&r.deadline?r.deadline:Date.now()),expired,revision:r.revision+1};
+    const updated=completeExamRun(r,Date.now());
     if(!write(updated)){setDialog(null);return;}
-    if(durable.current)for(const task of tasks){const input=r.answers[task.taskNumber];if(task.correctAnswer&&input?.trim()){const s=scoreAnswer(task,input);if(!s.pending&&s.status!=='partial')onAnswer(s.status==='correct');}}
+    if(durable.current)countCompleted(updated);
     setDialog(null);setReview(false);setFilter('all');focusOnNav.current=true;
   }
   // Persist the absolute deadline; hidden-tab throttling and restarts cannot extend it.
@@ -41,13 +44,13 @@ export function FullExamWorkspace({variant,tasks,scope,onInsights,storageKey,onA
   const deadline=data?.deadline, ended=data?.ended;
   useEffect(()=>{
     if(!deadline||ended!==null||warning==='conflict')return;
-    const tick=()=>{const t=Date.now();setNow(t);if(t>=deadline)finishRef.current(true)};
+    const tick=()=>{const t=Date.now();setNow(t);if(t>=deadline)finishRef.current()};
     tick();const id=window.setInterval(tick,1000);document.addEventListener('visibilitychange',tick);
     return ()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick)};
   },[deadline,ended,warning]);
   useEffect(()=>{const cross=(e:StorageEvent)=>{if((e.key===storageKey||e.key===null)&&loadExamValue(storageKey)!==stored.current)setWarning('conflict')};const remote=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.scope===scope&&d.keys?.includes(storageKey)&&loadExamValue(storageKey)!==stored.current)setWarning('conflict');};window.addEventListener('storage',cross);window.addEventListener('spriq:private-study-remote',remote);return()=>{window.removeEventListener('storage',cross);window.removeEventListener('spriq:private-study-remote',remote)}},[storageKey,scope]);
   useEffect(()=>{if(focusOnNav.current){focusOnNav.current=false;heading.current?.focus()}},[data?.cursor,data?.ended,open,review,reviewNumber]);
-  function patch(f:(r:ExamRun)=>ExamRun){const r=ref.current;if(!r||r.ended!==null||warning==='conflict')return;if(r.deadline&&Date.now()>=r.deadline){finish(true);return;}write({...f(r),revision:r.revision+1});}
+  function patch(f:(r:ExamRun)=>ExamRun){const r=ref.current;if(!r||r.ended!==null||warning==='conflict')return;if(r.deadline&&Date.now()>=r.deadline){finish();return;}write({...f(r),revision:r.revision+1});}
   const [archiveError,setArchiveError]=useState(false);
   function preserve(r:ExamRun){
     try{const ok=archive(scope,variant,tasks,r);setArchiveError(!ok);return ok;}catch{setArchiveError(true);return false;}
@@ -71,7 +74,8 @@ export function FullExamWorkspace({variant,tasks,scope,onInsights,storageKey,onA
   return <section className="full-exam" aria-label="Полный пробный вариант">
     {archiveError&&<p role="alert" className="card-subtle">История не сохранена. Новая попытка не заменит этот результат, пока запись не удастся сохранить. <button className="btn btn-secondary btn-sm" onClick={()=>data?.ended&&preserve(data)}>Повторить сохранение</button></p>}
     {warning&&<div className="card-subtle exam-alert" role="alert">{warning==='conflict'?'В другой вкладке или на другом устройстве есть более свежая запись. Чужие изменения не перезаписаны.':warning==='invalid'?'Сохранённая попытка повреждена. Начните заново только если она больше не нужна.':'Браузер не смог сохранить попытку. Пока страница открыта, ответы остаются здесь. Скопируйте важные ответы перед выходом.'}
-      {warning==='conflict'&&<button type="button" className="btn btn-secondary btn-sm" onClick={reload}>Загрузить сохранённую версию</button>}</div>}
+      {warning==='conflict'&&<button type="button" className="btn btn-secondary btn-sm" onClick={reload}>Загрузить сохранённую версию</button>}
+      {warning==='unavailable'&&data&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{const pending=ref.current;if(!pending||durable.current)return;if(write(pending)&&durable.current&&pending.ended!==null){countCompleted(pending);preserve(pending);}}}>Повторить сохранение черновика</button>}</div>}
     {!open||!data?<article className="card exam-intro"><span className="learning-kicker"><ListOrdered size={16}/> ПОЛНЫЙ ПРОБНЫЙ</span><h2 className="section-title">{variant.title}</h2>
       <p className="exam-muted">Весь вариант от первого до последнего задания. Ответы и разбор откроются после сдачи.</p>
       <div className="exam-meta"><span>{tasks.length} заданий</span>{variant.durationMinutes&&<span><Clock3 size={15}/>{variant.durationMinutes} мин</span>}<span>До {variant.maxPrimary} первичных баллов</span></div>

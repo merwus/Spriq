@@ -1,5 +1,5 @@
 import type { CustomCourse } from '../data/customCoursesCatalog';
-import { getAuthHeaders } from './authApi';
+import { getAuthHeaders, observeAuthSessionResponse } from './authApi';
 
 export type CourseScope = 'public' | 'mine' | 'accessible';
 export type CourseVisibility = 'public' | 'private';
@@ -63,6 +63,7 @@ async function request(path:string, method='GET', payload?:unknown,signal?:Abort
       body:payload===undefined?undefined:JSON.stringify(payload),
       signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
   }catch{throw new CourseApiError(0);}
+  await observeAuthSessionResponse(response);
   let data:unknown;
   try{data=await response.json();}catch{throw new CourseApiError(response.ok?502:response.status);}
   if(!response.ok)throw new CourseApiError(response.status,data&&typeof data==='object'&&'detail' in data?data.detail:data);

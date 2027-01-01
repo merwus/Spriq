@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 
 from auth import check_rate_limit, get_optional_user, require_current_user
 import courses_db
+from speech_routes import check_origin
 
 router = APIRouter()
 ASSET_DB_PATH = Path(__file__).parent / "spriq_assets.db"
@@ -127,8 +128,41 @@ def public_metadata(row: sqlite3.Row) -> dict:
             "name": row["name"], "mimeType": row["mime"], "size": row["size"], "createdAt": row["created_at"]}
 
 
+def _reclaim_retired(conn: sqlite3.Connection, owner_id: int, candidates: set[str]) -> bool:
+    # A missing course alone is not permission to erase a file. Require an
+    # explicit retirement tombstone; withdrawn/private/history versions are safe.
+    retired = courses_db.retired_course_ids(candidates)
+    if not retired:
+        return True
+    complete = True
+    rows = conn.execute("SELECT id,course_id FROM course_assets WHERE owner_id=?", (owner_id,)).fetchall()
+    for row in rows:
+        if row["course_id"] not in retired or not ASSET_ID.fullmatch(row["id"]):
+            continue
+        try:
+            (ASSET_ROOT / row["id"]).unlink(missing_ok=True)
+        except OSError:
+            complete = False
+            continue
+        conn.execute("DELETE FROM course_assets WHERE id=? AND owner_id=?", (row["id"], owner_id))
+    return complete
+
+
+def purge_deleted_course_assets(course_id: str, owner_id: int) -> bool:
+    """Reclaim only a user's files for a permanently and explicitly deleted course."""
+    try:
+        with asset_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return _reclaim_retired(conn, owner_id, {course_id})
+    except (OSError, sqlite3.Error):
+        # The course deletion is committed. A later quota check retries the
+        # orphan cleanup rather than representing files as removed prematurely.
+        return False
+
+
 @router.post("/api/course-assets", status_code=201)
 async def upload_asset(request: Request, course_id: str = Form(...), file: UploadFile = File(...)) -> dict:
+    check_origin(request)
     user = require_current_user(request)
     validate_course_id(course_id)
     if not courses_db.is_course_owner(course_id, int(user["id"])):
@@ -153,9 +187,21 @@ async def upload_asset(request: Request, course_id: str = Form(...), file: Uploa
     try:
         with asset_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            quota = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS bytes FROM course_assets WHERE owner_id=?", (user["id"],)).fetchone()
+            # A course could have been permanently deleted while the upload
+            # was being read. Recheck ownership under the asset write lock.
+            if not courses_db.is_course_owner(course_id, int(user["id"])):
+                raise HTTPException(404, "Курс не найден.")
+            quota_query = "SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS bytes FROM course_assets WHERE owner_id=?"
+            quota = conn.execute(quota_query, (user["id"],)).fetchone()
             if int(quota["n"]) >= MAX_OWNER_FILES or int(quota["bytes"]) + len(raw) > MAX_OWNER_BYTES:
-                raise HTTPException(413, "Лимит хранения файлов аккаунта: 100 файлов или 250 МБ.")
+                candidates = {r[0] for r in conn.execute("SELECT DISTINCT course_id FROM course_assets WHERE owner_id=?", (user["id"],))}
+                _reclaim_retired(conn, user["id"], candidates)
+                quota = conn.execute(quota_query, (user["id"],)).fetchone()
+                if int(quota["n"]) >= MAX_OWNER_FILES or int(quota["bytes"]) + len(raw) > MAX_OWNER_BYTES:
+                    # Retain successful reclamation even if this particular
+                    # new file remains too large; no file for this upload exists.
+                    conn.commit()
+                    raise HTTPException(413, "Лимит хранения файлов аккаунта: 100 файлов или 250 МБ.")
             with file_path.open("xb") as target:
                 created_file = True
                 target.write(raw)

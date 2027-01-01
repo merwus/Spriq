@@ -17,6 +17,7 @@ SYNC_INTERVAL_SECONDS = 12 * 3600  # 12 часов
 CLOUD_CHECK_INTERVAL_SECONDS = 3600  # ежечасная проверка недельного срока обновления карты облаков
 
 _lock = threading.Lock()
+_sync_cycle_lock = threading.Lock()
 _started = False
 _state: dict[str, Any] = {
     "intervalHours": 12,
@@ -32,7 +33,31 @@ def get_sync_status() -> dict[str, Any]:
         return dict(_state)
 
 
+class SyncBusy(RuntimeError):
+    pass
+
+
+def run_subject_sync(subject: str) -> dict[str, Any]:
+    # Both manual endpoints and the scheduled cycle share the same lock.
+    # Concurrent requests must not build a queue of external network work.
+    if not _sync_cycle_lock.acquire(blocking=False):
+        raise SyncBusy()
+    try:
+        return sync_subject_sources(subject)
+    finally:
+        _sync_cycle_lock.release()
+
+
 def run_sync_cycle(subjects: list[str] | None = None) -> dict[str, Any]:
+    if not _sync_cycle_lock.acquire(blocking=False):
+        raise SyncBusy()
+    try:
+        return _run_sync_cycle(subjects)
+    finally:
+        _sync_cycle_lock.release()
+
+
+def _run_sync_cycle(subjects: list[str] | None = None) -> dict[str, Any]:
     targets = subjects or ["informatics", "russian", "math_prof", "physics", "social"]
     all_reports: list[dict[str, Any]] = []
     added = 0
@@ -59,7 +84,10 @@ def _loop() -> None:
         try:
             run_sync_cycle()
         except Exception:
-            pass
+            # Even a failed/skipped scheduled run has a next scheduled check;
+            # keep the previous successful synchronization result intact.
+            with _lock:
+                _state["nextSyncAt"] = (datetime.now(timezone.utc) + timedelta(seconds=SYNC_INTERVAL_SECONDS)).isoformat()
 
 
 def _cloud_map_weekly_loop() -> None:

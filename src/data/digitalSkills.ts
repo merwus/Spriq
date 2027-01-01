@@ -43,10 +43,19 @@ export const digitalKey=(scope:string)=>'spriq_private_v1:'+JSON.stringify([scop
 export function parseWork(raw:string|null):DigitalWork|null{
   if(!raw||raw.length>45000)return null;
   try {const d=JSON.parse(raw),empty=freshWork();if(d?.version!==1||!['data','ai'].includes(d.course)||!['visits','rate'].includes(d.metric)||!['all','1','2'].includes(d.week)||!Number.isInteger(d.stepData)||d.stepData<0||d.stepData>=6||!Number.isInteger(d.stepAi)||d.stepAi<0||d.stepAi>=5)return null;
-    if(!Array.isArray(d.included)||d.included.length!==sessions.length||!d.included.every((b:unknown)=>typeof b==='boolean')||!Array.isArray(d.verdicts)||d.verdicts.length!==3||!d.verdicts.every((v:unknown)=>['','yes','no','unknown'].includes(String(v))))return null;
+    if(!Array.isArray(d.included)||d.included.length!==sessions.length||!d.included.every((b:unknown)=>typeof b==='boolean')||!Array.isArray(d.verdicts)||d.verdicts.length!==3||!d.verdicts.every((v:unknown)=>typeof v==='string'&&['','yes','no','unknown'].includes(v)))return null;
     for(const k of Object.keys(empty) as (keyof DigitalWork)[])if(typeof empty[k]==='string'&&(typeof d[k]!=='string'||d[k].length>3000))return null;
     return Object.fromEntries(Object.keys(empty).map(k=>[k,d[k]])) as unknown as DigitalWork;
   }catch{return null;}
+}
+/** Retain unsaved fields across storage failures; detect same-field remote edits. */
+export function mergeDigitalDraft(base:DigitalWork,local:DigitalWork,latest:DigitalWork,dirty:ReadonlySet<keyof DigitalWork>){
+ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+ const conflicts=[...dirty].filter(key=>!same(base[key],latest[key])&&!same(local[key],latest[key]));
+ if(conflicts.length)return {work:local,conflicts};
+ const work={...latest};
+ for(const key of dirty)Object.assign(work,{[key]:local[key]});
+ return {work,conflicts};
 }
 export const activeRows=(work:DigitalWork)=>sessions.filter((r,i)=>work.included[i]&&(work.week==='all'||String(r.week)===work.week));
 export const cleanRows=(work:DigitalWork)=>work.included.every((v,i)=>v===(i!==6&&i!==9));
@@ -62,7 +71,7 @@ export function rowFormula(formula:string,booked:number,visits:number):number|nu
   const n=expr();return i===tokens.length&&Number.isFinite(n)?n:null;
 }
 export function formulaWorks(formula:string){return [[40,20],[30,9],[7,2],[8,8],[9,0]].every(([b,c])=>{const n=rowFormula(formula,b,c);return n!==null&&Math.abs(n-100*c/b)<1e-8;});}
-export function series(w:DigitalWork){const rows=activeRows(w);return (['Мастерская','Клуб'] as const).map(name=>{const group=rows.filter(r=>r.format===name&&r.visits!==null);const booked=group.reduce((a,r)=>a+r.booked,0),visits=group.reduce((a,r)=>a+(r.visits??0),0);return {name,booked,visits,rate:booked?100*visits/booked:0};});}
+export function series(w:DigitalWork){const rows=activeRows(w);return (['Мастерская','Клуб'] as const).map(name=>{const group=rows.filter(r=>r.format===name&&r.visits!==null);const booked=group.reduce((a,r)=>a+r.booked,0),visits=group.reduce((a,r)=>a+(r.visits??0),0);return {name,booked,visits,rate:booked?100*visits/booked:null};});}
 export function checkStep(w:DigitalWork,course:CourseId,i:number):{ok:boolean;text:string;manual?:boolean}{
  const text=(s:string)=>s.trim().length>0;
  if(course==='data'){
@@ -89,7 +98,7 @@ export function makeArtifact(w:DigitalWork,course:CourseId){
  const section=(title:string,body:string)=>'<section><h2>'+esc(title)+'</h2>'+body+'</section>',p=(s:string)=>'<p>'+esc(s)+'</p>';
  const s=series(w);const cells=(tag:string,x:(string|number)[])=>'<tr>'+x.map(a=>'<'+tag+'>'+esc(String(a))+'</'+tag+'>').join('')+'</tr>';
  const content=course==='data'?[
- section(w.chartTitle||'Результаты наблюдений',p('Учебный журнал библиотеки · неделя '+(w.week==='all'?'1 и 2':w.week))+s.map(x=>'<p>'+esc(x.name)+' · '+(w.metric==='rate'?x.rate.toFixed(1)+'%':x.visits+' посещений')+'</p><meter min="0" max="'+(w.metric==='rate'?100:Math.max(...s.map(x=>x.visits),1))+'" value="'+x[w.metric]+'"></meter>').join('')+'<table>'+cells('th',['Формат','Регистрации','Посещения','Явка'])+s.map(x=>cells('td',[x.name,x.booked,x.visits,x.rate.toFixed(1)+'%'])).join('')+'</table>'),
+ section(w.chartTitle||'Результаты наблюдений',p('Учебный журнал библиотеки · неделя '+(w.week==='all'?'1 и 2':w.week))+s.map(x=>'<p>'+esc(x.name)+' · '+(w.metric==='rate'?(x.rate===null?'Нет данных':x.rate.toFixed(1)+'%'):x.visits+' посещений')+'</p>'+(x[w.metric]===null?'':'<meter min="0" max="'+(w.metric==='rate'?100:Math.max(...s.map(x=>x.visits),1))+'" value="'+x[w.metric]+'"></meter>')).join('')+'<table>'+cells('th',['Формат','Регистрации','Посещения','Явка'])+s.map(x=>cells('td',[x.name,x.booked,x.visits,x.rate===null?'Нет данных':x.rate.toFixed(1)+'%'])).join('')+'</table>'),
  section('Вывод и ограничения',p(w.finding)+p(w.limit)),section('Действие и защита',p(w.action)+p(w.defense)),
  ]:[section('Проверяемые утверждения',claims.map((c,i)=>p(c.text+' — '+({yes:'подтверждается',no:'опровергается',unknown:'недостаточно данных'}[w.verdicts[i]]??'не проверено'))).join('')),
  section('Паспорт источников',evidence.map(e=>p(e.id+' · '+e.title+': '+e.body)).join('')+p('Число посещений: '+w.sourceVisits+'; дата рассылки: '+w.sourceMail+'; рассчитанный рост: '+w.growth+'%.')),

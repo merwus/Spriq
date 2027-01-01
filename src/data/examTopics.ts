@@ -1,3 +1,4 @@
+import {answerMatches} from '../components/exams/examAttempt.ts';
 // Авторские учебные уроки Spriq. Уровни описывают последовательность обучения, не КИМ.
 // Содержание и структуру сверяли по навигаторам ФИПИ и документам 2027 г.
 // Методика: https://ies.ed.gov/ncee/wwc/PracticeGuide/1 (решённый пример → практика → объяснение и повторение).
@@ -404,7 +405,5 @@ export function normalizeTopicAnswer(value:string): string {
 }
 export function topicAnswerMatches(input:string,answer:string,exactChoice=false):boolean{
   if(exactChoice)return input===answer;
-  const a=normalizeTopicAnswer(input), b=normalizeTopicAnswer(answer);
-  const number=/^[+-]?\d+(?:[.,]\d+)?$/;
-  return number.test(a)&&number.test(b)?Number(a.replace(',','.'))===Number(b.replace(',','.')):a===b;
+  return answerMatches(input,answer);
 }

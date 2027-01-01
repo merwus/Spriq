@@ -6,7 +6,6 @@ import { CourseApiError, fetchCourses, saveCourseDraft, publishCourse, withdrawC
 import { asPrivateDraft, type CourseDraftScope, type LocalCourseDraft, listLocalDrafts, readLocalDraft, writeLocalDraft, removeLocalDraft, LocalDraftConflict } from '../../services/courseDraftStore';
 
 export interface StudioRow { course: CustomCourse; source: 'local' | 'server' | 'legacy'; record?: LocalCourseDraft; server?: CustomCourse }
-const norm=(s:string)=>s.trim().toLocaleLowerCase();
 const msg=(error:unknown)=>error instanceof Error?error.message:'Операция не выполнена.';
 const detail=(error:unknown)=>error instanceof CourseApiError && error.status===409
   ? 'Серверная версия изменилась. Ваша редакция сохранена локально; откройте серверную версию или создайте отдельную копию. Публикация не выполнена.'
@@ -88,7 +87,7 @@ export function useCourseStudio({authUser, username, onPublicChanged, onToast}: 
     // Preserve IDs and original content for migration, but show only records attributable to the current identity.
     for(const c of getAllCustomCourses()) {
       if(!c.isUserCreated||combined.has(c.id))continue;
-      if(c.authorUserId != null ? c.authorUserId===authUser?.id : norm(c.author)===norm(author)) {
+      if(c.authorUserId != null ? c.authorUserId===authUser?.id : !authUser) {
         combined.set(c.id,{course:c,source:'legacy'});
       }
     }

@@ -42,6 +42,17 @@ class RepositoryTests(unittest.TestCase):
     def save(self, course=None, owner=7, rev=0):
         return db.upsert_course(course or fixture(), owner, rev, author="Владелец")
 
+    def test_bundled_ids_cannot_be_claimed_by_an_author(self):
+        for cid in db.BUILT_IN_COURSE_IDS:
+            with self.subTest(id=cid), self.assertRaises(CourseValidationError):
+                self.save(fixture(course_id=cid))
+        self.assertEqual(db.list_courses(), [])
+        # Distinct custom courses may still use the same local step ID; their
+        # learner completion keys are disambiguated on the client.
+        a = self.save(fixture(course_id="custom_a"))
+        b = self.save(fixture(course_id="custom_b"),owner=8)
+        self.assertEqual(a["modules"][0]["steps"][0]["id"], b["modules"][0]["steps"][0]["id"])
+
     def test_private_working_copy_and_public_snapshot(self):
         draft = self.save()
         self.assertEqual((draft["revision"], draft["status"], draft["visibility"]), (1, "draft", "private"))
@@ -306,6 +317,20 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.owner.post("/api/courses/asset_a/withdraw", json={"expectedRevision":4}).status_code, 200)
         self.assertEqual(self.guest.get(asset_url).status_code, 404)
         self.assertEqual(self.guest.get(fresh_url).status_code, 404)
+        import course_assets
+        old_path=course_assets.ASSET_ROOT / asset_url.rsplit("/", 1)[-1]
+        new_path=course_assets.ASSET_ROOT / fresh_url.rsplit("/", 1)[-1]
+        # Withdrawal and historical versions retain their files.
+        self.assertTrue(old_path.is_file())
+        self.assertTrue(new_path.is_file())
+        self.assertEqual(self.other.delete("/api/courses/asset_a?expectedRevision=5").status_code,403)
+        self.assertTrue(old_path.is_file())
+        response=self.owner.delete("/api/courses/asset_a?expectedRevision=5")
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertFalse(response.json()["assetsCleanupPending"])
+        self.assertFalse(old_path.exists())
+        self.assertFalse(new_path.exists())
+        self.assertEqual(self.owner.get(fresh_url).status_code,404)
 
 
 if __name__ == "__main__":

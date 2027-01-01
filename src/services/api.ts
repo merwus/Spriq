@@ -308,12 +308,14 @@ function decodeDefenseText(bytes: Uint8Array): string {
   return text;
 }
 
-export async function uploadDefenseDocument(file: File): Promise<DefenseDocumentUpload> {
+export async function uploadDefenseDocument(file: File,signal?:AbortSignal): Promise<DefenseDocumentUpload> {
+  signal?.throwIfAborted();
   if (!file.size) throw new Error('Файл пуст.');
   if (file.size > 10 * 1024 * 1024) throw new Error('Размер файла превышает 10 МБ.');
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (['txt', 'md', 'py', 'ts', 'tsx', 'js', 'jsx', 'sql', 'json', 'csv'].includes(ext)) {
     const text = decodeDefenseText(new Uint8Array(await file.arrayBuffer())).trim();
+    signal?.throwIfAborted();
     if (!text) throw new Error('В файле нет текста для подготовки.');
     // Count Unicode scalar values, like the Python service; no half-surrogates.
     let charCount = 0;
@@ -330,12 +332,16 @@ export async function uploadDefenseDocument(file: File): Promise<DefenseDocument
 
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch('/api/defense/upload', { method: 'POST', body: form });
+  const timeout=AbortSignal.timeout(60000);
+  const res = await fetch('/api/defense/upload', { method: 'POST', body: form,signal:signal?AbortSignal.any([signal,timeout]):timeout });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { detail?: string };
     throw new Error(err.detail ?? 'Для чтения PDF/DOCX запустите Python backend (backend/main.py).');
   }
-  return (await res.json()) as DefenseDocumentUpload;
+  const value=await res.json() as DefenseDocumentUpload;
+  signal?.throwIfAborted();
+  if(!value||typeof value.text!=='string'||!value.text.trim()||typeof value.documentName!=='string'||!Number.isFinite(value.charCount))throw new Error('Сервер не подтвердил содержимое документа.');
+  return value;
 }
 
 export async function generateDefenseQuestions(
@@ -394,14 +400,17 @@ export async function generateDefenseQuestions(
   if(mode==='custom'&&customPrompt?.trim())throw new Error('Сервис не подтвердил обработку собственного запроса. Материал остался в форме; попробуйте позже.');
   return {...localAnalyzeDefense(documentName,text,mode,customPrompt),aiReason:'Дополнительные вопросы локального ИИ не получены.'};
 }
-export async function submitFeedback(module: string, itemId: string, message: string): Promise<void> {
+export async function submitFeedback(module: string, itemId: string, message: string): Promise<boolean> {
   try {
-    await fetch('/api/feedback', {
+    const response=await fetch('/api/feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ module, itemId, message }),
+      signal:AbortSignal.timeout(12000),
     });
+    if(!response.ok)return false;
+    return asRecord(await response.json())?.ok===true;
   } catch {
-    // Сохранение опционально при отключённом backend
+    return false;
   }
 }

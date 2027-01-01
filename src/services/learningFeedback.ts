@@ -1,4 +1,4 @@
-import { getAuthHeaders } from './authApi';
+import { getAuthHeaders, observeAuthSessionResponse } from './authApi';
 
 export interface ReviewMeta { id:string; title:string; revision:number; active:boolean; claimed:boolean; expiresAt:string }
 export interface ReviewVersion { revision:number; createdAt:string; answer:string; comment:string|null; notes:string[]; checkedAt:string|null }
@@ -14,6 +14,7 @@ export async function learningFeedback<T>(path:string,method='GET',body?:unknown
     method,credentials:'include',cache:'no-store',headers:{...getAuthHeaders(),...(body===undefined?{}:{'Content-Type':'application/json'})},
     ...(body===undefined?{}:{body:JSON.stringify(body)}),
   });
+  await observeAuthSessionResponse(res);
   const result=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(typeof result.detail==='string'?result.detail:res.status===422?'Проверьте длину и формат полей.':'Сервис недоступен. Попробуйте ещё раз.');
   return result as T;

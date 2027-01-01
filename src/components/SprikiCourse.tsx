@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useVisibleNow } from './useVisibleNow';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock3, RotateCcw, Target, XCircle } from 'lucide-react';
 import { SPRIKI_LESSONS, type SprikiCourseArea, type SprikiLesson } from '../data/sprikiLessons';
-import { scheduleSprikiReview, type SprikiResult as Result } from '../services/sprikiReview';
+import { readSprikiResults, scheduleSprikiReview, sprikiReviewKey, type SprikiResult as Result } from '../services/sprikiReview';
+import {editedStudy,watchStudyKeys} from '../services/privateStudyKey';
 
-const STORAGE_KEY = 'spriq_spriki_learning_v1';
 type Results = Record<string, Result>;
 const AREA_LABELS: Record<SprikiCourseArea, string> = { math: 'Математика', logic: 'Логика', finance: 'Финансовая грамотность', blitz: 'Научная и общая грамотность', games: 'Стратегия и мини-игры' };
 const SOURCES: Record<SprikiCourseArea, Array<[string,string]>> = {
@@ -15,20 +15,14 @@ const SOURCES: Record<SprikiCourseArea, Array<[string,string]>> = {
  games: [['FIDE · Laws of Chess','https://handbook.fide.com/chapter/e012023']],
 };
 
-function loadResults(): Results {
-  try {
-    const raw: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}');
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-    return Object.fromEntries(Object.entries(raw).filter(([id, value]) => SPRIKI_LESSONS.some(l => l.id === id) &&
-      value && typeof value.score === 'number' && typeof value.possible === 'number' && typeof value.completedAt === 'number' &&
-      typeof value.dueAt === 'number' && typeof value.reviews === 'number'));
-  } catch { return {}; }
-}
+const lessonSizes=new Map(SPRIKI_LESSONS.map(lesson=>[lesson.id,lesson.questions.length]));
+function loadResults(scope:string):Results {return readSprikiResults(scope,lessonSizes);}
 
-interface Props { area: SprikiCourseArea; onBack: () => void; onResult: (correct: boolean) => void; }
-export function SprikiCourse({ area, onBack, onResult }: Props) {
+interface Props { area: SprikiCourseArea; learnerScope?:string; onBack: () => void; onResult: (correct: boolean) => void; }
+export function SprikiCourse({ area, learnerScope='guest', onBack, onResult }: Props) {
   const lessons = useMemo(() => SPRIKI_LESSONS.filter(lesson => lesson.area === area), [area]);
-  const [results, setResults] = useState(loadResults);
+  const [results, setResults] = useState(()=>loadResults(learnerScope));
+  useEffect(()=>watchStudyKeys(learnerScope,[sprikiReviewKey(learnerScope)],()=>setResults(loadResults(learnerScope))),[learnerScope]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [group, setGroup] = useState('all');
   const [dueOnly, setDueOnly] = useState(false);
@@ -43,9 +37,12 @@ export function SprikiCourse({ area, onBack, onResult }: Props) {
   const recommended = visible.find(l=>results[l.id]?.dueAt<=now) ?? visible.find(l=>!results[l.id]) ?? visible.find(l=>results[l.id]?.score<l.questions.length) ?? [...visible].sort((a,b)=>(results[a.id]?.dueAt??Infinity)-(results[b.id]?.dueAt??Infinity))[0];
   function finish(lesson: SprikiLesson, score: number) {
     const timestamp = Date.now();
-    const next = { ...results, [lesson.id]: scheduleSprikiReview(results[lesson.id], score, lesson.questions.length, timestamp) };
+    const stored=loadResults(learnerScope);
+    // Merge other lessons from the latest scoped record before writing.
+    const latest={...results,...stored};
+    const next = { ...latest, [lesson.id]: scheduleSprikiReview(latest[lesson.id], score, lesson.questions.length, timestamp) };
     setResults(next); setNow(timestamp);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setStorageError(false); }
+    try { window.localStorage.setItem(sprikiReviewKey(learnerScope), JSON.stringify(next)); setStorageError(false);editedStudy(); }
     catch { setStorageError(true); }
   }
   function nextLesson() {

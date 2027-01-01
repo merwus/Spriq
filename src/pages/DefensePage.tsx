@@ -81,7 +81,8 @@ export function DefensePage({
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<DefenseResult | null>(null);
   const generateController=useRef<AbortController|null>(null);
-  useEffect(()=>()=>{generateController.current?.abort();generateController.current=null;},[]);
+  const uploadController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{generateController.current?.abort();generateController.current=null;uploadController.current?.abort();uploadController.current=null;},[]);
   function cancelGenerate(){
     generateController.current?.abort();generateController.current=null;
     setAnalyzing(false);
@@ -106,7 +107,7 @@ export function DefensePage({
 
   useEffect(() => {
     if (!resetSignal) return;
-    generateController.current?.abort();generateController.current=null;
+    generateController.current?.abort();generateController.current=null;uploadController.current?.abort();uploadController.current=null;setUploading(false);
     setResult(null);
     setDocName(BUBBLE_SORT_FILENAME);
     setText(BUBBLE_SORT_CODE);
@@ -123,24 +124,26 @@ export function DefensePage({
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
+    if(!file||generateController.current)return;
+    uploadController.current?.abort();const controller=new AbortController();uploadController.current=controller;
+    setGenerationIssue('');setUploading(true);
     try {
-      const parsed = await uploadDefenseDocument(file);
+      const parsed = await uploadDefenseDocument(file,controller.signal);
+      if(controller.signal.aborted||uploadController.current!==controller)return;
       setDocName(parsed.documentName);
       setText(parsed.text);
       onToast(parsed.truncated
         ? `Загружена только часть «${parsed.documentName}». Разделите документ, чтобы подготовиться по всему тексту.`
         : `Загружен «${parsed.documentName}» (${parsed.charCount} симв.)`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Ошибка загрузки файла');
+      if(!controller.signal.aborted&&uploadController.current===controller)setGenerationIssue((err instanceof Error?err.message:'Ошибка загрузки файла')+' Предыдущий документ не изменён.');
     } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if(uploadController.current===controller){uploadController.current=null;setUploading(false);if(fileInputRef.current)fileInputRef.current.value='';}
     }
   }
 
   async function handleGenerate() {
+    if(uploadController.current)return;
     if (!canStart) {
       onToast('Лимит бесплатного тарифа исчерпан (2/2 на неделе).');
       return;
@@ -407,11 +410,12 @@ export function DefensePage({
                 className="btn btn-primary btn-lg"
                 style={{ width: '100%', marginTop: 12, padding: '10px 18px', fontSize: 14.5 }}
                 data-testid="defense-generate" onClick={() => void handleGenerate()}
-                disabled={!canStart}
+                disabled={!canStart||uploading}
               >
                 Разобрать работу
               </button>
 
+              {uploading&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{uploadController.current?.abort();uploadController.current=null;setUploading(false);if(fileInputRef.current)fileInputRef.current.value='';setGenerationIssue('Загрузка отменена. Предыдущий документ остаётся выбранным.');}}>Отменить загрузку</button>}
               {generationIssue&&<p role="alert" data-testid="defense-request-issue">{generationIssue}</p>}
               {!canStart && (
                 <div className="card-subtle" style={{ marginTop: 12, fontSize: 13 }}>

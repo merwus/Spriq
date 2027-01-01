@@ -66,6 +66,16 @@ function inScope(key: string, id?: number, resetting=false) {
   if (key.startsWith(PRIVATE_META)||key.startsWith('spriq_private_sync_')) return false;
   if (key.startsWith(PRIVATE_PREFIX)) return scopeForKey(key)===(id===undefined?'guest':'account:'+id);
   if (legacyOnlyKey(key)||key==='spriq_app_state_v1') return id===undefined;
+  // The legacy author list may contain documents from multiple identities.
+  // Never transfer or erase the entire list as one learner's backup/reset.
+  if(key==='spriq_custom_courses_v1')return false;
+  if(['spriq_custom_enrolled_v1','spriq_custom_favorites_v1','spriq_custom_steps_done_v1',
+      'spriq_spriki_learning_v1','spriq_spriki_section_v1'].includes(key))return id===undefined;
+  const personalList=['spriq_custom_enrolled_v2:','spriq_custom_favorites_v2:','spriq_spriki_section_v2:'].find(p=>key.startsWith(p));
+  if(personalList)return key===personalList+encodeURIComponent(id===undefined?'guest':'account:'+id);
+  const gameKey=['spriq_chess_state_v1','spriq_battleship_state_v1','spriq_games_active_v1'].find(k=>key===k||key.startsWith(k+':'));
+  if(gameKey)return resetting&&(id===undefined?key===gameKey:key===gameKey+':'+encodeURIComponent('account:'+id));
+
   if (LEGACY_EXAM_KEYS.has(key)) return id === undefined;
   if (key.startsWith(EXAM_LEARNER_PREFIX)) {
     try { const parts: unknown = JSON.parse(key.slice(EXAM_LEARNER_PREFIX.length)); return Array.isArray(parts) && parts.length === 3 && parts[0] === (id === undefined ? 'guest' : 'account:'+id) && ['ege','oge'].includes(parts[1]) && typeof parts[2] === 'string' && parts[2].length <= 180 && (/^(nav|topics)$/.test(parts[2]) || /^(mock|practice):[a-z0-9_]+$/.test(parts[2])); }

@@ -3,18 +3,20 @@ import { useEffect, useState } from 'react';
 import { Crosshair, Crown } from 'lucide-react';
 import { BattleshipGame } from '../components/BattleshipGame';
 import { ChessGame } from '../components/ChessGame';
+import { gameStorageKey } from '../services/gamePersistence';
 
 interface GamesPageProps {
   gamesWon: number;
   gamesPlayed: number;
+  learnerScope?:string;
   onGameEnd: (won: boolean) => void;
 }
 
 const ACTIVE_GAME_KEY = 'spriq_games_active_v1';
 
-function loadActiveGame(): 'chess' | 'battleship' | null {
+function loadActiveGame(scope:string): 'chess' | 'battleship' | null {
   try {
-    const raw = window.localStorage.getItem(ACTIVE_GAME_KEY);
+    const raw = window.localStorage.getItem(gameStorageKey(ACTIVE_GAME_KEY,scope));
     if (raw === 'chess' || raw === 'battleship') return raw;
   } catch {
     // ignore
@@ -22,17 +24,18 @@ function loadActiveGame(): 'chess' | 'battleship' | null {
   return null;
 }
 
-export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) {
-  const [game, setGame] = useState<'chess' | 'battleship' | null>(() => loadActiveGame());
+export function GamesPage(props:GamesPageProps){return <ScopedGames key={props.learnerScope??'guest'} {...props}/>;}
+function ScopedGames({ gamesWon, gamesPlayed, onGameEnd, learnerScope='guest' }: GamesPageProps) {
+  const [game, setGame] = useState<'chess' | 'battleship' | null>(() => loadActiveGame(learnerScope));
 
   useEffect(() => {
     try {
-      if (game === null) window.localStorage.removeItem(ACTIVE_GAME_KEY);
-      else window.localStorage.setItem(ACTIVE_GAME_KEY, game);
+      if (game === null) window.localStorage.removeItem(gameStorageKey(ACTIVE_GAME_KEY,learnerScope));
+      else window.localStorage.setItem(gameStorageKey(ACTIVE_GAME_KEY,learnerScope), game);
     } catch {
       // ignore
     }
-  }, [game]);
+  }, [game,learnerScope]);
 
   return (
     <div className="tools-page games-page">
@@ -99,14 +102,14 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
             <div className="segmented">
               <button
                 type="button"
-                className={`segmented-btn ${game === 'chess' ? 'active' : ''}`}
+                className={`segmented-btn ${game === 'chess' ? 'active' : ''}`} aria-pressed={game==='chess'}
                 onClick={() => setGame('chess')}
               >
                 <Crown size={14} /> Шахматы
               </button>
               <button
                 type="button"
-                className={`segmented-btn ${game === 'battleship' ? 'active' : ''}`}
+                className={`segmented-btn ${game === 'battleship' ? 'active' : ''}`} aria-pressed={game==='battleship'}
                 onClick={() => setGame('battleship')}
               >
                 <Crosshair size={14} /> Морской бой
@@ -118,9 +121,9 @@ export function GamesPage({ gamesWon, gamesPlayed, onGameEnd }: GamesPageProps) 
           </div>
 
           {game === 'chess' ? (
-            <ChessGame onGameEnd={onGameEnd} />
+            <ChessGame learnerScope={learnerScope} onGameEnd={onGameEnd} />
           ) : (
-            <BattleshipGame onGameEnd={onGameEnd} />
+            <BattleshipGame learnerScope={learnerScope} onGameEnd={onGameEnd} />
           )}
         </div>
       )}

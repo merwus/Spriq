@@ -19,8 +19,11 @@ from typing import Annotated, Literal
 
 import sqlite3
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from request_security import APIRequestGuard
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_guard import inspect_request
@@ -49,6 +52,9 @@ from auth_db import (
     revoke_session,
     save_user_progress,
     ProgressConflict,
+    InvalidProgress,
+    AccountLocked,
+    hash_password,
     update_user_profile,
     verify_password,
 )
@@ -71,7 +77,7 @@ from courses_db import (
     withdraw_course,
 )
 from course_validation import CourseTooLarge, CourseValidationError, MAX_COURSE_BYTES, decode_course_payload
-from course_assets import router as course_assets_router
+from course_assets import router as course_assets_router, purge_deleted_course_assets
 from speech_routes import router as speech_router
 from code_runner_routes import router as code_runner_router
 from conversation_routes import router as conversation_router
@@ -81,13 +87,12 @@ from local_ai import shutdown_local_ai, local_ai_status
 from study_ai import summarize_note, suggest_defense_questions, suggest_interview, suggest_interview_roadmap, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
 from speech_routes import check_origin as check_local_origin
-from document_text import DocumentReadError, TEXT_EXTENSIONS, extract_document
+from document_text import DocumentBusy, DocumentReadError, TEXT_EXTENSIONS, extract_document
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
-from ege_parser import sync_subject_sources
 from oge_criteria import OGE_SUBJECTS
-from scheduler import get_sync_status, run_sync_cycle, start_background_scheduler
+from scheduler import SyncBusy, get_sync_status, run_subject_sync, run_sync_cycle, start_background_scheduler
 from nlp_engine import engine
 
 init_db()
@@ -131,9 +136,21 @@ app.add_middleware(
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-SPRIQ-Account"],
     expose_headers=["X-Speech-Locale", "X-Speech-Voice", "X-Speech-Engine", "X-Speech-Model"],
 )
+
+
+# Apply before the route reads any body, including Pydantic and multipart.
+app.add_middleware(APIRequestGuard)
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(_request: Request, _exc: RequestValidationError):
+    # The framework default includes rejected values (passwords, full vacancy,
+    # notes), and invalid NaN/input Unicode could make that response a 500.
+    return JSONResponse({"detail":"Проверьте заполненные поля и формат запроса."},
+                        status_code=422, headers={"Cache-Control":"no-store"})
 
 
 @app.middleware("http")
@@ -142,6 +159,8 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
     if request.url.path.startswith(("/api/auth/", "/api/user/", "/api/portfolio/", "/api/learning-feedback/")):
         response.headers["Cache-Control"] = "private, no-store"
     return response
@@ -160,20 +179,20 @@ class DefenseRequest(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    module: str
-    itemId: str
+    module: str = Field(..., max_length=80)
+    itemId: str = Field(..., max_length=200)
     message: str = Field(default="Ошибка в задании", max_length=500)
 
 
 class EgeCheckShortRequest(BaseModel):
-    taskId: str
-    answer: str
+    taskId: str = Field(..., min_length=1, max_length=200)
+    answer: str = Field(..., max_length=5000)
 
 
 class EgeCheckExtendedRequest(BaseModel):
-    taskId: str
-    solution: str
-    numericAnswer: str | None = None
+    taskId: str = Field(..., min_length=1, max_length=200)
+    solution: str = Field(..., max_length=120_000)
+    numericAnswer: str | None = Field(default=None, max_length=5000)
 
 
 class EgeSyncRequest(BaseModel):
@@ -303,6 +322,8 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
     row = find_user_for_login(req.identifier)
     # Единое сообщение об ошибке — защита от перебора логинов (user enumeration)
     if not row:
+        # Comparable work to a known username, avoiding immediate existence signal.
+        hash_password(req.password)
         raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
     if is_account_locked(row):
         raise HTTPException(
@@ -310,10 +331,13 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
             detail="Слишком много неудачных попыток входа. Аккаунт временно заблокирован на 15 минут.",
         )
     if not verify_password(req.password, str(row["password_hash"]), str(row["password_salt"])):
-        record_failed_login(int(row["id"]), int(row["failed_attempts"]))
+        record_failed_login(int(row["id"]))
         raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
 
-    user = record_successful_login(int(row["id"]))
+    try:
+        user = record_successful_login(int(row["id"]))
+    except AccountLocked as exc:
+        raise HTTPException(423, detail="Слишком много неудачных попыток входа. Аккаунт временно заблокирован на 15 минут.") from exc
     token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
     set_session_cookie(response, token)
     return {"user": user, "token": token}
@@ -323,6 +347,7 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
 def auth_logout(request: Request, response: Response) -> dict:
     token = extract_session_token(request)
     if token:
+        get_optional_user(request)  # validate account binding before revoking anything
         revoke_session(token)
     clear_session_cookie(response)
     return {"ok": True}
@@ -364,6 +389,8 @@ def user_progress_save(req: ProgressSaveRequest, request: Request) -> dict:
         updated_at = save_user_progress(user["id"], req.state, req.expectedUpdatedAt)
     except ProgressConflict as exc:
         raise HTTPException(status_code=409, detail="Прогресс изменился в другом сеансе.") from exc
+    except InvalidProgress as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     return {"ok": True, "updatedAt": updated_at}
@@ -518,7 +545,8 @@ def courses_delete(course_id: str, request: Request, expectedRevision: int | Non
         raise _course_http_error(exc) from exc
     if not ok:
         raise HTTPException(status_code=404, detail="Программа не найдена.")
-    return {"ok": True}
+    cleanup = purge_deleted_course_assets(course_id, user["id"])
+    return {"ok": True, "assetsCleanupPending": not cleanup}
 
 
 @app.get("/api/courses/{course_id}/comments")
@@ -566,8 +594,9 @@ def health() -> dict:
 
 
 @app.post("/api/defense/upload")
-async def upload_defense_file(file: UploadFile = File(...)) -> dict:
+async def upload_defense_file(request: Request, file: UploadFile = File(...)) -> dict:
     """Extract study material; do not retain the upload in application storage."""
+    await run_in_threadpool(check_rate_limit, request, "defense_upload", limit=20, window_seconds=300)
     filename = (file.filename or "document.txt").replace("\\", "/").split("/")[-1][:200] or "document.txt"
     try:
         raw = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -579,6 +608,8 @@ async def upload_defense_file(file: UploadFile = File(...)) -> dict:
         document = await run_in_threadpool(
             extract_document, raw, Path(filename).suffix.lower(), max_pages=40, max_chars=100_000,
         )
+    except DocumentBusy as exc:
+        raise HTTPException(429, detail=str(exc), headers={"Retry-After":"5"}) from exc
     except DocumentReadError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     if not document.text:
@@ -610,7 +641,8 @@ def generate_defense(req: DefenseRequest, request: Request) -> dict:
 
 
 @app.post("/api/feedback")
-def save_feedback(req: FeedbackRequest) -> dict:
+def save_feedback(req: FeedbackRequest, request: Request) -> dict:
+    check_rate_limit(request, "feedback", limit=20, window_seconds=300)
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "module": req.module,
@@ -642,9 +674,14 @@ def exam_sync_status() -> dict:
 def exam_sync_now(request: Request, req: EgeSyncRequest | None = None) -> dict:
     require_current_user(request)
     check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
-    if req and req.subject:
-        return sync_subject_sources(req.subject)
-    return run_sync_cycle()
+    try:
+        if req and req.subject:
+            if not get_subject_meta(req.subject):
+                raise HTTPException(404, detail="Неизвестный предмет ЕГЭ")
+            return run_subject_sync(req.subject)
+        return run_sync_cycle()
+    except SyncBusy as exc:
+        raise HTTPException(429, detail="Синхронизация уже выполняется. Повторите позже.", headers={"Retry-After":"30"}) from exc
 
 
 # --- Программирование: генерация задач, проверка и пошаговые подсказки ИИ ---
@@ -719,7 +756,9 @@ def code_pet_chat(req: PetProjectChatRequest, request: Request) -> dict:
 
 
 @app.get("/api/ege/tasks")
-def ege_tasks(subject: str | None = None, number: int | None = None, part: int | None = None) -> dict:
+def ege_tasks(subject: Annotated[str | None, Query(max_length=60)] = None,
+              number: Annotated[int | None, Query(ge=1, le=10000)] = None,
+              part: Annotated[int | None, Query(ge=1, le=100)] = None) -> dict:
     tasks = query_tasks(subject=subject, task_number=number, part=part)
     # Не отдаём правильные ответы на клиент до проверки — только метаданные
     public_tasks = [{k: v for k, v in t.items() if k not in ("correctAnswer", "numericAnswer")} for t in tasks]
@@ -776,7 +815,10 @@ def ege_sync(req: EgeSyncRequest, request: Request) -> dict:
     check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
     if not get_subject_meta(req.subject):
         raise HTTPException(status_code=404, detail="Неизвестный предмет ЕГЭ")
-    return sync_subject_sources(req.subject)
+    try:
+        return run_subject_sync(req.subject)
+    except SyncBusy as exc:
+        raise HTTPException(429, detail="Синхронизация уже выполняется. Повторите позже.", headers={"Retry-After":"30"}) from exc
 
 
 # --- Помощник в учёбе: Конспекты (текст / фото / аудио / видео) и Анализ вакансий ---
@@ -970,6 +1012,8 @@ async def notes_from_media(
             warnings.extend(document.warnings)
         else:
             raise HTTPException(422, detail="Формат файла не поддерживается для автоматического анализа.")
+    except DocumentBusy as exc:
+        raise HTTPException(429, detail=str(exc), headers={"Retry-After":"5"}) from exc
     except DocumentReadError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     except MediaTooLarge as exc:

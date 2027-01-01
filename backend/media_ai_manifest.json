@@ -79,7 +79,7 @@
     },
     "ocr": {
       "rapidocr": "3.10.0",
-      "pillow": "12.1.1",
+      "pillow": "13.0.0",
       "opencv-python-headless": "5.1.0.95",
       "pyclipper": "1.4.0",
       "shapely": "2.2.0",

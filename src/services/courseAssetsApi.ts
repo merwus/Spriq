@@ -1,4 +1,4 @@
-import { getAuthHeaders } from './authApi';
+import { getAuthHeaders, observeAuthSessionResponse } from './authApi';
 
 export interface CourseAsset {
   id: string;
@@ -16,6 +16,7 @@ export function isInternalCourseAsset(url: string): boolean {
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
+  await observeAuthSessionResponse(response);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось сохранить файл. Проверьте подключение к серверу.');
   return data as T;

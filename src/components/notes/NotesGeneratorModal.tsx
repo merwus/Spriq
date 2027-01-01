@@ -70,7 +70,7 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
   const busy=operation!==null;
   const generating=operation==='generating';
 
-  function changeRawText(value:string){rawRef.current=value;setRawText(value);if(!value.trim())setSourceProvenance([]);}
+  function changeRawText(value:string){rawRef.current=value;setRawText(value);if(!value.trim()){setSourceProvenance([]);setExtraction(null);}}
   function recordSource(detail:string){setSourceProvenance(previous=>[...new Set([...previous,detail])].slice(-10));}
   function appendRawText(value:string):boolean{
     const chunk=value.trim();
@@ -173,7 +173,8 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
   const canSubmit=!busy&&!dictation.busy&&(hasText||canUseFile);
   const directFile=Boolean(file&&!hasText&&canUseFile);
   const reviewedMedia=isAV&&hasText;
-  const currentSourceName=file?.name;
+  // A selected but unprocessed file isn't the source of the manually entered text.
+  const currentSourceName=extraction?.sourceName;
   function pickFile(next:File|null){
     setError('');
     if(next){

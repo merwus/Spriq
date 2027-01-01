@@ -1,3 +1,5 @@
+import {useVisibleNow} from '../useVisibleNow';
+import {saveLastLearningSpot} from '../../services/resumeTracker';
 import {watchStudyKeys} from '../../services/privateStudyKey.ts';
 import './languageWorkspace.css';
 import { useDialogFocus } from '../useDialogFocus';
@@ -56,6 +58,8 @@ import { WorldPronunciationButton, WorldPronunciationPanel, WorldVoiceNotice, vo
 
 interface GenericLanguagePageProps {
   review?:boolean;
+  resumeLessonId?:string;
+  onConsumeResume?:()=>void;
   learnerScope?: string;
   pack: WorldLanguagePack;
   onBack: () => void;
@@ -69,7 +73,7 @@ type VoiceEntry = {source:'overview'|'practice'|'lesson';level:string;topic?:str
 const VoiceConversation=lazy(()=>import('./VoiceConversation').then(module=>({default:module.VoiceConversation})));
 
 export function GenericLanguagePage({
-  learnerScope='guest',review=false,
+  learnerScope='guest',review=false,resumeLessonId,onConsumeResume,
   pack,
   onBack,
   onLessonSolved,
@@ -162,7 +166,7 @@ export function GenericLanguagePage({
   const [vocabMode, setVocabMode] = useState<'list' | 'cards'>(reviewMode==='words'?'cards':'list');
   const [dueOnly, setDueOnly] = useState(reviewMode==='words');
   const [cardIdx, setCardIdx] = useState(0);
-  const [cardFlipped, setCardFlipped] = useState(false);
+  const [revealedId,setRevealedId]=useState<string|null>(null);
 
   // Dialogue audio state
   const [activeDlgId, setActiveDlgId] = useState(dialogues[0]?.id ?? '');
@@ -229,9 +233,13 @@ export function GenericLanguagePage({
     };
   }, [pack.vocabUrl, pack.themeVocab]);
 
+  const [now]=useVisibleNow();
+  const day=new Date(now).toISOString().slice(0,10);
+  useEffect(()=>{setProgress(prev=>prev.dailyDate===day?prev:{...prev,dailyDate:day,dailyXp:0});},[day]);
   function updateProg(fn: (prev: typeof progress) => typeof progress) {
     setProgress((prev) => {
-      const next = fn(prev);
+      const currentDay=new Date().toISOString().slice(0,10);
+      const next = fn(prev.dailyDate===currentDay?prev:{...prev,dailyDate:currentDay,dailyXp:0});
       saveWorldLangProgress(meta.id, next,learnerScope);
       return next;
     });
@@ -239,19 +247,20 @@ export function GenericLanguagePage({
 
   const allLessonsCount = units.reduce((s, u) => s + u.lessons.length, 0);
   const completedLessonsCount = Object.keys(progress.completedLessons).length;
-  const srsSummary = useMemo(() => summarizeWorldSrs(srsMap), [srsMap]);
+  const srsSummary = useMemo(() => summarizeWorldSrs(srsMap), [srsMap,now]);
   const dailyPct = Math.min(100, Math.round((progress.dailyXp / progress.dailyGoal) * 100));
 
+  const currentLevelIndex=Math.min(units.length-1,Math.max(0,progress.unlockedUnitIndex));
+  const currentUnit=units[currentLevelIndex]??units[0];
   const nextLessonPair = useMemo(() => {
-    for (const u of units) {
+    // Placement/manual level selection must not be overridden by an earlier unfinished lesson.
+    for (const u of [currentUnit,...units.slice(0,currentLevelIndex).reverse()]) {
       for (const l of u.lessons) {
         if (progress.completedLessons[l.id] === undefined) return { unit: u, lesson: l };
       }
     }
-    return { unit: units[0], lesson: units[0].lessons[0] };
-  }, [units, progress.completedLessons]);
-
-  const currentUnit = units[Math.min(progress.unlockedUnitIndex, units.length - 1)] ?? units[0];
+    return { unit: currentUnit, lesson: currentUnit.lessons[0] };
+  }, [units,currentUnit,currentLevelIndex,progress.completedLessons]);
 
   const filteredVocab = useMemo(() => {
     const q = vocabQuery.trim().toLowerCase();
@@ -270,7 +279,7 @@ export function GenericLanguagePage({
   const safeVocabPage=Math.min(vocabPage,vocabPages-1);
   const shownVocab=filteredVocab.slice(safeVocabPage*24,safeVocabPage*24+24);
 
-  const dueCards = filteredVocab.filter(w => srsMap[w.id]?.dueAt <= Date.now()).sort((a,b) => srsMap[a.id].dueAt - srsMap[b.id].dueAt);
+  const dueCards = filteredVocab.filter(w => srsMap[w.id]?.dueAt <= now).sort((a,b) => srsMap[a.id].dueAt - srsMap[b.id].dueAt);
   const cardQueue = dueOnly ? dueCards : filteredVocab;
   function resetEx() {
     setShowTranscript(false);
@@ -284,10 +293,17 @@ export function GenericLanguagePage({
   }
 
   function startLesson(unit: WorldLevelUnit, lesson: WorldLesson) {
+    saveLastLearningSpot({route:'learning',learningSection:'languages',language:{id:meta.id,lessonId:lesson.id},label:meta.name,subtitle:unit.level+': '+lesson.title},learnerScope);
     resetEx();
     setSession({ unit, lesson, idx: 0, correct: 0, speechMatches:0,typedSpeechAnswers:0,skippedSpeech:0,finished: false });
   }
 
+  const appliedResume=useRef<string|null>(null);
+  useEffect(()=>{if(!resumeLessonId||appliedResume.current===resumeLessonId)return;appliedResume.current=resumeLessonId;
+    const unit=units.find(u=>u.lessons.some(l=>l.id===resumeLessonId)),lesson=unit?.lessons.find(l=>l.id===resumeLessonId);
+    if(unit&&lesson)startLesson(unit,lesson);else onToast?.('Этот урок изменился. Открыта программа языка.');
+    onConsumeResume?.();
+  },[resumeLessonId]);
   const curEx: WorldExercise | undefined = session?.lesson.exercises[session.idx];
   const promptRef=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(curEx&&!session?.finished)promptRef.current?.focus();},[curEx?.id,session?.finished]);
@@ -296,6 +312,11 @@ export function GenericLanguagePage({
     return [...curEx.tokens, ...(curEx.distractors ?? [])].sort((a, b) => a.localeCompare(b));
   }, [curEx]);
 
+  const matchingChoices=useMemo(()=>{if(curEx?.type!=='match')return [];
+    const pairs=[...curEx.pairs];let seed=2166136261;for(const c of curEx.id)seed=Math.imul(seed^c.charCodeAt(0),16777619);
+    for(let i=pairs.length-1;i>0;i--){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;const j=(seed>>>0)%(i+1);[pairs[i],pairs[j]]=[pairs[j],pairs[i]];}
+    if(pairs.length>1&&pairs.every((p,i)=>p===curEx.pairs[i]))pairs.push(pairs.shift()!);return pairs;
+  },[curEx]);
   function checkCurrent() {
     if (!curEx || feedback) return;
     if (curEx.type === 'choice' || curEx.type === 'listen') {
@@ -320,18 +341,20 @@ export function GenericLanguagePage({
     if (session.idx + 1 >= session.lesson.exercises.length) {
       const acc = Math.round((session.correct / session.lesson.exercises.length) * 100);
       const uIdx = units.findIndex((u) => u.id === session.unit.id);
-      updateProg((prev) => ({
+      const checked=Math.max(0,session.lesson.exercises.length-session.skippedSpeech);
+      const earnedXp=Math.round(session.lesson.xp*checked/Math.max(1,session.lesson.exercises.length));
+      if(checked>0)updateProg((prev) => ({
         ...prev,
-        xp: prev.xp + session.lesson.xp,
-        dailyXp: prev.dailyXp + session.lesson.xp,
+        xp: prev.xp + earnedXp,
+        dailyXp: prev.dailyXp + earnedXp,
         completedLessons: {
           ...prev.completedLessons,
           [session.lesson.id]: Math.max(prev.completedLessons[session.lesson.id] ?? 0, acc),
         },
-        unlockedUnitIndex: Math.max(prev.unlockedUnitIndex, Math.min(units.length - 1, uIdx + 1)),
+        unlockedUnitIndex: session.unit.lessons.every(l=>l.id===session.lesson.id||prev.completedLessons[l.id]!==undefined)?Math.max(prev.unlockedUnitIndex,Math.min(units.length-1,uIdx+1)):prev.unlockedUnitIndex,
         ...bumpWorldStreak(prev),
       }));
-      onLessonSolved(`${meta.id}_${session.lesson.id}`, session.lesson.xp);
+      if(checked>0)onLessonSolved(`${meta.id}_${session.lesson.id}`,earnedXp);
       setSession({ ...session, finished: true });
       resetEx();
     } else {
@@ -376,7 +399,7 @@ export function GenericLanguagePage({
           <h2 style={{ margin: 0, fontSize: 22 }}>{session.lesson.title}</h2>
           <div style={{ display: 'flex', gap: 16 }}>
             <span className="badge badge-success mono">Точность: {acc}%</span>
-            <span className="badge mono">+{session.lesson.xp} XP</span>
+            <span className="badge mono">+{Math.round(session.lesson.xp*(session.lesson.exercises.length-session.skippedSpeech)/Math.max(1,session.lesson.exercises.length))} XP</span>
           </div>
           {(session.speechMatches+session.typedSpeechAnswers+session.skippedSpeech)>0&&<div className="card-subtle" style={{fontSize:13.5,lineHeight:1.55,textAlign:'left'}}><strong>Речевая практика</strong><div>Совпали распознанные слова: {session.speechMatches}</div><div>Текстовая альтернатива: {session.typedSpeechAnswers}</div><div>Пропущено: {session.skippedSpeech}</div><div style={{color:'var(--text-secondary)'}}>Оценка фонетики и акцента не проводилась.</div></div>}
           <button type="button" className="btn btn-secondary" data-testid="world-voice-open-lesson"
@@ -559,19 +582,20 @@ export function GenericLanguagePage({
                 })}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {curEx.pairs.map((p) => {
+                {matchingChoices.map((p) => {
                   const done = matchedKeys.includes(p.target);
                   return (
                     <button
-                      key={p.ru}
+                      key={p.target}
                       type="button"
                       disabled={done}
                       className="btn btn-secondary"
                       style={{ opacity: done ? 0.5 : 1 }}
                       onClick={() => {
                         if (!selectedLeft) return;
-                        if (selectedLeft === p.target) {
-                          const next = [...matchedKeys, p.target];
+                        const selectedPair=curEx.pairs.find(pair=>pair.target===selectedLeft);
+                        if (selectedPair?.ru === p.ru) {
+                          const next = [...matchedKeys, selectedLeft];
                           setMatchedKeys(next);
                           setSelectedLeft(null);
                           if (next.length === curEx.pairs.length) {
@@ -934,29 +958,29 @@ export function GenericLanguagePage({
                 className="input" aria-label="Поиск по словарю"
                 style={{ width: 220, height: 38 }}
                 value={vocabQuery}
-                onChange={(e) => { setVocabQuery(e.target.value); setVocabPage(0); setCardIdx(0); setCardFlipped(false); }}
+                onChange={(e) => { setVocabQuery(e.target.value); setVocabPage(0); setCardIdx(0); setRevealedId(null); }}
                 placeholder="Слово, перевод или тема…"
               />
               <select
                 className="input" aria-label="Уровень словаря"
                 style={{ width: 'auto', minWidth: 120, height: 38 }}
                 value={vocabLevel}
-                onChange={(e) => { setVocabLevel(e.target.value); setVocabPage(0); setCardIdx(0); setCardFlipped(false); }}
+                onChange={(e) => { setVocabLevel(e.target.value); setVocabPage(0); setCardIdx(0); setRevealedId(null); }}
               >
                 <option value="ALL">Все уровни</option>
                 {meta.levels.map((lv) => (
                   <option key={lv} value={lv}>{lv}</option>
                 ))}
               </select>
-              {topics.length>0&&<select className="input" aria-label="Тема словаря" value={vocabTopic} onChange={e=>{setVocabTopic(e.target.value);setVocabPage(0);setCardIdx(0);setCardFlipped(false);}}><option value="ALL">Все темы</option>{topics.map(t=><option key={t}>{t}</option>)}</select>}
+              {topics.length>0&&<select className="input" aria-label="Тема словаря" value={vocabTopic} onChange={e=>{setVocabTopic(e.target.value);setVocabPage(0);setCardIdx(0);setRevealedId(null);}}><option value="ALL">Все темы</option>{topics.map(t=><option key={t}>{t}</option>)}</select>}
             </div>
             <div className="lang-control-row">
               <button type="button" className={`btn btn-sm ${dueCards.length?'btn-primary':'btn-secondary'}`} disabled={!dueCards.length} title={'Во всём словаре к повтору: ' + srsSummary.due}
-                onClick={() => {setDueOnly(true); setVocabMode('cards'); setCardFlipped(false); setCardIdx(0);}}>Повторить по сроку ({dueCards.length})</button>
+                onClick={() => {setDueOnly(true); setVocabMode('cards'); setRevealedId(null); setCardIdx(0);}}>Повторить по сроку ({dueCards.length})</button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => { setVocabMode((m) => (m === 'list' ? 'cards' : 'list')); setDueOnly(false); setCardIdx(0); setCardFlipped(false); }}
+                onClick={() => { setVocabMode((m) => (m === 'list' ? 'cards' : 'list')); setDueOnly(false); setCardIdx(0); setRevealedId(null); }}
               >
                 {vocabMode === 'list' ? 'Карточки SM-2' : 'Список'}
               </button>
@@ -965,6 +989,7 @@ export function GenericLanguagePage({
 
           {vocabMode === 'cards' && !cardQueue.length ? <div role="status" className="card-subtle">{dueOnly ? 'Повторение завершено: в выбранной группе больше нет карточек на сегодня.' : 'С таким запросом ничего не найдено.'}</div> : vocabMode === 'cards' && cardQueue.length > 0 ? (() => {
             const w = cardQueue[cardIdx % cardQueue.length];
+            const cardFlipped=revealedId===w.id;
             const gInfo = w.gender ? GENDER_COLORS[w.gender] : null;
             return (
               <div className="card lang-vocab-card lang-vocab-face" data-revealed={cardFlipped} style={{ maxWidth: 480, margin: '0 auto', width: '100%', textAlign: 'center', padding: '28px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -988,7 +1013,7 @@ export function GenericLanguagePage({
                   <WorldPronunciationButton onClick={()=>openPronunciation({...vocabularyPronunciationTarget(w),reading:progress.showReading?w.reading:undefined})}/>
                 </div>
                 {!cardFlipped ? (
-                  <button type="button" className="btn btn-primary" style={{ background: meta.accentColor, borderColor: meta.accentColor }} onClick={() => setCardFlipped(true)}>
+                  <button type="button" className="btn btn-primary" style={{ background: meta.accentColor, borderColor: meta.accentColor }} onClick={() => setRevealedId(w.id)}>
                     Показать перевод
                   </button>
                 ) : (
@@ -1012,7 +1037,7 @@ export function GenericLanguagePage({
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
                             setSrsMap(gradeWorldWord(meta.id, w.id, q,learnerScope));
-                            setCardFlipped(false);
+                            setRevealedId(null);
                             setCardIdx((i) => dueOnly ? 0 : (i + 1) % cardQueue.length);
                           }}
                         >

@@ -18,6 +18,7 @@ class AssetRoutes(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.published = set()
+        self.retired = set()
         self.owners = {"course-a": 1, "course-b": 2}
         def optional_user(request):
             value = request.headers.get("x-fixture-user")
@@ -39,6 +40,7 @@ class AssetRoutes(unittest.TestCase):
             patch.object(course_assets, "MAX_OWNER_FILES", 5),
             patch.object(course_assets, "check_rate_limit", lambda *args, **kwargs: None),
             patch.object(course_assets, "require_current_user", current_user),
+            patch.object(course_assets.courses_db, "retired_course_ids", lambda ids: set(ids) & self.retired),
             patch.object(course_assets, "get_optional_user", optional_user),
             patch.object(course_assets.courses_db, "is_course_owner", owns, create=True),
             patch.object(course_assets.courses_db, "can_view_course_asset", can_view, create=True),
@@ -76,6 +78,31 @@ class AssetRoutes(unittest.TestCase):
         # Withdraw or replace the published snapshot, then the formerly shared asset is private again.
         self.published.clear()
         self.assertEqual(self.client.get(asset["url"]).status_code,404)
+
+    def test_reclamation_requires_explicit_deletion_and_respects_owner(self):
+        old = self.upload(name="old.txt", data=b"a"*120).json()
+        self.assertTrue((course_assets.ASSET_ROOT / old["id"]).is_file())
+        # A private or withdrawn live course is NOT retired.
+        self.assertTrue(course_assets.purge_deleted_course_assets("course-a", 1))
+        self.assertTrue((course_assets.ASSET_ROOT / old["id"]).is_file())
+        self.owners.pop("course-a")
+        self.retired.add("course-a")
+        self.assertTrue(course_assets.purge_deleted_course_assets("course-a", 2))
+        self.assertTrue((course_assets.ASSET_ROOT / old["id"]).is_file())
+        # Simulate the same owner creating a different course after a deletion.
+        self.owners["course-b"] = 1
+        response = self.client.post("/api/course-assets",headers={"x-fixture-user":"1"},
+            data={"course_id":"course-b"},files={"file":("new.txt",b"b"*120,"text/plain")})
+        self.assertEqual(response.status_code,201,response.text)
+        self.assertFalse((course_assets.ASSET_ROOT / old["id"]).exists())
+        self.assertEqual(self.client.get(old["url"],headers={"x-fixture-user":"1"}).status_code,404)
+
+    def test_cross_origin_upload_cannot_create_account_asset(self):
+        response = self.client.post("/api/course-assets",
+            headers={"x-fixture-user":"1", "Origin":"https://unrelated.invalid"},
+            data={"course_id":"course-a"}, files={"file":("a.txt",b"fixture","text/plain")})
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(self.client.get("/api/course-assets?course_id=course-a",headers={"x-fixture-user":"1"}).json()["assets"],[])
 
     def test_validation_authentication_limits_and_quota(self):
         self.assertEqual(self.client.post("/api/course-assets", data={"course_id":"course-a"}, files={"file":("a.txt",b"x","text/plain")}).status_code,401)

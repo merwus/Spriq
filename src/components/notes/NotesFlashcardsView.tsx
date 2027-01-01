@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVisibleNow } from '../useVisibleNow';
 import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
@@ -23,13 +23,27 @@ export function NotesFlashcardsView({
 }: NotesFlashcardsViewProps) {
   const [session, setSession] = useState<string[] | null>(null);
   const [now] = useVisibleNow();
-  const [idx, setIdx] = useState(0);
-  const [flipped, setFlipped] = useState(false);
+  const [reviewed,setReviewed]=useState<string[]>([]);
+  const graded=useRef(new Set<string>());
+  const [revealedId,setRevealedId]=useState<string|null>(null);
+  const face=useRef<HTMLButtonElement>(null);
   const [frontInput, setFrontInput] = useState('');
   const [backInput, setBackInput] = useState('');
 
   const dueCards = cards.filter((c) => c.dueAt <= now);
-  const currentCard = session ? cards.find((card) => card.id === session[idx]) : undefined;
+  const byId=new Map(cards.map(card=>[card.id,card]));
+  const remaining=session?.filter(id=>!reviewed.includes(id)&&byId.has(id))??[];
+  const currentCard=byId.get(remaining[0]);
+  const flipped=Boolean(currentCard&&revealedId===currentCard.id);
+  const idx=reviewed.length;
+  const skipped=(session?.length??0)-idx-remaining.length;
+  useLayoutEffect(()=>{if(currentCard)face.current?.focus({preventScroll:true});},[currentCard?.id]);
+  function grade(q:1|2|3|4){
+    if(!currentCard||!flipped||graded.current.has(currentCard.id))return;
+    graded.current.add(currentCard.id);
+    onChangeCards(cards.map(c=>c.id===currentCard.id?gradeFlashcardSm2(c,q):c));
+    onReviewed();setRevealedId(null);setReviewed(ids=>[...ids,currentCard.id]);
+  }
 
   useEffect(() => {
     if (!session || !currentCard) return;
@@ -37,13 +51,10 @@ export function NotesFlashcardsView({
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=true]'))) return;
       if (e.code === 'Space' && !(e.target instanceof Element && e.target.closest('button'))) {
         e.preventDefault();
-        setFlipped((f) => !f);
+        setRevealedId(id=>id===currentCard.id?null:currentCard.id);
       } else if (flipped && ['1', '2', '3', '4'].includes(e.key)) {
         const q = Number(e.key) as 1 | 2 | 3 | 4;
-        onChangeCards(cards.map((c) => (c.id === currentCard.id ? gradeFlashcardSm2(c, q) : c)));
-        onReviewed();
-        setFlipped(false);
-        setIdx((i) => i + 1);
+        grade(q);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -71,23 +82,24 @@ export function NotesFlashcardsView({
   }
 
   if (session && !currentCard) {
-    return <section className="card tools-feedback" aria-live="polite"><h2>Повторение завершено</h2><p>Проверено карточек: {idx} из {session.length}. Следующие даты повторения обновлены.</p><button className="btn btn-primary" onClick={() => setSession(null)}>Вернуться к колоде</button></section>;
+    return <section className="card tools-feedback" aria-live="polite"><h2>Повторение завершено</h2><p>Проверено карточек: {idx} из {session.length}. {skipped>0&&('Недоступных карточек пропущено: '+skipped+'. ')}Следующие даты проверенных карточек обновлены.</p><button className="btn btn-primary" onClick={() => setSession(null)}>Вернуться к колоде</button></section>;
   }
 
   if (session && currentCard) {
     return (
       <div className="tools-flashcard-session" style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSession(null); setFlipped(false); }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSession(null); setRevealedId(null); }}>
             ← К списку карточек
           </button>
           <span className="badge mono">
-            Карточка {idx + 1} из {session.length}
+            Проверено: {idx} · Осталось: {remaining.length}
           </span>
         </div>
 
         <button
           type="button"
+          ref={face}
           aria-pressed={flipped}
           className="card tools-flashcard-face"
           style={{
@@ -101,7 +113,7 @@ export function NotesFlashcardsView({
             gap: 14,
             cursor: 'pointer',
           }}
-          onClick={() => setFlipped((f) => !f)}
+          onClick={()=>setRevealedId(id=>id===currentCard.id?null:currentCard.id)}
         >
           <span className="badge">{currentCard.subject}</span>
           <div key={currentCard.id} className="tools-reveal" style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.5 }}>{currentCard.front}</div>
@@ -127,10 +139,7 @@ export function NotesFlashcardsView({
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
-                  onChangeCards(cards.map((c) => (c.id === currentCard.id ? gradeFlashcardSm2(c, q) : c)));
-                  onReviewed();
-                  setFlipped(false);
-                  setIdx((i) => i + 1);
+                  grade(q);
                 }}
               >
                 {lbl}
@@ -138,7 +147,7 @@ export function NotesFlashcardsView({
             ))}
           </div>
         ) : (
-          <button type="button" className="btn btn-primary" onClick={() => setFlipped(true)}>
+          <button type="button" className="btn btn-primary" onClick={()=>setRevealedId(currentCard.id)}>
             Показать ответ
           </button>
         )}
@@ -163,7 +172,7 @@ export function NotesFlashcardsView({
             type="button"
             className="btn btn-primary btn-sm"
             disabled={cards.length === 0}
-            onClick={() => { const due = cards.filter((c) => c.dueAt <= Date.now()); setSession((due.length ? due : cards).map((c) => c.id)); setIdx(0); setFlipped(false); }}
+            onClick={() => { const due = cards.filter((c) => c.dueAt <= Date.now()); setSession((due.length ? due : cards).map((c) => c.id)); graded.current=new Set();setReviewed([]);setRevealedId(null); }}
           >
             <RotateCcw size={13} /> {dueCards.length > 0 ? `Повторить (${dueCards.length})` : 'Тренировать все'}
           </button>

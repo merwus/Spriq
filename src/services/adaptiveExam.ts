@@ -33,14 +33,26 @@ const validDate=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2
 export const dayKey=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 export function dayAfter(date:string,n:number){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return dayKey(d);}
 function validScopeRow(x:Record<string,unknown>){return x.v===1&&(x.exam==='ege'||x.exam==='oge')&&typeof x.subject==='string'&&/^[a-z0-9_]{1,60}$/u.test(x.subject);}
-export function validPlan(p:StudyPlan){return !!p&&validScopeRow(p)&&typeof p.name==='string'&&p.name.length<=100&&typeof p.target==='string'&&p.target.length<=160&&validDate(p.deadline)&&[15,30,60].includes(p.minutes)&&Array.isArray(p.days)&&p.days.length>0&&p.days.length<=7&&p.days.every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&Array.isArray(p.intervals)&&p.intervals.length===3&&p.intervals.every((n,i)=>Number.isInteger(n)&&n>=1&&n<=90&&(!i||n>p.intervals[i-1]))&&(p.snooze===null||validDate(p.snooze))&&(p.sessions===undefined||p.sessions!==null&&typeof p.sessions==='object'&&Object.keys(p.sessions).length<=35&&Object.entries(p.sessions).every(([d,c])=>validDate(d)&&['auto','practice','review','mock','rest'].includes(c)));}
-function validItem(e:Evidence){return !!e&&typeof e.task==='string'&&Number.isInteger(e.number)&&e.number>0&&e.number<150&&typeof e.skill?.id==='string'&&typeof e.skill.label==='string'&&typeof e.skill.family==='string'&&typeof e.skill.curated==='boolean'&&['correct','incorrect','partial','manual','empty'].includes(e.status)&&[e.max,e.points,e.pending].every(n=>Number.isFinite(n)&&n>=0&&n<200)&&(e.input===undefined||typeof e.input==='string');}
-function validAttempt(x:Attempt){return !!x&&validScopeRow(x)&&x.type==='attempt'&&typeof x.id==='string'&&typeof x.sourceVersion==='string'&&Number.isFinite(x.started)&&Number.isFinite(x.ended)&&x.ended>=x.started&&Number.isInteger(x.paper)&&x.paper>0&&Number.isInteger(x.possible)&&x.possible>=0&&Number.isInteger(x.sharedPending)&&x.sharedPending>=0&&Array.isArray(x.items)&&x.items.length<=150&&x.items.every(validItem);}
-function validPractice(x:Practice){return !!x&&validScopeRow(x)&&x.type==='practice-event'&&typeof x.id==='string'&&typeof x.sourceVersion==='string'&&Number.isFinite(x.at)&&Number.isInteger(x.paper)&&['drill','review','diagnosis'].includes(x.mode)&&validItem(x.item);}
+export function validPlan(p:StudyPlan){return !!p&&validScopeRow(p)&&typeof p.name==='string'&&p.name.length<=100&&typeof p.target==='string'&&p.target.length<=160&&validDate(p.deadline)&&[15,30,60].includes(p.minutes)&&Array.isArray(p.days)&&p.days.length>0&&p.days.length<=7&&new Set(p.days).size===p.days.length&&p.days.every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&Array.isArray(p.intervals)&&p.intervals.length===3&&p.intervals.every((n,i)=>Number.isInteger(n)&&n>=1&&n<=90&&(!i||n>p.intervals[i-1]))&&(p.snooze===null||validDate(p.snooze))&&(p.sessions===undefined||p.sessions!==null&&typeof p.sessions==='object'&&!Array.isArray(p.sessions)&&Object.keys(p.sessions).length<=35&&Object.entries(p.sessions).every(([d,c])=>validDate(d)&&['auto','practice','review','mock','rest'].includes(c)));}
+function validItem(e:Evidence){
+ if(!e||typeof e.task!=='string'||!e.task||!Number.isInteger(e.number)||e.number<1||e.number>=150||typeof e.skill?.id!=='string'||typeof e.skill.label!=='string'||typeof e.skill.family!=='string'||typeof e.skill.curated!=='boolean'||![e.max,e.points,e.pending].every(n=>Number.isInteger(n)&&n>=0&&n<200)||e.points+e.pending>e.max||(e.input!==undefined&&(typeof e.input!=='string'||e.input.length>30000)))return false;
+ switch(e.status){
+   case 'correct':return e.points===e.max&&e.pending===0;
+   case 'partial':return e.points>0&&e.points<e.max&&e.pending===0;
+   case 'incorrect':return e.points===0&&(e.pending===0||e.pending===e.max);
+   case 'manual':return e.points===0&&e.pending===e.max;
+   case 'empty':return e.points===0&&e.pending===0;
+   default:return false;
+ }
+}
+function validAttempt(x:Attempt){
+ return !!x&&validScopeRow(x)&&x.type==='attempt'&&typeof x.id==='string'&&typeof x.sourceVersion==='string'&&Number.isFinite(x.started)&&x.started>0&&Number.isFinite(x.ended)&&x.ended>=x.started&&Number.isInteger(x.paper)&&x.paper>0&&Number.isInteger(x.possible)&&x.possible>=0&&Number.isInteger(x.sharedPending)&&x.sharedPending>=0&&Array.isArray(x.items)&&x.items.length<=150&&x.items.every(validItem)&&new Set(x.items.map(i=>i.number)).size===x.items.length&&new Set(x.items.map(i=>i.task)).size===x.items.length&&x.items.reduce((z,i)=>z+i.max,x.sharedPending)<=x.possible;
+}
+function validPractice(x:Practice){return !!x&&validScopeRow(x)&&x.type==='practice-event'&&typeof x.id==='string'&&typeof x.sourceVersion==='string'&&Number.isFinite(x.at)&&x.at>0&&Number.isInteger(x.paper)&&x.paper>0&&['drill','review','diagnosis'].includes(x.mode)&&validItem(x.item);}
 export function readLearning(scope:string,store?:Store):LearningState{
  const state=empty();try{const s=store??localStorage;
  for(const [kind,ok] of [['attempt',validAttempt],['practice-event',validPractice]] as const){
- for(const k of privateStudyKeys(s,scope,kind)){try{const x=JSON.parse(s.getItem(k)??'null');if(ok(x)){if(kind==='attempt')state.attempts.push(x);else state.practices.push(x);}}catch{/* isolate corrupt entry */}}}
+ for(const k of privateStudyKeys(s,scope,kind)){try{const x=JSON.parse(s.getItem(k)??'null');if(ok(x)&&privateStudyKey(scope,kind,x.id)===k){if(kind==='attempt')state.attempts.push(x);else state.practices.push(x);}}catch{/* isolate corrupt entry */}}}
  const p=JSON.parse(s.getItem(privateStudyKey(scope,'plan','personal-week'))??'null');if(validPlan(p))state.plan=p;
  }catch{/* no durable storage */}state.attempts.sort((a,b)=>a.ended-b.ended);state.practices.sort((a,b)=>a.at-b.at);return state;
 }

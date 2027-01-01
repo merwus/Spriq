@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import hmac
 from typing import Any
 
 from fastapi import HTTPException, Request, Response
@@ -27,6 +28,7 @@ def check_rate_limit(request: Request, bucket: str, limit: int, window_seconds: 
         raise HTTPException(
             status_code=429,
             detail="Слишком много попыток. Повторите через несколько минут.",
+            headers={"Retry-After": str(window_seconds), "Cache-Control":"no-store"},
         )
 
 
@@ -56,19 +58,21 @@ def validate_registration(username: str, email: str, password: str) -> tuple[str
 
 
 def validate_avatar_color(color: str) -> str:
-    if not HEX_COLOR_RE.match(color.strip()):
+    if not HEX_COLOR_RE.fullmatch(color.strip()):
         return "#0f766e"
     return color.strip()
 
 
 def extract_session_token(request: Request) -> str | None:
     cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
-    if cookie_token:
-        return cookie_token
     auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        return auth_header[7:].strip()
-    return None
+    bearer = auth_header[7:].strip() if auth_header[:7].lower() == "bearer " else None
+    # Cookies are browser-wide, but auth hints in sessionStorage are per tab.
+    # Silently preferring the cookie can operate on a different account.
+    if cookie_token and bearer and not hmac.compare_digest(cookie_token.encode("utf-8"),bearer.encode("utf-8")):
+        raise HTTPException(409, detail="Сессия аккаунта изменилась в другой вкладке. Войдите в аккаунт снова.",
+                            headers={"Cache-Control":"no-store"})
+    return cookie_token or bearer
 
 
 def set_session_cookie(response: Response, raw_token: str) -> None:
@@ -91,7 +95,12 @@ def get_optional_user(request: Request) -> dict[str, Any] | None:
     token = extract_session_token(request)
     if not token:
         return None
-    return get_user_by_session_token(token)
+    user = get_user_by_session_token(token)
+    expected = request.headers.get("X-SPRIQ-Account")
+    if user is not None and expected is not None and expected != str(user["id"]):
+        raise HTTPException(409, detail="Сессия аккаунта изменилась в другой вкладке. Войдите в аккаунт снова.",
+                            headers={"Cache-Control":"no-store"})
+    return user
 
 
 def require_current_user(request: Request) -> dict[str, Any]:

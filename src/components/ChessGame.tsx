@@ -2,24 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { ArrowLeftRight, RotateCcw, Undo2 } from 'lucide-react';
 import { ChessPieceSvg } from './ChessPieces';
+import { gameStorageKey, parseChessSave, type SavedChessState } from '../services/gamePersistence';
 
 const CHESS_STORAGE_KEY = 'spriq_chess_state_v1';
 
-interface SavedChessState {
-  pgn: string;
-  playerColor: 'w' | 'b';
-  reported: boolean;
-  lastMove: { from: string; to: string; captured: boolean; seq: number } | null;
-}
-
-function loadSavedChess(): SavedChessState | null {
-  try {
-    const raw = window.localStorage.getItem(CHESS_STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as SavedChessState;
-  } catch {
-    return null;
-  }
+function loadSavedChess(scope:string):SavedChessState|null{
+  try{return parseChessSave(window.localStorage.getItem(gameStorageKey(CHESS_STORAGE_KEY,scope)));}
+  catch{return null;}
 }
 
 const PIECE_VALUE: Record<string, number> = {
@@ -87,8 +76,10 @@ function findKingSquare(game: Chess, color: 'w' | 'b'): Square | null {
   return null;
 }
 
-export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
-  const initialSaved = useMemo(() => loadSavedChess(), []);
+export function ChessGame(props:{onGameEnd:(won:boolean)=>void;learnerScope?:string}){return <ScopedChess key={props.learnerScope??'guest'} {...props}/>;}
+function ScopedChess({onGameEnd,learnerScope='guest'}:{onGameEnd:(won:boolean)=>void;learnerScope?:string}) {
+  const initialSaved = useMemo(() => loadSavedChess(learnerScope), [learnerScope]);
+  const reportRef=useRef(onGameEnd);useEffect(()=>{reportRef.current=onGameEnd;},[onGameEnd]);
   const [game, setGame] = useState(() => {
     const g = new Chess();
     if (initialSaved?.pgn) {
@@ -131,11 +122,11 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         reported,
         lastMove,
       };
-      window.localStorage.setItem(CHESS_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(gameStorageKey(CHESS_STORAGE_KEY,learnerScope), JSON.stringify(payload));
     } catch {
       // ignore
     }
-  }, [game, playerColor, reported, lastMove]);
+  }, [game, playerColor, reported, lastMove,learnerScope]);
 
   // Ход бота (включая первый ход белыми, когда пользователь играет за чёрных)
   useEffect(() => {
@@ -165,7 +156,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         setGame(afterBot);
         if (!reported && afterBot.isGameOver()) {
           setReported(true);
-          onGameEnd(afterBot.isCheckmate() && afterBot.turn() === botColor);
+          reportRef.current(afterBot.isCheckmate() && afterBot.turn() === botColor);
         }
       }
       setBotThinking(false);
@@ -176,7 +167,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
         botTimerRef.current = null;
       }
     };
-  }, [game, botColor, reported, onGameEnd]);
+  }, [game, botColor, reported]);
 
   const files = flipped
     ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']
@@ -242,7 +233,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   function finishIfNeeded(g: Chess) {
     if (reported || !g.isGameOver()) return;
     setReported(true);
-    onGameEnd(g.isCheckmate() && g.turn() === botColor);
+    reportRef.current(g.isCheckmate() && g.turn() === botColor);
   }
 
   function commitPlayerMove(from: Square, to: Square, promotion: PieceSymbol = 'q') {
@@ -308,7 +299,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
   }
 
   function undoMove() {
-    if (botThinking) return;
+    if(botThinking||reported||game.isGameOver())return;
     const next = new Chess();
     try {
       if (game.pgn()) next.loadPgn(game.pgn());
@@ -429,7 +420,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
                     key={sq}
                     type="button"
                     onClick={() => handleSquareClick(sq)}
-                    aria-label={`Клетка ${sq}`}
+                    aria-label={`Клетка ${sq}`} aria-description={`${piece ? (piece.color==='w'?'Белые':'Чёрные')+': '+({p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'}[piece.type]) : 'Пусто'}${isTarget?' · доступный ход':''}${isCheckHere?' · шах':''}`}
                     aria-pressed={isSelected}
                     data-moving={isMovedHere}
                     data-check-event={isCheckHere&&lastMove!==null&&lastMove.seq!==initialSaved?.lastMove?.seq}
@@ -638,7 +629,7 @@ export function ChessGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) 
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={undoMove}
-            disabled={history.length < (playerColor === 'w' ? 2 : 3) || botThinking}
+            disabled={history.length < (playerColor === 'w' ? 2 : 3) || botThinking || reported || game.isGameOver()}
           >
             <Undo2 size={14} /> Отменить
           </button>

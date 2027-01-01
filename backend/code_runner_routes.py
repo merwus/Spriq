@@ -10,8 +10,8 @@ import threading
 import time
 from collections import OrderedDict, deque
 from typing import Any
-from urllib.parse import urlsplit
 
+from request_security import browser_origin_allowed
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -36,13 +36,7 @@ def _error(status: int, code: str, message: str, **headers: str) -> HTTPExceptio
 
 
 def _check_origin(request: Request) -> None:
-    if request.headers.get("sec-fetch-site","").lower()=="cross-site":
-        raise _error(403,"cross_origin","Cross-site code submissions are not permitted")
-    origin=request.headers.get("origin")
-    if not origin or origin.lower() in _LOCAL_ORIGINS: return
-    try: parts=urlsplit(origin)
-    except ValueError: raise _error(403,"cross_origin","Invalid origin")
-    if not (parts.scheme in {"http","https"} and parts.netloc.lower()==request.url.netloc.lower() and not parts.path and not parts.query and not parts.fragment and parts.username is None and parts.password is None):
+    if not browser_origin_allowed(request):
         raise _error(403,"cross_origin","Cross-site code submissions are not permitted")
 
 

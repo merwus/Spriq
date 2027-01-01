@@ -50,5 +50,7 @@ class StudySyncTest(unittest.TestCase):
         for key,val in [('spriq_language_writing_draft_v1:["account:1","de","prompt"]',"Hallo!"),('spriq_exam_v3:["account:1","oge","mock:ru1"]',"{}"),('spriq_code_draft_v2:account%3A1:p:py:id:blank','{"code":"x"}'),('spriq_private_v1:["account:1","speaking-practice","fr-1"]','{"round":0}'),('spriq_private_v1:["account:1","digital-progress","a"]','{}')]:
             self.assertEqual(self.put(val,key=key).status_code,200,key)
         self.assertEqual(self.put("not json").status_code,422)
+        for invalid in ('{"x": NaN}','{"x": Infinity}','{"x": -Infinity}','{"x": 1e999}'):
+            self.assertEqual(self.put(invalid).status_code,422,invalid)
         hdr={**self.tokens[1],"Origin":"https://other.invalid"};self.assertEqual(self.client.put("/api/user/study",headers=hdr,json={}).status_code,403)
         with patch.object(private_study,'MAX_USER',5):self.assertEqual(self.put('{"long":true}').status_code,413)

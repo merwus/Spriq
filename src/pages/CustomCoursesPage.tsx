@@ -37,14 +37,16 @@ import { RichCourseStep } from '../components/course-player/RichCourseStep';
 import { isRichCourseStep } from '../services/coursePlayer';
 import { fetchCourses } from '../services/customCoursesApi';
 import { exportCourseJson, isCourseUrl } from '../services/courseBuilder';
-import { getAuthHeaders, type AuthUser } from '../services/authApi';
+import { getAuthHeaders, observeAuthSessionResponse, type AuthUser } from '../services/authApi';
 import { linkedCourseId, copyCourseLink } from '../services/courseLinks';
 import { enforceCourseStdout } from '../services/courseCodeCheck';
 import { CourseCloudMap, type ServerDemandPayload } from '../components/CourseCloudMap';
 import '../components/courses/courseExperience.css';
 import {
   countCourseSteps,
-  getAllCustomCourses,
+  STARTER_CUSTOM_COURSES,
+  courseCompletionKey,
+  isBuiltInCourseId,
   getDoneCustomStepIds,
   getEnrolledCourseIds,
   getFavoriteCourseIds,
@@ -129,7 +131,7 @@ export function CustomCoursesPage({
   const consumedResume=useRef<LastLearningSpot['course']>(undefined);
   const stepEpoch=useRef(0);
   const importRef = useRef<HTMLInputElement | null>(null);
-  const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses().filter(c=>!c.isUserCreated));
+  const [courses, setCourses] = useState<CustomCourse[]>(() => STARTER_CUSTOM_COURSES);
   const publicRequest = useRef(0);
   const [catalogOnline,setCatalogOnline] = useState(false);
   const [catalogLoaded,setCatalogLoaded] = useState(false);
@@ -139,24 +141,25 @@ export function CustomCoursesPage({
     try {
       const available=await fetchCourses('public');
       if(request!==publicRequest.current)return;
-      const server=available.filter(c=>c.status==='published'&&c.visibility==='public');
-      const ids=new Set(server.map(c=>c.id));
-      setCourses([...server,...getAllCustomCourses().filter(c=>!c.isUserCreated&&!ids.has(c.id))]);
+      const server=[...new Map(available.filter(c=>c.status==='published'&&c.visibility==='public'&&!isBuiltInCourseId(c.id)).map(c=>[c.id,c])).values()];
+      setCourses([...server,...STARTER_CUSTOM_COURSES]);
       setCatalogOnline(true);
     } catch { if(request===publicRequest.current)setCatalogOnline(false); }
     finally{if(request===publicRequest.current)setCatalogLoaded(true);}
   }
   const studio=useCourseStudio({authUser,username,onToast,onPublicChanged:()=>{void refreshPublic();}});
-  const [enrolledIds, setEnrolledIds] = useState<string[]>(() => getEnrolledCourseIds());
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => getFavoriteCourseIds());
+  const [enrolledIds, setEnrolledIds] = useState<string[]>(() => getEnrolledCourseIds(learnerScope));
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => getFavoriteCourseIds(learnerScope));
   const [guestDone, setGuestDone] = useState<string[]>(() => getDoneCustomStepIds());
   const [previewCourse,setPreviewCourse] = useState<CustomCourse|null>(null);
   const [privateCourse,setPrivateCourse] = useState<CustomCourse|null>(null);
   const [previewDone,setPreviewDone] = useState<string[]>([]);
   const isPreview=Boolean(previewCourse);
   const restrictedPlay=Boolean(previewCourse||privateCourse);
-  const doneSteps=isPreview?previewDone:authUser?solvedStepIds:guestDone;
+  const doneSteps=authUser?solvedStepIds:guestDone;
+  const completedFor=(course:CustomCourse,stepId:string,privateStudy=false)=>doneSteps.includes(courseCompletionKey(course,stepId,privateStudy));
   const runEpoch=useRef(0);
+  const activeCodeRun=useRef<AbortController|null>(null);
   const [tab, setTab] = useState<CoursesTab>(()=>window.location.hash.includes('?desk=1')?'learning':'all');
   const [invitation,setInvitation]=useState(()=>feedbackTarget(window.location.hash));
   const [search, setSearch] = useState('');
@@ -177,7 +180,7 @@ export function CustomCoursesPage({
     setTab('all');
     setActiveCourseId(null);
     setActiveStepId(null);
-    setPreviewCourse(null);setPrivateCourse(null);++runEpoch.current;
+    setPreviewCourse(null);setPrivateCourse(null);cancelCodeRun();
     setSearch('');
     setCatFilter('Все');
     setSelectedSubId(null);
@@ -234,6 +237,7 @@ export function CustomCoursesPage({
       active = false;
       ++publicRequest.current;
       ++runEpoch.current;
+      activeCodeRun.current?.abort();activeCodeRun.current=null;
     };
   // Account changes remount this page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +256,8 @@ export function CustomCoursesPage({
   }, [activeCourse]);
 
   const activeStep = flatSteps.find((s) => s.id === activeStepId) ?? flatSteps[0] ?? null;
-  const signals=useCourseSignals(!restrictedPlay&&activeCourse?.isServerBacked&&activeCourse.visibility==='public'&&activeCourse.authorUserId!==authUser?.id?activeCourse.id:undefined,activeCourse?.publishedRevision??undefined,activeStep?.id,authUser?.id,!!activeStep&&doneSteps.includes(activeStep.id));
+  const activeDone=(stepId:string)=>isPreview?previewDone.includes(stepId):Boolean(activeCourse&&completedFor(activeCourse,stepId,Boolean(privateCourse)));
+  const signals=useCourseSignals(!restrictedPlay&&activeCourse?.isServerBacked&&activeCourse.visibility==='public'&&activeCourse.authorUserId!==authUser?.id?activeCourse.id:undefined,activeCourse?.publishedRevision??undefined,activeStep?.id,authUser?.id,!!activeStep&&activeDone(activeStep.id));
 
   // Перемешанный правый столбец для matching
   const shuffledRightIndices = useMemo(() => {
@@ -297,8 +302,8 @@ export function CustomCoursesPage({
     const localKey = `${activeCourse.id}::${activeStep.id}`;
     setComments(notesFor(learnerScope,localKey));
     if(activeCourse.isServerBacked){
-      void fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments?stepId=${encodeURIComponent(activeStep.id)}`)
-        .then(r=>r.ok?r.json():null)
+      void fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments?stepId=${encodeURIComponent(activeStep.id)}`,{credentials:"include",headers:getAuthHeaders(),cache:"no-store"})
+        .then(async r=>{await observeAuthSessionResponse(r);return r.ok?r.json():null;})
         .then((data:{comments?:CourseComment[]}|null)=>{
           if(active && Array.isArray(data?.comments))setComments(current=>{
             // A POST or a local note may have completed while this request was in flight.
@@ -315,10 +320,10 @@ export function CustomCoursesPage({
     setPreviewCourse(null);setPrivateCourse(null);setMyRating(0);
     setActiveCourseId(course.id);
     const steps=course.modules.flatMap(m=>m.steps);
-    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!doneSteps.includes(s.id))??steps[0];
+    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!completedFor(course,s.id))??steps[0];
     if (first) openStep(course,first,false,false);
     if (enroll && !enrolledIds.includes(course.id)) {
-      setEnrolledIds(toggleEnrollCourse(course.id));
+      setEnrolledIds(toggleEnrollCourse(course.id,learnerScope));
     }
   }
 
@@ -332,22 +337,22 @@ export function CustomCoursesPage({
   function openLocalLearning(course:CustomCourse,stepId?:string) {
     const snapshot=structuredClone(course);
     const steps=snapshot.modules.flatMap(m=>m.steps);
-    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!doneSteps.includes(s.id))??steps[0];
+    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!completedFor(snapshot,s.id,true))??steps[0];
     if(!first){onToast('Добавьте шаг для обучения.');return;}
     setPreviewCourse(null);setActiveCourseId(null);setPrivateCourse(snapshot);
     openStep(snapshot,first,false,true);
-    if(!enrolledIds.includes(course.id))setEnrolledIds(toggleEnrollCourse(course.id));
+    if(!enrolledIds.includes(course.id))setEnrolledIds(toggleEnrollCourse(course.id,learnerScope));
   }
   function closePlayer() {
     if(deepLinkId){window.history.replaceState(null,'','#/custom_courses');setDeepLinkId(null);}
-    ++stepEpoch.current;++runEpoch.current;setRunning(false);setActiveCourseId(null);setActiveStepId(null);
+    ++stepEpoch.current;cancelCodeRun();setActiveCourseId(null);setActiveStepId(null);
     if(restrictedPlay)setTab('my');
     setPreviewCourse(null);setPrivateCourse(null);setPreviewDone([]);
   }
 
   function openStep(course: CustomCourse, step: CustomCourseStep, suppressResume=isPreview, privateStudy=Boolean(privateCourse)) {
     ++stepEpoch.current;setCommentText('');setCommentPending(false);
-    ++runEpoch.current;setRunning(false);
+    cancelCodeRun();
     setActiveStepId(step.id);
     setEditorCode(step.starterCode ?? '');
     setRunResult(null);
@@ -388,29 +393,41 @@ export function CustomCoursesPage({
 
   function markDone(stepId: string) {
     if(isPreview){setPreviewDone(old=>old.includes(stepId)?old:[...old,stepId]);return;}
-    if(doneSteps.includes(stepId))return;
-    if(activeCourse&&!enrolledIds.includes(activeCourse.id))setEnrolledIds(toggleEnrollCourse(activeCourse.id));
-    if(!authUser)setGuestDone(markCustomStepDone(stepId));
-    onStepSolved(stepId);
+    if(!activeCourse||activeDone(stepId))return;
+    const completion=courseCompletionKey(activeCourse,stepId,Boolean(privateCourse));
+    if(!enrolledIds.includes(activeCourse.id))setEnrolledIds(toggleEnrollCourse(activeCourse.id,learnerScope));
+    if(!authUser)setGuestDone(markCustomStepDone(completion));
+    onStepSolved(completion);
+  }
+
+  function cancelCodeRun() {
+    ++runEpoch.current;
+    activeCodeRun.current?.abort();activeCodeRun.current=null;
+    setRunning(false);
+  }
+
+  function updateEditorCode(next:string) {
+    if(next===editorCode)return;
+    cancelCodeRun();setRunResult(null);setEditorCode(next);
   }
 
   async function handleRunCode() {
-    if (!activeStep || activeStep.type !== 'code') return;
-    const epoch=++runEpoch.current;
-    setRunning(true);
-    let res: SandboxRunResult;
-    try { res = await runSandboxCode(
-      activeStep.lang ?? 'javascript', editorCode, activeStep.expectedOutput,
-      { sqlSolution: activeStep.sqlSolution },
-    ); } catch { res = { ok: false, stdout: '', stderr: 'Среда выполнения недоступна. Повторите попытку.', exitCode: 1, durationMs: 0, engine: 'Среда недоступна' }; }
-    if(epoch!==runEpoch.current)return;
-    res=enforceCourseStdout(activeStep.lang??'javascript',activeStep.expectedOutput,res);
-    setRunResult(res);
-    setRunning(false);
-    if(typeof res.passedTest==='boolean') signals.record(res.passedTest?'pass':'miss');
-    if (res.passedTest) {
-      markDone(activeStep.id);
-      onToast('Задача пройдена!');
+    if (!activeStep || activeStep.type !== 'code' || activeCodeRun.current) return;
+    const epoch=++runEpoch.current,controller=new AbortController();
+    activeCodeRun.current=controller;setRunning(true);setRunResult(null);
+    const current=()=>epoch===runEpoch.current&&activeCodeRun.current===controller&&!controller.signal.aborted;
+    try {
+      const output=await runSandboxCode(activeStep.lang??'javascript',editorCode,activeStep.expectedOutput,
+        {sqlSolution:activeStep.sqlSolution,signal:controller.signal});
+      if(!current())return;
+      const res=enforceCourseStdout(activeStep.lang??'javascript',activeStep.expectedOutput,output);
+      setRunResult(res);
+      if(typeof res.passedTest==='boolean')signals.record(res.passedTest?'pass':'miss');
+      if(res.passedTest){markDone(activeStep.id);onToast('Задача пройдена!');}
+    }catch(error){
+      if(current())setRunResult({ok:false,stdout:'',stderr:'Не удалось завершить проверку. Повторите попытку. '+(error instanceof Error?error.message:''),exitCode:1,durationMs:0,engine:'Проверка недоступна',verification:'unavailable'});
+    }finally{
+      if(activeCodeRun.current===controller){activeCodeRun.current=null;setRunning(false);}
     }
   }
 
@@ -433,6 +450,7 @@ export function CustomCoursesPage({
           method:'POST',headers:{'Content-Type':'application/json',...getAuthHeaders()},credentials:'include',
           body:JSON.stringify({stepId:activeStep.id,text}),
         });
+        await observeAuthSessionResponse(resp);
         if(!resp.ok)throw Error(resp.status===401?'Сессия истекла. Войдите, чтобы опубликовать комментарий.':resp.status===429?'Слишком много попыток. Попробуйте позже.':'Комментарий не опубликован. Проверьте соединение и повторите.');
         entry=(await resp.json()).comment;
         if(!entry)throw Error('Сервер не подтвердил публикацию.');
@@ -454,6 +472,7 @@ export function CustomCoursesPage({
         credentials: 'include',
         body: JSON.stringify({ rating: stars }),
       });
+      await observeAuthSessionResponse(resp);
       if (resp.ok){setMyRating(stars);onToast(`Оценка ${stars}/5 сохранена`);}
       else onToast('Сервер не подтвердил оценку.');
     } catch {onToast('Сервер недоступен. Оценка не отправлена.');}
@@ -633,7 +652,7 @@ export function CustomCoursesPage({
   if (activeCourse && activeStep) {
     const stepIdx = flatSteps.findIndex((s) => s.id === activeStep.id);
     const total = flatSteps.length;
-    const doneInCourse = flatSteps.filter((s) => doneSteps.includes(s.id)).length;
+    const doneInCourse = flatSteps.filter((s) => activeDone(s.id)).length;
 
     return (
       <div data-testid={isPreview?'course-player-preview':undefined} className="course-experience cp-workspace">
@@ -683,7 +702,7 @@ export function CustomCoursesPage({
                 <nav aria-label="Шаги программы" className="cp-route-steps">
             {flatSteps.map((s, idx) => {
               const isCurrent = s.id === activeStep.id;
-              const isDone = doneSteps.includes(s.id);
+              const isDone = activeDone(s.id);
               return (
                 <button
                   key={s.id}
@@ -713,7 +732,7 @@ export function CustomCoursesPage({
             <span className="badge badge-info" style={{ gap: 5 }}>
               <StepTypeIcon type={activeStep.type} /> {STEP_TYPE_META[activeStep.type].label}
             </span>
-            {doneSteps.includes(activeStep.id) && (
+            {activeDone(activeStep.id) && (
               <span className="badge badge-success cp-completion-pulse"><CheckCircle2 size={12} /> Выполнено</span>
             )}
           </div>
@@ -722,7 +741,7 @@ export function CustomCoursesPage({
           {!isRichCourseStep(activeStep.type)&&<p style={{ fontSize: 14.5, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '0 0 16px', whiteSpace: 'pre-wrap', overflowWrap:'anywhere' }}>
             {activeStep.body}
           </p>}
-          {isRichCourseStep(activeStep.type)&&<RichCourseStep key={activeStep.id} courseId={activeCourse.id} step={activeStep} preview={isPreview} onSignal={signals.record} onPreviewComplete={()=>markDone(activeStep.id)} completed={doneSteps.includes(activeStep.id)} learnerScope={authUser?`account:${authUser.id}`:'guest'} onComplete={()=>markDone(activeStep.id)}/>}
+          {isRichCourseStep(activeStep.type)&&<RichCourseStep key={courseCompletionKey(activeCourse,activeStep.id,Boolean(privateCourse))} courseId={activeCourse.id} step={activeStep} preview={isPreview} onSignal={signals.record} onPreviewComplete={()=>markDone(activeStep.id)} completed={activeDone(activeStep.id)} learnerScope={authUser?`account:${authUser.id}`:'guest'} onComplete={()=>markDone(activeStep.id)}/>}
 
           {/* 1. THEORY */}
           {activeStep.type === 'theory' && (
@@ -1219,17 +1238,19 @@ export function CustomCoursesPage({
                   value={editorCode}
                   lang={activeStep.lang ?? 'javascript'}
                   minHeight={190}
-                  onChange={setEditorCode}
+                  documentKey={activeStep.id}
+                  onChange={updateEditorCode}
                   onRun={() => void handleRunCode()}
                 />
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" className="btn btn-primary" disabled={running} onClick={() => void handleRunCode()}>
+                  <button type="button" className="btn btn-primary" data-testid="course-code-run" aria-busy={running} disabled={running} onClick={() => void handleRunCode()}>
                     {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                    Запустить и проверить
+                    {running?'Выполняется…':runResult?'Запустить ещё раз':'Запустить и проверить'}
                   </button>
+                  {running&&<button type="button" className="btn btn-secondary btn-sm" data-testid="course-code-cancel" onClick={cancelCodeRun}>Отменить запуск</button>}
                   {activeStep.hint && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => {if(!showHint)signals.record('help');setShowHint(h=>!h);}}>
                       <Lightbulb size={14} /> Подсказка
@@ -1260,9 +1281,9 @@ export function CustomCoursesPage({
                     </span>
                   )}
                 </div>
-                <pre className="mono" style={{ margin: 0, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.55, minHeight: 74, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                <pre className="mono" data-testid="course-code-output" data-status={runResult?(runResult.verification==='unavailable'?'unavailable':runResult.passedTest===true?'pass':runResult.passedTest===false||!runResult.ok?'fail':'review'):'idle'} aria-live="polite" style={{ margin: 0, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.55, minHeight: 74, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                   {!runResult
-                    ? '$ Нажмите «Запустить и проверить» (или Ctrl+Enter)...'
+                    ? running?'$ Выполняется код…':'$ Нажмите «Запустить и проверить» (или Ctrl+Enter)...'
                     : [`$ run main.${activeStep.lang === 'python' ? 'py' : activeStep.lang === 'sql' ? 'sql' : 'js'}`, runResult.stdout || '', runResult.stderr ? `[stderr] ${runResult.stderr}` : ''].filter(Boolean).join('\n')}
                 </pre>
                 {runResult?.testNote && (
@@ -1528,7 +1549,7 @@ export function CustomCoursesPage({
             <div className="course-catalog-grid">
               {filteredCatalog.map((course) => {
                 const totalSteps = countCourseSteps(course);
-                const done = course.modules.flatMap((m) => m.steps).filter((s) => doneSteps.includes(s.id)).length;
+                const done = course.modules.flatMap((m) => m.steps).filter((s) => completedFor(course,s.id)).length;
                 const progressPct = totalSteps > 0 ? Math.round((done / totalSteps) * 100) : 0;
                 const isFav = favoriteIds.includes(course.id);
 
@@ -1564,7 +1585,7 @@ export function CustomCoursesPage({
                           aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setFavoriteIds(toggleFavoriteCourse(course.id));
+                            setFavoriteIds(toggleFavoriteCourse(course.id,learnerScope));
                           }}
                         >
                           <Star size={16} fill={isFav ? '#f59e0b' : 'none'} />

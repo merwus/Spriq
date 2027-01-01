@@ -5,5 +5,10 @@ pydantic>=2.8.0
 pypdf>=5.0.0
 python-docx>=1.1.2
 
+# Security minimums for transitive HTTP/TLS/runtime dependencies.
+anyio>=4.17.0,<5
+idna>=3.22,<4
+certifi>=2026.11.20
+
 # Default backend uses deterministic rules and standalone local llama.cpp.
 # Optional, explicitly provisioned legacy classifier: requirements-transformers.txt.

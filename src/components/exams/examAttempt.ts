@@ -14,6 +14,12 @@ export function newRun(now:number,minutes:number|null):ExamRun {
   const id=globalThis.crypto?.randomUUID?.()??now.toString(36)+'-'+Math.random().toString(36).slice(2,14);
   return {v:1,id,revision:0,started:now,deadline:minutes!==null&&Number.isFinite(minutes)&&minutes>0?now+Math.round(minutes*60000):null,ended:null,expired:false,cursor:1,answers:{}};
 }
+/** The clock is checked at the point of submission, not only on the next timer tick. */
+export function completeExamRun(run:ExamRun,now:number):ExamRun{
+  if(run.ended!==null)return run;
+  const expired=run.deadline!==null&&now>=run.deadline;
+  return {...run,ended:Math.max(run.started,expired?run.deadline!:now),expired,revision:run.revision+1};
+}
 export function readRun(raw:string|null):ExamRun|null {
   if(!raw)return null;
   try {

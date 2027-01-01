@@ -111,9 +111,9 @@ export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onP
           </div>)}
         </div>}
       </div>
-      {authenticated&&studio.serverWorking?.hasPublishedVersion&&<CourseAnalytics key={editing.course.id} courseId={editing.course.id} account={accountId}
+      {authenticated&&studio.serverWorking?.hasPublishedVersion&&<CourseAnalytics key={'analytics:'+editing.course.id} courseId={editing.course.id} account={accountId}
         canOpen={id=>editing.course.modules.some(m=>m.steps.some(s=>s.id===id))} onStep={id=>setFocusStep(prev=>({id,seq:(prev?.seq??0)+1}))}/>}
-      <CourseStudioEditor focusStep={focusStep} key={editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
+      <CourseStudioEditor focusStep={focusStep} key={'editor:'+editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
     </section>:<>
       <div className="card studio-library-header">
         <div style={{...field,justifyContent:'space-between'}}>

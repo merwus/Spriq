@@ -1,5 +1,6 @@
+import {useVisibleNow} from '../components/useVisibleNow';
 import {accountOrLegacy,watchStudyKeys} from '../services/privateStudyKey.ts';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -132,6 +133,7 @@ export function ForeignLanguagesPage({
     }
   });
   const [reviewTarget,setReviewTarget]=useState<WorldLangId|null>(null);
+  const [otherResume,setOtherResume]=useState(()=>resume?.id!=='en'?resume?.lessonId:undefined);
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
   const [enPracticeSub, setEnPracticeSub] = useState<EnPracticeSub>('dialogues');
   const [practiceLevel, setPracticeLevel] = useState<CefrLevel | 'all'>('all');
@@ -209,6 +211,8 @@ export function ForeignLanguagesPage({
   const [grammarFilter, setGrammarFilter] = useState<CefrLevel | 'ALL'>('ALL');
   const [grammarQuery, setGrammarQuery] = useState('');
   const [launchingDynamic, setLaunchingDynamic] = useState(false);
+  const dynamicEpoch=useRef(0);
+  useLayoutEffect(()=>{setLaunchingDynamic(false);return()=>{dynamicEpoch.current++;};},[selectedLang,innerTab,learnerScope]);
 
   // Активный урок / динамическая сессия
   const [activeSession, setActiveSession] = useState<{
@@ -252,6 +256,8 @@ export function ForeignLanguagesPage({
   const [plIndex, setPlIndex] = useState(0);
   const [plAnswers, setPlAnswers] = useState<Record<string, number>>({});
   const [plResult, setPlResult] = useState<{ cefr: CefrLevel; unitIndex: number; score: number } | null>(null);
+  const placementHeading=useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(()=>{if(selectedLang==='en'&&innerTab==='placement')placementHeading.current?.focus({preventScroll:true});},[selectedLang,innerTab,plIndex,plResult]);
 
   useEffect(() => {
     void loadVocabManifest().then(setManifest);
@@ -273,10 +279,14 @@ export function ForeignLanguagesPage({
     }
   }, [selectedLang]);
 
+  const [now]=useVisibleNow();
+  const day=new Date(now).toISOString().slice(0,10);
+  useEffect(()=>{setProgress(prev=>prev.dailyDate===day?prev:{...prev,dailyDate:day,dailyXp:0});},[day]);
   const updateProgress = useCallback(
     (updater: (prev: EnglishProgressState) => EnglishProgressState) => {
       setProgress((prev) => {
-        const next = updater(prev);
+        const currentDay=new Date().toISOString().slice(0,10);
+        const next = updater(prev.dailyDate===currentDay?prev:{...prev,dailyDate:currentDay,dailyXp:0});
         saveEnglishProgress(next,learnerScope);
         return next;
       });
@@ -340,6 +350,7 @@ export function ForeignLanguagesPage({
   }, []);
 
   function startLesson(unit: EnglishUnit, lesson: EnglishLesson, isDynamic = false) {
+    dynamicEpoch.current++;setLaunchingDynamic(false);
     saveLastLearningSpot({
       route: 'learning',
       learningSection: 'languages',
@@ -367,9 +378,11 @@ export function ForeignLanguagesPage({
     cefr: CefrLevel,
     preloaded?: EnglishVocabItem[],
   ) {
+    const request=++dynamicEpoch.current;
     setLaunchingDynamic(true);
     try {
       const pool = preloaded && preloaded.length > 0 ? preloaded : await loadVocabLevel(cefr);
+      if(request!==dynamicEpoch.current)return;
       const unit = ENGLISH_UNITS.find((u) => u.cefr === cefr) ?? ENGLISH_UNITS[0];
       const learnedSet = new Set(progress.learnedWordIds);
       const lesson = buildDynamicVocabSession(kind, cefr, pool, srsMap, learnedSet);
@@ -379,9 +392,9 @@ export function ForeignLanguagesPage({
       }
       startLesson(unit, lesson, true);
     } catch {
-      onToast?.('Не удалось загрузить словарь для сессии');
+      if(request===dynamicEpoch.current)onToast?.('Не удалось загрузить словарь для сессии');
     } finally {
-      setLaunchingDynamic(false);
+      if(request===dynamicEpoch.current)setLaunchingDynamic(false);
     }
   }
 
@@ -398,7 +411,7 @@ export function ForeignLanguagesPage({
   const currentLevelIdx = Math.min(ENGLISH_UNITS.length - 1, Math.max(0, progress.unlockedUnitIndex));
   const currentLevelUnit = ENGLISH_UNITS[currentLevelIdx] ?? ENGLISH_UNITS[0];
   const preferredReviewLevel = currentLevelUnit.cefr;
-  const dueReview = useMemo(() => nextEnglishReview(srsMap, preferredReviewLevel), [srsMap, preferredReviewLevel]);
+  const dueReview = useMemo(() => nextEnglishReview(srsMap, preferredReviewLevel), [srsMap, preferredReviewLevel,day]);
 
   const appliedResume=useRef(false);
   useEffect(()=>{
@@ -410,6 +423,8 @@ export function ForeignLanguagesPage({
         if(hasDuePhrase(learnerScope,'en'))setInnerTab('dialogues');
         else if(dueReview.due>0)void launchDynamicSession('srs_review',dueReview.level);
       }
+    }else if(resume.id!=='en'&&resume.lessonId){
+      setOtherResume(resume.lessonId);
     }else if(resume.id==='en'&&resume.lessonId){
       const unit=ENGLISH_UNITS.find(candidate=>candidate.lessons.some(lesson=>lesson.id===resume.lessonId));
       const lesson=unit?.lessons.find(candidate=>candidate.id===resume.lessonId);
@@ -590,7 +605,7 @@ export function ForeignLanguagesPage({
     function onKey(e: KeyboardEvent) {
       if(voiceOpenRef.current)return;
       const inInput = e.target instanceof Element && Boolean(e.target.closest('button,input,textarea,select,a,summary,[contenteditable=true]'));
-      if(inInput || e.defaultPrevented)return;
+      if(inInput || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey)return;
       if (feedback) {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -648,7 +663,7 @@ export function ForeignLanguagesPage({
         enLessonsTotal={TOTAL_ENGLISH_LESSONS}
         otherStats={otherStats}
         onSelect={(langId) => {
-          setReviewTarget(null);
+          setReviewTarget(null);setOtherResume(undefined);
           setSelectedLang(langId);
           const name = langId === 'en' ? 'Английский язык' : languageMeta(langId).name;
           saveLastLearningSpot({
@@ -670,7 +685,7 @@ export function ForeignLanguagesPage({
   if (selectedLang !== 'en') {
     return (
       <Suspense fallback={<section className="language-workspace"><button type="button" className="btn btn-secondary btn-sm" onClick={()=>setSelectedLang(null)} style={{justifySelf:'start'}}><ArrowLeft size={15}/> Все языки</button><div className="card lang-empty" role="status">Загружаем учебный маршрут…</div></section>}>
-        <OtherLanguageRoute review={reviewTarget===selectedLang} key={selectedLang} learnerScope={learnerScope} id={selectedLang} onBack={()=>setSelectedLang(null)} onLessonSolved={onLessonSolved} onToast={onToast}/>
+        <OtherLanguageRoute review={reviewTarget===selectedLang} resumeLessonId={otherResume} onConsumeResume={()=>setOtherResume(undefined)} key={selectedLang} learnerScope={learnerScope} id={selectedLang} onBack={()=>{setOtherResume(undefined);setSelectedLang(null);}} onLessonSolved={onLessonSolved} onToast={onToast}/>
       </Suspense>
     );
   }
@@ -1758,7 +1773,7 @@ export function ForeignLanguagesPage({
             <div className="card" style={{ textAlign: 'center', padding: '32px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
               <Compass size={38} color="var(--accent)" />
               <div className="badge badge-accent mono">Рекомендуемый старт: {plResult.cefr}</div>
-              <h2 style={{ margin: 0, fontSize: 22 }}>
+              <h2 ref={placementHeading} tabIndex={-1} style={{ margin: 0, fontSize: 22 }}>
                 Верных ответов: {plResult.score}/{PLACEMENT_TEST_QUESTIONS.length}
               </h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14, maxWidth: 460 }}>
@@ -1794,7 +1809,7 @@ export function ForeignLanguagesPage({
                 <div className="progress-track">
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
-                <h2 style={{ margin: 0, fontSize: 19 }}>{q.prompt}</h2>
+                <h2 ref={placementHeading} tabIndex={-1} style={{ margin: 0, fontSize: 19 }}>{q.prompt}</h2>
                 {q.sentence && <div className="card-subtle" style={{ fontSize: 16, fontWeight: 600 }}>{q.sentence}</div>}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {q.options.map((opt, idx) => (

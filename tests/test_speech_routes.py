@@ -29,7 +29,7 @@ class SpeechRouteTests(unittest.TestCase):
             routes._rate_events.clear()
         app = FastAPI()
         app.include_router(routes.router)
-        self.client = TestClient(app)
+        self.client = TestClient(app, base_url="http://127.0.0.1:8000")
 
     def test_status_and_synthesis_are_truthful_and_not_cached(self):
         voice = {"available": True, "voice": "Нейроголос", "locale": "en-US", "engine": "piper", "model": "fixture"}

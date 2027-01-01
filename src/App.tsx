@@ -27,6 +27,7 @@ import { fetchBackendHealth } from './services/api';
 import { isReducedMotion, subscribeMotionPreference } from './services/motionPreference';
 import {
   fetchCurrentUser,
+  AUTH_SESSION_CONFLICT_EVENT,
   logoutUser,
   updateServerProfile,
   type AuthUser,
@@ -196,6 +197,9 @@ export function App() {
   }, []);
   const [data, setData] = useState<AppDataState>(() => loadState());
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  // Do not mount an active guest exercise/game while a signed-in identity is
+  // still being checked. Auth API and journal GET both have bounded timeouts.
+  const [authChecking,setAuthChecking]=useState(true);
   const authOverlay = useOverlayMotion();
   const paletteOverlay = useOverlayMotion();
   const { open: authOpen, setOpen: setAuthOpen } = authOverlay;
@@ -232,6 +236,7 @@ export function App() {
 
   async function connectAccount(user: AuthUser) {
     ++authGeneration.current;
+    setAuthChecking(true);
     progressRef.current?.close();
     const session = new ProgressSession(user, setSyncStatus);
     progressRef.current = session;
@@ -239,6 +244,7 @@ export function App() {
     if (progressRef.current !== session) return;
     setAuthUser(user);
     setData(state);
+    setAuthChecking(false);
   }
   async function refreshProgress() {
     const session = progressRef.current;
@@ -287,6 +293,18 @@ export function App() {
     };
   }, [route]);
 
+  useEffect(()=>{
+    const handleConflict=()=>{
+      ++authGeneration.current;
+      progressRef.current?.close();progressRef.current=null;
+      setAuthUser(null);setData(loadState());setAuthChecking(false);setCourseResume(null);setCourseRecommendation(null);clearCourseVisit();
+      setPaletteOpen(false);setAuthOpen(true);
+      showToast('Сессия этой вкладки изменилась. Войдите в свой аккаунт снова.');
+    };
+    window.addEventListener(AUTH_SESSION_CONFLICT_EVENT,handleConflict);
+    return ()=>window.removeEventListener(AUTH_SESSION_CONFLICT_EVENT,handleConflict);
+  },[]);
+
   useEffect(() => {
     let active = true;
     void fetchBackendHealth().then((health) => {
@@ -294,7 +312,7 @@ export function App() {
     });
     const generation = authGeneration.current;
     void fetchCurrentUser().then((user) => {
-      if (active && user && authGeneration.current === generation) void connectAccount(user);
+      if(active&&authGeneration.current===generation){if(user)void connectAccount(user);else setAuthChecking(false);}
     });
     return () => { active = false; progressRef.current?.close(); progressRef.current = null; };
   }, []);
@@ -372,7 +390,7 @@ export function App() {
       if(targetRoute==='custom_courses'&&window.location.hash.includes('?'))window.history.replaceState(null,'','#/custom_courses');
       if (targetRoute === 'spriki') {
         try {
-          window.localStorage.removeItem('spriq_spriki_section_v1');
+          window.localStorage.removeItem(learnerScope==='guest'?'spriq_spriki_section_v1':'spriq_spriki_section_v2:'+encodeURIComponent(learnerScope));
         } catch {
           // ignore
         }
@@ -477,18 +495,21 @@ export function App() {
   }
 
   async function handleLogout() {
-    ++authGeneration.current;
+    const generation=++authGeneration.current;
+    setAuthChecking(true);
     const session = progressRef.current;
     // The local journal retains unacknowledged edits even if the network is down.
     session?.close();
     progressRef.current = null;
-    if (!(await logoutUser())) {
+    const loggedOut=await logoutUser();
+    if(authGeneration.current!==generation)return;
+    if (!loggedOut) {
       showToast('Сервер не подтвердил выход. Попробуйте ещё раз после восстановления связи.');
-      if (session) await connectAccount(session.user);
+      if (session) await connectAccount(session.user);else setAuthChecking(false);
       return;
     }
     setAuthUser(null);
-    setData(loadState());
+    setData(loadState());setAuthChecking(false);
     showToast('Вы вышли. Открыт локальный прогресс устройства.');
   }
 
@@ -783,7 +804,7 @@ export function App() {
 
         <main id="main-content" tabIndex={-1} aria-label={sectionName} className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
           <ViewBoundary leave={()=>handleNavClick('overview')}><Suspense fallback={<PageLoader />}>
-            <div className="route-scene" data-route={route}>
+            {authChecking?<section className="card page-loader" role="status" aria-live="polite"><Loader2 className="spin" size={22} aria-hidden="true"/><span>Проверяем профиль. Если сервер недоступен, откроем локальный режим.</span></section>:<div className="route-scene" data-route={route}>
           {route === 'overview' && (
             <OverviewPage
               data={data}
@@ -846,7 +867,7 @@ export function App() {
             )}
 
             {route === 'spriki' && (
-              <MathPage
+              <MathPage key={learnerScope} learnerScope={learnerScope}
                 isPro={data.isPro}
                 totalSolved={data.mathSolved}
                 totalCorrect={data.mathCorrect}
@@ -936,7 +957,7 @@ export function App() {
                 onToast={showToast}
               />
             )}
-            </div>
+            </div>}
           </Suspense></ViewBoundary>
         </main>
       </div>

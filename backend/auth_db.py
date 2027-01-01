@@ -29,6 +29,7 @@ SCRYPT_DKLEN = 64
 SESSION_TTL_DAYS = 14
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
+RATE_LIMIT_RETENTION_SECONDS = 3600  # longest active bucket: portfolio operations
 
 
 def _now_utc() -> datetime:
@@ -107,6 +108,7 @@ def init_auth_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_rate_limits_lookup
                 ON rate_limits(bucket, client_ip, hit_at);
+            CREATE INDEX IF NOT EXISTS idx_rate_limits_expiry ON rate_limits(hit_at);
             """
         )
         # SQLite's built-in NOCASE only folds ASCII. Persist a Python-folded
@@ -135,6 +137,9 @@ def check_and_record_rate_limit(
     ip = (client_ip or "unknown")[:120]
     bkt = (bucket or "default")[:64]
     with get_conn() as conn:
+        # Prune expired records across all clients, not just the current IP.
+        # Otherwise a one-time visitor's IP is retained indefinitely.
+        conn.execute("DELETE FROM rate_limits WHERE hit_at <= ?", (now - max(RATE_LIMIT_RETENTION_SECONDS, window_seconds),))
         # Периодически удаляем устаревшие записи
         conn.execute(
             "DELETE FROM rate_limits WHERE bucket = ? AND client_ip = ? AND hit_at <= ?",
@@ -233,22 +238,42 @@ def find_user_for_login(identifier: str) -> sqlite3.Row | None:
         return next((row for row in rows if row["username"] == ident), None)
 
 
-def record_failed_login(user_id: int, current_attempts: int) -> str | None:
-    next_attempts = current_attempts + 1
-    locked_until: str | None = None
-    if next_attempts >= MAX_FAILED_ATTEMPTS:
-        locked_until = _iso(_now_utc() + timedelta(minutes=LOCKOUT_MINUTES))
-        next_attempts = 0
+class AccountLocked(Exception):
+    pass
+
+
+def record_failed_login(user_id: int, current_attempts: int | None = None) -> str | None:
+    # Ignore the potentially stale snapshot from before password verification.
+    # Five simultaneous failures must count as five, not repeatedly overwrite one.
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT failed_attempts, locked_until FROM users WHERE id=?", (user_id,)).fetchone()
+        if row is None:
+            return None
+        if is_account_locked(row):
+            return str(row["locked_until"])
+        next_attempts = int(row["failed_attempts"]) + 1
+        locked_until = None
+        if next_attempts >= MAX_FAILED_ATTEMPTS:
+            locked_until = _iso(_now_utc() + timedelta(minutes=LOCKOUT_MINUTES))
+            next_attempts = 0
         conn.execute(
             "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
             (next_attempts, locked_until, user_id),
         )
-    return locked_until
+        return locked_until
 
 
 def record_successful_login(user_id: int) -> dict[str, Any]:
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # A concurrent failed login may have locked this account while the
+        # expensive password hash was being checked.
+        current = conn.execute("SELECT locked_until FROM users WHERE id=?", (user_id,)).fetchone()
+        if current is None:
+            raise KeyError("User not found")
+        if is_account_locked(current):
+            raise AccountLocked()
         conn.execute(
             "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?",
             (_iso(_now_utc()), user_id),
@@ -289,7 +314,7 @@ def create_session(user_id: int, user_agent: str = "") -> str:
 
 
 def get_user_by_session_token(raw_token: str) -> dict[str, Any] | None:
-    if not raw_token or len(raw_token) < 16:
+    if not raw_token or not 16 <= len(raw_token) <= 128 or not raw_token.isascii():
         return None
     token_hash = _hash_token(raw_token)
     now = _iso(_now_utc())
@@ -310,7 +335,7 @@ def get_user_by_session_token(raw_token: str) -> dict[str, Any] | None:
 
 
 def revoke_session(raw_token: str) -> None:
-    if not raw_token:
+    if not raw_token or not 16 <= len(raw_token) <= 128 or not raw_token.isascii():
         return
     token_hash = _hash_token(raw_token)
     with get_conn() as conn:
@@ -360,10 +385,18 @@ class ProgressConflict(Exception):
     pass
 
 
+class InvalidProgress(ValueError):
+    pass
+
+
 def save_user_progress(user_id: int, state: dict[str, Any], expected_updated_at: str | None) -> str:
     now = _iso(_now_utc())
-    encoded = json.dumps(state, ensure_ascii=False)
-    if len(encoded) > 512_000:
+    try:
+        encoded = json.dumps(state, ensure_ascii=False, allow_nan=False)
+        size = len(encoded.encode("utf-8"))
+    except (ValueError, UnicodeError, RecursionError, TypeError) as exc:
+        raise InvalidProgress("Прогресс должен содержать корректные данные JSON.") from exc
+    if size > 512_000:
         raise ValueError("Размер прогресса превышает допустимый лимит (512 КБ)")
     with get_conn() as conn:
         # Keep the read/version check and the write in the same SQLite transaction.

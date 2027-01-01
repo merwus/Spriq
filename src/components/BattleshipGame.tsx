@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Play, RotateCw, Shuffle, Trash2 } from 'lucide-react';
+import { gameStorageKey, parseBattleshipSave, type SavedBattleshipState, type PlacedShip, type CellMark, type BoardState } from '../services/gamePersistence';
 
 const SIZE = 10;
 const LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К'];
@@ -13,56 +14,13 @@ const SHIP_NAMES: Record<number, string> = {
 
 const BATTLESHIP_STORAGE_KEY = 'spriq_battleship_state_v1';
 
-interface PlacedShip {
-  id: string;
-  len: number;
-  horiz: boolean;
-  cells: Array<[number, number]>;
-  hits: number;
-  sunk: boolean;
-}
-
-type CellMark = 'none' | 'miss' | 'hit' | 'auto_clear';
-
-interface BoardState {
-  ships: PlacedShip[];
-  marks: CellMark[][];
-}
-
-interface SavedBattleshipState {
-  phase: 'setup' | 'battle' | 'gameover';
-  turn: 'player' | 'bot';
-  playerShips: PlacedShip[];
-  playerMarks: CellMark[][];
-  enemyState: BoardState;
-  selectedLen: number;
-  horiz: boolean;
-  message: string;
-}
-
 function emptyMarks(): CellMark[][] {
   return Array.from({ length: SIZE }, () => Array<CellMark>(SIZE).fill('none'));
 }
 
-function loadSavedBattleship(): SavedBattleshipState | null {
-  try {
-    const raw = window.localStorage.getItem(BATTLESHIP_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedBattleshipState>;
-    if (!parsed.phase || !Array.isArray(parsed.playerShips) || !parsed.enemyState) return null;
-    return {
-      phase: parsed.phase,
-      turn: parsed.turn === 'bot' ? 'bot' : 'player',
-      playerShips: parsed.playerShips,
-      playerMarks: Array.isArray(parsed.playerMarks) ? parsed.playerMarks : emptyMarks(),
-      enemyState: parsed.enemyState,
-      selectedLen: parsed.selectedLen ?? 4,
-      horiz: parsed.horiz !== false,
-      message: parsed.message ?? 'Ваш ход: выберите клетку на поле соперника.',
-    };
-  } catch {
-    return null;
-  }
+function loadSavedBattleship(scope:string):SavedBattleshipState|null{
+  try{return parseBattleshipSave(window.localStorage.getItem(gameStorageKey(BATTLESHIP_STORAGE_KEY,scope)));}
+  catch{return null;}
 }
 
 function shipCells(r: number, c: number, len: number, horiz: boolean): Array<[number, number]> {
@@ -95,29 +53,32 @@ function canPlaceShip(
 }
 
 function generateRandomFleet(): PlacedShip[] {
-  const ships: PlacedShip[] = [];
-  FLEET_TEMPLATE.forEach((len, idx) => {
-    let placed = false;
-    let tries = 0;
-    while (!placed && tries < 400) {
-      tries += 1;
-      const horiz = Math.random() < 0.5;
-      const r = Math.floor(Math.random() * (horiz ? SIZE : SIZE - len + 1));
-      const c = Math.floor(Math.random() * (horiz ? SIZE - len + 1 : SIZE));
-      if (canPlaceShip(ships, r, c, len, horiz)) {
-        ships.push({
-          id: `s_${len}_${idx}_${Date.now()}_${Math.random()}`,
-          len,
-          horiz,
-          cells: shipCells(r, c, len, horiz),
-          hits: 0,
-          sunk: false,
-        });
-        placed = true;
+  // In rare random layouts placement can get stuck. Restart the whole fleet
+  // instead of starting a match with missing enemy ships or hidden damage.
+  for(let attempt=0;attempt<12;attempt++){
+    const ships:PlacedShip[]=[];
+    for(const [idx,len] of FLEET_TEMPLATE.entries()){
+      let placed=false;
+      for(let tries=0;tries<120&&!placed;tries++){
+        const horiz=Math.random()<0.5;
+        const r=Math.floor(Math.random()*(horiz?SIZE:SIZE-len+1));
+        const c=Math.floor(Math.random()*(horiz?SIZE-len+1:SIZE));
+        if(canPlaceShip(ships,r,c,len,horiz)){
+          ships.push({id:`s_${idx}_${Date.now()}_${Math.random()}`,len,horiz,cells:shipCells(r,c,len,horiz),hits:0,sunk:false});placed=true;
+        }
       }
+      if(!placed)break;
     }
+    if(ships.length===FLEET_TEMPLATE.length)return ships;
+  }
+  // Guaranteed valid fallback (with independent transpose/reflection) for a
+  // broken random source or unusually unlucky placement attempts.
+  const layout=[[4,0,0],[3,0,6],[3,2,0],[2,2,5],[2,4,0],[2,4,4],[1,2,9],[1,4,8],[1,6,0],[1,6,3]];
+  const transpose=Math.random()<.5,flipRow=Math.random()<.5,flipCol=Math.random()<.5;
+  return layout.map(([len,r,c],idx)=>{
+    const cells=shipCells(r,c,len,true).map(([row,col]):[number,number]=>{const [rr,cc]=transpose?[col,row]:[row,col];return [flipRow?9-rr:rr,flipCol?9-cc:cc];}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    return {id:`fallback_${idx}`,len,horiz:!transpose,cells,hits:0,sunk:false};
   });
-  return ships;
 }
 
 function findShipAt(ships: PlacedShip[], r: number, c: number): PlacedShip | null {
@@ -247,8 +208,10 @@ function getShipSegmentShape(ship: PlacedShip, r: number, c: number): React.CSSP
   return { borderRadius: 2 };
 }
 
-export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => void }) {
-  const initialSaved = useMemo(() => loadSavedBattleship(), []);
+export function BattleshipGame(props:{onGameEnd:(won:boolean)=>void;learnerScope?:string}){return <ScopedBattleship key={props.learnerScope??'guest'} {...props}/>;}
+function ScopedBattleship({onGameEnd,learnerScope='guest'}:{onGameEnd:(won:boolean)=>void;learnerScope?:string}) {
+  const initialSaved = useMemo(() => loadSavedBattleship(learnerScope), [learnerScope]);
+  const reportRef=useRef(onGameEnd);useEffect(()=>{reportRef.current=onGameEnd;},[onGameEnd]);
 
   const [phase, setPhase] = useState<'setup' | 'battle' | 'gameover'>(
     () => initialSaved?.phase ?? 'setup',
@@ -299,11 +262,11 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         horiz,
         message,
       };
-      window.localStorage.setItem(BATTLESHIP_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(gameStorageKey(BATTLESHIP_STORAGE_KEY,learnerScope), JSON.stringify(payload));
     } catch {
       // ignore
     }
-  }, [phase, turn, playerShips, playerMarks, enemyState, selectedLen, horiz, message]);
+  }, [phase, turn, playerShips, playerMarks, enemyState, selectedLen, horiz, message,learnerScope]);
 
   // Поэтапная анимация ходов бота: каждый выстрел происходит с заметной паузой
   useEffect(() => {
@@ -342,7 +305,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         setTurn('player');
         setBotShotSeq(0);
         setMessage(`Попадание в ${coordLabel} — ваш последний корабль потоплен.`);
-        onGameEnd(false);
+        reportRef.current(false);
         return;
       }
 
@@ -364,12 +327,13 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
         botTimerRef.current = null;
       }
     };
-  }, [phase, turn, botShotSeq, onGameEnd]);
+  }, [phase, turn, botShotSeq]);
 
   // Горячая клавиша R для поворота корабля во время расстановки
   useEffect(() => {
     if (phase !== 'setup') return;
     function onKey(e: KeyboardEvent) {
+      if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable=true],[role=dialog]')))return;
       if (e.key.toLowerCase() === 'r' || e.key.toLowerCase() === 'к') {
         setHoriz((h) => !h);
       }
@@ -442,7 +406,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
     setEnemyHoverCell(null);
     setMessage('Расставьте флот вручную или нажмите «Случайная расстановка».');
     try {
-      window.localStorage.removeItem(BATTLESHIP_STORAGE_KEY);
+      window.localStorage.removeItem(gameStorageKey(BATTLESHIP_STORAGE_KEY,learnerScope));
     } catch {
       // ignore
     }
@@ -502,7 +466,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
       if (nextEnemy.ships.every((s) => s.sunk)) {
         setPhase('gameover');
         setMessage('Победа! Весь флот соперника потоплен!');
-        onGameEnd(true);
+        reportRef.current(true);
         return;
       }
       setMessage(
@@ -684,7 +648,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
                         ? phase !== 'battle' || turn !== 'player' || mark !== 'none'
                         : phase !== 'setup'
                     }
-                    aria-label={`${isEnemy ? 'Соперник' : 'Вы'} ${LETTERS[c]}${r + 1}`}
+                    aria-label={`${isEnemy ? 'Соперник' : 'Вы'} ${LETTERS[c]}${r + 1}`} aria-description={isHit?'Попадание':isMiss?'Промах':isAuto?'Клетка вокруг потопленного корабля':showShip?`Корабль, ${ship?.len} палуб`:isEnemy?'Не проверено':'Пустая клетка'}
                     style={{
                       position: 'relative',
                       width: '100%',
@@ -830,7 +794,7 @@ export function BattleshipGame({ onGameEnd }: { onGameEnd: (won: boolean) => voi
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 500 }}>
           <Crosshair size={16} color={turn === 'bot' ? 'var(--warning)' : 'var(--accent)'} />
-          <span>{message}</span>
+          <span role="status" aria-live="polite">{message}</span>
           {phase === 'battle' && turn === 'bot' && (
             <span style={{ display: 'inline-flex', gap: 3, color: 'var(--warning)' }}>
               <span className="thinking-dot" />

@@ -11,8 +11,9 @@ import threading
 import time
 from collections import OrderedDict, deque
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
+from request_security import browser_origin_allowed
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -52,21 +53,8 @@ def fail(status: int, code: str, message: str, **headers: str) -> HTTPException:
 
 
 def check_origin(request: Request) -> None:
-    origin = request.headers.get("origin")
-    if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+    if not browser_origin_allowed(request):
         raise fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
-    if not origin:
-        return
-    try:
-        parsed = urlsplit(origin)
-    except ValueError:
-        raise fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
-    # Same-origin deployed site, plus existing loopback Vite development ports.
-    if origin.lower() in LOCAL_DEV_ORIGINS:
-        return
-    if parsed.scheme in {"http", "https"} and parsed.netloc.lower() == request.url.netloc.lower() and not parsed.path and not parsed.query and not parsed.fragment:
-        return
-    raise fail(403, "cross_origin", "Запрос из другого сайта запрещён.")
 
 
 def rate_limit(request: Request, bucket: str, maximum: int) -> None:

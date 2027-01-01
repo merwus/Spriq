@@ -1,4 +1,4 @@
-import {getAuthHeaders} from './authApi.ts';
+import {getAuthHeaders,observeAuthSessionResponse} from './authApi.ts';
 import {PRIVATE_META, PRIVATE_PREFIX, PRIVATE_EDITED, PRIVATE_REMOTE, isImmutableStudyKey, scopeForKey} from './privateStudyKey.ts';
 interface Row {key:string; revision:number; value:string|null}
 interface Marker {r:number; hash:string|null}
@@ -17,6 +17,7 @@ function isRow(row:unknown,scope:string):row is Row {if(!row||typeof row!=='obje
   const r=row as Row;return revision(r.revision)&&typeof r.key==='string'&&scopeForKey(r.key)===scope&&(r.value===null||typeof r.value==='string');}
 async function request(path:string,signal:AbortSignal,method='GET',body?:unknown){
   const res=await fetch('/api/user/study'+path,{method,signal:AbortSignal.any([signal,AbortSignal.timeout(14000)]),cache:'no-store',credentials:'include',headers:{...getAuthHeaders(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  await observeAuthSessionResponse(res);
   if(!res.ok){
     const failure=await res.json().catch(()=>({}));
     throw Object.assign(Error('Сервер не подтвердил операцию.'),{status:res.status,row:failure?.detail?.code==='document_conflict'?failure.detail.row:undefined});

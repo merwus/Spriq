@@ -4,9 +4,9 @@ import {handoffKey,readDestination,type ExamDestination} from '../components/ada
 import { ExamLanguagePilots } from '../components/exams/ExamLanguagePilots';
 import { FullExamWorkspace } from '../components/exams/FullExamWorkspace';
 import { ExamDrill } from '../components/exams/ExamDrill';
-import { examKey,loadExamValue } from '../components/exams/examAttempt';
+import { examKey,loadExamValue,MAX_ANSWER } from '../components/exams/examAttempt';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LearningProgress } from '../components/LearningProgress';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ExternalLink, GraduationCap, ListChecks, Target } from 'lucide-react';
 import { buildFullVariantTasks, getSubjectsForExam, getVariantSummaries, type ExamKind } from '../data/examCatalog';
@@ -34,7 +34,7 @@ function loadAttempts(key=ATTEMPTS): Attempts {
     const raw:unknown=JSON.parse(localStorage.getItem(key) ?? '{}');
     if(!raw || typeof raw!=='object' || Array.isArray(raw)) return {};
     return Object.fromEntries(Object.entries(raw).filter(([,v])=>v && typeof v==='object' &&
-      (v.input===undefined||typeof v.input==='string') && (v.correct===undefined||typeof v.correct==='boolean') &&
+      (v.input===undefined||typeof v.input==='string'&&v.input.length<=MAX_ANSWER) && (v.correct===undefined||typeof v.correct==='boolean') &&
       (v.reviewed===undefined||typeof v.reviewed==='boolean')));
   } catch { return {}; }
 }
@@ -57,7 +57,7 @@ function topicStatus(exam:ExamKind,subjectId:string,topic:ExamTopic,attempts:Att
 }
 function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,onAnswer}:{
   exam:ExamKind;subjectId:string;topics:ExamTopic[];topicId:string|null;onTopic:(id:string|null)=>void;
-  attempts:Attempts;onPatch:(id:string,data:Attempt)=>void;onAnswer:(correct:boolean)=>void;
+  attempts:Attempts;onPatch:(id:string,data:Attempt)=>boolean;onAnswer:(correct:boolean)=>void;
 }){
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'all'|'todo'|'mistakes'>('all');
@@ -97,7 +97,7 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
   function check(id:string,input:string,answer:string,choice=false){
     if(!input.trim()||typeof attempts[id]?.correct==='boolean')return;
     const correct=topicAnswerMatches(input,answer,choice);
-    onPatch(id,{input,correct});onAnswer(correct);
+    if(onPatch(id,{input,correct}))onAnswer(correct);
   }
   return <section className="exam-lesson" style={stack} aria-label="Урок">
     <div style={{...flex,justifyContent:'space-between'}}>
@@ -123,11 +123,11 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
         <strong style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{q.prompt}</strong>
         {q.answer!==null?<>
           {q.alternatives?<div style={stack}>{q.alternatives.map(option=><button key={option} type="button" className="btn btn-secondary exam-choice" data-answer-state={checked?(topicAnswerMatches(option,q.answer!,true)?'correct':a.input===option?'incorrect':'other'):undefined} disabled={checked} style={{whiteSpace:'normal',height:'auto',textAlign:'left',justifyContent:'flex-start',overflowWrap:'anywhere'}} onClick={()=>check(id,option,q.answer!,true)}>{option}{checked&&topicAnswerMatches(option,q.answer!,true)?' ✓':''}</button>)}</div>
-          :<form onSubmit={e=>{e.preventDefault();check(id,a.input??'',q.answer!);}} style={stack}><label style={{...stack,gap:4}}>Ваш ответ<input className="input" value={a.input??''} disabled={checked} onChange={e=>onPatch(id,{input:e.target.value})}/></label>
+          :<form onSubmit={e=>{e.preventDefault();check(id,a.input??'',q.answer!);}} style={stack}><label style={{...stack,gap:4}}>Ваш ответ<input className="input" maxLength={MAX_ANSWER} value={a.input??''} disabled={checked} onChange={e=>onPatch(id,{input:e.target.value})}/></label>
             <button type="submit" className="btn btn-primary" style={{justifySelf:'start'}} disabled={checked||!a.input?.trim()}>Проверить</button></form>}
           {checked&&<div role="status" className={`card-subtle exam-feedback ${a.correct?'is-correct':'is-incorrect'}`} style={{overflowWrap:'anywhere'}}><strong>{a.correct?'Верно.':`Пока неверно. Ответ: ${q.answer}.`}</strong><p>{q.explanation}</p>{!a.correct&&<p>Ваш ответ: {a.input}</p>}<button type="button" className="btn btn-sm btn-secondary" onClick={()=>onPatch(id,{input:'',correct:undefined,reviewed:false})}>Повторить задание</button></div>}
         </>:<>
-          <label style={{...stack,gap:4}}>Ваше решение<textarea className="textarea" value={a.input??''} rows={5} onChange={e=>onPatch(id,{input:e.target.value,reviewed:false})} placeholder="Ответьте и объясните ход рассуждения."/></label>
+          <label style={{...stack,gap:4}}>Ваше решение<textarea className="textarea" maxLength={MAX_ANSWER} value={a.input??''} rows={5} onChange={e=>onPatch(id,{input:e.target.value,reviewed:false})} placeholder="Ответьте и объясните ход рассуждения."/></label>
           {!a.reviewed?<button type="button" className="btn btn-primary" style={{justifySelf:'start'}} disabled={!a.input?.trim()} onClick={()=>onPatch(id,{reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle learning-state-enter" style={{overflowWrap:'anywhere'}}> <strong>Разбор для самопроверки</strong><p style={{whiteSpace:'pre-wrap'}}>{q.explanation}</p><small>Проверьте факты, полноту и ход рассуждения. Самопроверка не пересчитывается в официальные баллы.</small></div>}
         </>}
         <ContextTutor identity={id} title={current.title} prompt={q.prompt} learnerInput={a.input} feedback={checked||a.reviewed?q.explanation:undefined} hints={[current.theory,current.example.prompt]} onSimilar={current.exercises.some((_,j)=>j!==i&&!attempts[topicKey(exam,subjectId,current,j)]?.reviewed&&typeof attempts[topicKey(exam,subjectId,current,j)]?.correct!=='boolean')?()=>{
@@ -170,7 +170,8 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
   const [adaptive,setAdaptive]=useState<ExamDestination|null>(incoming?.view==='mock'?null:incoming);
   const [nav,setNav]=useState(()=>{const base=readNav(learnerScope,exam);return incoming?{...base,...(incoming.view==='mock'?{mode:'variants' as const}:{}),subjectId:incoming.subject,opened:false}:base;});
   useEffect(()=>{if(incoming)try{sessionStorage.removeItem(handoffKey(learnerScope,exam));}catch{/* optional handoff */}},[learnerScope,exam,incoming]);
-  const [subjectQuery,setSubjectQuery]=useState(''),[attempts,setAttempts]=useState<Attempts>(()=>scopedAttempts(learnerScope,exam)),[storageError,setStorageError]=useState(false);
+  const [subjectQuery,setSubjectQuery]=useState(''),[attempts,setAttempts]=useState<Attempts>(()=>scopedAttempts(learnerScope,exam)),[storageError,setStorageError]=useState<null|'conflict'|'unavailable'>(null);
+  const topicStore=examKey(learnerScope,exam,'topics'),savedAttempts=useRef(attempts),localAttempts=useRef(attempts),dirtyTopics=useRef(new Set<string>());
   const subject=subjects.find(s=>s.id===nav.subjectId);
   const topics=useMemo(()=>subject?getExamTopics(exam,subject.id):[],[exam,subject]);
   const currentTopic=topics.find(t=>t.id===nav.topicId);
@@ -181,7 +182,42 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
   const accuracy=totalSolved?Math.round(totalCorrect*100/totalSolved):0;
   const set=(p:Partial<ExamNav>)=>setNav(x=>({...x,...p}));
   const chooseSubject=(id:string|null)=>{setAdaptive(null);set({subjectId:id,number:1,selected:1,topicId:null,mode:'variants',opened:false});};
-  function patch(id:string,delta:Attempt){const next={...attempts,[id]:{...attempts[id],...delta}};setAttempts(next);try{localStorage.setItem(examKey(learnerScope,exam,'topics'),JSON.stringify(next));setStorageError(false)}catch{setStorageError(true)}}
+  const equalAttempt=(a:Attempt|undefined,b:Attempt|undefined)=>JSON.stringify(a)===JSON.stringify(b);
+  function saveTopics(candidate=localAttempts.current,dirty=dirtyTopics.current){
+    try{
+      const latest=scopedAttempts(learnerScope,exam);
+      // A failing storage read must never be treated as an empty document.
+      localStorage.getItem(topicStore);
+      if([...dirty].some(id=>!equalAttempt(latest[id],savedAttempts.current[id])&&!equalAttempt(latest[id],candidate[id]))){setStorageError('conflict');return false;}
+      const next={...latest};for(const id of dirty)next[id]=candidate[id];
+      localStorage.setItem(topicStore,JSON.stringify(next));window.dispatchEvent(new Event('spriq:private-study-edited'));savedAttempts.current=next;localAttempts.current=next;dirtyTopics.current.clear();setAttempts(next);setStorageError(null);return true;
+    }catch{setStorageError('unavailable');return false;}
+  }
+  function patch(id:string,delta:Attempt):boolean{
+    const previous=localAttempts.current[id];
+    const next={...localAttempts.current,[id]:{...previous,...delta}};
+    if(typeof delta.correct==='boolean'||delta.reviewed===true){
+      if(saveTopics(next,new Set([...dirtyTopics.current,id])))return true;
+      // Preserve the typed answer without falsely marking it checked.
+      if(delta.input!==undefined){const draft={...localAttempts.current,[id]:{...previous,input:delta.input}};localAttempts.current=draft;dirtyTopics.current.add(id);setAttempts(draft);}
+      return false;
+    }
+    localAttempts.current=next;dirtyTopics.current.add(id);setAttempts(next);return saveTopics();
+  }
+  function reloadTopics(){
+    if(dirtyTopics.current.size&&!window.confirm('Заменить несохранённые ответы сохранённой версией?'))return;
+    try{localStorage.getItem(topicStore);const latest=scopedAttempts(learnerScope,exam);savedAttempts.current=latest;localAttempts.current=latest;dirtyTopics.current.clear();setAttempts(latest);setStorageError(null);}catch{setStorageError('unavailable');}
+  }
+  useEffect(()=>{
+    function refresh(){
+      if(dirtyTopics.current.size){const latest=scopedAttempts(learnerScope,exam);if([...dirtyTopics.current].some(id=>!equalAttempt(latest[id],savedAttempts.current[id])&&!equalAttempt(latest[id],localAttempts.current[id])))setStorageError('conflict');return;}
+      reloadTopics();
+    }
+    const onStorage=(e:StorageEvent)=>{if(e.key===topicStore||e.key===null)refresh();};
+    const onSync=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.scope===learnerScope&&d.keys?.includes(topicStore))refresh();};
+    window.addEventListener('storage',onStorage);window.addEventListener('spriq:private-study-remote',onSync);
+    return()=>{window.removeEventListener('storage',onStorage);window.removeEventListener('spriq:private-study-remote',onSync);};
+  },[topicStore,learnerScope]);
   useEffect(()=>{
     try{localStorage.setItem(examKey(learnerScope,exam,'nav'),JSON.stringify(nav));}catch{/* Keep navigation available in memory. */}
     if(subject)saveLastLearningSpot({route:'learning',learningSection:exam,label:label+' · '+subject.shortName,subtitle:nav.mode==='topics'?currentTopic?.title??'Учебные темы':nav.mode==='number'?'Задание № '+nav.selected:nav.mode==='variants'?'Пробный вариант '+(variant?.number??''):subject.name},learnerScope);
@@ -196,7 +232,7 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='gues
       <p className="page-subtitle">Выберите предмет, чтобы пройти работу целиком или потренироваться по отдельному номеру.</p></div>
       {totalSolved>0&&<div className="learning-score"><strong className="tabular">{totalSolved}</strong><span>Проверенных ответов</span><span className="badge badge-accent tabular">Верно {accuracy}%</span></div>}</header>:
       <header className="code-context exam-context"><div><span className="learning-kicker"><GraduationCap size={14}/> {label} · АВТОРСКАЯ ПРАКТИКА</span><h1 className="page-title">{subject.name}</h1></div></header>}
-    {storageError&&<p role="alert" className="card-subtle">Браузер не смог сохранить ответы. Оставьте страницу открытой и скопируйте важный черновик.</p>}
+    {storageError&&<div role="alert" className="card-subtle"><p>{storageError==='conflict'?'В другой вкладке изменился ответ. Ваш черновик не перезаписан.':'Браузер не смог сохранить ответы.'} Оставьте страницу открытой и скопируйте важный черновик.</p><div style={flex}><button className="btn btn-secondary btn-sm" onClick={()=>saveTopics()}>Повторить сохранение</button>{storageError==='conflict'&&<button className="btn btn-secondary btn-sm" onClick={reloadTopics}>Загрузить сохранённую версию</button>}</div></div>}
     {!subject?<><label className="learning-search" style={{...stack,gap:4}}>Найти предмет<input className="input" type="search" value={subjectQuery} onChange={e=>setSubjectQuery(e.target.value)} placeholder="Например, математика"/></label>
       <div className="grid-3 exam-subject-grid">{subjects.filter(s=>(s.name+' '+s.shortName).toLowerCase().includes(subjectQuery.trim().toLowerCase())).map(s=>{
         const catalog=getVariantSummaries(exam,s.id),ts=getExamTopics(exam,s.id),done=ts.filter(t=>topicStatus(exam,s.id,t,attempts).answered===t.exercises.length).length;

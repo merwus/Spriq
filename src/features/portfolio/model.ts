@@ -2,7 +2,7 @@ import { productFingerprint, productSnapshot, type ProductBuild } from '../../se
 import { triggerDownloadZip } from '../../services/projectZipExport';
 import type { AssembledProjectFile } from '../../services/projectFilesStore';
 import { csvPreview } from './csv';
-import { getAuthHeaders } from '../../services/authApi';
+import { getAuthHeaders, observeAuthSessionResponse } from '../../services/authApi';
 
 export type Preview = {kind:'image'|'table'|'text'|'json';content?:string;columns?:string[];rows?:string[][];clipped?:boolean};
 export type Evidence = {label:string; kind:'run'|'compile'|'executed'|'type-checked'; outcome:'passed'|'finished'|'warning';at:string;digest:string};
@@ -107,6 +107,7 @@ export async function api<T>(path:string,method='GET',body?:unknown,signal?:Abor
   const response=await fetch('/api/portfolio/'+path,{method,headers:{...(anonymous?{}:getAuthHeaders()),...(body?{'Content-Type':'application/json'}:{})},
     credentials:anonymous?'omit':'include',cache:'no-store',referrerPolicy:'no-referrer',
     body:body?JSON.stringify(body):undefined,signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000)});
+  if(!anonymous)await observeAuthSessionResponse(response);
   if(!response.ok){
     const message=(await response.json().catch(()=>({}))).detail;
     throw Error(typeof message==='string'?message:'Не удалось получить подтверждение от сервера.');
