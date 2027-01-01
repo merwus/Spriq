@@ -21,6 +21,7 @@ export interface ExistingReviewSchedules {
   english: readonly {dueDate: string}[];
   world: Partial<Record<Exclude<ReviewLanguage, 'en'>, readonly DateEntry[]>>;
   notes: readonly DateEntry[];
+  phrases?:Partial<Record<ReviewLanguage,readonly DateEntry[]>>;
 }
 export function buildReviewQueue(schedules: ExistingReviewSchedules, now: number, todayIso: string): ReviewQueueItem[] {
   const due = (entry: DateEntry) => entry != null && typeof entry.dueAt === 'number' && Number.isFinite(entry.dueAt) && entry.dueAt <= now;
@@ -34,7 +35,8 @@ export function buildReviewQueue(schedules: ExistingReviewSchedules, now: number
   if (code.length) result.push({id:'code',title:'Программирование · темы',count:code.length,target:{kind:'code',langId:code[0].langId,topicId:code[0].topicId}});
   for (const [id,label] of LANGUAGES) {
     const count=id==='en' ? schedules.english.filter(entry=> entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate) && entry.dueDate<=todayIso).length : (schedules.world[id]??[]).filter(due).length;
-    if(count) result.push({id,title:`${label} · слова`,count,target:{kind:'language',id}});
+    const phrases=(schedules.phrases?.[id]??[]).filter(due).length;
+    if(count+phrases) result.push({id,title:`${label} · ${phrases?(count?'слова и фразы':'фразы'):'слова'}`,count:count+phrases,target:{kind:'language',id}});
   }
   const notes=schedules.notes.filter(due).length;
   if (notes) result.push({id:'notes',title:'Конспекты · карточки',count:notes,target:{kind:'notes'}});

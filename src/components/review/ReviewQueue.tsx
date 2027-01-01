@@ -4,6 +4,7 @@ import { loadCodeSrsMap } from '../../services/codeSrs';
 import { loadEnglishSrsMap } from '../../services/englishSrs';
 import { loadWorldSrs } from '../../services/multiLangSrs';
 import { loadFlashcards, noteKeys } from '../../services/notesStore';
+import { phraseQueue } from '../../services/conversationReview';
 import { buildReviewQueue, type ReviewQueueItem, type ReviewTarget } from '../../services/reviewQueue';
 import './reviewQueue.css';
 
@@ -13,10 +14,12 @@ function readQueue(scope: string): ReviewQueueItem[] {
   const now=Date.now();
   try {
     const values=<T,>(record:Record<string,T>)=>Object.values(record??{});
+    const phrases=(id:string)=>{try{return phraseQueue(scope,id)}catch{return []}};
     return buildReviewQueue({
       code:values(loadCodeSrsMap(scope)),
       english:values(loadEnglishSrsMap(scope)),
       world:{de:values(loadWorldSrs('de',scope)),fr:values(loadWorldSrs('fr',scope)),es:values(loadWorldSrs('es',scope)),zh:values(loadWorldSrs('zh',scope))},
+      phrases:{en:phrases('en'),de:phrases('de'),fr:phrases('fr'),es:phrases('es'),zh:phrases('zh')},
       notes:localStorage.getItem(noteKeys(scope)[1])!==null?loadFlashcards(scope):[],
     },now,new Date(now).toISOString().slice(0,10));
   } catch {return [];}

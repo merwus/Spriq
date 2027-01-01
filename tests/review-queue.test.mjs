@@ -14,3 +14,8 @@ test('existing due schedules are projected without duplicate code topics; oldest
   assert.deepEqual(result[0].target,{kind:'code',langId:'python',topicId:'b'});
   assert.equal(JSON.stringify(input),before);
 });
+
+test('voice corrections contribute to the existing language queue, not a separate competing list',()=>{
+ const result=build({english:[{dueDate:'2027-01-01'}],phrases:{en:[{dueAt:now}],fr:[{dueAt:now-1}],zh:[{dueAt:now+1}]}});
+ assert.deepEqual(result.map(x=>[x.title,x.count]),[['Английский · слова и фразы',2],['Французский · фразы',1]]);
+});
