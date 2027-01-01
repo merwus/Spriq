@@ -145,7 +145,7 @@ class ConversationRouteTests(unittest.TestCase):
                 self.assertEqual(response.headers["cache-control"], "no-store")
                 actual = events(response)
                 self.assertEqual([x[0] for x in actual], ["delta", "delta", "done", "end"])
-                self.assertEqual(actual[-2][1], {"text": reply, "locale": locale, "profile": "quality"})
+                self.assertEqual(actual[-2][1], {"text": reply, "locale": locale, "profile": "quality", "reviewed": True})
                 self.assertEqual("".join(item["text"] for kind, item in actual if kind == "delta"), reply)
                 self.assertEqual(actual[-1][1], {"ok": True})
                 messages, opts = self.runtime.calls[-1]
@@ -308,8 +308,8 @@ class ConversationRouteTests(unittest.TestCase):
             raise FakeRuntime.LocalAIError("private engine output")
         self.runtime.stream_impl = partial
         response = self.client.post("/api/conversation/turn", json=payload(locale="fr-FR"))
-        self.assertEqual([x[0] for x in events(response)], ["delta", "error", "end"])
-        self.assertEqual(events(response)[0][1]["text"], "Bonjour, ")
+        self.assertEqual([x[0] for x in events(response)], ["error", "end"])
+        self.assertNotIn("Bonjour, ", response.text)  # failure never delivers an unreviewed prefix
         self.assertEqual(events(response)[-1][1], {"ok": False})
         self.assertNotIn("private engine output", response.text)
         self.wait_idle()

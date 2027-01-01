@@ -9,7 +9,7 @@ import {VoiceTurnDetector,extractConversationSentences} from '../src/services/vo
 const status=()=>({available:true,engine:'llama.cpp',profiles:{quality:{available:true,model:'Qwen quality',loaded:true},fast:{available:false,model:'Qwen fast',loaded:false,reason:'not installed'}},
   supportedLocales:['en-US','en-GB','de-DE','fr-FR','es-ES','zh-CN'],scenarios:['daily','cafe','travel'],levels:['A0','A1','A2','B1','B2','C1','C2'],limits:{...CONVERSATION_LIMITS}});
 const frame=(event,data)=>`event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`;
-const complete=(text,profile='quality',locale='zh-CN')=>frame('delta',{text})+frame('done',{text,locale,profile})+frame('end',{ok:true});
+const complete=(text,profile='quality',locale='zh-CN')=>frame('delta',{reviewed:true,text})+frame('done',{reviewed:true,text,locale,profile})+frame('end',{ok:true});
 function fragmented(text,size=3){
   const bytes=new TextEncoder().encode(text);let offset=0;
   return new ReadableStream({pull(controller){if(offset===bytes.length)controller.close();else{controller.enqueue(bytes.slice(offset,offset+size));offset=Math.min(bytes.length,offset+size);}}});
@@ -33,26 +33,26 @@ test('status is strict, unknown engine unavailable; locale and level resolve wit
 });
 test('UTF-8 byte splitting, CRLF and keepalive stream actual delta before terminal reply',async()=>{
   const deltas=[];
-  const raw=': ping\r\n\r\n'+frame('delta',{text:'你好！'})+frame('delta',{text:'喝茶吗？'})+frame('done',{text:'你好！喝茶吗？',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true});
+  const raw=': ping\r\n\r\n'+frame('delta',{reviewed:true,text:'你好！'})+frame('delta',{reviewed:true,text:'喝茶吗？'})+frame('done',{reviewed:true,text:'你好！喝茶吗？',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true});
   const result=await read(raw,{onDelta:x=>deltas.push(x)});
   assert.deepEqual(deltas,['你好！','喝茶吗？']);
   assert.deepEqual(result,{text:'你好！喝茶吗？',locale:'zh-CN',profile:'quality'});
 });
 test('terminal errors and malformed/truncated/duplicate/mismatched events never create a reply',async()=>{
-  await assert.rejects(read(frame('delta',{text:'你好'})),/подтверждения/);
-  await assert.rejects(read(frame('delta',{text:'你好'})+frame('done',{text:'别的',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true})),/не соответствует/);
+  await assert.rejects(read(frame('delta',{reviewed:true,text:'你好'})),/подтверждения/);
+  await assert.rejects(read(frame('delta',{reviewed:true,text:'你好'})+frame('done',{reviewed:true,text:'别的',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true})),/не соответствует/);
   await assert.rejects(read(complete('你好','fast')),/не соответствует/);
   await assert.rejects(read(complete('你好','quality','en-US')),/не соответствует/);
   await assert.rejects(read(frame('end',{ok:true})),/не подтвердила/);
   await assert.rejects(read(frame('error',{code:'busy',message:'Модель занята'})+frame('end',{ok:false})),e=>e.code==='busy');
   await assert.rejects(read(complete('x'.repeat(701))),/превысила лимит/);
-  await assert.rejects(read(frame('done',{text:'a',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true})),/не соответствует/);
-  await assert.rejects(readConversationStream(fragmented(complete('你好')+frame('delta',{text:'extra'}),10000),{locale:'zh-CN',profile:'quality'}),/последовательность/);
+  await assert.rejects(read(frame('done',{reviewed:true,text:'a',locale:'zh-CN',profile:'quality'})+frame('end',{ok:true})),/не соответствует/);
+  await assert.rejects(readConversationStream(fragmented(complete('你好')+frame('delta',{reviewed:true,text:'extra'}),10000),{locale:'zh-CN',profile:'quality'}),/последовательность/);
 });
 test('abort closes blocked reader, does not deliver late delta',async()=>{
   let cancelled=false;
   const controller=new AbortController();
-  const stream=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(frame('delta',{text:'你好'})));},cancel(){cancelled=true;}});
+  const stream=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(frame('delta',{reviewed:true,text:'你好'})));},cancel(){cancelled=true;}});
   const deltas=[];
   const promise=readConversationStream(stream,{locale:'zh-CN',profile:'quality',signal:controller.signal,onDelta:delta=>{deltas.push(delta);controller.abort();}});
   await assert.rejects(promise,e=>e.name==='AbortError');

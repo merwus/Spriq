@@ -198,11 +198,11 @@ try{
      let ended=false;res.on('close',()=>{if(!ended)aborted++;});
      res.statusCode=200;res.setHeader('content-type','text/event-stream; charset=utf-8');res.setHeader('cache-control','no-store');res.flushHeaders();
      const event=(name,data)=>{if(!res.destroyed)res.write('event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n');};
-     event('delta',{text:parts[0]});await delay(localMode==='slow'?1800:520);
+     event('delta',{reviewed:true,text:parts[0]});await delay(localMode==='slow'?1800:520);
      if(res.destroyed)return;
-     event('delta',{text:parts[1]});await delay(80);
+     event('delta',{reviewed:true,text:parts[1]});await delay(80);
      if(res.destroyed)return;
-     event('done',{text:parts.join(''),locale:payload.locale,profile:payload.profile});
+     event('done',{reviewed:true,text:parts.join(''),locale:payload.locale,profile:payload.profile});
      event('end',{ok:true});ended=true;res.end();return;
    }
    if(u.pathname==='/api/speech/status'){json({tts:{'en-US':{available:true,voice:'US fixture',locale:'en-US',engine:'piper',model:'fixture'},'en-GB':{available:true,voice:'UK fixture',locale:'en-GB',engine:'piper',model:'fixture'}},asr:{en:{available:true,model:'Vosk fixture',engine:'vosk'}},maxRecordingSeconds:15,maxTextChars:500});return;}

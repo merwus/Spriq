@@ -1,3 +1,4 @@
+import {throwIfAiRefusal,isAiRefusalError} from './aiRefusal.ts';
 import type { ProgTopic } from '../data/programmingCurriculum';
 import { getProgrammingVerification } from '../data/programmingVerification';
 import { compileTypeScriptWorkspace } from './tsTranspiler';
@@ -167,11 +168,13 @@ export async function requestGeneratedTask(
       signal: controller.signal,
     });
     window.clearTimeout(timer);
+    await throwIfAiRefusal(res);
     if (res.ok) {
       const data = (await res.json()) as { prompt: string; engine: string };
       return data;
     }
-  } catch {
+  } catch(error) {
+    if(isAiRefusalError(error))throw error;
     // Fallback
   }
   return { prompt: topic.taskPrompt, engine: 'local-curriculum' };

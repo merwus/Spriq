@@ -1,3 +1,4 @@
+import {AiRefusalError,readAiRefusal,throwIfAiRefusal} from './aiRefusal.ts';
 /** Same-origin local conversation transport. Never emulates a model response. */
 import { clampSpeechRate, normalizeSpeechLocale, speechLanguage } from './speechApi.ts';
 
@@ -65,6 +66,7 @@ async function request(path:string,options:RequestInit,signal:AbortSignal|undefi
     if(signal?.aborted)throw abortError(signal);
     throw new ConversationApiError(0,'network',error instanceof Error&&error.name==='TimeoutError'?'Модель не ответила вовремя.':'Не удалось соединиться с локальной моделью диалога.');
   }
+  await throwIfAiRefusal(response);
   if(!response.ok)throw await errorResponse(response);
   return response;
 }
@@ -121,7 +123,8 @@ export async function readConversationStream(stream:ReadableStream<Uint8Array>,o
   const reader=stream.getReader();
   const decoder=new TextDecoder('utf-8',{fatal:true});
   const maxOutput=Math.max(1,Math.min(CONVERSATION_LIMITS.maxOutputChars,options.maxOutputChars??CONVERSATION_LIMITS.maxOutputChars));
-  let buffer='',eventName='',data:string[]=[],bytes=0,eventCount=0,partial='',reply:ConversationReply|null=null,serverError:ConversationApiError|null=null,ended=false;
+  let buffer='',eventName='',data:string[]=[],bytes=0,eventCount=0,partial='',reply:ConversationReply|null=null,serverError:ConversationApiError|AiRefusalError|null=null,ended=false;
+  let released=0;
   const abort=()=>{void reader.cancel(abortError(options.signal)).catch(()=>{});};
   if(options.signal?.aborted){abort();reader.releaseLock();throw abortError(options.signal);}
   options.signal?.addEventListener('abort',abort,{once:true});
@@ -133,16 +136,21 @@ export async function readConversationStream(stream:ReadableStream<Uint8Array>,o
     if(!record(parsed))throw invalid();
     if(event==='delta'){
       if(reply||serverError||typeof parsed.text!=='string'||!parsed.text||length(partial)+length(parsed.text)>maxOutput)throw invalid('Локальная модель превысила лимит или нарушила порядок ответа.');
-      partial+=parsed.text;options.onDelta?.(parsed.text);return;
+      // The new server only marks deltas reviewed after the whole reply was screened.
+      // A stale/legacy server must not feed unchecked fragments into the screen or speech queue.
+      partial+=parsed.text;
+      if(parsed.reviewed===true&&released===partial.length-parsed.text.length){released=partial.length;options.onDelta?.(parsed.text);}
+      return;
     }
     if(event==='done'){
       const locale=typeof parsed.locale==='string'?normalizeSpeechLocale(parsed.locale):null;
       if(reply||serverError||!locale||speechLanguage(locale)!==speechLanguage(options.locale)||parsed.profile!==options.profile||typeof parsed.text!=='string'||!parsed.text.trim()||length(parsed.text)>maxOutput||parsed.text.trim()!==partial.trim())throw invalid('Финальный ответ модели не соответствует потоку.');
+      if(parsed.reviewed!==true)throw invalid('Сервер не подтвердил проверку ответа. Обновите сервер SPRIQ и повторите запрос.');
       reply={text:parsed.text.trim(),locale,profile:options.profile};return;
     }
     if(event==='error'){
       if(reply||serverError||typeof parsed.code!=='string'||typeof parsed.message!=='string')throw invalid();
-      serverError=new ConversationApiError(503,parsed.code.slice(0,100),parsed.message.slice(0,500)||'Локальная модель остановила ответ.');return;
+      serverError=readAiRefusal(parsed)??new ConversationApiError(503,parsed.code.slice(0,100),parsed.message.slice(0,500)||'Локальная модель остановила ответ.');return;
     }
     if(event==='end'){
       if(typeof parsed.ok!=='boolean'||(parsed.ok?!reply||serverError:!serverError||reply))throw invalid('Модель не подтвердила завершение ответа.');
@@ -176,10 +184,11 @@ export async function readConversationStream(stream:ReadableStream<Uint8Array>,o
     if(!ended||eventName||data.length||buffer.trim())throw invalid('Поток модели завершился без подтверждения.');
     if(serverError)throw serverError;
     if(!reply)throw invalid();
+    if(released<partial.length)options.onDelta?.(partial.slice(released));
     return reply;
   }catch(error){
     if(options.signal?.aborted)throw abortError(options.signal);
-    if(error instanceof ConversationApiError)throw error;
+    if(error instanceof ConversationApiError||error instanceof AiRefusalError)throw error;
     throw invalid('Не удалось прочитать поток локальной модели.');
   }finally{
     options.signal?.removeEventListener('abort',abort);

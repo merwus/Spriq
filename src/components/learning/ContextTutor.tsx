@@ -1,3 +1,4 @@
+import {isAiRefusalError} from '../../services/aiRefusal';
 import {useEffect,useRef,useState} from 'react';
 import {Lightbulb} from 'lucide-react';
 import {selectTutorExcerpt,tutorExcerpts} from '../../services/lessonTutor';
@@ -21,13 +22,13 @@ function TutorPanel({title,prompt,hints,learnerInput='',feedback='',onSimilar,on
     control.current?.abort();const req=new AbortController();control.current=req;
     const parts=tutorExcerpts([feedback,...hints].filter(Boolean)).slice(0,5);
     if(!parts.length)return;
-    onHelp?.();setWaiting(true);setResult('');setLabel('');
+    setWaiting(true);setResult('');setLabel('');
     try{
       const answer=await selectTutorExcerpt(title,prompt,context,parts,req.signal);
       if(req.signal.aborted)return;
-      setLabel(answer.engine==='local-ai'?'Локальный ИИ подобрал фрагмент курса':'Разбор по материалу курса');
+      onHelp?.();setLabel(answer.engine==='local-ai'?'Локальный ИИ подобрал фрагмент курса':'Разбор по материалу курса');
       setResult(parts[answer.index]);
-    }catch{if(!req.signal.aborted){setResult(parts[0]);setLabel('Разбор по материалу курса');}}finally{if(!req.signal.aborted)setWaiting(false);}
+    }catch(error){if(!req.signal.aborted){setResult(error instanceof Error?error.message:'Не удалось получить пояснение. Попробуйте ещё раз.');setLabel(isAiRefusalError(error)?'Запрос не выполнен':'Пояснение недоступно');}}finally{if(!req.signal.aborted)setWaiting(false);}
   }
   if(!ordered.length&&!feedback&&!onSimilar)return null;
   return <details className="context-tutor" onToggle={e=>{if(!e.currentTarget.open){control.current?.abort();setWaiting(false);}}}>

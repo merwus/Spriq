@@ -1,3 +1,4 @@
+import {throwIfAiRefusal,isAiRefusalError} from './aiRefusal.ts';
 /** Optional local AI advice. No reference answer, code mutation, grading or progress changes. */
 import type { ProgLangId } from '../data/programmingCurriculum';
 import type { CustomPetSpec } from './customPetProjectsStore';
@@ -63,6 +64,7 @@ async function requestAdvice(path:'mentor'|'pet-chat',body:CodeMentorRequest|Goa
       headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(body),
     });
     if(signal.aborted)throw signal.reason??new DOMException('Запрос отменён','AbortError');
+    await throwIfAiRefusal(response);
     const data:unknown=await response.json().catch(()=>null);
     if(!response.ok){
       const detail=object(data)?data.detail:null;
@@ -72,6 +74,7 @@ async function requestAdvice(path:'mentor'|'pet-chat',body:CodeMentorRequest|Goa
     return normalizeCoachReply(data,fallback);
   }catch(error){
     if(signal.aborted)throw signal.reason??new DOMException('Запрос отменён','AbortError');
+    if(isAiRefusalError(error))throw error;
     return unavailable(fallback,error instanceof DOMException&&error.name==='TimeoutError'?'Локальная модель не ответила за допустимое время.':
       'Не удалось соединиться с локальной моделью SPRIQ.');
   }

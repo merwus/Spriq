@@ -1,3 +1,4 @@
+import {isAiRefusalError} from './aiRefusal.ts';
 import { makeFlashcard, type NoteFlashcard, type NoteSourceKind } from './notesStore';
 import { noteFileIssue,noteWarnings,notesEngineLabel,requestNotesJson,throwIfNotesAborted,NotesRequestError,NOTES_TEXT_MAX_CHARS,NOTES_TITLE_MAX_CHARS,NOTES_PROMPT_MAX_CHARS,NOTES_GENERATION_TIMEOUT_MS,NOTES_MEDIA_TIMEOUT_MS,type NotesMediaLanguage } from './notesMediaApi';
 
@@ -188,7 +189,8 @@ export async function generateNoteFromText(params:TextGenerationParams):Promise<
     return {title,...parseGenerated(data,params.subject),sourceKind:params.sourceKind,sourceName:params.sourceName};
   }catch(error){
     throwIfNotesAborted(params.signal);
-    if(inputError(error))throw error;
+    if(isAiRefusalError(error)||inputError(error))throw error;
+    if(params.customPrompt.trim())throw new Error('Сервис не подтвердил обработку ваших пожеланий. Исходный текст сохранён в форме; попробуйте позже.');
     return fallbackNote(title,params.rawText,params,reasonOf(error));
   }
 }
@@ -219,6 +221,8 @@ export async function generateNoteFromMediaFile(params:MediaGenerationParams):Pr
       extractionModel:typeof data.extractionModel==='string'?data.extractionModel:undefined};
   }catch(error){
     throwIfNotesAborted(params.signal);
+    if(isAiRefusalError(error)||inputError(error))throw error;
+    if(params.customPrompt.trim())throw new Error('Сервис не подтвердил обработку ваших пожеланий. Файл и текст остались в форме; попробуйте позже.');
     failure=error;
   }
   // Existing plain-text/document fallback is honest and contains only source

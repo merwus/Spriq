@@ -247,7 +247,11 @@ class ApplicationRoutes(unittest.TestCase):
         self.assertNotIn("aiRoadmap",fallback)
         self.assertNotIn("aiEngine",fallback)
         self.assertIn("не вернула проверяемый порядок",fallback["aiReason"])
-        for invalid in [candidates*10,[{**candidates[0],"id":"bad id"}],[{**candidates[0],"questions":["z"*241]}],[{**candidates[0],"secret":"unrelated"}]]:
+        long=[{**candidates[0],"id":f"stage-{n}"} for n in range(12)]
+        with patch.object(self.main,"suggest_interview_roadmap",return_value=None) as model:
+            self.assertEqual(c.post("/api/interview/analyze",json={**request,"roadmapCandidates":long}).status_code,200)
+            model.assert_called_once_with(request["title"],description,long)
+        for invalid in [[],candidates*10,long+[{**candidates[0],"id":"excess"}],[{**candidates[0],"id":"bad id"}],[{**candidates[0],"questions":["z"*241]}],[{**candidates[0],"secret":"unrelated"}]]:
             self.assertEqual(c.post("/api/interview/analyze",json={**request,"roadmapCandidates":invalid}).status_code,422)
 
     def test_defense_and_interview_keep_base_checks_separate_from_advice(self):

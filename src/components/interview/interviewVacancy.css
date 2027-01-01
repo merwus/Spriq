@@ -1,0 +1,13 @@
+/* Vacancy analysis status follows real request/validation phases, never simulated progress. */
+.ih-vacancy-pending,.ih-vacancy-error{display:grid;gap:14px;min-width:0;padding:clamp(16px,2.4vw,25px)}
+.ih-vacancy-pending h2,.ih-vacancy-error h2{margin:0;font-size:clamp(17px,2vw,21px);line-height:1.35}
+.ih-vacancy-pending p,.ih-vacancy-error p{margin:0;font-size:13px;line-height:1.55;overflow-wrap:anywhere;color:var(--text-secondary)}
+.ih-vacancy-pending .ih-vacancy-status{display:flex;align-items:flex-start;gap:12px;padding:0;border:0;background:transparent;color:var(--text);min-width:0}
+.ih-vacancy-pending .ih-vacancy-status svg{color:var(--accent);flex-shrink:0;margin-top:3px}
+.ih-vacancy-progress{display:flex;flex-wrap:wrap;gap:7px;list-style:none;padding:0;margin:0;font-size:13px;color:var(--text-secondary)}
+.ih-vacancy-progress li{display:flex;align-items:center;gap:6px;max-width:100%;padding:7px 9px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border)}
+.ih-vacancy-progress li[aria-current=step]{border-color:var(--accent-border);background:var(--accent-soft);color:var(--text);font-weight:650}
+.ih-vacancy-progress li span{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700}
+.ih-vacancy-pending>button{justify-self:start}.ih-vacancy-error .ih-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ih-vacancy-pending h2:focus,.ih-vacancy-brief h2:focus{outline:none}.ih-vacancy-pending h2:focus-visible,.ih-vacancy-brief h2:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (max-width:440px){.ih-vacancy-progress{display:grid;grid-template-columns:1fr}.ih-vacancy-error .ih-actions>*{width:100%}}

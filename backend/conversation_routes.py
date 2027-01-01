@@ -12,6 +12,7 @@ from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 import anyio
+from ai_guard import AiRefusal, VOICE_MODEL_INSTRUCTION, check_model_reply, inspect_request
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
@@ -420,7 +421,7 @@ def validate_turn(body: dict[str, Any]) -> tuple[str, str, str, str, list[dict[s
 def build_model_messages(locale: str, level: str, scenario: str, messages: list[dict[str, str]]) -> list[dict[str, str]]:
     language = locale if locale.startswith("zh-") else locale.split("-", 1)[0]
     system = " ".join((PROMPT_BASE[language], ROLE_PROMPTS[language][SCENARIOS.index(scenario)],
-                       LEVEL_PROMPTS[language][LEVELS.index(level)]))
+                       LEVEL_PROMPTS[language][LEVELS.index(level)], VOICE_MODEL_INSTRUCTION))
     model_messages = [{"role": "system", "content": system}]
     # Opening is sampled from the model. Assistant-first replay uses the same internal opening
     # instruction so model chat templates always receive valid alternating roles.
@@ -629,9 +630,7 @@ def _produce(
                 output_chars += len(text)
                 if output_chars > MAX_OUTPUT_CHARS:
                     raise _ModelOutputError("output limit")
-                parts.append(text)
-                if not put(_sse("delta", {"text": text})):
-                    return
+                parts.append(text)  # quarantine the whole bounded reply before any display or speech
             if visible.ended:
                 break
         if cancel_event.is_set():
@@ -640,8 +639,14 @@ def _produce(
         text = "".join(parts)
         if not text.strip():
             raise _ModelOutputError("empty visible reply")
-        put(_sse("done", {"text": text, "locale": locale, "profile": profile}) +
+        check_model_reply(None, text, voice=True)
+        for part in parts:
+            if not put(_sse("delta", {"text": part, "reviewed": True})):
+                return
+        put(_sse("done", {"text": text, "locale": locale, "profile": profile, "reviewed": True}) +
             _sse("end", {"ok": True}), terminal=True)
+    except AiRefusal as exc:
+        put(_sse("error", exc.detail) + _sse("end", {"ok":False}), terminal=True)
     except _ModelOutputError:
         put(_terminal_error("invalid_model_output", "Модель не вернула завершённую разговорную реплику. Повторите попытку."), terminal=True)
     except Exception as exc:
@@ -772,6 +777,7 @@ async def conversation_turn(request: Request) -> StreamingResponse:
     body = await _json_body(request, {"locale", "level", "scenario", "messages", "profile", "rate"},
                             {"locale", "level", "scenario", "messages"})
     locale, level, scenario, profile, messages = validate_turn(body)
+    inspect_request("conversation", {"messages":messages})
     model_messages = build_model_messages(locale, level, scenario, messages)
     del body, messages
     runtime = await run_in_threadpool(_load_runtime)

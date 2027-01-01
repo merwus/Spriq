@@ -4,6 +4,7 @@ import {
   type InterviewQuestion,
   type InterviewTrack,
 } from '../data/interviewCatalog.ts';
+import { throwIfAiRefusal, isAiRefusalError } from './aiRefusal.ts';
 import { asRecord, studyText, verifiedStudyEvidence, type StudyEvidence } from './studyEvidence.ts';
 import { buildRoadmapCandidates, type InterviewRoadmapPriority } from './interviewRoadmap.ts';
 
@@ -11,6 +12,11 @@ export interface AnalyzedVacancy {
   title: string;
   seniority: string;
   skills: string[];
+  optionalSkills?: string[];
+  aiCanUseRuleFallback?: boolean;
+  aiFailureKind?: 'timeout'|'unavailable'|'unverified';
+  aiRoadmapMethod?: 'evidence-linked'|'catalog-order';
+  aiFocuses?: Array<StudyEvidence & {kind:'knowledge'|'practice'|'experience'|'optional'}>;
   checklist: string[];
   matchedTracks?: string[];
   matchedTrackIds?: string[];
@@ -56,6 +62,14 @@ const SKILLS: Skill[] = [
   {name:'Алгоритмы',tag:'алгоритмы',terms:['алгоритм','algorithms','data structures','структуры данных']},
   {name:'Архитектура',tag:'архитектура',terms:['архитектур','system design','микросервис','distributed systems']},
   {name:'Excel',tag:'excel',terms:['excel','электронные таблицы'],sector:'data_analytics'},
+  {name:'pandas',tag:'pandas',terms:['pandas'],sector:'data_analytics'},
+  {name:'NumPy',tag:'numpy',terms:['numpy'],sector:'data_analytics'},
+  {name:'Визуализация данных и BI',tag:'визуализация',terms:['визуализац','data visualization','dashboard','dashboards','дашборд','bi','business intelligence','power bi','tableau'],sector:'data_analytics'},
+  {name:'Power BI',tag:'power bi',terms:['power bi','powerbi'],sector:'data_analytics'},
+  {name:'Tableau',tag:'tableau',terms:['tableau'],sector:'data_analytics'},
+  {name:'ETL и качество данных',tag:'etl',terms:['etl','elt','data pipeline','data pipelines','data quality','качество данных','преобразование данных'],sector:'data_analytics'},
+  {name:'Продуктовые метрики',tag:'метрики',terms:['product metrics','product analytics','retention','activation','churn','продуктовые метрик','продуктовая аналитик','удержание пользователей','когортный анализ'],sector:'data_analytics'},
+  {name:'Машинное обучение (ML)',tag:'ml',terms:['ml','machine learning','машинное обучени','машинного обучени','scikit-learn','sklearn','xgboost'],sector:'data_analytics'},
   {name:'Аналитика данных',tag:'аналитика',terms:['аналитик данных','data analyst','data analytics','аналитика данных'],sector:'data_analytics'},
   {name:'Статистика',tag:'статистика',terms:['статистик','statistics','гипотез'],sector:'data_analytics'},
   {name:'A/B-тестирование',tag:'a/b',terms:['a/b','ab-тест','ab test'],sector:'data_analytics'},
@@ -82,6 +96,17 @@ function hasKeyword(text: string, needle: string): boolean {
   return text.includes(needle);
 }
 const hasAny = (text:string, terms:string[]) => terms.some(term=>hasKeyword(text,term));
+const OPTIONAL_MARKER=/необязател|не\s+обязател|не\s+требуется|желател|будет\s+плюс|плюсом|nice[- ]to[- ]have|optional|preferred|not\s+required/i;
+/** A skill explicitly marked optional stays in the catalogue-review pool, not in the required preparation checklist. */
+const optionalOnly=(title:string,description:string,skill:Skill)=>{
+  if(hasAny(title.toLowerCase(),skill.terms))return false;
+  const lines=description.toLowerCase().split(/[\r\n]+/);
+  const mentions=lines.flatMap(line=>{
+    const optionalHeading=/^\s*(?:будет\s+плюсом|желательно|необязательн\w*|nice[- ]to[- ]have|optional|preferred)\s*:/i.test(line);
+    return line.split(/[,;!?]+|[.]\s+/).filter(clause=>hasAny(clause,skill.terms)).map(clause=>optionalHeading||OPTIONAL_MARKER.test(clause));
+  });
+  return mentions.length>0&&mentions.every(Boolean);
+};
 const ROLES: Array<[string,string[]]> = [
   ['data_analytics',['аналитик','data analyst','data scientist','business intelligence','bi analyst','аналитика данных','data engineer']],
   ['design_ux',['дизайнер','designer','ux','ui','исследователь интерфейс','ux research']],
@@ -185,9 +210,10 @@ export function buildVacancyPlan(rawTitle:string, rawDescription:string):Analyze
   const low=(title+' '+description).toLowerCase();
   const matched=SKILLS.filter(s=>hasAny(low,s.terms)&&(s.tag!=='go'||hasKeyword(low,'golang')||hasAny(low,['go developer','go backend','go разработчик','go language','go,','go и','go /','язык go'])||(/\bGo\b/.test(title+' '+description)&&hasAny(low,['backend','developer','разработчик','rust','java','программист']))));
   const skills=[...new Set(matched.map(s=>s.name))];
+  const optionalSkills=[...new Set(matched.filter(s=>optionalOnly(title,description,s)).map(s=>s.name))];
   const seniority=levelFor(title)||levelFor(low);
   const inferredLevel=seniority==='Не указан в описании'?levelFor(low):seniority;
-  const {chosen,matchedTracks,matchedTrackIds}=chooseQuestions(title,description,inferredLevel,matched);
+  const {chosen,matchedTracks,matchedTrackIds}=chooseQuestions(title,description,inferredLevel,matched.filter(s=>!optionalSkills.includes(s.name)));
   const id=stableId(title+'\n'+description);
   const role=title||'Собственная вакансия';
   const custom:InterviewQuestion={
@@ -199,11 +225,12 @@ export function buildVacancyPlan(rawTitle:string, rawDescription:string):Analyze
     explanation:'Свяжите требования с доказательствами, а не с общими характеристиками; собственный ответ оценивается по критериям, не по ключевым словам.',
   };
   return {
-    title:role,seniority:inferredLevel,skills,matchedTracks,matchedTrackIds,engine:'local-rules',
+    title:role,seniority:inferredLevel,skills,optionalSkills,matchedTracks,matchedTrackIds,engine:'local-rules',
     checklist:[
       'Уточнить у рекрутера формат этапов, критерии роли и ожидаемую глубину знаний.',
       `Подготовить два честных рассказа STAR под задачи «${role}».`,
-      ...skills.slice(0,8).map(s=>`Повторить понятия и решить пример по «${s}».`),
+      ...skills.filter(s=>!optionalSkills.includes(s)).slice(0,8).map(s=>`Повторить понятия и решить пример по «${s}».`),
+      ...(optionalSkills.length?[`По желанию после основной подготовки: ${optionalSkills.join(', ')}.`]:[]),
       'Отрепетировать объяснение решений, границ применимости, тестов и компромиссов.',
       'Подготовить три вопроса о команде, продукте и результате первых месяцев.',
     ],
@@ -213,22 +240,25 @@ export function buildVacancyPlan(rawTitle:string, rawDescription:string):Analyze
 
 /** Optional evidence-grounded backend advice. The model never changes the
  * deterministic set, title, detected level, or scoring. */
-export async function analyzeCustomVacancy(title:string,description:string,signal?:AbortSignal):Promise<AnalyzedVacancy>{
+export async function analyzeCustomVacancy(title:string,description:string,signal?:AbortSignal,onPhase?:(phase:'model'|'validation')=>void):Promise<AnalyzedVacancy>{
   const base=buildVacancyPlan(title,description);
   const text=description.slice(0,25000);
   const roadmapCandidates=buildRoadmapCandidates(base);
   try{
     const timeout=AbortSignal.timeout(120000);
+    onPhase?.('model');
     const res=await fetch('/api/interview/analyze',{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({title:title.trim().slice(0,160),description:text,roadmapCandidates}),signal:signal?AbortSignal.any([signal,timeout]):timeout,
     });
     if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
-    if(!res.ok)return {...base,aiReason:'Сервер разбора вакансии недоступен. Используется готовый план.'};
+    await throwIfAiRefusal(res);
+    if(!res.ok)return {...base,aiFailureKind:'unavailable',aiCanUseRuleFallback:false,aiReason:'Сервер разбора вакансии недоступен. Проверьте подключение и повторите анализ.'};
+    onPhase?.('validation');
     const data=asRecord(await res.json());
     if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
-    if(!data||data.engine!=='local-rules')return {...base,aiReason:'Сервер не вернул подтверждённый результат анализа.'};
-    if(data.aiEngine!=='local-ai'&&data.aiEngine!=='llama.cpp')return {...base,aiReason:studyText(data.aiReason,350)||'Локальный ИИ недоступен. План готов по локальным правилам.'};
+    if(!data||data.engine!=='local-rules')return {...base,aiFailureKind:'unverified',aiCanUseRuleFallback:false,aiReason:'Сервер не вернул подтверждённый результат анализа.'};
+    if(data.aiEngine!=='local-ai'&&data.aiEngine!=='llama.cpp')return {...base,aiFailureKind:'unavailable',aiCanUseRuleFallback:true,aiReason:studyText(data.aiReason,350)||'Локальная модель недоступна или занята. Можно повторить анализ или отдельно открыть маршрут по правилам.'};
     const aiQuestions=(Array.isArray(data.aiQuestions)?data.aiQuestions:[]).slice(0,6).flatMap(raw=>{
       const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),question=studyText(item?.question,400);
       return evidence&&question&&question.endsWith('?')?[{...evidence,question}]:[];
@@ -238,17 +268,26 @@ export async function analyzeCustomVacancy(title:string,description:string,signa
       return evidence&&skill&&evidence.excerpt.toLowerCase().includes(skill.toLowerCase())?[{...evidence,skill}]:[];
     });
     const usedStages=new Set<string>();
-    const aiRoadmap=(Array.isArray(data.aiRoadmap)?data.aiRoadmap:[]).slice(0,9).flatMap(raw=>{
+    const aiRoadmap=(Array.isArray(data.aiRoadmap)?data.aiRoadmap:[]).slice(0,12).flatMap(raw=>{
       const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),stageId=studyText(item?.stageId,120);
       const candidate=roadmapCandidates.find(c=>c.id===stageId),ci=item?.courseIndex,qi=item?.questionIndex;
       if(!evidence||!candidate||usedStages.has(stageId)||typeof ci!=='number'||typeof qi!=='number'||!Number.isInteger(ci)||!Number.isInteger(qi)||ci<0||qi<0||ci>candidate.courses.length||qi>candidate.questions.length)return [];
       usedStages.add(stageId);return [{...evidence,stageId,courseIndex:ci,questionIndex:qi}];
     });
-    if(!aiQuestions.length&&!aiSkills.length&&!aiRoadmap.length)return {...base,aiReason:'Дополнительные материалы модели не подтверждены фрагментами описания и каталогом.'};
+    const seenFocus=new Set<number>();
+    const aiFocuses=(Array.isArray(data.aiFocuses)?data.aiFocuses:[]).slice(0,4).flatMap(raw=>{
+      const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),kind=item?.kind;
+      if(!evidence||seenFocus.has(evidence.start)||!['knowledge','practice','experience','optional'].includes(String(kind)))return [];
+      seenFocus.add(evidence.start);
+      return [{...evidence,kind:OPTIONAL_MARKER.test(evidence.excerpt)?'optional' as const:kind as 'knowledge'|'practice'|'experience'|'optional'}];
+    });
+    if(!aiRoadmap.length)return {...base,aiFailureKind:'unverified',aiCanUseRuleFallback:true,aiReason:'Qwen не вернул подтверждённую связь требований с этапами и каталогом. Попробуйте ещё раз или отдельно откройте маршрут по правилам.'};
     const aiRecommendations=(Array.isArray(data.aiRecommendations)?data.aiRecommendations:[]).map(s=>studyText(s,500)).filter(Boolean).slice(0,6);
-    return {...base,aiEngine:'local-ai',aiModel:studyText(data.aiModel,150)||undefined,aiQuestions,aiSkills,aiRecommendations,aiRoadmap,aiRoadmapCoverage:data.aiRoadmapCoverage==='selected-source-excerpts'?'selected-source-excerpts':data.aiRoadmapCoverage==='full'?'full':undefined};
+    return {...base,aiEngine:'local-ai',aiModel:studyText(data.aiModel,150)||undefined,aiQuestions,aiSkills,aiRecommendations,aiRoadmap,aiFocuses,aiRoadmapMethod:data.aiRoadmapMethod==='evidence-linked'?'evidence-linked':'catalog-order',aiRoadmapCoverage:data.aiRoadmapCoverage==='selected-source-excerpts'?'selected-source-excerpts':data.aiRoadmapCoverage==='full'?'full':undefined};
   }catch(error){
     if(signal?.aborted)throw signal.reason??error;
-    return {...base,aiReason:'Локальная ИИ-модель не ответила; подбор выполнен по правилам.'};
+    if(isAiRefusalError(error))throw error;
+    const expired=error instanceof Error&&error.name==='TimeoutError';
+    return {...base,aiCanUseRuleFallback:false,aiFailureKind:expired?'timeout':'unavailable',aiReason:expired?'Сервер не успел завершить проверку. Повторите анализ немного позже.':'Не удалось получить подтверждённый ответ сервера. Проверьте подключение и повторите анализ.'};
   }
 }

@@ -1,3 +1,4 @@
+import {isAiRefusalError} from './aiRefusal.ts';
 /** Single conversation session. Ephemeral transcript; mic, streaming and playback share a cancel boundary. */
 import {
   CONVERSATION_LIMITS, getConversationStatus, requestConversationTurn, resolveConversationLevel,
@@ -13,7 +14,7 @@ export interface VoiceConversationState {
   phase:VoiceConversationPhase;status:ConversationStatus|null;statusLoading:boolean;
   speechStatus:SpeechStatus|null;messages:ConversationMessage[];partial:string;draft:string;
   scenario:string;level:string;profile:ConversationProfile;rate:number;autoTurn:boolean;voiceEnabled:boolean;
-  error:string|null;voiceError:string|null;notice:string|null;micAvailable:boolean;micDuration:number;micRms:number;requestingMic:boolean;
+  error:string|null;refused:boolean;voiceError:string|null;notice:string|null;micAvailable:boolean;micDuration:number;micRms:number;requestingMic:boolean;
   playing:boolean;audioLoading:boolean;playbackSource:SpeechPlaybackSource;playbackLocale:string|null;playbackVoice:string|null;
   activeModel:string|null;ttsAvailable:boolean;ttsLocale:string|null;ttsVoice:string|null;ttsSource:SpeechPlaybackSource;
 }
@@ -106,14 +107,14 @@ export class VoiceConversationSession {
     this.deps=deps;this.requestedLocale=normalizeSpeechLocale(locale)??locale;this.requestedLevel=level;
     this.state={phase:'idle',status:null,statusLoading:false,speechStatus:null,messages:[],partial:'',draft:'',
       scenario:INITIAL_SCENARIO,level:level??'A1',profile:'quality',rate:1,autoTurn:false,voiceEnabled:true,
-      error:null,voiceError:null,notice:null,micAvailable:false,micDuration:0,micRms:0,requestingMic:false,
+      error:null,refused:false,voiceError:null,notice:null,micAvailable:false,micDuration:0,micRms:0,requestingMic:false,
       playing:false,audioLoading:false,playbackSource:null,playbackLocale:null,playbackVoice:null,
       activeModel:null,ttsAvailable:false,ttsLocale:null,ttsVoice:null,ttsSource:null};
   }
   getSnapshot=()=>this.state;
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return()=>this.listeners.delete(listener);};
   private update(patch:Partial<VoiceConversationState>){
-    this.state={...this.state,...patch};
+    this.state={...this.state,...('error' in patch?{refused:false}:{}),...patch};
     for(const listener of [...this.listeners])listener();
   }
   private live(controller:AbortController){return this.active&&!this.deps.hidden()&&this.op===controller&&!controller.signal.aborted;}
@@ -312,7 +313,7 @@ export class VoiceConversationSession {
     }catch(error){
       if(!this.live(controller)||this.turnOp!==operation)return;
       this.turnOp=null;this.op=null;this.stopQueue();
-      this.update({phase:'error',messages:committed,draft:this.state.draft||userText,partial:'',error:message(error,'Локальная модель не завершила ответ.')});
+      this.update({phase:'error',refused:isAiRefusalError(error),messages:committed,draft:this.state.draft||userText,partial:'',error:message(error,'Локальная модель не завершила ответ.')});
     }
   }
   startRecording=async()=>{

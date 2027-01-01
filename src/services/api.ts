@@ -1,3 +1,4 @@
+import {throwIfAiRefusal,isAiRefusalError} from './aiRefusal.ts';
 import type {
   BackendHealth,
   DefenseExplanationSection,
@@ -350,11 +351,12 @@ export async function generateDefenseQuestions(
     const res = await fetch('/api/defense/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({documentName,text,strictness:legacyStrictness,maxQuestions:mode==='commission'?8:6}),
+      body: JSON.stringify({documentName,text,...(mode==='custom'?{customPrompt:customPrompt??''}:{}),strictness:legacyStrictness,maxQuestions:mode==='commission'?8:6}),
       signal: signal ? AbortSignal.any([signal,timeout]) : timeout,
       credentials:'same-origin',
     });
     if(signal?.aborted)throw signal.reason??new DOMException('Подготовка отменена.','AbortError');
+    await throwIfAiRefusal(res);
     if (res.ok) {
       const data=asRecord(await res.json());
       const enriched=localAnalyzeDefense(documentName,text,mode,customPrompt);
@@ -385,9 +387,11 @@ export async function generateDefenseQuestions(
     }
   } catch(error) {
     if(signal?.aborted)throw signal.reason??error;
+    if(isAiRefusalError(error))throw error;
     // Actual structural fallback, no simulated delay or invented model response.
   }
   if(signal?.aborted)throw signal.reason??new DOMException('Подготовка отменена.','AbortError');
+  if(mode==='custom'&&customPrompt?.trim())throw new Error('Сервис не подтвердил обработку собственного запроса. Материал остался в форме; попробуйте позже.');
   return {...localAnalyzeDefense(documentName,text,mode,customPrompt),aiReason:'Дополнительные вопросы локального ИИ не получены.'};
 }
 export async function submitFeedback(module: string, itemId: string, message: string): Promise<void> {

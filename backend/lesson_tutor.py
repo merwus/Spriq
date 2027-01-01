@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 import study_ai
+from ai_guard import inspect_request
 from conversation_routes import _check_origin, _json_body, _rate_limit, _fail, NO_STORE
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
@@ -40,5 +41,6 @@ async def tutor(request: Request):
             or not isinstance(excerpts, list) or not 1 <= len(excerpts) <= 5
             or not all(study_ai._bounded_text(part, 1, 420) for part in excerpts)):
         raise _fail(422, 'invalid_context', 'Материал не подходит по формату для короткого пояснения.')
+    inspect_request("lesson", data)
     result = await run_in_threadpool(select_excerpt, data['title'], data['prompt'], data['answer'], excerpts)
     return JSONResponse(result, headers=NO_STORE)

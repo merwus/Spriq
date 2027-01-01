@@ -23,6 +23,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai_guard import inspect_request
 from private_study import router as private_study_router
 from learning_feedback import router as learning_feedback_router, init_learning_feedback
 from auth import (
@@ -151,6 +152,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
 
 
 class DefenseRequest(BaseModel):
+    customPrompt: str = Field(default="", max_length=1200)
     documentName: str = Field(..., min_length=1, max_length=200)
     text: str = Field(..., min_length=10, max_length=120_000)
     strictness: Literal["calm", "strict", "diploma"] = "strict"
@@ -275,7 +277,7 @@ class InterviewRoadmapCandidate(BaseModel):
 class InterviewAnalyzeRequest(BaseModel):
     title: str = Field(default="", max_length=160)
     description: str = Field(..., min_length=10, max_length=25_000)
-    roadmapCandidates: list[InterviewRoadmapCandidate] | None = Field(default=None, max_length=9)
+    roadmapCandidates: list[InterviewRoadmapCandidate] | None = Field(default=None, min_length=1, max_length=12)
 
 
 @app.post("/api/auth/register")
@@ -592,6 +594,7 @@ async def upload_defense_file(file: UploadFile = File(...)) -> dict:
 def generate_defense(req: DefenseRequest, request: Request) -> dict:
     check_local_origin(request)
     check_rate_limit(request, "defense_gen", limit=12, window_seconds=300)
+    inspect_request("defense", req.model_dump())
     result = engine.generate_defense_questions(
         document_name=req.documentName, text=req.text,
         strictness=req.strictness, max_questions=req.maxQuestions,
@@ -651,6 +654,7 @@ def exam_sync_now(request: Request, req: EgeSyncRequest | None = None) -> dict:
 def code_generate(req: CodeGenerateRequest, request: Request) -> dict:
     check_local_origin(request)
     check_rate_limit(request, "code_generate", limit=12, window_seconds=300)
+    inspect_request("code-generate", req.model_dump())
     task = generate_practice_task(req.lang, req.topicTitle, req.level)
     if task:
         return {"engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model"), "prompt": task, "verification": "manual"}
@@ -661,6 +665,7 @@ def code_generate(req: CodeGenerateRequest, request: Request) -> dict:
 def code_mentor(req: CodeMentorRequest, request: Request) -> dict:
     check_local_origin(request)
     check_rate_limit(request, "code_mentor", limit=15, window_seconds=300)
+    inspect_request("code-mentor", req.model_dump())
     reply = explain_code(req.lang, req.topicTitle, req.taskPrompt, user_code=req.userCode, question=req.question)
     if reply:
         return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
@@ -675,6 +680,7 @@ def code_hint(req: CodeHintRequest, request: Request) -> dict:
     """
     check_local_origin(request)
     check_rate_limit(request, "code_hint", limit=60, window_seconds=300)
+    inspect_request("code-hint", req.model_dump())
     sol_lines = [line for line in req.solutionCode.splitlines() if line.strip()]
     if not sol_lines:
         return {"nextCode": req.solutionCode, "step": 1, "totalSteps": 1, "note": "Решение готово.", "complete": True}
@@ -705,6 +711,7 @@ def code_pet_chat(req: PetProjectChatRequest, request: Request) -> dict:
     fields = {"problem", "targetUsers", "interfaceType", "dataStorage", "architecture", "constraints"}
     if any(key not in fields or len(value) > 800 for key, value in req.spec.items()):
         raise HTTPException(422, detail="Передавайте только шесть полей текущей цели, каждое до 800 символов.")
+    inspect_request("project", req.model_dump(exclude={"history"}))
     reply = coach_project(req.lang, req.currentTitle, req.spec, req.userMessage)
     if reply:
         return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
@@ -742,6 +749,7 @@ def ege_check_extended(req: EgeCheckExtendedRequest) -> dict:
     task = get_task_by_id(req.taskId)
     if not task:
         raise HTTPException(status_code=404, detail="Задание не найдено в базе данных")
+    inspect_request("exam", req.model_dump())
     criteria_key = task.get("criteriaKey") or "general_extended"
     rubric = CRITERIA_RUBRICS.get(criteria_key, CRITERIA_RUBRICS["general_extended"])
     result = engine.evaluate_ege_extended(
@@ -876,6 +884,7 @@ def _structure_note_markdown(
 
 
 def _build_note(title: str, raw_text: str, custom_prompt: str, style: str, source_kind: str) -> dict:
+    inspect_request("notes", {"rawText":raw_text,"customPrompt":custom_prompt,"title":title})
     actual = summarize_note(title, raw_text, style, custom_prompt)
     if actual:
         return {**actual, "engine": "local-ai", "warnings": ["Конспект выделяет ключевые фрагменты исходного материала; сверяйте термины и формулы с источником."]}
@@ -913,6 +922,8 @@ async def notes_from_media(
     await run_in_threadpool(check_rate_limit, request, "notes_media", limit=20, window_seconds=300)
     if style not in {"concise", "tickets", "formulas", "qa"} or len(customPrompt)>1200 or len(transcript)>120_000:
         raise HTTPException(422, detail="Некорректные параметры конспекта.")
+    if not transcribeOnly:
+        inspect_request("notes", {"customPrompt":customPrompt})
     language_aliases={"auto":"auto","ru":"ru-RU","ru-ru":"ru-RU","en":"en-US","en-us":"en-US","de":"de-DE","de-de":"de-DE","fr":"fr-FR","fr-fr":"fr-FR","es":"es-ES","es-es":"es-ES","zh":"zh-CN","zh-cn":"zh-CN"}
     locale=language_aliases.get(language.strip().lower())
     if locale is None: raise HTTPException(422, detail="Выберите автоматический или один из поддерживаемых языков распознавания.")
@@ -990,6 +1001,9 @@ async def notes_from_media(
 def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
     check_local_origin(request)
     check_rate_limit(request, "interview_analyze", limit=30, window_seconds=300)
+    inspect_request("interview", req.model_dump())
+    if req.roadmapCandidates is not None and len({c.id for c in req.roadmapCandidates}) != len(req.roadmapCandidates):
+        raise HTTPException(422, detail="Этапы учебного маршрута должны быть уникальными.")
     txt = f"{req.title} {req.description}".lower()
     skill_catalog = [
         ("python", "Python"), ("fastapi", "FastAPI"), ("django", "Django"),
@@ -1033,7 +1047,7 @@ def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
     else:
         ai = suggest_interview_roadmap(req.title, req.description, [candidate.model_dump() for candidate in req.roadmapCandidates])
         if ai:
-            result.update(aiRoadmap=ai["roadmap"], aiRoadmapCoverage=ai["coverage"])
+            result.update(aiRoadmap=ai["roadmap"], aiRoadmapCoverage=ai["coverage"], aiRoadmapMethod=ai.get("method", "catalog-order"), aiFocuses=ai.get("focuses", []))
         else:
             result["aiReason"] = "Локальная модель не вернула проверяемый порядок подготовки. План по всему тексту вакансии и материалы каталога остаются доступны."
     if ai:

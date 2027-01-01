@@ -1,3 +1,4 @@
+import {throwIfAiRefusal,isAiRefusalError} from './aiRefusal.ts';
 import {
   EGE_RUBRICS,
   LOCAL_EGE_TASKS,
@@ -127,12 +128,14 @@ export async function checkExtendedAnswer(
       signal: controller.signal,
     });
     window.clearTimeout(t);
+    await throwIfAiRefusal(res);
     if (res.ok) {
       const response = await res.json() as ExtendedCheckResponse;
       if (typeof response.assessedMaxScore === 'number' && response.estimated === true &&
           Array.isArray(response.criteria) && response.criteria.every(c => ['manual','rule','exact'].includes(c.assessment))) return response;
     }
-  } catch {
+  } catch(error) {
+    if(isAiRefusalError(error))throw error;
     // Local hybrid criteria evaluator fallback
   }
 

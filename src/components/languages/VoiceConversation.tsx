@@ -57,7 +57,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose,learnerScope='
   const conversation=useVoiceConversation(locale,level);
   const {
     phase,status,statusLoading,messages,partial,draft,setDraft,scenario,level:activeLevel,profile,rate,setScenario,
-    setLevel,setProfile,setRate,autoTurn,setAutoTurn,error,voiceError,notice,micAvailable,micDuration,micRms,playing,audioLoading,requestingMic,activeModel,
+    setLevel,setProfile,setRate,autoTurn,setAutoTurn,error,refused,voiceError,notice,micAvailable,micDuration,micRms,playing,audioLoading,requestingMic,activeModel,
     refreshStatus,start,warmup,startRecording,stopRecording,cancelRecording,sendText,interrupt,replay,clear,dispose,
     voiceEnabled,setVoiceEnabled,speechStatus,playbackSource,playbackLocale,playbackVoice,ttsAvailable,ttsVoice,ttsLocale,ttsSource,
   }=conversation;
@@ -128,6 +128,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose,learnerScope='
   else if(isThinking){phaseLabel=playing?'Ответ формируется и озвучивается':'ИИ формирует ответ';phaseDetail=playing?'Готовые фразы уже звучат. Можно прервать ответ.':'Ожидаем фактический ответ локальной модели.';}
   else if(isSpeaking){phaseLabel=audioLoading&&!playing?'Готовим озвучивание':'ИИ озвучивает ответ';phaseDetail='Можно прервать звук и начать свою реплику.';}
   else if(phase==='review'){phaseLabel='Проверьте реплику перед отправкой';phaseDetail='При необходимости исправьте текст и отправьте его вручную.';}
+  else if(refused){phaseLabel='Запрос не выполнен';phaseDetail='Можно отредактировать реплику и продолжить разговор.';}
   else if(error||phase==='error'){phaseLabel='Не удалось завершить действие';phaseDetail='Попробуйте ещё раз или воспользуйтесь текстовым ответом.';}
   else if(checkingStatus){phaseLabel='Проверяем локальные модели';phaseDetail='Микрофон не активен.';}
   else if(!backendReady){phaseLabel='Локальная модель недоступна';phaseDetail='Диалог не будет имитироваться. Проверьте другой профиль или состояние сервера.';}
@@ -316,7 +317,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose,learnerScope='
     </div>}
     {voiceError&&<div className="voice-alert" role="status" data-testid="voice-audio-error"><AlertCircle size={18}/><div><strong>Проблема озвучивания</strong><p>{voiceError} Текст ответа доступен в диалоге.</p></div></div>}
     {notice&&<div className="voice-alert voice-notice" role="status" data-testid="voice-review-notice"><CircleHelp size={18}/><div><strong>Проверьте реплику</strong><p>{notice}</p></div></div>}
-    {error&&<div className="voice-alert voice-error" role="alert" data-testid="voice-error"><AlertCircle size={18}/><div><strong>Ошибка разговора</strong><p>{error}</p></div></div>}
+    {error&&<div className="voice-alert voice-error" role="alert" data-testid="voice-error"><AlertCircle size={18}/><div><strong>{refused?'Ответ не сформирован':'Ошибка разговора'}</strong><p>{error}</p></div></div>}
 
     <div className={'voice-session-status voice-phase-'+phase} data-testid="voice-status" role="status" aria-live="polite">
       <div className="voice-phase-icon" aria-hidden="true">

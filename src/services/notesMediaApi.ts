@@ -1,3 +1,4 @@
+import {throwIfAiRefusal} from './aiRefusal.ts';
 import type { NoteSourceKind } from './notesStore';
 
 export const NOTES_MEDIA_MAX_BYTES=25*1024*1024;
@@ -53,6 +54,7 @@ export async function requestNotesJson(path:string,options:RequestInit,signal:Ab
     throwIfNotesAborted(signal);
     throw new NotesRequestError(0,error instanceof Error&&error.name==='TimeoutError'?'Локальный сервис не ответил вовремя.':'Не удалось соединиться с локальным сервисом SPRIQ.');
   }
+  await throwIfAiRefusal(response);
   if(!response.ok){
     let detail=response.status===503?'Локальная модель пока недоступна.':response.status===429?'Сервис занят: повторите попытку немного позже.':'Сервис вернул ошибку HTTP '+response.status+'.';
     try{

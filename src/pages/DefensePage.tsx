@@ -1,4 +1,5 @@
 import '../learningTools.css';
+import {isAiRefusalError} from '../services/aiRefusal';
 import { StudyPlaybook } from '../components/StudyPlaybook';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -74,6 +75,8 @@ export function DefensePage({
   const [text, setText] = useState(BUBBLE_SORT_CODE);
   const [mode, setMode] = useState<DefenseStrictness>('standard');
   const [customPrompt, setCustomPrompt] = useState('');
+  const [generationIssue,setGenerationIssue]=useState('');
+  useEffect(()=>setGenerationIssue(''),[mode,text,customPrompt,resetSignal]);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<DefenseResult | null>(null);
@@ -152,6 +155,7 @@ export function DefensePage({
     }
 
     if(generateController.current)return;
+    setGenerationIssue('');
     const controller=new AbortController();generateController.current=controller;
     setAnalyzing(true);
     setResult(null);
@@ -164,7 +168,10 @@ export function DefensePage({
       setResult(res);
       onCompleteDefense(res);
     }catch(error){
-      if(!controller.signal.aborted&&generateController.current===controller)onToast(error instanceof Error?error.message:'Не удалось разобрать материал.');
+      if(!controller.signal.aborted&&generateController.current===controller){
+        const detail=error instanceof Error?error.message:'Не удалось разобрать материал.';
+        setGenerationIssue((isAiRefusalError(error)?'Запрос не выполнен. ':'')+detail);
+      }
     }finally{
       if(generateController.current===controller){generateController.current=null;setAnalyzing(false);}
     }
@@ -344,7 +351,7 @@ export function DefensePage({
                 </span>
               </button>
               <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '5px 4px 0' }}>
-                TXT, MD и код читаются локально; PDF и DOCX — через Python backend (152-ФЗ).
+                TXT, MD и код читаются в браузере; PDF и DOCX — на сервере SPRIQ. При разборе туда отправятся текст работы и ваш запрос.
               </p>
             </div>
 
@@ -380,12 +387,14 @@ export function DefensePage({
 
               {mode === 'custom' && (
                 <div style={{ marginTop: 10 }}>
-                  <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  <label htmlFor="defense-custom-prompt" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
                     Уточните, какой вид подготовки вам нужен
                   </label>
                   <textarea
                     className="textarea"
                     style={{ minHeight: 68 }}
+                    id="defense-custom-prompt"
+                    maxLength={1200}
                     value={customPrompt}
                     onChange={(e) => setCustomPrompt(e.target.value)}
                     placeholder="Например: Техническое интервью backend-разработчика, фокус на отказоустойчивость и цифры..."
@@ -403,6 +412,7 @@ export function DefensePage({
                 Разобрать работу
               </button>
 
+              {generationIssue&&<p role="alert" data-testid="defense-request-issue">{generationIssue}</p>}
               {!canStart && (
                 <div className="card-subtle" style={{ marginTop: 12, fontSize: 13 }}>
                   Бесплатный лимит недели (2 разбора) исчерпан.{' '}

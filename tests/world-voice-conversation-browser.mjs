@@ -242,8 +242,8 @@ try{
      res.setHeader('Content-Type','text/event-stream; charset=utf-8');res.setHeader('Cache-Control','no-store');res.flushHeaders();
      const emit=(event,data)=>{if(!res.destroyed)res.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');};
      const first=Array.from(message).slice(0,Math.ceil(Array.from(message).length/2)).join('');
-     emit('delta',{text:first});await new Promise(r=>setTimeout(r,50));emit('delta',{text:message.slice(first.length)});
-     emit('done',{text:message,locale:canonical[id],profile:turn.profile});emit('end',{ok:true});if(!res.destroyed)res.end();return;
+     emit('delta',{reviewed:true,text:first});await new Promise(r=>setTimeout(r,50));emit('delta',{reviewed:true,text:message.slice(first.length)});
+     emit('done',{reviewed:true,text:message,locale:canonical[id],profile:turn.profile});emit('end',{ok:true});if(!res.destroyed)res.end();return;
    }
    if(p==='/api/speech/status'){json({tts,asr,maxRecordingSeconds:15,maxTextChars:500});return;}
    if(p==='/api/speech/synthesize'){

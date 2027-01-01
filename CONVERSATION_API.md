@@ -35,23 +35,25 @@
 
 ### Поток SSE
 
-Тип ответа `text/event-stream; charset=utf-8`, без кеширования и буферизации прокси. Комментарии keepalive не являются модельными токенами. Успешный поток:
+Тип ответа `text/event-stream; charset=utf-8`, без кеширования и буферизации прокси. Комментарии keepalive не являются модельными токенами. Сервер удерживает весь ограниченный ответ в памяти для проверки; до неё клиент получает только keepalive, без текста и речи. Фрагменты прошедшей проверку реплики маркируются reviewed. Успешный поток:
 
 ```text
 event: delta
-data: {"text":"Bonjour ! "}
+data: {"text":"Bonjour ! ","reviewed":true}
 
 event: delta
-data: {"text":"Quel café préférez-vous ?"}
+data: {"text":"Quel café préférez-vous ?","reviewed":true}
 
 event: done
-data: {"text":"Bonjour ! Quel café préférez-vous ?","locale":"fr-CA","profile":"quality"}
+data: {"text":"Bonjour ! Quel café préférez-vous ?","locale":"fr-CA","profile":"quality","reviewed":true}
 
 event: end
 data: {"ok":true}
 ```
 
 `done.text` в точности равен объединению `delta.text`, а не дополнительной скрытой генерации. Поток ошибки заканчивается `error {"code": "...", "message": "..."}` и `end {"ok":false}`; отсутствует успешный `done`. При отключении клиента терминальное событие не отправляется. Неполную реплику после ошибки нельзя выдавать за законченный ответ. Ошибки до начала SSE имеют обычный HTTP-статус и JSON `{"detail":{"code":"...","message":"..."}}`.
+
+Отказ по содержанию имеет код `ai_refused` и причину `unsafe`, `unclear` или `off_topic`. [Полный контракт и ограничения](docs/quality/educational-ai-refusals.md).
 
 ## Границы и безопасность
 

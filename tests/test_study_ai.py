@@ -161,10 +161,31 @@ class StudyAITests(unittest.TestCase):
         self.assertEqual([x["stageId"] for x in result["roadmap"]],["sql:joins","python:syntax","reporting"])
         for row in result["roadmap"]:
             self.assertEqual(row["excerpt"],VACANCY[row["start"]:row["end"]])
-        self.assertLessEqual(self.calls[-1][1]["max_tokens"],64)
+        self.assertLessEqual(self.calls[-1][1]["max_tokens"],112)
         for invalid in ({"r":[1,1]}, {"r":[99]}, {"r":["SQL"]}):
             self.result=invalid
             self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+
+    def test_roadmap_rich_model_response_extracts_focus_and_respects_optional_requirement(self):
+        fixture = self._roadmap_fixture()
+        vacancy = "Python для анализа данных.\nSQL желателен, но необязателен."
+        packet,parts,_ = ai._roadmap_packet("Data Analyst",vacancy,fixture,ai._roadmap_spans(vacancy))
+        python_id=next(x.id for x in parts if "Python" in x.text)
+        optional_id=next(x.id for x in parts if "SQL" in x.text)
+        self.result={"r":[[1,python_id,1,1],[2,optional_id,1,1]],"f":[[python_id,2],[optional_id,1],[99,3]]}
+        result=ai.suggest_interview_roadmap("Data Analyst",vacancy,fixture)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["method"],"evidence-linked")
+        self.assertEqual([x["kind"] for x in result["focuses"]],["practice","optional"])
+        self.assertEqual(len(result["roadmap"]),2)
+        for item in result["focuses"]:
+            self.assertEqual(item["excerpt"],vacancy[item["start"]:item["end"]])
+        body=json.loads(self.calls[-1][0][-1]["content"])
+        self.assertIn("source",body)
+        self.assertIn("stages",body)
+        self.assertEqual(body["source"],packet["source"])
+        self.assertEqual(body["stages"],packet["stages"])
+        self.assertEqual(len(self.calls),1)
 
     def test_roadmap_rejects_forged_ids_sources_indices_duplicates_and_unknown_keys(self):
         fixture = self._roadmap_fixture()
@@ -215,6 +236,22 @@ class StudyAITests(unittest.TestCase):
         absent=next(i for i in range(1,9) if i not in {x[0] for x in data["stages"][-1][3]})
         self.result={"r":[[9,parts[0].id,absent,0]]}
         self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+
+    def test_roadmap_longer_skill_path_preserves_all_stage_titles_and_source_offsets(self):
+        fixture=[{**self._roadmap_fixture()[0],"id":f"stage{i}","title":f"Python этап {i}"} for i in range(12)]
+        vacancy="Python для обработки. SQL для отчёта; Python для проверки."
+        spans=ai._roadmap_spans(vacancy)
+        self.assertEqual(len(spans),3)
+        self.assertTrue(all(vacancy[p.start:p.end]==p.text for p in spans))
+        parsed=ai._roadmap_candidates(fixture)
+        self.assertEqual(len(parsed),12)
+        data,parts,_=ai._roadmap_packet("Data Analyst",vacancy,parsed,spans)
+        self.assertEqual(len(data["stages"]),12)
+        self.assertTrue(all(row[1] for row in data["stages"]))
+        self.result={"r":[12]}
+        result=ai.suggest_interview_roadmap("Data Analyst",vacancy,fixture)
+        self.assertEqual(result["roadmap"][0]["stageId"],"stage11")
+        self.assertIsNone(ai._roadmap_candidates(fixture+[{**fixture[0],"id":"excess"}]))
 
     def test_roadmap_unavailable_never_calls_model_or_fabricates_result(self):
         self.status=status(available=False)

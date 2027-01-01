@@ -150,8 +150,8 @@ try{
   const first=body.locale.startsWith('zh')?'你好。':('QA reply '+index+'. '),second=body.locale.startsWith('zh')?'请说说你的一天。':'Please continue.';
   const send=(event,value)=>{if(!res.destroyed&&!res.writableEnded)res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n');};
   const timers=[];const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
-  later(()=>send('delta',{text:first}),120);
-  later(()=>{if(mode==='error'){send('error',{code:'fixture_inference',message:'Fixture inference failed'});send('end',{ok:false});}else{send('delta',{text:second});send('done',{text:first+second,locale:body.locale,profile:body.profile});send('end',{ok:true});}turn.completed=Date.now();res.end();},mode==='slow'?6000:950);
+  later(()=>send('delta',{reviewed:true,text:first}),120);
+  later(()=>{if(mode==='error'){send('error',{code:'fixture_inference',message:'Fixture inference failed'});send('end',{ok:false});}else{send('delta',{reviewed:true,text:second});send('done',{reviewed:true,text:first+second,locale:body.locale,profile:body.profile});send('end',{ok:true});}turn.completed=Date.now();res.end();},mode==='slow'?6000:950);
   res.on('close',()=>{timers.forEach(clearTimeout);if(!turn.completed)turn.aborted=true;});return;
  }
  if(u==='/api/speech/status'){json(res,speechStatus());return;}
