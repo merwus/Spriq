@@ -47,7 +47,20 @@ function programmingScope(key: string, id?: number): boolean | null {
   }
   return null;
 }
-function inScope(key: string, id?: number) {
+// Interview answers, case details and vacancy-derived labels are device-only.
+// Never attribute the old unscoped history to whoever happens to be logged in.
+function interviewScope(key: string, id: number | undefined, resetting: boolean): boolean | null {
+  const scope=encodeURIComponent(id===undefined?'guest':'account:'+id);
+  if(key.startsWith('spriq.interview.')) {
+    const prefix='spriq.interview.session.v1:'+scope+':';
+    return resetting && key.startsWith(prefix) && key.length>prefix.length;
+  }
+  if(!key.startsWith('spriq_interview_'))return null;
+  if(['spriq_interview_setup_v2:','spriq_interview_roadmap_v1:'].some(p=>key===p+scope))return true;
+  return resetting && ['spriq_interview_active_v2:','spriq_interview_history_v2:'].some(p=>key===p+scope);
+}
+function inScope(key: string, id?: number, resetting=false) {
+  const interview=interviewScope(key,id,resetting);if(interview!==null)return interview;
   // Accessibility choice belongs to the device, not a restored learner account.
   if (!key.startsWith(PREFIX) || key === DEVICE_MOTION_KEY) return false;
   if (key.startsWith(PRIVATE_META)||key.startsWith('spriq_private_sync_')) return false;
@@ -219,7 +232,7 @@ export function clearAllSpriqStorage(id?: number): number {
   const keysToDelete: string[] = [];
   for (let i = 0; i < window.localStorage.length; i++) {
     const k = window.localStorage.key(i);
-    if (k && inScope(k, id)) keysToDelete.push(k);
+    if (k && inScope(k, id, true)) keysToDelete.push(k);
   }
   for (const k of keysToDelete) {
     window.localStorage.removeItem(k);

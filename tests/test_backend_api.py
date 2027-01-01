@@ -33,7 +33,7 @@ class ApplicationRoutes(unittest.TestCase):
         cls.main = main
         # Default fixture endpoints never run actual models or start any external
         # downloads; real engines have their own opt-in smoke/regression tests.
-        for name in ("summarize_note", "suggest_defense_questions", "suggest_interview", "coach_project", "explain_code", "generate_practice_task"):
+        for name in ("summarize_note", "suggest_defense_questions", "suggest_interview", "suggest_interview_roadmap", "coach_project", "explain_code", "generate_practice_task"):
             stack.enter_context(patch.object(main, name, return_value=None))
         stack.enter_context(patch.object(main, "transcribe_media", side_effect=main.MediaInvalid("invalid fixture")))
         cls.http = stack.enter_context(TestClient(main.app))
@@ -225,6 +225,30 @@ class ApplicationRoutes(unittest.TestCase):
         with patch.object(self.main,"generate_practice_task",return_value="Опишите отдельно сценарий пустой коллекции."):
             data=c.post("/api/code/generate",json={"lang":"python","topicTitle":"Списки","level":"Базовый"}).json()
             self.assertEqual(data["engine"],"local-ai");self.assertEqual(data["verification"],"manual")
+
+    def test_interview_roadmap_branch_is_one_optional_call_and_validates_request(self):
+        c=self.http
+        description="Нужны Python и SQL для анализа данных."
+        candidates=[{"id":"sql","title":"SQL","focus":"SQL","courses":["Запросы"],"questions":["Как выбрать строки?"]}]
+        request={"title":"Junior Python","description":description,"roadmapCandidates":candidates}
+        fixture={"roadmap":[{"stageId":"sql","courseIndex":1,"questionIndex":1,"excerpt":description,"start":0,"end":len(description),"sourceLocation":"Строка 1"}],"coverage":"full","model":"Qwen3.5-4B-Q4_K_M","questions":[],"skills":[],"checklist":[],"skillEvidence":[]}
+        base=c.post("/api/interview/analyze",json={"title":request["title"],"description":description}).json()
+        with patch.object(self.main,"suggest_interview",side_effect=AssertionError("unnecessary second model call")),patch.object(self.main,"suggest_interview_roadmap",return_value=fixture) as model:
+            res=c.post("/api/interview/analyze",json=request)
+            self.assertEqual(res.status_code,200,res.text)
+            model.assert_called_once_with(request["title"],description,candidates)
+            result=res.json()
+            self.assertEqual(result["engine"],"local-rules")
+            self.assertEqual(result["skills"],base["skills"])
+            self.assertEqual(result["aiRoadmap"],fixture["roadmap"])
+            self.assertEqual(result["aiRoadmapCoverage"],"full")
+            self.assertEqual(result["aiEngine"],"local-ai")
+        fallback=c.post("/api/interview/analyze",json=request).json()
+        self.assertNotIn("aiRoadmap",fallback)
+        self.assertNotIn("aiEngine",fallback)
+        self.assertIn("не вернула проверяемый порядок",fallback["aiReason"])
+        for invalid in [candidates*10,[{**candidates[0],"id":"bad id"}],[{**candidates[0],"questions":["z"*241]}],[{**candidates[0],"secret":"unrelated"}]]:
+            self.assertEqual(c.post("/api/interview/analyze",json={**request,"roadmapCandidates":invalid}).status_code,422)
 
     def test_defense_and_interview_keep_base_checks_separate_from_advice(self):
         c=self.http

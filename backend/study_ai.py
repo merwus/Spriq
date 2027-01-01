@@ -2,9 +2,9 @@
 
 Only Qwen through the existing offline llama.cpp runtime. Model output is a
 candidate, not a grade, a source citation, a code solution or an executed
-action. No caller text is persisted or sent to external APIs. Long inputs and
-unusable output deliberately return None so the caller can disclose and use
-its deterministic full-input fallback instead of inventing or clipping facts.
+action. No caller text is persisted or sent to external APIs. Long inputs and unusable output generally return None so callers can use a
+deterministic full-input fallback. The interview roadmap may select exact
+source excerpts from a bounded long vacancy, with explicit partial coverage.
 """
 from __future__ import annotations
 
@@ -515,6 +515,228 @@ def suggest_interview(title: str, description: str) -> dict[str, Any] | None:
     return {"skills": skills, "checklist": [f"Подготовьте честный ответ на возможный вопрос: «{question}»" for _, question in questions],
             "questions": [{"question": question, **part.public()} for part, question in questions],
             "skillEvidence": skill_evidence, "engine": "local-ai", "model": model}
+
+# Roadmap suggestions are a selection from the supplied local catalog, not new
+# courses, URLs, job requirements or scores. Keep the regular short vacancy
+# analysis above unchanged for clients that do not request selection.
+_ROADMAP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\Z")
+_ROADMAP_MAX_SOURCE = 25000
+_ROADMAP_STOP = _FRAME_STEMS | {"junior", "middle", "senior", "lead", "developer", "разработчик", "подготовк", "основ", "баз", "продвинут"}
+
+
+def _roadmap_terms(text: str) -> set[str]:
+    return {_stem(token) for token in _tokens(text) if len(token) >= 2 and _stem(token) not in _ROADMAP_STOP}
+
+
+def _roadmap_size(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+
+
+def _roadmap_clip(value: str, limit: int) -> str:
+    value = " ".join(value.split())
+    if len(value) <= limit:
+        return value
+    head = value[:limit-1]
+    if " " in head and len(head.rsplit(" ", 1)[0]) >= limit // 2:
+        head = head.rsplit(" ", 1)[0]
+    return head + "…"
+
+
+def _roadmap_candidates(candidates: Any) -> list[dict[str, Any]] | None:
+    if type(candidates) is not list or not 1 <= len(candidates) <= 9:
+        return None
+    seen = set()
+    for c in candidates:
+        if (type(c) is not dict or set(c) != {"id", "title", "focus", "courses", "questions"}
+                or type(c["id"]) is not str or not _ROADMAP_ID.fullmatch(c["id"]) or c["id"] in seen
+                or not _bounded_text(c["title"], 1, 160) or not _bounded_text(c["focus"], 0, 280)):
+            return None
+        seen.add(c["id"])
+        for group in (c["courses"], c["questions"]):
+            if type(group) is not list or len(group) > 8 or any(not _bounded_text(text, 1, 240) for text in group):
+                return None
+    return candidates
+
+
+def _roadmap_spans(source: str) -> list[_Evidence] | None:
+    # The source may exceed the context window or have very long unbroken lines.
+    # Segment the complete input first, retaining Python code-point offsets.
+    if type(source) is not str or not 10 <= len(source) <= _ROADMAP_MAX_SOURCE or len(source.strip()) < 10:
+        return None
+    if any(ord(c) < 32 and c not in "\r\n\t" for c in source):
+        return None
+    try:
+        source.encode("utf-8")
+    except UnicodeError:
+        return None
+    spans: list[_Evidence] = []
+    left = 0
+    ranges = []
+    for delim in re.finditer(r"(?<=[.!?…])[^\S\r\n]+|[\r\n]+", source):
+        ranges.append((left, delim.start()))
+        left = delim.end()
+    ranges.append((left, len(source)))
+    for left, end in ranges:
+        while left < end:
+            hard = min(left + 230, end)
+            if hard < end:
+                # Prefer a complete word close to the right edge, but always advance.
+                cut = max(source.rfind(" ", left + 110, hard), source.rfind("\t", left + 110, hard))
+                if cut > left:
+                    hard = cut
+            raw = source[left:hard]
+            if raw.strip():
+                start = left + len(raw) - len(raw.lstrip())
+                stop = left + len(raw.rstrip())
+                spans.append(_Evidence(len(spans)+1, source[start:stop], start, stop, source.count("\n", 0, start)+1))
+            left = hard
+    return spans or None
+
+
+def _roadmap_packet(title: str, description: str, stages: list[dict[str, Any]], spans: list[_Evidence]) -> tuple[dict[str, Any], list[_Evidence], bool] | None:
+    terms_by_stage = [_roadmap_terms(" ".join([c["title"], c["focus"], *c["courses"], *c["questions"]])) for c in stages]
+    source_terms = _roadmap_terms(description)
+    title_terms = _roadmap_terms(title)
+    # Keep every stage available to Qwen. Offer indexed, compact labels of actual catalog entries; the
+    # original index remains unchanged even if the labels are presented in relevance (not array) order.
+    rows = [[i, _roadmap_clip(c["title"], 46), _roadmap_clip(c["focus"], 48), [], []] for i, c in enumerate(stages, 1)]
+    orders: list[tuple[list[int], list[int]]] = []
+    for c in stages:
+        def ranked_indices(key: str) -> list[int]:
+            return sorted(range(len(c[key])), key=lambda n: (-len(_roadmap_terms(c[key][n]) & source_terms), n))
+        orders.append((ranked_indices("courses"), ranked_indices("questions")))
+    # The first choice from each nonempty group fits a small, fixed candidate budget; then improve
+    # coverage with additional labels in rounds so the first stage cannot consume all model context.
+    for rank in range(8):
+        for idx, row in enumerate(rows):
+            for group, key in enumerate(("courses", "questions")):
+                order = orders[idx][group]
+                if rank >= len(order):
+                    continue
+                n = order[rank]
+                slot = row[group + 3]
+                limit = 54 if key == "courses" else 66
+                slot.append([n + 1, _roadmap_clip(stages[idx][key][n], limit)])
+                if _roadmap_size(rows) > 2500:
+                    slot.pop()
+                    if rank == 0:
+                        # Shorten a first label only as far as necessary, never substitute another index.
+                        slot.append([n + 1, _roadmap_clip(stages[idx][key][n], 24)])
+                        if _roadmap_size(rows) > 2500:
+                            slot.pop()
+    packet = {"title": _roadmap_clip(title, 160), "stages": rows, "source": []}
+    # Prioritize snippets containing skills also present in candidate materials. Terms useful to one
+    # stage are more discriminative than generic phrases shared across all stages. Preserve first and
+    # last meaningful sections as low-cost context, then fill via a per-stage relevance pass.
+    span_terms = {p.id: _roadmap_terms(p.text) for p in spans}
+    rarity = {term: 1 + sum(term in stage for stage in terms_by_stage) for term in set().union(*terms_by_stage)}
+    def relevance(part: _Evidence, terms: set[str]) -> float:
+        return sum(1 / rarity.get(word, 1) for word in span_terms[part.id] & terms) + .25 * len(span_terms[part.id] & title_terms)
+    selected: list[_Evidence] = []
+    selected_text: set[str] = set()
+    def offer(part: _Evidence) -> bool:
+        if len(selected) >= 16 or part.text.casefold() in selected_text:
+            return False
+        candidate = _Evidence(len(selected)+1, part.text, part.start, part.end, part.line)
+        packet["source"].append([candidate.id, candidate.text])
+        encoded = json.dumps(packet, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(encoded) > MAX_MESSAGE_CHARS or len(encoded.encode("utf-8")) > MAX_MESSAGE_BYTES:
+            packet["source"].pop()
+            return False
+        selected.append(candidate)
+        selected_text.add(part.text.casefold())
+        return True
+    for stage_terms in terms_by_stage:
+        # Do not reserve a whole context slot for a stage with zero overlap if
+        # other stages have useful explicit evidence.
+        ranked = sorted(spans, key=lambda p: (-relevance(p, stage_terms), p.start))
+        for part in ranked:
+            if relevance(part, stage_terms) <= 0:
+                break
+            if part.text.casefold() in selected_text:
+                break  # an earlier stage already preserved the best matching segment
+            if offer(part):
+                break
+    # Include uncovered source excerpts from both ends and globally relevant content.
+    if spans:
+        offer(spans[0])
+        offer(spans[-1])
+    combined = set().union(*terms_by_stage)
+    for part in sorted(spans, key=lambda p: (-relevance(p, combined), p.start)):
+        offer(part)
+    return (packet, selected, len(selected) == len(spans)) if selected else None
+
+
+def suggest_interview_roadmap(title: str, description: str, candidates: Any) -> dict[str, Any] | None:
+    """One bounded, local Qwen call. Select a sequence of evidenced catalog items.
+
+    Long descriptions are represented using exact, bounded excerpts chosen across
+    the *entire* input; full catalog determination remains the client's rules.
+    Model stage and material references are 1-based numeric positions, never
+    model-generated labels or links. Even a nominally valid index must refer to
+    a label actually shown to the model in this request, not an omitted item.
+    """
+    stages = _roadmap_candidates(candidates)
+    spans = _roadmap_spans(description)
+    if stages is None or spans is None or not _bounded_text(title, 0, 160, multiline=False):
+        return None
+    source_packet = _roadmap_packet(title, description, stages, spans)
+    if source_packet is None:
+        return None
+    data, parts, complete = source_packet
+    prompt = _BASE + (
+        "Вакансия не описывает умения кандидата. Составь порядок подготовки. stages: [номер этапа, название, тема, [[номер курса, название]], [[номер вопроса, текст]]]. "
+        "Выбери полезные этапы, первыми самые важные для вакансии; каждый номер этапа только один раз. "
+        "Укажи основание — номер фрагмента source, где прямо назван подходящий навык или задача, и номера одного курса и вопроса из этого этапа. "
+        "0 означает не выбрать курс или вопрос. Не придумывай номера, ссылки и темы. Формат r: [этап,фрагмент,курс,вопрос]. "
+        'Верни JSON {"r":[[2,1,1,3],[1,2,0,1]]}. Номера в примере условные. По желанию s: до трех точных навыков из source; q: один [номер фрагмента,"Вопрос?"] из текста вакансии.'
+    )
+    response = _model_response(prompt, data)
+    if response is None:
+        return None
+    value, model = response
+    if type(value) is not dict or not {"r"} <= set(value) <= {"r", "s", "q"} or type(value["r"]) is not list or not 1 <= len(value["r"]) <= len(stages):
+        return None
+    indexed = {p.id: p for p in parts}
+    roadmap, selected_stages = [], set()
+    for row in value["r"]:
+        if type(row) is not list or len(row) != 4 or any(type(n) is not int for n in row):
+            return None
+        n, evidence_id, course, question = row
+        if not 1 <= n <= len(stages) or n in selected_stages or evidence_id not in indexed:
+            return None
+        offered = data["stages"][n-1]
+        if course not in {0, *[x[0] for x in offered[3]]} or question not in {0, *[x[0] for x in offered[4]]}:
+            return None
+        selected_stages.add(n)
+        evidence = indexed[evidence_id]
+        # Do not present an arbitrary valid source id as a factual reason for
+        # choosing a skill. This conservative lexical check is not a semantic
+        # grade; valid synonyms may remain in the deterministic roadmap instead.
+        labels = [offered[1], offered[2], *[label for i, label in offered[3] if i == course], *[label for i, label in offered[4] if i == question]]
+        material_terms = _roadmap_terms(" ".join(labels))
+        evidence_terms = _roadmap_terms(evidence.text)
+        if not (material_terms & evidence_terms or any(_same_russian_family(word, evidence_terms) for word in material_terms)):
+            continue
+        roadmap.append({"stageId": stages[n-1]["id"], "courseIndex": course, "questionIndex": question, **evidence.public()})
+    if not roadmap:
+        return None
+    # Optional generated supplements never compromise the verified catalog selection.
+    skills: list[str] = []
+    skill_evidence = []
+    if type(value.get("s")) is list and len(value["s"]) <= 3:
+        for candidate in value["s"]:
+            part = next((p for p in parts if _exact_skill(candidate, p)), None)
+            if part is None:
+                continue
+            label = candidate.strip()
+            if label.casefold() not in {s.casefold() for s in skills}:
+                skills.append(label)
+                skill_evidence.append({"skill": label, **part.public()})
+    questions = _pairs(value.get("q"), parts, minimum=1, maximum=min(3, len(parts)), question=True) or []
+    return {"skills": skills, "checklist": [f"Подготовьте честный ответ на возможный вопрос: «{q}»" for _, q in questions],
+            "questions": [{"question": q, **p.public()} for p, q in questions], "skillEvidence": skill_evidence,
+            "roadmap": roadmap, "coverage": "full" if complete else "selected-source-excerpts", "engine": "local-ai", "model": model}
 
 
 _PROJECT_FIELDS = ("problem", "targetUsers", "interfaceType", "dataStorage", "architecture", "constraints")

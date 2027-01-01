@@ -38,6 +38,9 @@ import {
 } from './services/resumeTracker';
 import { ProgressSession, type SyncStatus } from './services/progressSync';
 import { codeNavigationKey } from './services/codeDraftStore';
+import type { InterviewCourseTarget } from './services/interviewRoadmap';
+import { COURSE_INTERVIEWS, readInterviewCourseVisit, type CoursePosition,
+  type InterviewCourseVisit } from './services/interviewCourseNavigation';
 import { scheduleNextReview } from './services/srs';
 import { bumpActivity, getDefaultState, loadState, saveState } from './services/store';
 import type {
@@ -161,13 +164,32 @@ function PageLoader() {
 
 export function App() {
   const [route, setCurrentRoute] = useState<RouteId>(() => loadLastRoute());
+  const [courseVisit, setCourseVisit] = useState(readInterviewCourseVisit);
+  const [courseRecommendation, setCourseRecommendation] = useState<{
+    scope: string; target: InterviewCourseTarget;
+  } | null>(null);
+
+  function clearCourseVisit() {
+    if (readInterviewCourseVisit()) {
+      const state = { ...window.history.state };
+      delete state.spriqCourseInterview;
+      window.history.replaceState(state, '');
+    }
+    setCourseVisit(null);
+  }
   function setRoute(next: RouteId) {
+    setCourseRecommendation(null);
     if (routeFromHash() !== next) window.history.pushState(null, '', `#/${next}`);
+    clearCourseVisit();
     setCurrentRoute(next);
   }
   useEffect(() => {
     if (!routeFromHash()) window.history.replaceState(null, '', `#/${loadLastRoute()}`);
-    const restore = () => setCurrentRoute(routeFromHash() ?? 'overview');
+    const restore = () => {
+      setCourseRecommendation(null);
+      setCourseVisit(readInterviewCourseVisit());
+      setCurrentRoute(routeFromHash() ?? 'overview');
+    };
     window.addEventListener('popstate', restore);
     window.addEventListener('hashchange', restore);
     return () => { window.removeEventListener('popstate', restore); window.removeEventListener('hashchange', restore); };
@@ -299,6 +321,44 @@ export function App() {
     }, 2800);
   }
 
+  // Each browser entry owns its origin. Back/Forward works without adding a
+  // second return entry; opening the assistant normally has no retained course link.
+  const activeCourseVisit = courseVisit?.scope === learnerScope ? courseVisit : null;
+  const activeCourseRecommendation = courseRecommendation?.scope === learnerScope ? courseRecommendation.target : null;
+  function openCourseInterview(position: CoursePosition) {
+    const visit: InterviewCourseVisit = { scope: learnerScope, position, pending: true };
+    window.history.replaceState({ ...window.history.state, spriqCourseInterview: visit }, '');
+    window.history.pushState({ spriqCourseInterview: visit }, '', '#/study_assistant');
+    setNotesReviewScope(null);
+    setCourseResume(null);
+    setRequestedAssistantSection('interview');
+    setCourseVisit(visit);
+    setCurrentRoute('study_assistant');
+  }
+  function consumeInterviewSpecialization() {
+    if (!activeCourseVisit?.pending || routeFromHash() !== 'study_assistant') return;
+    const consumed = { ...activeCourseVisit, pending: false };
+    window.history.replaceState({ ...window.history.state, spriqCourseInterview: consumed }, '');
+    setCourseVisit(consumed);
+  }
+  function openRecommendedCourse(target: InterviewCourseTarget) {
+    if (target.kind === 'learning') {
+      handlePaletteSelect({ route: 'learning', learningSection: target.section });
+    } else {
+      setCourseResume(null);
+      setRoute('custom_courses');
+    }
+    setCourseRecommendation({ scope: learnerScope, target });
+  }
+  function returnToCodeCourse() {
+    if (!activeCourseVisit) return;
+    if (window.history.length > 1) window.history.back();
+    else {
+      window.history.replaceState({ spriqCourseInterview: activeCourseVisit }, '', '#/learning');
+      setCurrentRoute('learning');
+    }
+  }
+
   function handleNavClick(targetRoute: RouteId) {
     setNotesReviewScope(null);
     setCourseResume(null);
@@ -307,6 +367,8 @@ export function App() {
       setRequestedLearningSection(null);
     }
     if (targetRoute === route) {
+      clearCourseVisit();
+      setCourseRecommendation(null);
       if(targetRoute==='custom_courses'&&window.location.hash.includes('?'))window.history.replaceState(null,'','#/custom_courses');
       if (targetRoute === 'spriki') {
         try {
@@ -741,14 +803,19 @@ export function App() {
                 ogeSolved={data.ogeSolved}
                 ogeCorrect={data.ogeCorrect}
                 codeSolvedIds={data.codeSolvedIds}
-                learnerScope={authUser?'account:'+authUser.id:'guest'}
+                learnerScope={learnerScope}
+                onOpenInterview={openCourseInterview}
+                recommendation={activeCourseRecommendation?.kind === 'learning' ? activeCourseRecommendation : undefined}
+                onConsumeRecommendation={() => setCourseRecommendation(null)}
+                returnToCode={activeCourseVisit?.position}
+                onCodeReturnConsumed={clearCourseVisit}
                 csSolvedIds={data.csSolvedIds}
                 onEgeAnswer={handleEgeAnswer}
                 onOgeAnswer={handleOgeAnswer}
                 onCodeSolve={handleCodeSolve}
                 onForeignLangSolved={handleForeignLangSolved}
                 onToast={showToast}
-                requestedSection={requestedLearningSection}
+                requestedSection={activeCourseVisit ? 'code' : requestedLearningSection}
                 onClearRequestedSection={() => setRequestedLearningSection(null)}
               />
             )}
@@ -756,6 +823,11 @@ export function App() {
             {route === 'study_assistant' && (
               <StudyAssistantPage key={learnerScope} learnerScope={learnerScope}
                 initialNotesTab={notesReviewScope===learnerScope?'cards':undefined}
+                initialSpecialization={activeCourseVisit?.pending ? COURSE_INTERVIEWS[activeCourseVisit.position.langId].specialization : null}
+                onConsumeSpecialization={consumeInterviewSpecialization}
+                courseTitle={activeCourseVisit ? COURSE_INTERVIEWS[activeCourseVisit.position.langId].title : undefined}
+                onReturnToCourse={returnToCodeCourse}
+                onOpenRecommendedCourse={openRecommendedCourse}
                 data={data}
                 onCompleteDefense={handleCompleteDefense}
                 onToggleHard={handleToggleHard}
@@ -764,11 +836,11 @@ export function App() {
                 }
                 onInterviewComplete={(scorePct, trackTitle) => {
                   setData((prev) => bumpActivity(prev, 'interview'));
-                  showToast(`Собеседование «${trackTitle}»: ${scorePct}%`);
+                  showToast(scorePct === null ? `Практика «${trackTitle}» завершена.` : `Собеседование «${trackTitle}»: ${scorePct}% по автоматически проверенным ответам`);
                 }}
                 onToast={showToast}
                 onOpenPro={() => setRoute('profile')}
-                requestedSection={requestedAssistantSection}
+                requestedSection={activeCourseVisit ? 'interview' : requestedAssistantSection}
                 onClearRequestedSection={() => setRequestedAssistantSection(null)}
               />
             )}
@@ -791,6 +863,8 @@ export function App() {
               <CustomCoursesPage
                 key={authUser?.id ?? 'guest'}
                 resume={courseResume?.scope===learnerScope?courseResume.spot.course:undefined}
+                recommendation={activeCourseRecommendation?.kind === 'custom' ? activeCourseRecommendation : undefined}
+                onConsumeRecommendation={() => setCourseRecommendation(null)}
                 onConsumeResume={()=>setCourseResume(null)}
                 username={authUser?.username || data.username || 'Студент'}
                 userRole={authUser?.role ?? 'user'}

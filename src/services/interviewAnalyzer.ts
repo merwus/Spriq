@@ -1,16 +1,21 @@
 import {
-  ALL_INTERVIEW_QUESTIONS,
   INTERVIEW_TRACKS,
+  IT_INTERVIEW_SPECIALIZATIONS,
   type InterviewQuestion,
   type InterviewTrack,
-} from '../data/interviewCatalog';
-import { asRecord, studyText, verifiedStudyEvidence, type StudyEvidence } from './studyEvidence';
+} from '../data/interviewCatalog.ts';
+import { asRecord, studyText, verifiedStudyEvidence, type StudyEvidence } from './studyEvidence.ts';
+import { buildRoadmapCandidates, type InterviewRoadmapPriority } from './interviewRoadmap.ts';
 
 export interface AnalyzedVacancy {
   title: string;
   seniority: string;
   skills: string[];
   checklist: string[];
+  matchedTracks?: string[];
+  matchedTrackIds?: string[];
+  aiRoadmap?: InterviewRoadmapPriority[];
+  aiRoadmapCoverage?: 'full'|'selected-source-excerpts';
   engine: 'local-rules';
   aiEngine?: 'local-ai';
   aiModel?: string;
@@ -21,186 +26,227 @@ export interface AnalyzedVacancy {
   assembledTrack: InterviewTrack;
 }
 
-const KEYWORD_SKILLS: Array<[string, string, string]> = [
-  ['python', 'Python', 'python'],
-  ['fastapi', 'FastAPI', 'python'],
-  ['django', 'Django', 'python'],
-  ['sql', 'SQL', 'sql'],
-  ['postgresql', 'PostgreSQL', 'postgresql'],
-  ['docker', 'Docker', 'docker'],
-  ['git', 'Git', 'git'],
-  ['kubernetes', 'Kubernetes', 'kubernetes'],
-  ['golang', 'Go', 'go'],
-  ['go', 'Go', 'go'],
-  ['rust', 'Rust', 'rust'],
-  ['java', 'Java', 'java'],
-  ['c++', 'C++', 'c++'],
-  ['linux', 'Linux', 'linux'],
-  ['grpc', 'gRPC', 'grpc'],
-  ['excel', 'Excel', 'excel'],
-  ['typescript', 'TypeScript', 'typescript'],
-  ['javascript', 'JavaScript', 'javascript'],
-  ['react', 'React', 'react'],
-  ['redis', 'Redis', 'redis'],
-  ['kafka', 'Kafka', 'kafka'],
-  ['a/b', 'A/B-тестирование', 'a/b'],
-  ['аналитик', 'Аналитика данных', 'аналитика'],
-  ['figma', 'Figma', 'figma'],
-  ['ux', 'UX-исследования', 'ux'],
-  ['ui', 'UI-системы', 'ui'],
-  ['wcag', 'Доступность (WCAG)', 'wcag'],
-  ['agile', 'Agile / Scrum', 'agile'],
-  ['scrum', 'Scrum', 'agile'],
-  ['kpi', 'KPI и метрики', 'kpi'],
-  ['ltv', 'Юнит-экономика (LTV/CAC)', 'ltv'],
-  ['cac', 'Юнит-экономика (LTV/CAC)', 'cac'],
-  ['финанс', 'Финансовый анализ', 'финанс'],
-  ['маркет', 'Маркетинг', 'маркет'],
-  ['переговор', 'Переговоры', 'переговоры'],
-  ['rest', 'REST API', 'api'],
-  ['ci/cd', 'CI/CD', 'ci/cd'],
+type Skill = { name: string; tag: string; terms: string[]; specialization?: string; sector?: string };
+const SKILLS: Skill[] = [
+  {name:'Python',tag:'python',terms:['python','питон', 'пайто'],specialization:'it_python'},
+  {name:'FastAPI',tag:'python',terms:['fastapi'],specialization:'it_python'},
+  {name:'Django',tag:'python',terms:['django'],specialization:'it_python'},
+  {name:'SQL',tag:'sql',terms:['sql','sqlite','mysql'],specialization:'it_sql'},
+  {name:'PostgreSQL',tag:'postgresql',terms:['postgresql','postgres'],specialization:'it_sql'},
+  {name:'TypeScript',tag:'typescript',terms:['typescript','ts'],specialization:'it_typescript'},
+  {name:'JavaScript',tag:'javascript',terms:['javascript','js','ecmascript','node.js','nodejs'],specialization:'it_javascript'},
+  {name:'React',tag:'react',terms:['react','reactjs','react.js'],specialization:'it_javascript'},
+  {name:'HTML/CSS',tag:'frontend',terms:['html','css','frontend'],specialization:'it_javascript'},
+  {name:'Go',tag:'go',terms:['go','golang'],specialization:'it_go'},
+  {name:'Rust',tag:'rust',terms:['rust'],specialization:'it_rust'},
+  {name:'Java',tag:'java',terms:['java','spring boot','spring'],specialization:'it_java'},
+  {name:'C++',tag:'c++',terms:['c++','cpp'],specialization:'it_cpp'},
+  {name:'Docker',tag:'docker',terms:['docker']},
+  {name:'Kubernetes',tag:'kubernetes',terms:['kubernetes','k8s']},
+  {name:'Git',tag:'git',terms:['git']},
+  {name:'Linux',tag:'linux',terms:['linux']},
+  {name:'gRPC',tag:'grpc',terms:['grpc']},
+  {name:'REST API',tag:'api',terms:['rest','api','http']},
+  {name:'CI/CD',tag:'ci/cd',terms:['ci/cd','ci-cd']},
+  {name:'Redis',tag:'redis',terms:['redis']},
+  {name:'Kafka',tag:'kafka',terms:['kafka']},
+  {name:'Тестирование',tag:'testing',terms:['тестирован','автотест','testing','pytest','junit']},
+  {name:'Алгоритмы',tag:'алгоритмы',terms:['алгоритм','algorithms','data structures','структуры данных']},
+  {name:'Архитектура',tag:'архитектура',terms:['архитектур','system design','микросервис','distributed systems']},
+  {name:'Excel',tag:'excel',terms:['excel','электронные таблицы'],sector:'data_analytics'},
+  {name:'Аналитика данных',tag:'аналитика',terms:['аналитик данных','data analyst','data analytics','аналитика данных'],sector:'data_analytics'},
+  {name:'Статистика',tag:'статистика',terms:['статистик','statistics','гипотез'],sector:'data_analytics'},
+  {name:'A/B-тестирование',tag:'a/b',terms:['a/b','ab-тест','ab test'],sector:'data_analytics'},
+  {name:'KPI и метрики',tag:'kpi',terms:['kpi','метрик'],sector:'product_pm'},
+  {name:'Юнит-экономика (LTV/CAC)',tag:'ltv',terms:['ltv','cac','юнит-экономик'],sector:'finance_marketing'},
+  {name:'Финансовый анализ',tag:'финанс',terms:['финанс','financial analysis','budget','бюджет'],sector:'finance_marketing'},
+  {name:'Маркетинг',tag:'маркетинг',terms:['маркетинг','marketing','воронк','conversion'],sector:'finance_marketing'},
+  {name:'Figma',tag:'figma',terms:['figma'],sector:'design_ux'},
+  {name:'UX-исследования',tag:'ux',terms:['ux','ux research','исследование пользователей','юзабилити'],sector:'design_ux'},
+  {name:'UI-системы',tag:'ui',terms:['ui','design system','дизайн-систем'],sector:'design_ux'},
+  {name:'Доступность (WCAG)',tag:'wcag',terms:['wcag','доступност'],sector:'design_ux'},
+  {name:'Agile / Scrum',tag:'agile',terms:['agile','scrum','kanban','скрам'],sector:'product_pm'},
+  {name:'Приоритизация',tag:'приоритизация',terms:['приоритизац','roadmap','бэклог','backlog','stakeholder'],sector:'product_pm'},
+  {name:'Переговоры',tag:'переговоры',terms:['переговор','negotiation']},
+  {name:'Деловой английский',tag:'english',terms:['english','английск','b2 english','c1 english']},
 ];
 
 function hasKeyword(text: string, needle: string): boolean {
-  // English technology names must be words, not substrings (Java != JavaScript, UI != build).
-  if ([...needle].every((ch) => ch.charCodeAt(0) < 128)) {
+  // Avoid Java/JavaScript, Go in words, and short English abbreviations in unrelated words.
+  if (/^[\x00-\x7f]+$/.test(needle)) {
     const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(^|[^a-z0-9_])${escaped}(?=$|[^a-z0-9_])`, 'i').test(text);
   }
   return text.includes(needle);
 }
+const hasAny = (text:string, terms:string[]) => terms.some(term=>hasKeyword(text,term));
+const ROLES: Array<[string,string[]]> = [
+  ['data_analytics',['аналитик','data analyst','data scientist','business intelligence','bi analyst','аналитика данных','data engineer']],
+  ['design_ux',['дизайнер','designer','ux','ui','исследователь интерфейс','ux research']],
+  ['product_pm',['product manager','product owner','project manager','продакт','проджект','менеджер продукта','менеджер проект','владелец продукта']],
+  ['finance_marketing',['финанс','маркетолог','marketing','finance','экономист','бухгалтер','аналитик маркетинг','growth']],
+  ['it_backend',['разработчик','программист','developer','software engineer','backend','frontend','full stack','fullstack','devops','qa engineer','инженер по тестирован']],
+  ['behavioral_general',['рекрутер','recruiter','human resources','hr','специалист по персоналу']],
+];
 
-export async function analyzeCustomVacancy(
-  title: string,
-  description: string,
-  signal?: AbortSignal,
-): Promise<AnalyzedVacancy> {
-  const low = `${title} ${description}`.toLowerCase();
+function levelFor(text:string): string {
+  if (/(\blead\b|тимлид|руководител|\bstaff\b|\bprincipal\b)/i.test(text)) return 'Lead / Staff';
+  if (/(\bsenior\b|старший|ведущий)/i.test(text)) return 'Senior';
+  if (/(\bmiddle\b|мидл|\bmid-level\b)/i.test(text)) return 'Middle';
+  if (/(\bjunior\b|джуниор|стаж[её]р|\bintern\b|начинающ)/i.test(text)) return 'Junior / Старт';
+  return 'Не указан в описании';
+}
+function levelTarget(seniority:string):InterviewQuestion['level']|null {
+  return seniority.includes('Senior')||seniority.includes('Lead')?'Senior':seniority==='Middle'?'Middle':seniority.includes('Junior')?'Junior':null;
+}
+function stableId(text:string) {
+  let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
+  return (h>>>0).toString(36);
+}
 
-  let seniority = 'Не указан';
-  let skills: string[] = [];
-  let checklist: string[] = [];
-  let aiModel: string | undefined;
-  let aiReason: string | undefined;
-  let aiRecommendations: string[] = [];
-  let aiQuestions: NonNullable<AnalyzedVacancy['aiQuestions']> = [];
-  let aiSkills: NonNullable<AnalyzedVacancy['aiSkills']> = [];
-  // The graded track remains a deterministic catalog selection. The local model may add
-  // separately labelled, evidence-linked preparation suggestions, never a candidate's history.
-  try {
+const normalizeTag=(s:string)=>s.toLowerCase().trim();
+const TAG_EQUIVALENTS:Record<string,string[]> = {
+  sql:['postgresql','sqlite','базы данных','витрины','sql'], postgresql:['postgres','sql','индексы','транзакции'],
+  javascript:['js','node.js','frontend','ecmascript','typescript'], typescript:['ts','javascript','типизация','frontend'],
+  'c++':['cpp','c++'], testing:['тестирование','тесты','автотесты','test','qa'],
+  аналитика:['данные','аналитика данных','data','analytics'], 'a/b':['ab','эксперимент','статистика','эксперименты'],
+  архитектура:['system design','распределенные системы','системный дизайн','design','масштабирование'],
+  api:['http','rest','сети','backend'], kpi:['метрики','показатели','metrics'], ltv:['cac','юнит-экономика'],
+  финанс:['финансы','финансовый анализ','экономика','бюджет'], маркетинг:['воронки','конверсия','marketing'],
+  ux:['исследования','user research','юзабилити','ux research'], ui:['дизайн','design system','интерфейсы'],
+  go:['golang'], алгоритмы:['алгоритм','структуры данных','big-o','algorithms'],
+};
+
+const questionLang = (q:InterviewQuestion) => q.type==='code'?q.lang:null;
+function chooseQuestions(title:string, description:string, seniority:string, matched:Skill[]) {
+  const titleLow=title.toLowerCase(), low=(title+' '+description).toLowerCase();
+  // Title takes precedence: an analyst using SQL is not assumed to be a backend developer.
+  const titleRole=hasAny(titleLow,['финансовый аналитик','аналитик маркетинг','финансовая аналитика','financial analyst'])?'finance_marketing':ROLES.find(([,terms])=>hasAny(titleLow,terms))?.[0];
+  const describedRole=ROLES.find(([,terms])=>hasAny(low,terms))?.[0];
+  const technical=matched.some(s=>s.specialization||['api','docker','git','kubernetes','архитектура','testing','linux'].includes(s.tag));
+  const suggestedSector=matched.find(s=>s.sector)?.sector;
+  const primary=titleRole??(technical&& !describedRole?'it_backend':describedRole??suggestedSector??'behavioral_general');
+  const specialties=new Set(matched.flatMap(s=>s.specialization?[s.specialization]:[]));
+  // React/HTML alone point at JavaScript; an explicit TypeScript role should
+  // remain a TypeScript preparation path unless JavaScript is separately named.
+  if(specialties.has('it_typescript')&&!matched.some(s=>s.tag==='javascript'))specialties.delete('it_javascript');
+  const actualSpecialties=IT_INTERVIEW_SPECIALIZATIONS.filter(t=>specialties.has(t.id)).sort((a,b)=>{
+    const relevance=(id:string)=>matched.filter(s=>s.specialization===id&&hasAny(titleLow,s.terms)).length;
+    return relevance(b.id)-relevance(a.id);
+  });
+  // If the standalone JS specialization isn't present, TS still covers JS foundations.
+  if(specialties.has('it_javascript')&&!actualSpecialties.some(t=>t.id==='it_javascript')){
+    const ts=IT_INTERVIEW_SPECIALIZATIONS.find(t=>t.id==='it_typescript');
+    if(ts&&!actualSpecialties.includes(ts))actualSpecialties.push(ts);
+  }
+  const main=INTERVIEW_TRACKS.find(t=>t.id===primary)??INTERVIEW_TRACKS[INTERVIEW_TRACKS.length-1];
+  const pool = primary==='it_backend' && actualSpecialties.length
+    ? [...actualSpecialties,main]
+    : [main,...(primary==='data_analytics'?actualSpecialties:[])];
+  const tags = new Set(matched.flatMap(s=>[s.tag,...(TAG_EQUIVALENTS[s.tag]??[])]).map(normalizeTag));
+  const target=levelTarget(seniority);
+  const allowedLanguages = new Set(actualSpecialties.map(t=>t.id.replace('it_','')));
+  // Interview language choices: exclude unrelated languages from objectively checked tasks.
+  if(allowedLanguages.has('typescript'))allowedLanguages.add('javascript');
+  const candidates = pool.flatMap((track,rank)=>track.questions.flatMap(q=>{
+    const lang=questionLang(q);
+    if(lang&&allowedLanguages.size&&!allowedLanguages.has(lang))return [];
+    if(target==='Junior'&&q.level!=='Junior')return [];
+    if(target==='Middle'&&q.level==='Senior')return [];
+    const qTags=q.tags.map(normalizeTag);
+    const relevance=qTags.filter(t=>tags.has(t)).length;
+    const levelBonus=q.level===target?4:target?1:q.level==='Middle'?2:1;
+    const specialized=track.id.startsWith('it_')&&track.id!=='it_backend';
+    const score=relevance*5+levelBonus+(specialized?5:rank===0?3:0);
+    return [{q,score,track:track.id}];
+  })).sort((a,b)=>b.score-a.score||a.q.id.localeCompare(b.q.id,'en'));
+  const chosen:InterviewQuestion[]=[];
+  const competencies=new Map<string,number>(), types=new Map<string,number>(), used=new Set<string>();
+  const add=(q:InterviewQuestion)=>{if(used.has(q.id))return;used.add(q.id);chosen.push(q);competencies.set(q.competency,(competencies.get(q.competency)??0)+1);types.set(q.type,(types.get(q.type)??0)+1);};
+  // Every relevant track gets one question first, then diversify types and skills.
+  for(const t of pool.slice(0,4)){const x=candidates.find(c=>c.track===t.id&&!used.has(c.q.id));if(x)add(x.q);}
+  for(const kind of ['open','code'] as const){const x=candidates.find(c=>c.q.type===kind&&!used.has(c.q.id));if(x&&!(types.get(kind)??0))add(x.q);}
+  for(const c of candidates){if(chosen.length>=8)break;if((competencies.get(c.q.competency)??0)<2&&(types.get(c.q.type)??0)<4)add(c.q);}
+  for(const c of candidates){if(chosen.length>=8)break;add(c.q);}
+  const behavioral=INTERVIEW_TRACKS.find(t=>t.id==='behavioral_general')!;
+  const star=behavioral.questions.find(q=>q.id==='bh_3');
+  if(star&&!used.has(star.id))add(star);
+  return {chosen,matchedTracks:pool.map(t=>t.title),matchedTrackIds:pool.map(t=>t.id)};
+}
+
+/** Always available promptly and offline. Vacancy content is analyzed only after
+ * the learner explicitly submits it; the scored questions are hand-authored
+ * and independent of optional LLM output. */
+export function buildVacancyPlan(rawTitle:string, rawDescription:string):AnalyzedVacancy {
+  const title=rawTitle.trim().slice(0,160);
+  const description=rawDescription.slice(0,25000);
+  const low=(title+' '+description).toLowerCase();
+  const matched=SKILLS.filter(s=>hasAny(low,s.terms)&&(s.tag!=='go'||hasKeyword(low,'golang')||hasAny(low,['go developer','go backend','go разработчик','go language','go,','go и','go /','язык go'])||(/\bGo\b/.test(title+' '+description)&&hasAny(low,['backend','developer','разработчик','rust','java','программист']))));
+  const skills=[...new Set(matched.map(s=>s.name))];
+  const seniority=levelFor(title)||levelFor(low);
+  const inferredLevel=seniority==='Не указан в описании'?levelFor(low):seniority;
+  const {chosen,matchedTracks,matchedTrackIds}=chooseQuestions(title,description,inferredLevel,matched);
+  const id=stableId(title+'\n'+description);
+  const role=title||'Собственная вакансия';
+  const custom:InterviewQuestion={
+    id:'custom_open_'+id,type:'open',competency:'Под вашу вакансию',level:levelTarget(inferredLevel)??'Junior',tags:['custom'],
+    prompt:`Свяжите свой опыт с требованиями позиции «${role}». Какие задачи вы уже решали и какой первый реалистичный результат могли бы показать за 30 дней?`,
+    minWords:25,keywords:[],
+    rubric:['Названо конкретное требование и честный пример из собственного проекта или учёбы','Объяснены собственные действия и проверяемый результат (если он есть)','Назван реалистичный план первых 30 дней, включая пробелы в опыте'],
+    modelAnswer:'Шаблон, который нужно заполнить только своими фактами: [требование вакансии] — [реальная задача или учебный проект], [ваша роль и действие], [подтверждённый результат, если он есть]. Если с инструментом не работали, скажите об этом прямо и объясните, как будете восполнять пробел. На первые 30 дней предложите конкретный план изучения продукта, метрик и небольшого первого результата. Не придумывайте опыт или цифры.',
+    explanation:'Свяжите требования с доказательствами, а не с общими характеристиками; собственный ответ оценивается по критериям, не по ключевым словам.',
+  };
+  return {
+    title:role,seniority:inferredLevel,skills,matchedTracks,matchedTrackIds,engine:'local-rules',
+    checklist:[
+      'Уточнить у рекрутера формат этапов, критерии роли и ожидаемую глубину знаний.',
+      `Подготовить два честных рассказа STAR под задачи «${role}».`,
+      ...skills.slice(0,8).map(s=>`Повторить понятия и решить пример по «${s}».`),
+      'Отрепетировать объяснение решений, границ применимости, тестов и компромиссов.',
+      'Подготовить три вопроса о команде, продукте и результате первых месяцев.',
+    ],
+    assembledTrack:{id:'custom_'+id,title:role,subtitle:`${inferredLevel} • ${skills.length} навыков • персональный набор`,accent:'#0b5d6b',softBg:'rgba(11,93,107,0.10)',border:'rgba(11,93,107,0.32)',questions:[...chosen,custom]},
+  };
+}
+
+/** Optional evidence-grounded backend advice. The model never changes the
+ * deterministic set, title, detected level, or scoring. */
+export async function analyzeCustomVacancy(title:string,description:string,signal?:AbortSignal):Promise<AnalyzedVacancy>{
+  const base=buildVacancyPlan(title,description);
+  const text=description.slice(0,25000);
+  const roadmapCandidates=buildRoadmapCandidates(base);
+  try{
     const timeout=AbortSignal.timeout(120000);
     const res=await fetch('/api/interview/analyze',{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({title,description}),signal:signal?AbortSignal.any([signal,timeout]):timeout,
+      body:JSON.stringify({title:title.trim().slice(0,160),description:text,roadmapCandidates}),signal:signal?AbortSignal.any([signal,timeout]):timeout,
     });
     if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
-    if(res.ok){
-      const data=asRecord(await res.json());
-      if(data?.engine==='local-rules'){
-        skills=Array.isArray(data.skills)?data.skills.filter((s):s is string=>typeof s==='string'&&Boolean(s.trim())).slice(0,40):[];
-        checklist=Array.isArray(data.checklist)?data.checklist.filter((s):s is string=>typeof s==='string'&&Boolean(s.trim())).slice(0,20):[];
-        aiReason=studyText(data.aiReason,350)||undefined;
-        if(data.aiEngine==='local-ai'||data.aiEngine==='llama.cpp'){
-          aiQuestions=(Array.isArray(data.aiQuestions)?data.aiQuestions:[]).slice(0,6).flatMap(raw=>{
-            const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,description),question=studyText(item?.question,400);
-            return evidence&&question&&question.endsWith('?')?[{...evidence,question}]:[];
-          });
-          aiSkills=(Array.isArray(data.aiSkillEvidence)?data.aiSkillEvidence:[]).slice(0,6).flatMap(raw=>{
-            const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,description),skill=studyText(item?.skill,70);
-            return evidence&&skill&&evidence.excerpt.toLowerCase().includes(skill.toLowerCase())?[{...evidence,skill}]:[];
-          });
-          if(aiQuestions.length||aiSkills.length){
-            aiModel=studyText(data.aiModel,150)||undefined;
-            aiRecommendations=(Array.isArray(data.aiRecommendations)?data.aiRecommendations:[]).map(s=>studyText(s,500)).filter(Boolean).slice(0,6);
-          }else{
-            aiReason='Дополнительные вопросы модели не подтверждены фрагментами описания.';
-          }
-        }
-      }
-    }else{
-      aiReason='Сервер разбора вакансии недоступен. Используются правила.';
-    }
+    if(!res.ok)return {...base,aiReason:'Сервер разбора вакансии недоступен. Используется готовый план.'};
+    const data=asRecord(await res.json());
+    if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
+    if(!data||data.engine!=='local-rules')return {...base,aiReason:'Сервер не вернул подтверждённый результат анализа.'};
+    if(data.aiEngine!=='local-ai'&&data.aiEngine!=='llama.cpp')return {...base,aiReason:studyText(data.aiReason,350)||'Локальный ИИ недоступен. План готов по локальным правилам.'};
+    const aiQuestions=(Array.isArray(data.aiQuestions)?data.aiQuestions:[]).slice(0,6).flatMap(raw=>{
+      const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),question=studyText(item?.question,400);
+      return evidence&&question&&question.endsWith('?')?[{...evidence,question}]:[];
+    });
+    const aiSkills=(Array.isArray(data.aiSkillEvidence)?data.aiSkillEvidence:[]).slice(0,6).flatMap(raw=>{
+      const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),skill=studyText(item?.skill,70);
+      return evidence&&skill&&evidence.excerpt.toLowerCase().includes(skill.toLowerCase())?[{...evidence,skill}]:[];
+    });
+    const usedStages=new Set<string>();
+    const aiRoadmap=(Array.isArray(data.aiRoadmap)?data.aiRoadmap:[]).slice(0,9).flatMap(raw=>{
+      const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),stageId=studyText(item?.stageId,120);
+      const candidate=roadmapCandidates.find(c=>c.id===stageId),ci=item?.courseIndex,qi=item?.questionIndex;
+      if(!evidence||!candidate||usedStages.has(stageId)||typeof ci!=='number'||typeof qi!=='number'||!Number.isInteger(ci)||!Number.isInteger(qi)||ci<0||qi<0||ci>candidate.courses.length||qi>candidate.questions.length)return [];
+      usedStages.add(stageId);return [{...evidence,stageId,courseIndex:ci,questionIndex:qi}];
+    });
+    if(!aiQuestions.length&&!aiSkills.length&&!aiRoadmap.length)return {...base,aiReason:'Дополнительные материалы модели не подтверждены фрагментами описания и каталогом.'};
+    const aiRecommendations=(Array.isArray(data.aiRecommendations)?data.aiRecommendations:[]).map(s=>studyText(s,500)).filter(Boolean).slice(0,6);
+    return {...base,aiEngine:'local-ai',aiModel:studyText(data.aiModel,150)||undefined,aiQuestions,aiSkills,aiRecommendations,aiRoadmap,aiRoadmapCoverage:data.aiRoadmapCoverage==='selected-source-excerpts'?'selected-source-excerpts':data.aiRoadmapCoverage==='full'?'full':undefined};
   }catch(error){
     if(signal?.aborted)throw signal.reason??error;
-    aiReason='Локальная ИИ-модель не ответила; подбор выполнен по правилам.';
+    return {...base,aiReason:'Локальная ИИ-модель не ответила; подбор выполнен по правилам.'};
   }
-
-  // Локальное извлечение навыков и подбор релевантных вопросов
-  const matchedTags = new Set<string>();
-  const knownLabels = new Set(KEYWORD_SKILLS.map(([, label]) => label));
-  skills = skills.filter((label) => !knownLabels.has(label));
-  for (const [needle, label, tag] of KEYWORD_SKILLS) {
-    if (hasKeyword(low, needle)) {
-      if (!skills.includes(label)) skills.push(label);
-      matchedTags.add(tag);
-    }
-  }
-
-  if (/(\blead\b|тимлид|руководител|\bstaff\b)/i.test(low)) seniority = 'Lead / Staff';
-  else if (/(\bsenior\b|старший|ведущий)/i.test(low)) seniority = 'Senior';
-  else if (/(\bmiddle\b|мидл)/i.test(low)) seniority = 'Middle';
-  else if (/(\bjunior\b|джуниор|стаж[её]р)/i.test(low)) seniority = 'Junior / Старт';
-  else seniority = 'Не указан в описании';
-
-  if (!checklist.length) {
-
-    checklist = [
-      `Подготовить 2 конкретные истории (STAR) под задачи роли «${title || 'вакансия'}».`,
-      ...skills.slice(0, 8).map((s) => `Закрыть теорию и практические примеры по «${s}».`),
-      'Сформулировать 3 вопроса о продукте, метриках успеха и процессах команды.',
-    ];
-  }
-
-  // Подбираем до 5 самых релевантных вопросов по совпадению тегов + добавляем 1 STAR + 1 профильный открытый вопрос
-  const scored = ALL_INTERVIEW_QUESTIONS.map((q) => {
-    const score = q.tags.reduce((s, t) => s + (matchedTags.has(t) ? 1 : 0), 0);
-    return { q, score };
-  })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-    .map((x) => x.q);
-
-  const customQuestions: InterviewQuestion[] = [...scored];
-  if (customQuestions.length < 3) {
-    const usedIds = new Set(customQuestions.map((q) => q.id));
-    customQuestions.push(...INTERVIEW_TRACKS[INTERVIEW_TRACKS.length - 1].questions.filter((q) => !usedIds.has(q.id)).slice(0, 3 - customQuestions.length));
-  }
-
-  // Обязательный персональный вопрос именно под введённую вакансию
-  customQuestions.push({
-    id: `custom_open_${Date.now()}`,
-    type: 'open',
-    competency: 'Под вашу вакансию',
-    level: seniority.includes('Senior') || seniority.includes('Lead') ? 'Senior' : seniority === 'Middle' ? 'Middle' : 'Junior',
-    tags: ['custom'],
-    prompt: `Почему именно ваш опыт подходит под позицию «${title || 'эта вакансия'}» (${seniority}) и какую первую измеримую пользу вы принесёте за 30 дней?`,
-    minWords: 25,
-    keywords: skills.slice(0, 4).map((s) => s.toLowerCase().split(' ')[0]),
-    rubric: [
-      'Связаны конкретные требования вакансии с вашими проектами',
-      'Есть измеримый результат из прошлого опыта',
-      'Назван понятный план первых 30 дней',
-    ],
-    modelAnswer: 'Шаблон, который нужно заполнить только своими фактами: [требование вакансии] — [реальная задача или учебный проект], [ваша роль и действие], [подтверждённый результат, если он есть]. Если с инструментом не работали, скажите об этом прямо и объясните, как будете восполнять пробел. На первые 30 дней предложите конкретный план изучения продукта, метрик и небольшого первого результата. Не придумывайте опыт или цифры.',
-    explanation: 'Конкретная привязка к задачам компании отличает подготовленного кандидата.',
-  });
-
-  return {
-    title: title.trim() || 'Собственная вакансия',
-    seniority,
-    skills,
-    checklist,
-    engine: 'local-rules',
-    ...((aiQuestions.length||aiSkills.length)?{aiEngine:'local-ai' as const,aiModel,aiQuestions,aiSkills,aiRecommendations}:{ aiReason }),
-    assembledTrack: {
-      id: `custom_${Date.now()}`,
-      title: title.trim() || 'Собственная вакансия',
-      subtitle: `${seniority} • ${skills.length} навыков • персональный набор вопросов`,
-      accent: '#0b5d6b',
-      softBg: 'rgba(11,93,107,0.10)',
-      border: 'rgba(11,93,107,0.32)',
-      questions: customQuestions,
-    },
-  };
 }

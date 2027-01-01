@@ -3,6 +3,7 @@ import jsWorker from './jsSandboxWorker.js?raw';
 import { runIsolatedWorker, prepareVirtualFiles, validateTaskLimits, type VirtualFile } from './browserSandbox';
 import { runPythonInPyodide } from './pyodideRunner';
 import { runSqlTask } from './sqlRunner';
+import { normalizeSqlCases, type SqlSandboxCase } from './sqlInterviewFixture';
 import { compileTypeScriptWorkspace } from './tsTranspiler';
 
 export type SandboxLang = 'javascript' | 'typescript' | 'python' | 'sql';
@@ -24,6 +25,8 @@ export interface SandboxRunResult {
 export interface SandboxRunOptions {
   testCode?: string;
   sqlSolution?: string;
+  /** Optional bounded, authored replacements for the default attempts data. */
+  sqlCases?: SqlSandboxCase[];
   files?: VirtualFile[];
   entryPath?: string;
   input?: string;
@@ -73,7 +76,7 @@ function declaredTestNames(source: string) {
   return [...names].slice(0, 100);
 }
 
-async function runSingle(lang: SandboxLang, code: string, expectedOutput?: string, opts?: SandboxRunOptions): Promise<SandboxRunResult> {
+async function runSingle(lang: SandboxLang, code: string, expectedOutput?: string, opts?: SandboxRunOptions, alternateSeed?:string): Promise<SandboxRunResult> {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   const fail = (engine: string, stderr: string, verification: 'executed'|'unavailable'): SandboxRunResult =>
@@ -123,7 +126,7 @@ async function runSingle(lang: SandboxLang, code: string, expectedOutput?: strin
 
   if (lang === 'sql') {
     const engine = 'SQLite WASM (изолированный Worker)';
-    const res = await runSqlTask(code, opts?.sqlSolution, opts?.sqlSolution !== undefined, { signal:opts?.signal, timeoutMs:opts?.timeoutMs });
+    const res = await runSqlTask(code, opts?.sqlSolution, opts?.sqlSolution !== undefined, { signal:opts?.signal, timeoutMs:opts?.timeoutMs, seed:alternateSeed });
     if (!res.ok) return fail(engine, res.error ?? 'Ошибка SQL', res.verification ?? 'executed');
     const stdout = formatSqlTable(res.columns, res.rows);
     const rowsText = res.rows.map(row => row.map(v => v === null ? 'NULL' : String(v)).join(' | ')).join('\n');
@@ -150,7 +153,34 @@ async function runSingle(lang: SandboxLang, code: string, expectedOutput?: strin
   }, expectedOutput, opts?.testCode);
 }
 
+async function runSqlCases(lang:SandboxLang,code:string,expectedOutput:string|undefined,opts:SandboxRunOptions):Promise<SandboxRunResult> {
+  const cases=normalizeSqlCases(opts.sqlCases), start=performance.now();
+  const elapsed=()=>Math.round(performance.now()-start);
+  const pending=(note:string):SandboxRunResult=>({ok:false,exitCode:1,durationMs:elapsed(),engine:'SQLite WASM (наборы данных)',stdout:'',stderr:'',verification:'unavailable',testNote:note});
+  if(lang!=='sql'||!opts.sqlSolution?.trim()||!cases||opts.inputCases?.length)return pending('Набор проверок SQL настроен некорректно. Оценка не ставится.');
+  const testResults:SandboxTestCase[]=[];
+  let first:SandboxRunResult|undefined, allExecuted=true;
+  const datasets=[{name:'Основной набор',seed:undefined},...cases];
+  for(const dataset of datasets){
+    if(opts.signal?.aborted)return {...pending('Проверка отменена.'), testResults};
+    // New worker and independent databases for both submitted and reference
+    // queries on every dataset. Only the default dataset drives visible output.
+    const res=await runSingle('sql',code,expectedOutput,{...opts,sqlCases:undefined},dataset.seed);
+    first??=res;
+    if(opts.signal?.aborted||res.verification!=='executed'||res.passedTest===undefined) {
+      return {...first,ok:false,exitCode:1,verification:'unavailable',passedTest:undefined,
+        testResults,durationMs:elapsed(),testNote:opts.signal?.aborted?'Проверка отменена.':'Набор «'+dataset.name+'» не удалось проверить. Оценка не ставится.',stderr:''};
+    }
+    const passed=res.ok&&res.exitCode===0&&res.passedTest===true;
+    testResults.push({name:dataset.name,passed,detail:res.stderr||res.testNote||'Результат не совпал.'});
+    allExecuted&&=res.ok&&res.exitCode===0;
+  }
+  const passedTest=testResults.every(t=>t.passed);
+  return {...first!,ok:allExecuted,exitCode:allExecuted?0:1,passedTest,testResults,durationMs:elapsed(),
+    testNote:passedTest?'Все наборы данных пройдены: '+testResults.length+'.':'Пройдено наборов: '+testResults.filter(t=>t.passed).length+' из '+testResults.length+'.'};
+}
 export async function runSandboxCode(lang: SandboxLang, code: string, expectedOutput?: string, opts?: SandboxRunOptions): Promise<SandboxRunResult> {
+  if (opts?.sqlCases!==undefined) return runSqlCases(lang,code,expectedOutput,opts);
   if (!opts?.inputCases?.length) return runSingle(lang, code, expectedOutput, opts);
   if (opts.inputCases.length > 10 || lang === 'sql') {
     return { ok:false, exitCode:1, durationMs:0, engine:'Набор проверок', verification:'unavailable', stdout:'', stderr:'Поддерживается до 10 stdin/stdout-проверок для JS, TS и Python.' };

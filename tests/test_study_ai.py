@@ -129,6 +129,87 @@ class StudyAITests(unittest.TestCase):
         self.result = {"s": ["Python"], "q": [[1, "Какой опыт работы с Kubernetes?"]]}
         self.assertIsNone(ai.suggest_interview("Аналитик", VACANCY))
 
+    def _roadmap_fixture(self):
+        return [
+            {"id":"python:syntax", "title":"Python", "focus":"Списки и функции Python", "courses":["Функции", "Списки Python"], "questions":["Что применяют для анализа данных?", "Как используется список?"]},
+            {"id":"sql:joins", "title":"SQL", "focus":"SQL для анализа данных", "courses":["SQL и JOIN", "Оконные функции"], "questions":["Как применяют SQL?", "Какие есть JOIN?"]},
+            {"id":"reporting", "title":"Excel", "focus":"Отчёты и таблицы Excel", "courses":["Основы отчётов в Excel"], "questions":[]},
+        ]
+
+    def test_roadmap_qwen_priorities_map_to_actual_catalog_indices_and_exact_evidence(self):
+        self.result = {"r":[[2,1,1,1],[3,2,1,0],[1,1,2,2]],"s":["SQL","Excel"],"q":[[1,"Что применяют для анализа данных?"]]}
+        fixture = self._roadmap_fixture()
+        original = json.dumps(fixture, ensure_ascii=False)
+        result = ai.suggest_interview_roadmap("Аналитик", VACANCY, fixture)
+        self.assertIsNotNone(result)
+        self.assertEqual(len(self.calls),1)
+        self.assertEqual(result["model"],"Qwen3.5-4B-Q4_K_M")
+        self.assertEqual(result["coverage"],"full")
+        self.assertEqual([(r["stageId"],r["courseIndex"],r["questionIndex"]) for r in result["roadmap"]],[("sql:joins",1,1),("reporting",1,0),("python:syntax",2,2)])
+        for row in result["roadmap"]+result["skillEvidence"]+result["questions"]:
+            self.assertEqual(row["excerpt"],VACANCY[row["start"]:row["end"]])
+        self.assertEqual(json.dumps(fixture,ensure_ascii=False),original)
+        self.assertNotIn("score",result)
+        self.assertTrue(self.calls[0][1]["json_mode"])
+        self.assertLessEqual(self.calls[0][1]["max_tokens"],ai.MAX_TOKENS)
+
+    def test_roadmap_rejects_forged_ids_sources_indices_duplicates_and_unknown_keys(self):
+        fixture = self._roadmap_fixture()
+        for rows in ([[0,1,1,1]],[[4,1,1,1]],[[1,99,1,1]],[[1,1,3,1]],[[3,2,1,1]],[[1,1,-1,0]],[[1,1,True,0]],[[1,1,1,0],[1,2,1,0]],[["sql:joins",1,1,1]],[[1,1,1,1,"new course"]]):
+            with self.subTest(rows=rows):
+                self.result={"r":rows}
+                self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+        self.result={"r":[[1,2,1,1]]}  # Excel evidence is unrelated to Python stage
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+        self.result={"r":[[1,1,1,1],[1,2,1,1]]}  # duplicate schema still rejected
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+        self.result={"r":[[1,1,1,1]],"urls":["https://example.invalid"]}
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+        self.result={"r":[[1,1,1,1]],"s":["Docker"],"q":[[1,"Как использовать Kubernetes?"]]}
+        result=ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture)
+        self.assertEqual(result["skills"],[])
+        self.assertEqual(result["questions"],[])
+        count=len(self.calls)
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture+[fixture[0]]))
+        self.assertEqual(len(self.calls),count)
+
+    def test_roadmap_long_input_selects_tail_requirements_exactly_and_bounds_prompt(self):
+        fixture=self._roadmap_fixture()
+        source="🌎 О компании. "+("Текст объявления об организации и льготах. "*470)+"\nТребуется SQL для анализа данных и Python.\nОтчёты формируются в Excel."
+        self.assertLess(len(source),25000)
+        packet,parts,complete=ai._roadmap_packet("Аналитик",source,fixture,ai._roadmap_spans(source))
+        self.assertFalse(complete)
+        sql=next(p for p in parts if "SQL для анализа" in p.text)
+        self.assertGreater(sql.start,15000)
+        self.result={"r":[[2,sql.id,1,1]]}
+        result=ai.suggest_interview_roadmap("Аналитик",source,fixture)
+        self.assertEqual(result["coverage"],"selected-source-excerpts")
+        self.assertEqual(result["roadmap"][0]["excerpt"],source[sql.start:sql.end])
+        self.assertLessEqual(len(self.calls[-1][0][-1]["content"]),ai.MAX_MESSAGE_CHARS)
+        self.assertLessEqual(len(self.calls[-1][0][-1]["content"].encode("utf-8")),ai.MAX_MESSAGE_BYTES)
+        span=ai._roadmap_spans("X"*24000+" Python")[-1]
+        self.assertTrue(span.text.endswith("Python"))
+        self.assertLessEqual(len(span.text),230)
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик","X"*25001,fixture))
+
+    def test_roadmap_catalog_packing_covers_every_stage_and_rejects_unoffered_index(self):
+        fixture=[{"id":f"stage{i}","title":f"Python этап {i} "+"Технологии "*12,"focus":"Обучение программированию "*7,"courses":[f"Курс {j} " +"Учебный материал "*12 for j in range(8)],"questions":[f"Вопрос {j} "+"Практическое задание "*8 for j in range(8)]} for i in range(9)]
+        data,parts,_=ai._roadmap_packet("Аналитик",VACANCY,fixture,ai._roadmap_spans(VACANCY))
+        self.assertEqual(len(data["stages"]),9)
+        self.assertTrue(all(row[3] and row[4] for row in data["stages"]))
+        self.assertLessEqual(ai._roadmap_size(data),ai.MAX_MESSAGE_CHARS)
+        self.assertLess(sum(len(row[3])+len(row[4]) for row in data["stages"]),144)
+        absent=next(i for i in range(1,9) if i not in {x[0] for x in data["stages"][-1][3]})
+        self.result={"r":[[9,parts[0].id,absent,0]]}
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,fixture))
+
+    def test_roadmap_unavailable_never_calls_model_or_fabricates_result(self):
+        self.status=status(available=False)
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,self._roadmap_fixture()))
+        self.status=status(busy=True)
+        self.assertIsNone(ai.suggest_interview_roadmap("Аналитик",VACANCY,self._roadmap_fixture()))
+        self.assertEqual(self.calls,[])
+
     def test_mentor_only_bounded_question_not_code_or_mutation(self):
         self.result = {"q": "Какие поля заметки нужно хранить в SQLite?"}
         spec = {"problem": "Менеджер заметок", "dataStorage": "SQLite", "fileBlueprints": [{"secret": "DO NOT TRANSMIT"}]}

@@ -74,6 +74,8 @@ interface CustomCoursesPageProps {
   resetSignal?: number;
   resume?: LastLearningSpot['course'];
   onConsumeResume?: () => void;
+  recommendation?: { courseId?: string; query?: string };
+  onConsumeRecommendation?: () => void;
 }
 
 interface CourseComment {
@@ -120,7 +122,7 @@ export function CustomCoursesPage({
   onOpenAuth,
   onStepSolved,
   onToast,
-  resume,onConsumeResume,
+  resume,onConsumeResume,recommendation,onConsumeRecommendation,
   resetSignal = 0,
 }: CustomCoursesPageProps) {
   const learnerScope=authUser?'account:'+authUser.id:'guest';
@@ -600,6 +602,30 @@ export function CustomCoursesPage({
     setInvitation(feedbackTarget(window.location.hash));
     if(window.location.hash==='#/custom_courses?desk=1'){setActiveCourseId(null);setActiveStepId(null);setPreviewCourse(null);setPrivateCourse(null);setTab('learning');}
   };window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update);},[]);
+  // Recommendations may only open courses already visible in the public catalogue.
+  // Never enroll silently or resolve an id through another learner's draft studio.
+  const appliedRecommendation = useRef<typeof recommendation>(undefined);
+  useEffect(() => {
+    if (!recommendation || appliedRecommendation.current === recommendation) return;
+    const course = recommendation.courseId ? courses.find(c => c.id === recommendation.courseId) : undefined;
+    const term = recommendation.query?.trim().slice(0, 100) ?? '';
+    const q = term.toLowerCase();
+    const matches = term && courses.some(c => [c.title, c.description, c.category, ...(c.keywords ?? [])]
+      .some(label => label.toLowerCase().includes(q)));
+    if (!catalogLoaded && !course && (recommendation.courseId || (term && !matches))) return;
+    appliedRecommendation.current = recommendation;
+    setTab('all');
+    if (course?.modules.some(m => m.steps.length > 0)) {
+      openCourse(course, undefined, false);
+    } else {
+      setSearch(matches ? term : '');
+      if (recommendation.courseId) onToast(matches
+        ? 'Эта программа недоступна. Показаны другие программы по теме.'
+        : 'Эта программа недоступна. Открыт каталог доступных программ.');
+    }
+    onConsumeRecommendation?.();
+  }, [recommendation, courses, catalogLoaded, onConsumeRecommendation, onToast]);
+
   const publishedCourses=courses.filter(c=>c.isServerBacked&&c.visibility==='public');
   if(invitation)return <TeacherDesk key={invitation.token} target={invitation} accountId={authUser?.id} onOpenAuth={onOpenAuth} courses={publishedCourses}
     onExit={()=>{window.history.replaceState(null,'','#/custom_courses');setInvitation(null);setTab('learning');}}/>;

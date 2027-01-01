@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STARTER_NOTES, extractFlashcardsFromNote } from '../src/services/notesStore.ts';
-import { INTERVIEW_TRACKS } from '../src/data/interviewCatalog.ts';
+import { INTERVIEW_TRACKS, IT_INTERVIEW_SPECIALIZATIONS } from '../src/data/interviewCatalog.ts';
 import { FINANCE_BANK, BLITZ_BANK } from '../src/data/sprikiBanks.ts';
 
 test('sample notes have unique IDs and substantive practice content', () => {
@@ -16,8 +16,9 @@ test('sample notes have unique IDs and substantive practice content', () => {
 test('each interview track has balanced question count and structurally valid answers', () => {
   assert.equal(INTERVIEW_TRACKS.length, 6);
   const ids = new Set();
-  for (const track of INTERVIEW_TRACKS) {
-    assert.ok(track.questions.length >= 8, track.title);
+  assert.ok(IT_INTERVIEW_SPECIALIZATIONS.length >= 7);
+  for (const track of [...INTERVIEW_TRACKS,...IT_INTERVIEW_SPECIALIZATIONS]) {
+    assert.ok(track.questions.length >= 25, track.title);
     for (const question of track.questions) {
       assert.ok(!ids.has(question.id), question.id);
       ids.add(question.id);

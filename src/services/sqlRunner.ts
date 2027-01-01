@@ -1,6 +1,7 @@
 import common from './browserWorkerCommon.js?raw';
 import sqlWorker from './sqlSandboxWorker.js?raw';
 import { MAX_SOURCE_CHARS, runIsolatedWorker } from './browserSandbox';
+import { canonicalSqlCaseSeed } from './sqlInterviewFixture';
 
 export interface SqlRunResult {
   ok: boolean;
@@ -49,7 +50,7 @@ function getAssets() {
 
 export async function runSqlTask(
   userSql: string, expectedSql?: string, ordered = false,
-  opts?: { signal?: AbortSignal; timeoutMs?: number },
+  opts?: { signal?: AbortSignal; timeoutMs?: number; seed?: string },
 ): Promise<SqlRunResult> {
   const fail = (error:string, verification:'executed'|'unavailable'): SqlRunResult => ({
     ok:false, error, columns:[], rows:[], verification,
@@ -57,6 +58,8 @@ export async function runSqlTask(
   });
   if (userSql.length > MAX_SOURCE_CHARS || (expectedSql?.length ?? 0) > MAX_SOURCE_CHARS) return fail('Превышен лимит исходного текста SQL.', 'executed');
   if (opts?.signal?.aborted) return fail('Запуск отменён.', 'unavailable');
+  const extra=opts?.seed===undefined?'':canonicalSqlCaseSeed(opts.seed);
+  if(extra===null)return fail('Дополнительный набор данных некорректен.', 'unavailable');
   let assets;
   try {
     assets = await new Promise<Awaited<ReturnType<typeof getAssets>>>((resolve, reject) => {
@@ -68,9 +71,9 @@ export async function runSqlTask(
   } catch { return fail(opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда SQLite WASM недоступна.', 'unavailable'); }
   const isolated = await runIsolatedWorker<SqlRunResult>(
     '(()=>{\n' + common + '\n' + sqlWorker + '\n})();',
-    { ...assets, seed:SEED_SQL, userSql, expectedSql, ordered },
+    { ...assets, seed:SEED_SQL+extra, userSql, expectedSql, ordered },
     { timeoutMs:opts?.timeoutMs ?? 3000, startupTimeoutMs:15_000, signal:opts?.signal },
   );
-  if (!isolated.result) return fail(isolated.error || 'Среда SQLite WASM недоступна.', isolated.ready ? 'executed' : 'unavailable');
+  if (!isolated.result) return fail(isolated.error || 'Среда SQLite WASM недоступна.', isolated.ready && isolated.status !== 'aborted' && isolated.status !== 'unavailable' ? 'executed' : 'unavailable');
   return { ...isolated.result, verification:'executed' };
 }

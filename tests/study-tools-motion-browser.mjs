@@ -59,7 +59,7 @@ try{
  await sleep(420);check(running(d().querySelector('.study-reader')).length===0,'study content rests after transition');
  await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await wait(()=>d().querySelector('[data-testid=defense-sort-preview]'),'defense');await sortSwap(false);
  await route('study_assistant',{spriq_study_assistant_section_v1:'interview'});await wait(()=>d().querySelector('.interview-page'),'interview');
- await click(b=>b.classList.contains('card-interactive')&&b.textContent.includes('IT и разработка'),'interview start');
+ await click(b=>b.dataset.testid==='interview-start','interview start');
  await wait(()=>d().querySelector('.tools-interview-question'),'session question');
  const q=d().querySelector('.tools-interview-question');
  check(animated(q,'toolsPanelEnter'),'question entrance finite');

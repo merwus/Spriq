@@ -15,7 +15,15 @@ const ForeignLanguagesPage = lazy(() =>
   import('./ForeignLanguagesPage').then((m) => ({ default: m.ForeignLanguagesPage })),
 );
 
+import type { InterviewCourseTarget } from '../services/interviewRoadmap';
+import type { CoursePosition } from '../services/interviewCourseNavigation';
+
 interface LearningPageProps {
+  recommendation?: Extract<InterviewCourseTarget, {kind:'learning'}>;
+  onConsumeRecommendation?: () => void;
+  onOpenInterview?: (position: CoursePosition) => void;
+  returnToCode?: CoursePosition;
+  onCodeReturnConsumed?: () => void;
   egeSolved: number;
   egeCorrect: number;
   ogeSolved: number;
@@ -49,6 +57,7 @@ export function LearningPage({
   ogeSolved,
   ogeCorrect,
   codeSolvedIds,
+  onOpenInterview, returnToCode, onCodeReturnConsumed, recommendation, onConsumeRecommendation,
   learnerScope = 'guest',languageResume,onConsumeLanguageResume,
   csSolvedIds,
   onEgeAnswer,
@@ -61,7 +70,7 @@ export function LearningPage({
   resetSignal = 0,
 }: LearningPageProps) {
   const [section, setSection] = useState<LearningSectionId | null>(() =>
-    loadLearningSection(),
+    requestedSection ?? loadLearningSection(),
   );
 
   useEffect(() => {
@@ -148,10 +157,12 @@ export function LearningPage({
         )}
 
         {section === 'code' && (
-          <CodePage key={learnerScope} solvedIds={allSolvedCode} onSolve={onCodeSolve} learnerScope={learnerScope} />
+          <CodePage key={learnerScope} solvedIds={allSolvedCode} onSolve={onCodeSolve} learnerScope={learnerScope}
+            recommendation={recommendation?.section === 'code' ? recommendation : undefined}
+            onConsumeRecommendation={onConsumeRecommendation} onOpenInterview={onOpenInterview} returnToCode={returnToCode} onCodeReturnConsumed={onCodeReturnConsumed} />
         )}
 
-        {section === 'digital' && <DigitalSkillsPage key={learnerScope} scope={learnerScope}/>}
+        {section === 'digital' && <DigitalSkillsPage key={learnerScope} scope={learnerScope} initialCourse={recommendation?.section === 'digital' ? recommendation.digitalCourse : undefined} onConsumeInitialCourse={onConsumeRecommendation}/>}
         {section === 'languages' && (
           <ForeignLanguagesPage learnerScope={learnerScope} resume={languageResume} onConsumeResume={onConsumeLanguageResume}
             onLessonSolved={onForeignLangSolved}

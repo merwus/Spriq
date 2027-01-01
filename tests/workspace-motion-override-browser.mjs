@@ -169,7 +169,7 @@ try{
    });
    await flow('interview feedback',async()=>{
      await route('study_assistant',pref,{'spriq_study_assistant_section_v1':'interview'});
-     await resetEvents();await click('button.card-interactive','IT и разработка',true);await actualMotion('.tools-interview-question','Interview question',reduced,record);
+     await resetEvents();await click(node('interview-start'),'',true);if(await ev('!!document.querySelector("[data-testid=interview-replace]")'))await click('button','Заменить и начать',true);await actualMotion('.tools-interview-question','Interview question',reduced,record);
      await click('.tools-answer','',true);await resetEvents();await click('button','Проверить',true);await actualMotion('.tools-interview-session .tools-feedback','Interview answer',reduced,record);await fit('Interview answer',record);await idle('.tools-interview-session','Interview feedback',record);
    });
    console.log(JSON.stringify({configuration:report,issues:issues.filter(i=>i.width===width&&i.pref===pref)}));

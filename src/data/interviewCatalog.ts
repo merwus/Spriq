@@ -1,4 +1,8 @@
 import { INTERVIEW_TRANSFER } from './interviewTransfer.ts';
+import { INTERVIEW_INDUSTRY_EXPANSION } from './interviewIndustryExpansion.ts';
+import { IT_DYNAMIC_SPECIALIZATIONS } from './interviewSpecializationsDynamic.ts';
+import { IT_NATIVE_SPECIALIZATIONS } from './interviewSpecializationsNative.ts';
+import { INTERVIEW_WORKSPACE_QUESTIONS } from './interviewWorkspaceQuestions.ts';
 import type { SandboxLang } from '../services/codeSandbox';
 
 export type InterviewQuestionType =
@@ -47,6 +51,7 @@ export interface InterviewOpenQ extends InterviewQuestionBase {
   keywords: string[];
   rubric: string[];
   modelAnswer: string;
+  manualCode?: {lang:'go'|'rust'|'cpp'|'java';starterCode:string;workspace?:{entryPath:string;starterFiles:Array<{path:string;code:string}>;requiredPaths:string[]}};
 }
 
 export interface InterviewCodeQ extends InterviewQuestionBase {
@@ -57,6 +62,8 @@ export interface InterviewCodeQ extends InterviewQuestionBase {
   hint: string;
   testCode?: string;
   sqlSolution?: string;
+  sqlCases?: Array<{name:string;seed:string}>;
+  workspace?: {entryPath:string;starterFiles:Array<{path:string;code:string}>;requiredPaths:string[]};
 }
 
 export type InterviewQuestion =
@@ -150,12 +157,12 @@ const BASE_INTERVIEW_TRACKS: InterviewTrack[] = [
         competency: 'Лайвкодинг (Python)',
         level: 'Junior',
         tags: ['python', 'алгоритмы', 'coding'],
-        prompt: 'Напишите функцию `is_palindrome(s)`, которая игнорирует регистр и пробелы. Выведите результат проверки для строки `"A man a plan a canal Panama"` (ожидается `True`).',
+        prompt: 'Напишите функцию `is_palindrome(s)`, которая игнорирует регистр и символы, не являющиеся буквами или цифрами. Выведите результат проверки для строки `"A man a plan a canal Panama"` (ожидается `True`).',
         lang: 'python',
         starterCode: `def is_palindrome(s: str) -> bool:\n    clean = "".join(ch.lower() for ch in s if ch.isalnum())\n    # верните True если палиндром\n    return False\n\nprint(is_palindrome("A man a plan a canal Panama"))`,
         expectedOutput: 'True',
         hint: 'Сравните clean с перевёрнутой строкой clean[::-1].',
-        testCode: `def test_basic():\n    assert is_palindrome("racecar") is True\ndef test_spaces():\n    assert is_palindrome("A man a plan a canal Panama") is True\ndef test_false():\n    assert is_palindrome("hello") is False`,
+        testCode: `def test_basic():\n    assert is_palindrome("racecar") is True\ndef test_spaces():\n    assert is_palindrome("A man a plan a canal Panama") is True\ndef test_false():\n    assert is_palindrome("hello") is False\ndef test_punctuation():\n    assert is_palindrome("Never odd, or even!") is True\ndef test_empty():\n    assert is_palindrome("") is True`,
         explanation: 'Нормализация строки и сравнение с разворотом работает за O(N) по времени и памяти.',
       },
       {
@@ -164,12 +171,13 @@ const BASE_INTERVIEW_TRACKS: InterviewTrack[] = [
         competency: 'Лайвкодинг (JavaScript)',
         level: 'Junior',
         tags: ['javascript', 'typescript', 'react', 'frontend'],
-        prompt: 'Удалите дубликаты из массива `[1, 2, 2, 3, 4, 4, 5]` с сохранением порядка и выведите их сумму (`15`) через `console.log`.',
+        prompt: 'Реализуйте функцию sumUnique(nums), возвращающую сумму различных чисел. Не изменяйте входной массив. Для [1, 2, 2, 3, 4, 4, 5] выведите 15; проверяются также пустой массив, отрицательные числа и повторяющиеся значения.',
         lang: 'javascript',
-        starterCode: `const nums = [1, 2, 2, 3, 4, 4, 5];\n// оставьте уникальные числа и посчитайте сумму\nconsole.log(0);`,
+        starterCode: `function sumUnique(nums) {\n  // Верните сумму уникальных чисел, не меняя nums.\n  return 0;\n}\nconsole.log(sumUnique([1, 2, 2, 3, 4, 4, 5]));`,
         expectedOutput: '15',
-        hint: 'Используйте [...new Set(nums)].reduce((a, b) => a + b, 0).',
-        explanation: 'Set в JS гарантирует порядок вставки и уникальность элементов за O(N).',
+        hint: 'Создайте Set из nums и сложите элементы, начиная с нуля.',
+        testCode: `function test_example(){ if(sumUnique([1,2,2,3,4,4,5])!==15) throw Error('Пример'); }\nfunction test_empty(){ if(sumUnique([])!==0) throw Error('Пустой массив'); }\nfunction test_negative(){ const input=[-4,-4,9,0,9]; if(sumUnique(input)!==5||JSON.stringify(input)!=='[-4,-4,9,0,9]') throw Error('Отрицательные и неизменность'); }\nfunction test_all_same(){ if(sumUnique([7,7,7])!==7) throw Error('Повторы'); }\nfunction test_distinct(){ if(sumUnique([3,5,8])!==16) throw Error('Разные числа'); }`,
+        explanation: 'Один проход по Set вычисляет сумму без повторов и мутации исходного массива. Ожидаемые время O(N) и дополнительная память O(N); JavaScript задаёт порядок вставки множества, но для суммы порядок не важен.',
       },
       {
         id: 'it_7',
@@ -1000,9 +1008,13 @@ const BASE_INTERVIEW_TRACKS: InterviewTrack[] = [
 ];
 
 export const INTERVIEW_TRACKS: InterviewTrack[] = BASE_INTERVIEW_TRACKS.map(track => ({
-  ...track, questions: [...track.questions, ...(INTERVIEW_TRANSFER[track.id] ?? [])],
+  ...track, questions: [...track.questions, ...(INTERVIEW_TRANSFER[track.id] ?? []), ...(INTERVIEW_INDUSTRY_EXPANSION[track.id] ?? [])],
 }));
 
-export const ALL_INTERVIEW_QUESTIONS: InterviewQuestion[] = INTERVIEW_TRACKS.flatMap(
-  (t) => t.questions,
-);
+export const IT_INTERVIEW_SPECIALIZATIONS: InterviewTrack[] = [
+  ...IT_DYNAMIC_SPECIALIZATIONS, ...IT_NATIVE_SPECIALIZATIONS,
+].map(track=>({...track,questions:[...track.questions,...(INTERVIEW_WORKSPACE_QUESTIONS[track.id]??[])]}));
+
+export const ALL_INTERVIEW_QUESTIONS: InterviewQuestion[] = [
+  ...INTERVIEW_TRACKS, ...IT_INTERVIEW_SPECIALIZATIONS,
+].flatMap(t => t.questions);

@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildFullBackup,restoreFullBackup,clearAllSpriqStorage } from '../src/services/backup.ts';
+test('interview portable metadata, private attempt drafts, and full reset are isolated by exact scope',t=>{
+ const old=globalThis.window,m=new Map(),storage={get length(){return m.size;},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(k)??null,setItem:(k,v)=>void m.set(k,v),removeItem:k=>void m.delete(k)};
+ globalThis.window={localStorage:storage};t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old;});
+ const keys=s=>{const e=encodeURIComponent(s);return ['spriq_interview_setup_v2:'+e,'spriq_interview_roadmap_v1:'+e,'spriq_interview_active_v2:'+e,'spriq_interview_history_v2:'+e,'spriq.interview.session.v1:'+e+':attempt'];};
+ const [a,b,g]=['account:7','account:70','guest'].map(keys);
+ [a,b,g].forEach((group,i)=>group.forEach((k,j)=>storage.setItem(k,JSON.stringify({fixture:i,label:j<2?'settings':'private job or answer'}))));
+ storage.setItem('spriq_interview_history_v1','old, owner unknown');
+ assert.deepEqual(Object.keys(buildFullBackup(7).entries).sort(),a.slice(0,2).sort());
+ assert.deepEqual(Object.keys(buildFullBackup(70).entries).sort(),b.slice(0,2).sort());
+ assert.deepEqual(Object.keys(buildFullBackup().entries).sort(),g.slice(0,2).sort());
+ const entries=Object.fromEntries([...a,...b,...g].map(k=>[k,'{}']));entries.spriq_interview_history_v1='[]';
+ assert.equal(restoreFullBackup(JSON.stringify({app:'Spriq',version:2,entries}),7),2);
+ assert.equal(storage.getItem(a[0]),'{}');assert.equal(storage.getItem(a[1]),'{}');
+ assert.match(storage.getItem(a[2]),/private job/);assert.match(storage.getItem(a[4]),/private job/);assert.match(storage.getItem(b[0]),/settings/);
+ assert.equal(clearAllSpriqStorage(7),5);assert.ok(a.every(k=>!m.has(k)));assert.ok([...b,...g].every(k=>m.has(k)));
+ assert.ok(m.has('spriq_interview_history_v1'));assert.equal(clearAllSpriqStorage(),5);assert.ok(b.every(k=>m.has(k)));
+});

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Briefcase,
   CheckCircle2,
   Code2,
   Compass,
@@ -107,7 +108,15 @@ import {
 import type { SqlRunResult } from '../services/sqlRunner';
 import { checkProgrammingSql } from '../services/programmingSqlCheck';
 
+import type { InterviewCourseTarget } from '../services/interviewRoadmap';
+import type { CoursePosition } from '../services/interviewCourseNavigation';
+
 interface CodePageProps {
+  recommendation?: Extract<InterviewCourseTarget, {kind: 'learning'}>;
+  onConsumeRecommendation?: () => void;
+  onOpenInterview?: (position: CoursePosition) => void;
+  returnToCode?: CoursePosition;
+  onCodeReturnConsumed?: () => void;
   solvedIds: string[];
   onSolve: (taskId: string) => void;
   learnerScope?: string;
@@ -163,8 +172,29 @@ function loadCodeNav(learnerScope: string): SavedCodeNav {
   };
 }
 
-export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePageProps) {
-  const initialNav = useMemo(() => loadCodeNav(learnerScope), [learnerScope]);
+export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInterview,
+  returnToCode, onCodeReturnConsumed, recommendation, onConsumeRecommendation }: CodePageProps) {
+  const [initialNav] = useState<SavedCodeNav>(() => {
+    if (returnToCode) return { ...returnToCode, hubTab: 'languages', selectedCsLessonId: null };
+    if (recommendation) {
+      const language = PROGRAMMING_LANGUAGES.find(l => l.id === recommendation.languageId);
+      const topic = language?.topics.find(t => t.id === recommendation.topicId);
+      return { hubTab: language ? 'languages' : (recommendation.csSection ?? null),
+        langId: language?.id ?? null, langSubTab: topic ? 'learn' : null,
+        selectedTopicId: topic?.id ?? null, selectedCsLessonId: null, viewingPetProject: false, topicTab: 'theory' };
+    }
+    return loadCodeNav(learnerScope);
+  });
+  useEffect(() => {
+    if (recommendation) onConsumeRecommendation?.();
+  }, [recommendation, onConsumeRecommendation]);
+  const interviewLinkRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (returnToCode) {
+      interviewLinkRef.current?.focus();
+      onCodeReturnConsumed?.();
+    }
+  }, [returnToCode, onCodeReturnConsumed]);
   // Восстанавливаем последнее открытое окошко внутри Программирования
   const [hubTab, setHubTab] = useState<ProgrammingHubTab | null>(initialNav.hubTab);
   const [selectedCsLessonId, setSelectedCsLessonId] = useState<string | null>(
@@ -192,7 +222,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
   const [selectedAddonsMap, setSelectedAddonsMap] = useState<Record<string, string[]>>(() =>
     getAllSelectedAddonsMap(learnerScope),
   );
-  const [choosingPetProject, setChoosingPetProject] = useState(false);
+  const [choosingPetProject, setChoosingPetProject] = useState(returnToCode?.choosingPetProject ?? false);
   const [customPresetsMap, setCustomPresetsMap] = useState(() => getAllCustomPresetsMap(learnerScope));
   const [chatModalPreset, setChatModalPreset] = useState<CustomPetPreset | null>(null);
   const [chatEditingExisting, setChatEditingExisting] = useState(false);
@@ -832,7 +862,22 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
         <div className="learning-score code-score">
           <strong className="tabular">{totalAllSolved}<small>/{totalAllCount}</small></strong><span>Освоено глав</span><LearningProgress aria-label="Освоено глав программирования" max={Math.max(1,totalAllCount)} value={totalAllSolved}/>
         </div>
-      </header>:<header className="code-context"><div><span className="learning-kicker"><Code2 size={14}/> ПРОГРАММИРОВАНИЕ</span><h1 className="page-title">{hubTab==='languages'?(baseLanguage?.name??'Языки программирования'):(CS_HUB_SECTIONS.find(s=>s.id===hubTab)?.title??'Инженерные направления')}</h1></div><div className="code-context-badges">{language?.id==='sql'&&<span className="badge badge-info"><Database size={12}/> SQLite WASM</span>}{language&&<span className="badge badge-accent tabular">{solvedInLang}/{language.topics.length} тем</span>}</div></header>}
+      </header> : <header className="code-context">
+        <div>
+          <span className="learning-kicker"><Code2 size={14} aria-hidden="true" /> ПРОГРАММИРОВАНИЕ</span>
+          <h1 className="page-title">{hubTab === 'languages' ? (baseLanguage?.name ?? 'Языки программирования') : (CS_HUB_SECTIONS.find(s => s.id === hubTab)?.title ?? 'Инженерные направления')}</h1>
+        </div>
+        <div className="code-context-badges">
+          {language?.id === 'sql' && <span className="badge badge-info"><Database size={12} /> SQLite WASM</span>}
+          {language && <span className="badge badge-accent tabular">{solvedInLang}/{language.topics.length} тем</span>}
+          {hubTab === 'languages' && baseLanguage && onOpenInterview && <button
+            type="button" ref={interviewLinkRef} className="btn btn-secondary btn-sm"
+            data-testid="code-open-interview" aria-label={`Тренажёр собеседований: ${baseLanguage.name}`}
+            onClick={() => onOpenInterview({ langId: baseLanguage.id, langSubTab, selectedTopicId,
+              topicTab, practiceKind, viewingPetProject, choosingPetProject })}
+          ><Briefcase size={15} aria-hidden="true" /> Тренажёр собеседований</button>}
+        </div>
+      </header>}
 
       {/* Главное меню вкладки «Программирование» (6 разделов) */}
       {hubTab === null && (
@@ -1071,7 +1116,9 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
               Выберите целевой пет-проект для курса {baseLanguage.name}
             </h2>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 740 }}>
-              Выбор сохраняется на этом устройстве отдельно для вашего профиля. Выберите готовый маршрут или опишите свою идею в мастере цели. Код и черновики каждого проекта хранятся отдельно. Можно создать до {MAX_CUSTOM_PET_PRESETS}{' '} активных пользовательских целей, архивировать и восстановить их.
+              {topic && !activePetProject
+                ? <>После выбора откроется урок «{topic.title}». На этом проекте вы будете применять материал курса.</>
+                : <>Выбор сохраняется на этом устройстве отдельно для вашего профиля. Выберите готовый маршрут или опишите свою идею в мастере цели. Код и черновики каждого проекта хранятся отдельно. Можно создать до {MAX_CUSTOM_PET_PRESETS}{' '} активных пользовательских целей, архивировать и восстановить их.</>}
             </p>
           </div>
 

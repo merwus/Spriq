@@ -48,10 +48,13 @@ try{
    check(doc().documentElement.scrollWidth<=doc().documentElement.clientWidth+1,c.id+' fits mobile');
  }
  for(const t of INTERVIEW_TRACKS){
-    await click('button',b=>b.getAttribute('aria-label')==='Учебный маршрут: '+t.title,t.id);
+    const roles=await wait(()=>doc().querySelector('[data-testid=interview-role]'), 'role selector');roles.value=t.id;roles.dispatchEvent(new Event('change',{bubbles:true}));await sleep(35);
+    await click('[data-testid=interview-preparation-example]>summary',()=>true,t.id);
     await verify(STUDY_COURSES.find(c=>c.id===t.id));
-    await click('button',b=>b.getAttribute('aria-label')==='Начать тренировку: '+t.title,'start simulator');
-    await wait(()=>body().includes('1 / 10')&&body().includes(t.questions[0].prompt),'graded simulator');
+    await click('[data-testid=interview-preparation-example]>summary',()=>true,'close supplemental guide');
+    await click('[data-testid=interview-start]',()=>true,'start simulator');
+    if(doc().querySelector('[data-testid=interview-replace]'))await textclick('Заменить и начать');
+    await wait(()=>doc().querySelector('.tools-interview-question')&&t.questions.some(q=>body().includes(q.prompt)),'selected role opens real simulator');
     await click('button',b=>b.getAttribute('aria-label')==='Выйти','exit simulator');
  }
  await textclick('Помощник в учёбе');

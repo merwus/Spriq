@@ -15,13 +15,13 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import sqlite3
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from private_study import router as private_study_router
 from learning_feedback import router as learning_feedback_router, init_learning_feedback
@@ -77,7 +77,7 @@ from conversation_routes import router as conversation_router
 from lesson_tutor import router as lesson_tutor_router
 from portfolio_routes import init_portfolio_db, router as portfolio_router
 from local_ai import shutdown_local_ai, local_ai_status
-from study_ai import summarize_note, suggest_defense_questions, suggest_interview, coach_project, explain_code, generate_practice_task
+from study_ai import summarize_note, suggest_defense_questions, suggest_interview, suggest_interview_roadmap, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
 from speech_routes import check_origin as check_local_origin
 from document_text import DocumentReadError, TEXT_EXTENSIONS, extract_document
@@ -263,9 +263,19 @@ class NoteGenerateRequest(BaseModel):
     sourceKind: Literal["text", "image", "audio", "video", "document"] = "text"
 
 
+class InterviewRoadmapCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(..., min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
+    title: str = Field(..., min_length=1, max_length=160)
+    focus: str = Field(default="", max_length=280)
+    courses: list[Annotated[str, Field(min_length=1, max_length=240)]] = Field(default_factory=list, max_length=8)
+    questions: list[Annotated[str, Field(min_length=1, max_length=240)]] = Field(default_factory=list, max_length=8)
+
+
 class InterviewAnalyzeRequest(BaseModel):
     title: str = Field(default="", max_length=160)
     description: str = Field(..., min_length=10, max_length=25_000)
+    roadmapCandidates: list[InterviewRoadmapCandidate] | None = Field(default=None, max_length=9)
 
 
 @app.post("/api/auth/register")
@@ -1018,7 +1028,14 @@ def interview_analyze(req: InterviewAnalyzeRequest, request: Request) -> dict:
         "Сформулировать 3 осмысленных вопроса команде и руководителю на финал интервью.",
     ]
     result = {"seniority": seniority, "skills": found, "checklist": checklist, "engine": "local-rules"}
-    ai = suggest_interview(req.title, req.description)
+    if req.roadmapCandidates is None:
+        ai = suggest_interview(req.title, req.description)
+    else:
+        ai = suggest_interview_roadmap(req.title, req.description, [candidate.model_dump() for candidate in req.roadmapCandidates])
+        if ai:
+            result.update(aiRoadmap=ai["roadmap"], aiRoadmapCoverage=ai["coverage"])
+        else:
+            result["aiReason"] = "Локальная модель не вернула проверяемый порядок подготовки. План по всему тексту вакансии и материалы каталога остаются доступны."
     if ai:
         result.update(aiRecommendations=ai.get("checklist", []), aiQuestions=ai.get("questions", []), aiSkills=ai.get("skills", []), aiSkillEvidence=ai.get("skillEvidence", []), aiEngine="local-ai", aiModel=ai.get("model"))
     return result

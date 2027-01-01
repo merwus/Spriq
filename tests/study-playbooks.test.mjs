@@ -38,9 +38,9 @@ test('interview transfer questions extend the original bank and do not duplicate
   const quiz=new Set(STUDY_COURSES.flatMap(c=>c.units.map(u=>u.question)));
   const ids=new Set();
   for(const t of INTERVIEW_TRACKS){
-    assert.equal(t.questions.length,10);
+    assert.ok(t.questions.length>=30);
     assert.equal(t.questions.slice(0,8).filter(q=>!q.id.includes('_case_')).length,8);
-    assert.deepEqual(t.questions.slice(-2),INTERVIEW_TRANSFER[t.id]);
+    assert.deepEqual(t.questions.slice(8,10),INTERVIEW_TRANSFER[t.id]);
     for(const q of INTERVIEW_TRANSFER[t.id]){
       assert.ok(!ids.has(q.id)&&!quiz.has(q.prompt));ids.add(q.id);
       assert.ok(q.explanation.length>70);

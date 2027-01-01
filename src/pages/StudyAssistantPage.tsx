@@ -1,4 +1,5 @@
 import '../learningTools.css';
+import type { InterviewCourseTarget } from '../services/interviewRoadmap';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -61,7 +62,12 @@ interface StudyAssistantPageProps {
   onCompleteDefense: (res: DefenseResult) => void;
   onToggleHard: (q: DefenseQuestion) => void;
   onNotesActivity: () => void;
-  onInterviewComplete: (scorePct: number, trackTitle: string) => void;
+  initialSpecialization?: string | null;
+  onConsumeSpecialization?: () => void;
+  courseTitle?: string;
+  onOpenRecommendedCourse?: (target: InterviewCourseTarget) => void;
+  onReturnToCourse?: () => void;
+  onInterviewComplete: (scorePct: number | null, trackTitle: string) => void;
   onToast: (msg: string) => void;
   onOpenPro: () => void;
   requestedSection?: StudyAssistantSectionId | null;
@@ -76,7 +82,8 @@ export function StudyAssistantPage({
   onCompleteDefense,
   onToggleHard,
   onNotesActivity,
-  onInterviewComplete,
+  onInterviewComplete, initialSpecialization, onConsumeSpecialization,
+  courseTitle, onReturnToCourse, onOpenRecommendedCourse,
   onToast,
   onOpenPro,
   requestedSection = null,
@@ -85,7 +92,7 @@ export function StudyAssistantPage({
   initialNotesTab,
 }: StudyAssistantPageProps) {
   const [section, setSection] = useState<StudyAssistantSectionId | null>(() =>
-    loadSavedSection(),
+    requestedSection ?? loadSavedSection(),
   );
 
   useEffect(() => {
@@ -130,9 +137,10 @@ export function StudyAssistantPage({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => setSection(null)}
+          data-testid={section === 'interview' && courseTitle ? 'interview-return-to-course' : undefined}
+          onClick={section === 'interview' && courseTitle ? onReturnToCourse : () => setSection(null)}
         >
-          <ArrowLeft size={14} /> Помощник в учёбе
+          <ArrowLeft size={14} aria-hidden="true" /> {section === 'interview' && courseTitle ? `В курс ${courseTitle}` : 'Помощник в учёбе'}
         </button>
       </div>
 
@@ -151,6 +159,9 @@ export function StudyAssistantPage({
         )}
         {section === 'interview' && (
           <InterviewPage
+            learnerScope={learnerScope} initialSpecialization={initialSpecialization}
+            onConsumeSpecialization={onConsumeSpecialization}
+            onOpenRecommendedCourse={onOpenRecommendedCourse}
             onComplete={onInterviewComplete}
             onToast={onToast}
           />

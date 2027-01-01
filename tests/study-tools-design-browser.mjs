@@ -46,9 +46,14 @@ try{
   await click(b=>b.classList.contains('segmented-btn')&&b.textContent.includes('Печать'),'print');measure('cheatsheet '+width);
   await route('study_assistant',{spriq_study_assistant_section_v1:'interview'});await wait(()=>body().includes('Тренажёр собеседований'),'interview');
   measure('interview list '+width);
-  await click(b=>b.getAttribute('aria-label')?.includes('Продукт- и проект-менеджмент'),'product route');await wait(()=>d().querySelector('.study-reader-layout'),'guide');
+  const role=await wait(()=>d().querySelector('[data-testid=interview-role]'),'role picker');role.value='product_pm';role.dispatchEvent(new Event('change',{bubbles:true}));await sleep(100);
+  await wait(()=>d().querySelector('[data-testid=interview-roadmap]')&&body().includes('Продукт- и проект-менеджмент'),'product roadmap');
+  measure('interview roadmap '+width);
+  await click(e=>e.textContent.includes('Разобранный пример'),'worked case','summary');await wait(()=>d().querySelector('.study-reader-layout'),'guide');
   measure('interview lesson '+width);
-  await button('Перейти к тренировке');await wait(()=>d().querySelector('.tools-interview-question'),'runner');measure('interview question '+width);
+  await click(e=>e.getAttribute('data-testid')==='interview-start','explicit start');
+  if(d().querySelector('[data-testid=interview-replace]'))await button('Заменить и начать');
+  await wait(()=>d().querySelector('.tools-interview-question'),'runner');measure('interview question '+width);
   await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await wait(()=>body().includes('Спринт-защита'),'defense');
   measure('defense '+width);
   await click(e=>e.textContent.includes('Учебный маршрут'),'defense route','summary');await wait(()=>d().querySelector('.study-disclosure[open]'),'disclosure');measure('defense lesson '+width);
@@ -64,7 +69,7 @@ try{
   if(width===320){
    await route('learning',{spriq_learning_section_v1:'code',spriq_code_nav_v1:JSON.stringify({hubTab:'languages',langId:null,langSubTab:null,topicTab:'theory'})});
    await click(b=>b.classList.contains('code-language-card')&&b.textContent.includes('Python'),'python projects');
-   await click(b=>b.textContent.includes('Описать свою идею с ИИ'),'pet project dialog');
+   await click(b=>b.getAttribute('aria-label')==='Открыть мастер создания новой цели'||b.textContent.trim()==='Описать свою идею','pet project dialog');
    const modal=await wait(()=>d().querySelector('.tools-pet-dialog'),'modal visible');measure('project dialog '+width);
    const area=modal.querySelector('textarea');if(!area||area.getBoundingClientRect().width<120||!area.getAttribute('aria-label'))violations.push({label:'project dialog input',width});
    if(!modal.contains(d().activeElement))violations.push({label:'project dialog keyboard focus',width});

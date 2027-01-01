@@ -1,0 +1,174 @@
+/* A route map, not a row of unrelated cards. All motion is finite, uses only
+   transform/opacity, and participates in the product-wide reduced-motion setting. */
+.interview-roadmap {
+  container-type:inline-size;
+  display:grid; gap:18px; min-width:0; max-width:100%;
+  padding:clamp(15px,2.4vw,25px);
+  border-color:var(--accent-border);
+  background:linear-gradient(145deg,var(--accent-soft) -35%,var(--surface) 36%);
+  animation:interviewMapIn var(--motion-panel,300ms) var(--motion-ease) both;
+}
+.interview-roadmap-heading,.interview-roadmap-title {display:flex;align-items:center;gap:12px;min-width:0}
+.interview-roadmap-heading {justify-content:space-between;flex-wrap:wrap}
+.interview-roadmap-symbol {display:grid;place-items:center;flex:none;width:52px;height:52px;border:1px solid var(--accent-border);border-radius:16px;background:var(--accent-soft);color:var(--accent)}
+.interview-roadmap-title {flex:1}
+.interview-roadmap-title h2 {color:var(--text);font-size:clamp(20px,2.25vw,27px);line-height:1.2;margin:3px 0 0;letter-spacing:-.03em}
+.interview-roadmap-meter {display:grid;gap:5px;width:min(180px,100%);min-width:0}
+.interview-roadmap-meter-label {display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--text-secondary)}
+.interview-roadmap-meter-label strong {font-variant-numeric:tabular-nums;font-size:20px;line-height:1;color:var(--accent);white-space:nowrap}
+.interview-roadmap-meter-label small {font-size:13px;font-weight:500}
+.interview-roadmap-progress {appearance:none;border:0;border-radius:20px;overflow:hidden;width:100%;height:7px;accent-color:var(--accent);background:var(--surface-subtle)}
+.interview-roadmap-progress::-webkit-progress-bar {background:var(--surface-subtle);border-radius:20px}
+.interview-roadmap-progress::-webkit-progress-value {background:var(--accent);border-radius:20px}
+.interview-roadmap-progress::-moz-progress-bar {background:var(--accent);border-radius:20px}
+.interview-roadmap-intro,.interview-roadmap-published p,.interview-roadmap-footnote {margin:0;color:var(--text-secondary);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.interview-roadmap-steps,.interview-roadmap-courses {list-style:none;padding:0;margin:0;display:grid;gap:8px;min-width:0}
+.interview-roadmap-steps {
+  display:grid;
+  grid-template-columns:minmax(0,.82fr) minmax(0,1.35fr);
+  grid-template-rows:repeat(var(--stage-count),max-content) 1fr;
+  column-gap:clamp(12px,2vw,24px);row-gap:5px;
+  align-items:start;
+}
+.interview-roadmap-step {display:contents}
+.interview-roadmap-step-head {
+  position:relative;grid-column:1;grid-row:var(--stage-row);
+  min-width:0;
+  animation:interviewMapIn var(--motion-panel,300ms) var(--motion-ease) both;
+  animation-delay:min(180ms,calc((var(--stage-row) - 1) * 28ms));
+}
+.interview-roadmap-step:not(:last-child) .interview-roadmap-step-head::after {
+  content:"";position:absolute;inset:30px auto -16px 21px;width:2px;
+  background:var(--border-strong);opacity:.55;pointer-events:none;
+}
+.interview-roadmap-step.is-done .interview-roadmap-step-head::after {background:var(--accent);opacity:.85}
+.interview-roadmap-expand {
+  position:relative;z-index:1;min-height:56px;width:100%;padding:8px 8px 8px 5px;
+  display:flex;align-items:center;gap:10px;text-align:left;
+  background:transparent;border:1px solid transparent;border-radius:13px;
+  color:var(--text);cursor:pointer;min-width:0;
+  transition:background var(--motion-feedback,150ms),border-color var(--motion-feedback,150ms),transform var(--motion-feedback,150ms) var(--motion-ease);
+}
+.interview-roadmap-node {
+  display:grid;place-items:center;z-index:1;flex:none;width:32px;height:32px;
+  border:1px solid var(--border-strong);border-radius:50%;
+  color:var(--text-secondary);background:var(--surface);
+  font-size:11px;font-weight:730;font-variant-numeric:tabular-nums;
+  transition:background var(--motion-feedback,150ms),color var(--motion-feedback,150ms),border-color var(--motion-feedback,150ms),transform var(--motion-state,240ms) var(--motion-ease);
+}
+.interview-roadmap-step-name {display:grid;gap:3px;flex:1;min-width:0}
+.interview-roadmap-step-name strong {font-size:13px;font-weight:680;line-height:1.4;overflow-wrap:anywhere}
+.interview-roadmap-step-name small {font-size:11px;line-height:1.4;color:var(--text-secondary);overflow-wrap:anywhere}
+.interview-roadmap-step-arrow {opacity:0;flex:none;color:var(--accent);transform:translateX(-4px);transition:transform var(--motion-feedback,150ms),opacity var(--motion-feedback,150ms)}
+.interview-roadmap-step.is-active .interview-roadmap-expand {background:var(--accent-soft);border-color:var(--accent-border)}
+.interview-roadmap-step.is-active .interview-roadmap-node {background:var(--accent);border-color:var(--accent);color:var(--on-accent);transform:scale(1.04)}
+.interview-roadmap-step.is-done:not(.is-active) .interview-roadmap-node {background:var(--success-soft);border-color:var(--success-border);color:var(--success)}
+.interview-roadmap-step.is-active .interview-roadmap-step-arrow {opacity:1;transform:none}
+.interview-roadmap-step.is-active .interview-roadmap-step-name small {color:var(--accent)}
+.interview-roadmap-stage-body {
+  grid-column:2;grid-row:1/-1;
+  display:grid;align-content:start;gap:13px;
+  padding:clamp(13px,1.8vw,19px);border:1px solid var(--border);border-radius:16px;
+  background:var(--surface);min-width:0;
+  animation:interviewStageIn var(--motion-state,240ms) var(--motion-ease) both;
+}
+.interview-roadmap-detail-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:12px}
+.interview-roadmap-detail-heading h3 {font-size:18px!important;letter-spacing:-.02em;margin:4px 0 0!important;line-height:1.3}
+.interview-roadmap-complete {display:flex;align-items:center;gap:4px;font-size:12px;color:var(--success);font-weight:650}
+.interview-roadmap-stage-body h3 {display:flex;align-items:center;gap:7px;font-size:13px;line-height:1.35;margin:0 0 7px;color:var(--text)}
+.interview-roadmap-stage-body h3 svg {color:var(--accent);flex:none}
+.interview-roadmap-stage-body :where(p,li) {font-size:13px;line-height:1.55;color:var(--text-secondary);overflow-wrap:anywhere}
+.interview-roadmap-stage-body p {margin:5px 0 0}
+.interview-roadmap-stage-body :where(ul,ol):not(.interview-roadmap-courses) {padding-left:17px;margin:5px 0}
+.interview-roadmap-learn li+li {margin-top:3px}
+.interview-roadmap-practice {padding:12px;border-radius:12px;background:var(--surface-subtle);border:1px solid var(--border)}
+.interview-roadmap-check {display:flex;align-items:flex-start;gap:8px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
+.interview-roadmap-check>svg {flex:none;color:var(--accent);margin-top:1px}
+.interview-roadmap-check strong {color:var(--text);font-size:13px}
+.interview-roadmap-check p {margin-top:3px}
+.interview-roadmap-done {
+  display:flex;align-items:center;gap:8px;justify-self:start;min-height:42px;padding:8px 11px;
+  border:1px solid var(--accent-border);border-radius:10px;color:var(--accent);font-weight:650;cursor:pointer;font-size:13px;
+}
+.interview-roadmap-done input {width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent)}
+.interview-roadmap-done:has(:checked) {background:var(--success-soft);border-color:var(--success-border);color:var(--success)}
+.interview-roadmap-course {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid var(--border);border-radius:10px;min-width:0;color:var(--text-secondary);font-size:13px;line-height:1.5}
+.interview-roadmap-course>div {flex:1;min-width:0;overflow-wrap:anywhere}
+.interview-roadmap-course strong {color:var(--text);display:block;font-size:12.5px;line-height:1.4}
+.interview-roadmap-course small {display:block;color:var(--accent);font-size:11px;margin-top:2px}
+.interview-roadmap-course p {font-size:12px;margin:2px 0 0}
+.interview-roadmap-course button {white-space:normal;flex:none;min-height:40px}
+.interview-roadmap-evidence,.interview-roadmap-ai {padding:11px;border:1px solid var(--accent-border);background:var(--accent-soft);border-radius:11px;font-size:13px;color:var(--text);min-width:0;overflow-wrap:anywhere}
+.interview-roadmap-evidence small,.interview-roadmap-ai p {color:var(--text-secondary);font-size:12px}
+.interview-roadmap-ai {display:flex;gap:9px}
+.interview-roadmap-ai>svg {flex:none;color:var(--accent)}
+.interview-roadmap-ai p {margin:4px 0 0;line-height:1.5}
+.interview-roadmap-materials summary {font-weight:650;font-size:13px;color:var(--accent);cursor:pointer;padding:7px 0}
+.interview-roadmap-question {padding:10px 0;border-top:1px solid var(--border);display:grid;gap:6px;min-width:0}
+.interview-roadmap-question>strong {font-size:13px;line-height:1.5;color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap}
+.interview-roadmap-question .badge {justify-self:start}
+.interview-roadmap-extras {border-top:1px solid var(--border);padding-top:6px;display:grid;gap:6px;min-width:0}
+.interview-roadmap-extras>details>summary {
+  display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 4px;cursor:pointer;color:var(--text);
+  list-style:none;border-radius:8px;font-size:13px;
+}
+.interview-roadmap-extras>details>summary::-webkit-details-marker {display:none}
+.interview-roadmap-extras>details>summary>span {display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.interview-roadmap-extras>details>summary>svg {color:var(--accent);flex:none}
+.interview-roadmap-extras>details>summary>svg:last-child {color:var(--text-secondary);transition:transform var(--motion-feedback,150ms)}
+.interview-roadmap-extras>details[open]>summary>svg:last-child {transform:rotate(180deg)}
+.interview-roadmap-extras small {font-size:11px;color:var(--text-secondary)}
+.interview-roadmap-footnote {font-size:11.5px;margin:0 4px}
+.interview-roadmap-published-body {display:grid;justify-items:start;gap:9px;padding:10px 4px;animation:interviewStageIn var(--motion-state,240ms) var(--motion-ease) both}
+.ih-guide-content {display:grid;gap:12px;padding:7px 0;min-width:0;animation:interviewStageIn var(--motion-state,240ms) var(--motion-ease) both}
+.interview-roadmap-published-result {width:100%;min-width:0}
+.interview-roadmap button:focus-visible,.interview-roadmap summary:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+@keyframes interviewMapIn {from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes interviewStageIn {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media (hover:hover) {
+  .interview-roadmap-expand:hover {background:var(--surface-hover);border-color:var(--border);transform:translateX(2px)}
+  .interview-roadmap-expand:hover .interview-roadmap-step-arrow,.interview-roadmap-expand:focus-visible .interview-roadmap-step-arrow {opacity:1;transform:none}
+  .interview-roadmap-step.is-active .interview-roadmap-expand:hover {background:var(--accent-soft);border-color:var(--accent-border)}
+  .interview-roadmap-done:hover,.interview-roadmap-extras>details>summary:hover {background:var(--surface-hover)}
+}
+@container (max-width:620px) {
+  .interview-roadmap-steps {display:flex;flex-direction:column;align-items:stretch;gap:6px}
+  .interview-roadmap-step {display:grid;grid-template-columns:1fr;gap:5px;min-width:0;position:relative}
+  .interview-roadmap-step-head,.interview-roadmap-stage-body {grid-column:1;grid-row:auto}
+  .interview-roadmap-stage-body {margin-left:21px;border-left:2px solid var(--accent-border);border-radius:0 13px 13px 0}
+  .interview-roadmap-step-arrow {transform:rotate(90deg);opacity:.65}
+  .interview-roadmap-step.is-active .interview-roadmap-step-arrow {transform:rotate(90deg)}
+  .interview-roadmap-course {align-items:flex-start;flex-direction:column}
+  .interview-roadmap-step:not(:last-child) .interview-roadmap-step-head::after {bottom:-11px}
+  .interview-roadmap-meter {width:100%}
+}
+@container (max-width:340px) {
+  .interview-roadmap-stage-body {margin-left:0;border-radius:12px}
+  .interview-roadmap-symbol {width:42px;height:42px;border-radius:12px}
+  .interview-roadmap-title {align-items:flex-start}
+  .interview-roadmap-step-name strong {font-size:12.5px}
+}
+:where(html[data-motion="reduced"]) :is(.interview-roadmap,.interview-roadmap-step-head,.interview-roadmap-stage-body,.interview-roadmap-published-body,.ih-guide-content) {animation:none}
+:where(html[data-motion="reduced"]) :is(.interview-roadmap-node,.interview-roadmap-expand,.interview-roadmap-step-arrow,.interview-roadmap-extras summary svg) {transition:none}
+/* Compact resource links: preserve a generous tap target without stacking a
+   second button-sized row below every course description on small screens. */
+.interview-roadmap-courses {gap:4px}
+.interview-roadmap-course {border-radius:8px;padding:4px 5px 4px 8px;gap:6px;min-height:48px}
+.interview-roadmap-course small {color:var(--text-secondary)}
+.interview-roadmap-course-open {color:var(--accent);min-width:42px}
+.interview-roadmap-step:not(:last-child) .interview-roadmap-step-head::after {bottom:-30px}
+@container(max-width:620px) {
+  /* Show the whole map before the selected stage; on mobile the first
+     open stage must not obscure the rest of the learning sequence. */
+  .interview-roadmap-steps {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(var(--stage-count),max-content) auto;gap:4px}
+  .interview-roadmap-step {display:contents}
+  .interview-roadmap-step-head {grid-column:1;grid-row:var(--stage-row)}
+  .interview-roadmap-stage-body {grid-column:1;grid-row:calc(var(--stage-count) + 1);margin:7px 0 0;border-radius:12px}
+  .interview-roadmap-step:not(:last-child) .interview-roadmap-step-head::after {bottom:-28px}
+  .interview-roadmap-course {flex-direction:row;align-items:center}
+  .interview-roadmap-course-open>span {display:none}
+}
+.interview-roadmap-intro-row {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.interview-roadmap-jump {display:flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;font-weight:650;cursor:pointer;min-height:40px;padding:3px 4px;line-height:1.4;border-radius:6px}
+.interview-roadmap-jump svg {flex:none;transition:transform var(--motion-feedback,150ms)}
+@media(hover:hover) {.interview-roadmap-jump:hover {text-decoration:underline}.interview-roadmap-jump:hover svg{transform:translateY(2px)}}

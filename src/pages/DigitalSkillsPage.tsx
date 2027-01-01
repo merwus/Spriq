@@ -7,9 +7,9 @@ import './digitalSkills.css';
 const choiceLabels=[['yes','Подтверждается'],['no','Опровергается'],['unknown','Недостаточно данных']] as const;
 function download(body:string,name:string,type:string){const url=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 function choose<T extends string>(label:string,value:T,pairs:readonly(readonly[string,string])[],change:(v:T)=>void){return <label className="digital-field">{label}<select className="select" aria-label={label} value={value} onChange={e=>change(e.target.value as T)}>{pairs.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>;}
-export function DigitalSkillsPage({scope}:{scope:string}){
+export function DigitalSkillsPage({scope,initialCourse,onConsumeInitialCourse}:{scope:string;initialCourse?:CourseId;onConsumeInitialCourse?:()=>void}){
  const key=digitalKey(scope),[w,setW]=useState<DigitalWork>(()=>{try{return parseWork(localStorage.getItem(key))??freshWork();}catch{return freshWork();}});
- const [opened,open]=useState(()=>getLastLearningSpot(scope)?.learningSection==='digital'),[feedback,setFeedback]=useState(''),[storageError,storage]=useState(false);
+ const [opened,open]=useState(()=>!!initialCourse||getLastLearningSpot(scope)?.learningSection==='digital'),[feedback,setFeedback]=useState(''),[storageError,storage]=useState(false);
  const ref=useRef(w);
  const course=w.course,steps=workshops[course].steps,stepKey=course==='data'?'stepData':'stepAi',idx=w[stepKey],step=steps[idx];
  function change<K extends keyof DigitalWork>(k:K,val:DigitalWork[K]){
@@ -27,6 +27,12 @@ export function DigitalSkillsPage({scope}:{scope:string}){
  },[key,scope]);
  useEffect(()=>{if(opened)saveLastLearningSpot({route:'learning',learningSection:'digital',label:workshops[course].title,subtitle:step.title},scope);},[scope,opened,course,step.title]);
  function start(c:CourseId){change('course',c);open(true);}
+ const appliedCourse=useRef<CourseId|undefined>(undefined);
+ useEffect(()=>{
+   if(initialCourse && appliedCourse.current!==initialCourse){
+     appliedCourse.current=initialCourse;start(initialCourse);onConsumeInitialCourse?.();
+   }
+ },[initialCourse,onConsumeInitialCourse]);
  function move(to:number){change(stepKey,to);}
  function longField(label:string,k:'finding'|'limit'|'action'|'defense'|'rewrite'|'followup'){return <label className="digital-field">{label}<textarea className="input" rows={3} maxLength={3000} value={w[k]} onChange={e=>change(k,e.target.value)}/></label>;}
  function smallField(label:string,k:'formula'|'total'|'chartTitle'|'growth',placeholder=''){return <label className="digital-field">{label}<input className="input" inputMode={['total','growth'].includes(k)?'decimal':'text'} value={w[k]} maxLength={160} placeholder={placeholder} onChange={e=>change(k,e.target.value)}/></label>;}

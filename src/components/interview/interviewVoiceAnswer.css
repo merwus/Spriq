@@ -1,0 +1,13 @@
+.interview-voice-toggle{align-self:flex-start;max-width:100%}
+.interview-voice-panel{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--surface-subtle);min-width:0}
+.interview-voice-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.interview-voice-head strong{display:flex;align-items:center;gap:7px;color:var(--text);font-size:14px}
+.interview-voice-panel p{font-size:12px;line-height:1.55;color:var(--text-secondary);margin:0;overflow-wrap:anywhere}
+.interview-voice-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.interview-voice-language{display:grid;gap:4px;color:var(--text-secondary);font-size:12px;min-width:0}
+.interview-voice-language select{min-height:40px;max-width:100%}
+.interview-voice-status{font-size:12.5px;line-height:1.5;color:var(--text-secondary);overflow-wrap:anywhere}
+.interview-voice-panel .btn{min-height:40px;max-width:100%;white-space:normal}
+.interview-voice-close{min-width:40px}
+.interview-recording-dot{display:inline-block;width:8px;height:8px;background:var(--danger,#b42318);border-radius:50%;margin-right:4px}
+.interview-voice-retry{justify-self:start}

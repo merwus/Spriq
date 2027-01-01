@@ -38,7 +38,7 @@ export default defineConfig({
         // on first Python execution; never precache these files with the shell.
         // The authored exam banks are sizable but optional. Load on the first
         // exam visit rather than with the overview; keep immutable assets offline thereafter.
-        globIgnores: ['**/html2canvas-*.js', '**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js'],
+        globIgnores: ['**/html2canvas-*.js', '**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js', '**/interview-bank-*.js', '**/interview-roadmaps-*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -62,6 +62,13 @@ export default defineConfig({
               cacheName: 'spriq-exam-mocks-2027-v1',
               expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 90 },
             },
+          },
+          {
+            // Interview banks and roadmap metadata are optional, immutable by
+            // hashed URL, and only downloaded when visiting that tool.
+            urlPattern: /\/assets\/interview-(?:bank-[a-z]+|roadmaps)-[^/]+\.js$/i,
+            handler: 'CacheFirst',
+            options: { cacheName: 'spriq-interview-banks-v1', expiration: { maxEntries: 12, maxAgeSeconds: 7776000 } },
           },
           {
             urlPattern: /\/data\/vocab\/.*\.json$/i,
@@ -107,6 +114,9 @@ export default defineConfig({
           if (id.includes('src/data/cs/')) return 'cs-handbook';
           const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English)\.ts$/);
           if(examBank)return 'exam-full-'+examBank[1].toLowerCase();
+          if (/src\/data\/interview(?:IndustryExpansion|Catalog|Transfer)\.ts$/.test(id)) return 'interview-bank-industry';
+          if (/src\/data\/(?:interviewSpecializations(?:Dynamic|Native)|interviewWorkspaceQuestions)\.ts$/.test(id)||id.includes('/src/data/interviewDynamic/')) return 'interview-bank-languages';
+          if (/src\/data\/interview(?:IndustryRoadmaps|NativeRoadmaps|DynamicRoadmaps|CourseIndex)\.ts$/.test(id)) return 'interview-roadmaps';
           // Let exam metadata follow the lazy page. Forcing it into one
           // manual chunk would recursively capture all five exam banks.
           return undefined;
