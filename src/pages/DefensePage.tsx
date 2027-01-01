@@ -126,7 +126,9 @@ export function DefensePage({
       const parsed = await uploadDefenseDocument(file);
       setDocName(parsed.documentName);
       setText(parsed.text);
-      onToast(`Загружен «${parsed.documentName}» (${parsed.charCount} симв.)`);
+      onToast(parsed.truncated
+        ? `Загружена только часть «${parsed.documentName}». Разделите документ, чтобы подготовиться по всему тексту.`
+        : `Загружен «${parsed.documentName}» (${parsed.charCount} симв.)`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Ошибка загрузки файла');
     } finally {

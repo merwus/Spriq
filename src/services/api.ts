@@ -7,7 +7,7 @@ import type {
   DefenseResult,
   DefenseStrictness,
 } from '../types';
-import { asRecord, studyText, verifiedStudyEvidence } from './studyEvidence';
+import { asRecord, studyText, verifiedStudyEvidence } from './studyEvidence.ts';
 
 function splitIntoSections(
   documentName: string,
@@ -282,13 +282,49 @@ export async function fetchBackendHealth(): Promise<BackendHealth | null> {
   }
 }
 
-export async function uploadDefenseDocument(
-  file: File,
-): Promise<{ documentName: string; text: string; charCount: number }> {
+interface DefenseDocumentUpload {
+  documentName: string;
+  text: string;
+  charCount: number;
+  truncated?: boolean;
+  warnings?: string[];
+}
+
+function decodeDefenseText(bytes: Uint8Array): string {
+  const [a,b,c,d] = bytes;
+  if ((a === 0xff && b === 0xfe && c === 0 && d === 0) || (a === 0 && b === 0 && c === 0xfe && d === 0xff)) {
+    throw new Error('Сохраните текстовый файл в UTF-8 или UTF-16.');
+  }
+  const encoding = a === 0xff && b === 0xfe ? 'utf-16le' : a === 0xfe && b === 0xff ? 'utf-16be' : 'utf-8';
+  let text: string;
+  try {
+    text = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+  } catch {
+    if (encoding !== 'utf-8') throw new Error('Файл содержит повреждённый текст UTF-16. Пересохраните его в UTF-8.');
+    text = new TextDecoder('windows-1251').decode(bytes);
+  }
+  if (text.includes('\0')) throw new Error('Не удалось прочитать текст. Сохраните файл в UTF-8 или UTF-16 с BOM.');
+  return text;
+}
+
+export async function uploadDefenseDocument(file: File): Promise<DefenseDocumentUpload> {
+  if (!file.size) throw new Error('Файл пуст.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('Размер файла превышает 10 МБ.');
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (['txt', 'md', 'py', 'ts', 'tsx', 'js', 'jsx', 'sql', 'json', 'csv'].includes(ext)) {
-    const text = await file.text();
-    return { documentName: file.name, text, charCount: text.length };
+    const text = decodeDefenseText(new Uint8Array(await file.arrayBuffer())).trim();
+    if (!text) throw new Error('В файле нет текста для подготовки.');
+    // Count Unicode scalar values, like the Python service; no half-surrogates.
+    let charCount = 0;
+    let end = 0;
+    for (const char of text) {
+      if (charCount === 100_000) {
+        return { documentName: file.name, text: text.slice(0, end), charCount, truncated: true };
+      }
+      charCount++;
+      end += char.length;
+    }
+    return { documentName: file.name, text, charCount };
   }
 
   const form = new FormData();
@@ -298,7 +334,7 @@ export async function uploadDefenseDocument(
     const err = (await res.json().catch(() => ({}))) as { detail?: string };
     throw new Error(err.detail ?? 'Для чтения PDF/DOCX запустите Python backend (backend/main.py).');
   }
-  return (await res.json()) as { documentName: string; text: string; charCount: number };
+  return (await res.json()) as DefenseDocumentUpload;
 }
 
 export async function generateDefenseQuestions(

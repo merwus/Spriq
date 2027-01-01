@@ -30,14 +30,19 @@ def check_rate_limit(request: Request, bucket: str, limit: int, window_seconds: 
         )
 
 
-def validate_registration(username: str, email: str, password: str) -> tuple[str, str]:
-    u = username.strip()
-    e = email.strip().lower()
-    if not USERNAME_RE.match(u):
+def validate_username(username: str) -> str:
+    name = username.strip()
+    if not USERNAME_RE.fullmatch(name):
         raise HTTPException(
             status_code=422,
             detail="Логин должен содержать 3–28 символов (буквы, цифры, _ или -).",
         )
+    return name
+
+
+def validate_registration(username: str, email: str, password: str) -> tuple[str, str]:
+    u = validate_username(username)
+    e = email.strip().lower()
     if len(e) > 160 or not EMAIL_RE.match(e):
         raise HTTPException(status_code=422, detail="Укажите корректный адрес электронной почты.")
     if len(password) < 8 or len(password) > 128:

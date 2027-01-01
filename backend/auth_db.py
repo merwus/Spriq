@@ -103,6 +103,16 @@ def init_auth_db() -> None:
                 ON rate_limits(bucket, client_ip, hit_at);
             """
         )
+        # SQLite's built-in NOCASE only folds ASCII. Persist a Python-folded
+        # key for the Cyrillic logins we offer, without merging legacy accounts.
+        # Non-unique deliberately: pre-migration users may differ only by case.
+        conn.execute("BEGIN IMMEDIATE")
+        if "username_key" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
+            conn.execute("ALTER TABLE users ADD COLUMN username_key TEXT")
+        missing = conn.execute("SELECT id, username FROM users WHERE username_key IS NULL").fetchall()
+        conn.executemany("UPDATE users SET username_key = ? WHERE id = ?",
+                         ((row["username"].casefold(), row["id"]) for row in missing))
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username_key ON users(username_key)")
 
 
 def check_and_record_rate_limit(
@@ -186,12 +196,15 @@ def create_user(
     pwd_hash, pwd_salt = hash_password(password)
     now = _iso(_now_utc())
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM users WHERE username_key = ?", (username.casefold(),)).fetchone():
+            raise sqlite3.IntegrityError("Username already exists")
         cur = conn.execute(
             """
-            INSERT INTO users (username, email, password_hash, password_salt, avatar_color, created_at, last_login_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (username, username_key, email, password_hash, password_salt, avatar_color, created_at, last_login_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (username, email.lower(), pwd_hash, pwd_salt, avatar_color, now, now),
+            (username, username.casefold(), email.lower(), pwd_hash, pwd_salt, avatar_color, now, now),
         )
         user_id = int(cur.lastrowid)
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -202,10 +215,16 @@ def create_user(
 def find_user_for_login(identifier: str) -> sqlite3.Row | None:
     ident = identifier.strip()
     with get_conn() as conn:
-        return conn.execute(
-            "SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1",
-            (ident, ident.lower()),
-        ).fetchone()
+        # Treat registered mail addresses as such first. For legacy ambiguous
+        # folded names, only the user's exact spelling or their email is safe.
+        if "@" in ident:
+            email_match = conn.execute("SELECT * FROM users WHERE email = ?", (ident.lower(),)).fetchone()
+            if email_match is not None:
+                return email_match
+        rows = conn.execute("SELECT * FROM users WHERE username_key = ?", (ident.casefold(),)).fetchall()
+        if len(rows) == 1:
+            return rows[0]
+        return next((row for row in rows if row["username"] == ident), None)
 
 
 def record_failed_login(user_id: int, current_attempts: int) -> str | None:
@@ -222,12 +241,16 @@ def record_failed_login(user_id: int, current_attempts: int) -> str | None:
     return locked_until
 
 
-def record_successful_login(user_id: int) -> None:
+def record_successful_login(user_id: int) -> dict[str, Any]:
     with get_conn() as conn:
         conn.execute(
             "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?",
             (_iso(_now_utc()), user_id),
         )
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise KeyError("User not found")
+        return public_user(row)
 
 
 def is_account_locked(row: sqlite3.Row) -> bool:
@@ -294,14 +317,19 @@ def update_user_profile(
     avatar_color: str | None = None,
 ) -> dict[str, Any]:
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if not row:
             raise KeyError("User not found")
         next_username = username if username is not None else str(row["username"])
         next_color = avatar_color if avatar_color is not None else str(row["avatar_color"])
+        if next_username != row["username"] and conn.execute(
+            "SELECT 1 FROM users WHERE username_key = ? AND id != ?", (next_username.casefold(), user_id)
+        ).fetchone():
+            raise sqlite3.IntegrityError("Username already exists")
         conn.execute(
-            "UPDATE users SET username = ?, avatar_color = ? WHERE id = ?",
-            (next_username, next_color, user_id),
+            "UPDATE users SET username = ?, username_key = ?, avatar_color = ? WHERE id = ?",
+            (next_username, next_username.casefold(), next_color, user_id),
         )
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         assert updated is not None

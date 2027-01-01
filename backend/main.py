@@ -8,7 +8,6 @@ Backend API для платформы Spriq.
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import re
@@ -33,6 +32,7 @@ from auth import (
     set_session_cookie,
     validate_avatar_color,
     validate_registration,
+    validate_username,
 )
 from auth_db import (
     create_session,
@@ -41,7 +41,6 @@ from auth_db import (
     get_user_progress,
     init_auth_db,
     is_account_locked,
-    public_user,
     record_failed_login,
     record_successful_login,
     revoke_session,
@@ -77,6 +76,7 @@ from local_ai import shutdown_local_ai, local_ai_status
 from study_ai import summarize_note, suggest_defense_questions, suggest_interview, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
 from speech_routes import check_origin as check_local_origin
+from document_text import DocumentReadError, TEXT_EXTENSIONS, extract_document
 from starlette.concurrency import run_in_threadpool
 from ege_criteria import CRITERIA_RUBRICS, EGE_SUBJECTS, get_subject_meta
 from ege_db import get_task_by_id, init_db, query_tasks
@@ -131,6 +131,8 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if request.url.path.startswith(("/api/auth/", "/api/user/")):
+        response.headers["Cache-Control"] = "private, no-store"
     return response
 
 FEEDBACK_FILE = Path(__file__).parent / "feedback.jsonl"
@@ -289,8 +291,7 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
         record_failed_login(int(row["id"]), int(row["failed_attempts"]))
         raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
 
-    record_successful_login(int(row["id"]))
-    user = public_user(row)
+    user = record_successful_login(int(row["id"]))
     token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
     set_session_cookie(response, token)
     return {"user": user, "token": token}
@@ -316,9 +317,10 @@ def auth_me(request: Request) -> dict:
 @app.put("/api/auth/profile")
 def auth_update_profile(req: ProfileUpdateRequest, request: Request) -> dict:
     user = require_current_user(request)
+    name = validate_username(req.username) if req.username is not None else None
     color = validate_avatar_color(req.avatarColor) if req.avatarColor is not None else None
     try:
-        updated = update_user_profile(user["id"], username=req.username, avatar_color=color)
+        updated = update_user_profile(user["id"], username=name, avatar_color=color)
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
     return {"user": updated}
@@ -543,54 +545,27 @@ def health() -> dict:
 
 @app.post("/api/defense/upload")
 async def upload_defense_file(file: UploadFile = File(...)) -> dict:
-    """
-    Принимает PDF, DOCX, TXT, MD или исходный код.
-    Обрабатывает строго в оперативной памяти — файл не сохраняется на диск (152-ФЗ).
-    """
-    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    """Extract study material; do not retain the upload in application storage."""
+    filename = (file.filename or "document.txt").replace("\\", "/").split("/")[-1][:200] or "document.txt"
+    try:
+        raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Размер файла превышает 10 МБ")
-
-    filename = file.filename or "document.txt"
-    ext = Path(filename).suffix.lower()
-    extracted = ""
-
-    if ext == ".pdf":
-        try:
-            from pypdf import PdfReader
-
-            reader = PdfReader(io.BytesIO(raw))
-            pages = [page.extract_text() or "" for page in reader.pages[:40]]
-            extracted = "\n\n".join(pages).strip()
-        except Exception as exc:
-            raise HTTPException(
-                status_code=422, detail=f"Не удалось прочитать PDF: {exc}"
-            ) from exc
-    elif ext == ".docx":
-        try:
-            from docx import Document
-
-            doc = Document(io.BytesIO(raw))
-            extracted = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
-        except Exception as exc:
-            raise HTTPException(
-                status_code=422, detail=f"Не удалось прочитать DOCX: {exc}"
-            ) from exc
-    else:
-        extracted = raw.decode("utf-8", errors="ignore").strip()
-
-    if not extracted:
-        raise HTTPException(
-            status_code=422, detail="В файле не удалось извлечь текстовое содержимое"
+        raise HTTPException(413, detail="Размер файла превышает 10 МБ.")
+    try:
+        document = await run_in_threadpool(
+            extract_document, raw, Path(filename).suffix.lower(), max_pages=40, max_chars=100_000,
         )
-
+    except DocumentReadError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    if not document.text:
+        raise HTTPException(422, detail="В файле не удалось извлечь текст. " + " ".join(document.warnings))
     return {
-        "documentName": filename,
-        "charCount": len(extracted),
-        "text": extracted[:100_000],
-        "deletedFromMemory": True,
+        "documentName": filename, "charCount": len(document.text), "text": document.text,
+        "truncated": document.truncated, "warnings": document.warnings,
+        "deletedFromMemory": True,  # Historical client field; uploaded files are not retained.
     }
-
 
 
 @app.post("/api/defense/generate")
@@ -915,7 +890,7 @@ async def notes_from_media(
     language: str = Form(default="auto"), transcribeOnly: bool = Form(default=False),
 ) -> dict:
     check_local_origin(request)
-    check_rate_limit(request, "notes_media", limit=20, window_seconds=300)
+    await run_in_threadpool(check_rate_limit, request, "notes_media", limit=20, window_seconds=300)
     if style not in {"concise", "tickets", "formulas", "qa"} or len(customPrompt)>1200 or len(transcript)>120_000:
         raise HTTPException(422, detail="Некорректные параметры конспекта.")
     language_aliases={"auto":"auto","ru":"ru-RU","ru-ru":"ru-RU","en":"en-US","en-us":"en-US","de":"de-DE","de-de":"de-DE","fr":"fr-FR","fr-fr":"fr-FR","es":"es-ES","es-es":"es-ES","zh":"zh-CN","zh-cn":"zh-CN"}
@@ -958,25 +933,14 @@ async def notes_from_media(
                 extracted=data.get("transcript", ""); engine_note=data.get("engine", "faster-whisper"); source_model=data.get("model"); duration=data.get("durationSeconds")
                 warnings.append("Это автоматическая локальная расшифровка; проверьте термины и собственные имена перед созданием конспекта.")
             else: engine_note="transcript-guided"; warnings.append("Использована расшифровка, введённая вами; файл не анализировался повторно.")
-        elif ext in {".txt", ".md", ".csv", ".py", ".sql", ".ts", ".js"}:
-            try: extracted=raw.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                extracted=raw.decode("cp1251",errors="replace")
-                warnings.append("Текст прочитан с резервной кодировкой Windows-1251; проверьте символы.")
-        elif ext==".pdf":
-            from pypdf import PdfReader
-            reader=PdfReader(io.BytesIO(raw))
-            if len(reader.pages)>100: warnings.append("Извлечены первые 100 страниц PDF; разделите документ для остальных страниц.")
-            extracted="\n".join((p.extract_text() or "") for p in reader.pages[:100]).strip()
-            if not extracted: warnings.append("В PDF отсутствует текстовый слой; загрузите изображение отдельной страницы или вставьте текст.")
-        elif ext==".docx":
-            import docx
-            document=docx.Document(io.BytesIO(raw)); parts=[p.text for p in document.paragraphs if p.text.strip()]
-            for table in document.tables:
-                for row in table.rows: parts.extend(cell.text for cell in row.cells if cell.text.strip())
-            extracted="\n".join(parts)
+        elif ext in TEXT_EXTENSIONS or ext in {".pdf", ".docx"}:
+            document = await run_in_threadpool(extract_document, raw, ext, max_pages=100, max_chars=60_000)
+            extracted = document.text
+            warnings.extend(document.warnings)
         else:
             raise HTTPException(422, detail="Формат файла не поддерживается для автоматического анализа.")
+    except DocumentReadError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
     except MediaTooLarge as exc:
         raise HTTPException(413, detail=str(exc)) from exc
     except MediaInvalid as exc:

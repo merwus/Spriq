@@ -1,5 +1,6 @@
 """HTTP regression tests: all application stores are temporary; no scheduler/network."""
 import io
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -60,6 +61,87 @@ class ApplicationRoutes(unittest.TestCase):
         self.assertEqual(c.post("/api/auth/login", json={"identifier": credentials["username"], "password": credentials["password"]}).status_code, 200)
         self.assertEqual(c.get(url).json()["progress"]["state"], {"mathSolved": 3})
         c.post("/api/auth/logout")
+
+    def test_profile_login_name_normalization_and_login_timestamp(self):
+        c = self.http
+        registered = c.post("/api/auth/register", json={
+            "username": "Ученик_А", "email": "profile@example.invalid", "password": "test-profile-fixture",
+        })
+        self.assertEqual(registered.status_code, 200, registered.text)
+        self.assertIn("no-store", registered.headers["cache-control"])
+        self.assertIn("no-store", c.get("/api/user/progress").headers["cache-control"])
+        self.addCleanup(c.post, "/api/auth/logout")
+        self.assertEqual(c.put("/api/auth/profile", json={"username": "   "}).status_code, 422)
+        self.assertEqual(c.get("/api/auth/me").json()["user"]["username"], "Ученик_А")
+        renamed = c.put("/api/auth/profile", json={"username": "  Автор_Ё  "})
+        self.assertEqual(renamed.json()["user"]["username"], "Автор_Ё")
+        c.post("/api/auth/logout")
+        login = c.post("/api/auth/login", json={"identifier":"автор_ё", "password":"test-profile-fixture"})
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertEqual(login.json()["user"], c.get("/api/auth/me").json()["user"])
+        duplicate = c.post("/api/auth/register", json={
+            "username":"АВТОР_Ё", "email":"second@example.invalid", "password":"second-test-fixture",
+        })
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+        self.assertEqual(c.get("/api/auth/me").json()["user"]["email"], "profile@example.invalid")
+
+    def test_legacy_cyrillic_collisions_preserve_both_accounts(self):
+        # Before the folded-key migration SQLite NOCASE allowed both spellings.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(auth_db, "DB_PATH", Path(tmp) / "legacy.db"):
+            with auth_db.get_conn() as db:
+                db.execute("""
+                    CREATE TABLE users (
+                        id INTEGER PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE,
+                        email TEXT UNIQUE COLLATE NOCASE, password_hash TEXT, password_salt TEXT,
+                        avatar_color TEXT, role TEXT, is_pro INTEGER, created_at TEXT, last_login_at TEXT
+                    )
+                """)
+                db.executemany("INSERT INTO users (id, username, email) VALUES (?, ?, ?)", [
+                    (1, "Ученик", "first@example.invalid"), (2, "ученик", "second@example.invalid"),
+                ])
+            auth_db.init_auth_db()
+            auth_db.init_auth_db()
+            for ident, expected in (("Ученик", 1), ("ученик", 2), ("FIRST@EXAMPLE.INVALID", 1)):
+                self.assertEqual(auth_db.find_user_for_login(ident)["id"], expected)
+            self.assertIsNone(auth_db.find_user_for_login("УЧЕНИК"))
+            with self.assertRaises(sqlite3.IntegrityError):
+                auth_db.create_user("УчЕнИк", "third@example.invalid", "test-migration-fixture")
+
+    def test_both_document_tools_keep_table_order_and_merged_cells(self):
+        from docx import Document
+        doc = Document()
+        doc.add_paragraph("Сначала заголовок")
+        row = doc.add_table(rows=1, cols=2).rows[0]
+        row.cells[0].merge(row.cells[1]).text = "Единая ячейка"
+        doc.add_paragraph("Затем вывод")
+        stream = io.BytesIO()
+        doc.save(stream)
+        for url, key in (("/api/defense/upload","text"), ("/api/notes/from-media","extractedText")):
+            with self.subTest(url=url):
+                res = self.http.post(url,files={"file":("конспект.docx",stream.getvalue())})
+                self.assertEqual(res.status_code, 200, res.text)
+                self.assertEqual(res.json()[key].splitlines(), ["Сначала заголовок", "Единая ячейка", "Затем вывод"])
+
+    def test_windows_unicode_text_in_both_document_tools(self):
+        message = "Кислород: химический элемент."
+        for url, key in (("/api/defense/upload","text"), ("/api/notes/from-media","extractedText")):
+            for enc in ("utf-8-sig", "utf-16", "cp1251"):
+                with self.subTest(url=url, encoding=enc):
+                    response = self.http.post(url, files={"file":("Тема.txt", message.encode(enc))})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json()[key], message)
+
+    def test_defense_table_only_report_and_visible_character_count(self):
+        from docx import Document
+        doc = Document()
+        doc.add_table(rows=1, cols=1).cell(0,0).text = "Таблица: исходные данные для защиты"
+        stream = io.BytesIO(); doc.save(stream)
+        result = self.http.post("/api/defense/upload", files={"file":("Диплом.docx",stream.getvalue())})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertIn("исходные данные", result.json()["text"])
+        result = self.http.post("/api/defense/upload", files={"file":("Тема.txt", b"a"*100_001)}).json()
+        self.assertEqual(result["charCount"],len(result["text"]))
+        self.assertTrue(result["truncated"])
 
     def test_notes_and_flashcards(self):
         post = self.http.post
