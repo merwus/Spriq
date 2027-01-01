@@ -26,7 +26,7 @@ const LEVELS=[
   ['A0','A0 · первые фразы'],['A1','A1 · начинающий'],['A2','A2 · базовый'],
   ['B1','B1 · средний'],['B2','B2 · уверенный'],['C1','C1 · продвинутый'],['C2','C2 · свободный'],
 ] as const;
-const LANGUAGE_LABELS:Record<string,string>={en:'Английский',de:'Немецкий',fr:'Французский',es:'Испанский',zh:'Китайский'};
+const LANGUAGE_LABELS:Record<string,string>={en:'Английский',de:'Немецкий',fr:'Французский',es:'Испанский',zh:'Китайский',ru:'Русский'};
 const LOCALE_LABELS:Record<string,string>={'en-US':'США','en-GB':'Великобритания','de-DE':'Германия','de-AT':'Австрия','de-CH':'Швейцария','fr-FR':'Франция','fr-CA':'Канада','es-ES':'Испания','es-MX':'Мексика','zh-CN':'大陆 · материковый Китай','zh-TW':'Тайвань'};
 
 type RecordValue=Record<string,unknown>;

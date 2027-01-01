@@ -115,7 +115,7 @@ def locale_of(value: Any) -> str:
         raise fail(422, "invalid_locale", "Выберите поддерживаемый язык.")
     locale = LOCALES.get(value.lower())
     if not locale:
-        raise fail(422, "invalid_locale", "Выберите один из пяти поддерживаемых языков.")
+        raise fail(422, "invalid_locale", "Выберите поддерживаемый язык.")
     return locale
 
 
@@ -170,8 +170,6 @@ async def synthesize(request: Request) -> Response:
     if any((ord(char) < 32 and char not in "\r\n\t") or 0xD800 <= ord(char) <= 0xDFFF for char in text):
         raise fail(422, "invalid_text", "Текст содержит неподдерживаемые символы.")
     locale = locale_of(payload.get("locale"))
-    if locale == "ru-RU":
-        raise fail(422, "invalid_locale", "Русский язык доступен для распознавания речи; русский нейроголос не установлен в этом модуле.")
     rate = payload.get("rate", 1.0)
     if isinstance(rate, bool) or not isinstance(rate, (int, float)):
         raise fail(422, "invalid_rate", "Выберите допустимую скорость.")

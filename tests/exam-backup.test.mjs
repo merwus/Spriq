@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildFullBackup, restoreFullBackup, clearAllSpriqStorage } from '../src/services/backup.ts';
+function memoryStorage(){const data=new Map();return {get length(){return data.size;},key:i=>[...data.keys()][i]??null,getItem:k=>data.get(k)??null,setItem:(k,v)=>void data.set(k,v),removeItem:k=>void data.delete(k)};}
+const key=(scope,exam,slot)=>'spriq_exam_v3:'+JSON.stringify([scope,exam,slot]);
+test('exam backup, restore and reset are scoped to one learner and preserve existing guest practice data',t=>{
+  const old=globalThis.window,s=memoryStorage();globalThis.window={localStorage:s};
+  t.after(()=>old===undefined?delete globalThis.window:globalThis.window=old);
+  const a=key('account:7','ege','mock:ege_math_prof_mock2027_v1');
+  const b=key('account:70','ege','mock:ege_math_prof_mock2027_v1');
+  const g=key('guest','oge','topics');
+  const nav=key('account:7','oge','nav');
+  const invalid=key('account:7','other','nav');
+  const legacy='spriq_authored_exam_attempts_v2';
+  const run=(answer)=>JSON.stringify({v:1,revision:0,started:1,deadline:null,ended:null,expired:false,cursor:1,answers:{1:answer}});
+  const navValue=JSON.stringify({subjectId:null,mode:'variants',topicId:null,number:1,selected:1,opened:false});
+  const values={[a]:run('1'),[b]:run('2'),[g]:'{}',[nav]:navValue,[legacy]:'{}',[invalid]:'{}'};
+  for(const [k,v] of Object.entries(values))s.setItem(k,v);
+  assert.deepEqual(buildFullBackup(7).entries,{[a]:values[a],[nav]:navValue});
+  assert.deepEqual(buildFullBackup().entries,{[g]:'{}',[legacy]:'{}'});
+  const data=entries=>JSON.stringify({app:'Spriq',version:2,entries});
+  assert.equal(restoreFullBackup(data({[a]:run('3'),[b]:'{}',[g]:'{}',[legacy]:'{"bad":1}'}),7),1);
+  assert.equal(s.getItem(a),run('3'));assert.equal(s.getItem(b),values[b]);assert.equal(s.getItem(legacy),'{}');
+  assert.throws(()=>restoreFullBackup(data({[a]:run('draft'),[nav]:'[]'}),7));
+  assert.equal(s.getItem(a),run('3'));
+  assert.throws(()=>restoreFullBackup(data({[a]:'{"wrong":1}'}),7));
+  assert.equal(s.getItem(a),run('3'));
+  assert.equal(clearAllSpriqStorage(7),2);
+  assert.equal(s.getItem(a),null);assert.equal(s.getItem(b),values[b]);assert.equal(s.getItem(g),'{}');assert.equal(s.getItem(legacy),'{}');
+});

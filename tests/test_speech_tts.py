@@ -57,7 +57,7 @@ class TTSValidationTests(unittest.TestCase):
     def test_metadata_reports_actual_aliases_even_when_runtime_missing(self):
         with patch.object(tts, "_piper_python", return_value=None):
             voices = tts.get_tts_voices()
-            self.assertEqual(len(voices), 15)
+            self.assertEqual(len(voices), 16)
             self.assertTrue(all(not v["available"] for v in voices.values()))
             self.assertEqual(voices["en-GB"]["locale"], "en-GB")
             self.assertEqual(voices["en-AU"]["locale"], "en-GB")
@@ -65,6 +65,7 @@ class TTSValidationTests(unittest.TestCase):
             self.assertEqual(voices["fr-CA"]["locale"], "fr-FR")
             self.assertEqual(voices["es-MX"]["locale"], "es-ES")
             self.assertEqual(voices["zh-TW"]["locale"], "zh-CN")
+            self.assertEqual(voices["ru-RU"]["model"], "ru_RU-denis-medium")
             self.assertTrue(all(set(v) == {"available","voice","locale","engine","model"} for v in voices.values()))
             with self.assertRaises(RuntimeError):
                 tts.synthesize("hello", "en-US", 1)

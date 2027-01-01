@@ -54,6 +54,15 @@ export interface EgeFullTask {
   solutionText: string;
   maxPoints: number;
   criteriaKey: string | null;
+  answerAliases?: string[];
+  scoring?: 'positional' | 'pair' | 'exact';
+  caseSensitive?: boolean;
+  audioText?: string;
+  audioLocale?: string;
+  audioUrl?: string;
+  illustrationSvg?: string;
+  attachments?: { name: string; content: string; mimeType?: string }[];
+  manualReason?: string;
 }
 
 export const EGE_SUBJECTS_CATALOG: EgeSubjectMeta[] = [

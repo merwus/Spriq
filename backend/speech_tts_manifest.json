@@ -183,9 +183,40 @@
           "sha256": "4f9386b738601ccfdcca09ba34deef9b976e60930a010c7d5444716d3cfdb0ef"
         }
       ]
+    },
+    {
+      "locale": "ru-RU",
+      "voice": "Denis",
+      "id": "ru_RU-denis-medium",
+      "path": "ru/ru_RU/denis/medium",
+      "license": "CC0",
+      "baseLicense": "rdh (CC0)",
+      "attribution": "OHF-Voice voice-datasets",
+      "cardUrl": "https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/ru/ru_RU/denis/medium/MODEL_CARD",
+      "files": [
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx",
+          "name": "ru_RU-denis-medium.onnx",
+          "size": 63221984,
+          "sha256": "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json",
+          "name": "ru_RU-denis-medium.onnx.json",
+          "size": 6196,
+          "sha256": "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb"
+        },
+        {
+          "url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/ru/ru_RU/denis/medium/MODEL_CARD",
+          "name": "licenses/ru_RU-denis-medium.MODEL_CARD",
+          "size": 418,
+          "sha256": "917110d5056810771fd3daea2644bbadf1341816b7631f2043b33be245903432"
+        }
+      ]
     }
   ],
   "aliases": {
+    "ru-RU": "ru-RU",
     "en-US": "en-US",
     "en-GB": "en-GB",
     "de-DE": "de-DE",

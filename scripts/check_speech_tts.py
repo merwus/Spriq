@@ -27,6 +27,7 @@ PHRASES = [
     ("es_phrase", "es-ES", "Hola, quiero aprender español."),
     ("zh_phrase", "zh-CN", "你好，我今天学习中文。"),
     ("en_gb_phrase", "en-GB", "I would like a cup of tea."),
+    ("ru_exam_phrase", "ru-RU", "Прочитайте текст и кратко передайте его основные мысли."),
 ]
 CONTRASTS = [
     ("en_ship", "en-US", "ship"), ("en_sheep", "en-US", "sheep"),
@@ -63,7 +64,7 @@ def main() -> None:
     if args.write_fixtures:
         FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
     catalog = get_tts_voices()
-    for locale in ("en-US", "en-GB", "de-DE", "fr-FR", "es-ES", "zh-CN"):
+    for locale in ("en-US", "en-GB", "de-DE", "fr-FR", "es-ES", "zh-CN", "ru-RU"):
         assert catalog[locale]["available"], f"Missing installed voice: {locale}"
     results: dict[str, dict] = {}
     cases = PHRASES if args.phrases_only else PHRASES + CONTRASTS

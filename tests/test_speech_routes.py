@@ -80,17 +80,17 @@ class SpeechRouteTests(unittest.TestCase):
             self.assertEqual(r.json()["transcript"], "wrong word")
             self.assertEqual(r.headers["cache-control"], "no-store")
 
-    def test_russian_dictation_without_false_russian_voice_claim(self):
+    def test_russian_dictation_and_local_tts(self):
         raw = wav_bytes()
         expected = {"transcript": "тест", "confidence": 0.9, "words": [],
                     "engine": "vosk", "locale": "ru-RU"}
-        with patch.object(routes.speech_asr, "transcribe", return_value=expected) as worker, patch.object(routes.speech_tts, "synthesize") as synth:
+        with patch.object(routes.speech_asr, "transcribe", return_value=expected) as worker, patch.object(routes.speech_tts, "synthesize", return_value=wav_bytes()) as synth:
             response = self.client.post("/api/speech/transcribe?locale=ru", content=raw, headers={"content-type":"audio/wav"})
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), expected)
             worker.assert_called_once_with(raw, "ru-RU")
-            self.assertEqual(self.client.post("/api/speech/synthesize", json={"text":"тест","locale":"ru-RU"}).status_code,422)
-            synth.assert_not_called()
+            self.assertEqual(self.client.post("/api/speech/synthesize", json={"text":"тест","locale":"ru-RU"}).status_code,200)
+            synth.assert_called_once_with("тест", "ru-RU", 1.0)
 
     def test_media_and_size_limits_and_origin(self):
         with patch.object(routes.speech_asr, "transcribe") as worker:

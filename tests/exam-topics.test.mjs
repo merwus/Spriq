@@ -66,8 +66,8 @@ test('original practice variants remain distinct from authored theory and links 
     assert.ok(EXAM_STUDY_SOURCES[exam].navigator.startsWith('https://fipi.ru/'));
     for(const subject of getSubjectsForExam(exam)){
       for(const variant of getVariantSummaries(exam,subject.id)){
-        assert.ok(variant.id.startsWith(exam+'_'+subject.id+'_practice2_'));
-        assert.equal(buildFullVariantTasks(exam,subject.id,variant).length,4);
+        assert.ok(variant.id.startsWith(exam+'_'+subject.id+'_mock2027_'));
+        assert.equal(buildFullVariantTasks(exam,subject.id,variant).length,subject.totalTasks);
       }
     }
   }

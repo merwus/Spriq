@@ -3,12 +3,15 @@
  */
 
 import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
+import { readRun } from '../components/exams/examAttempt.ts';
 import { validateProjectBackupValue } from './projectBackupValidation.ts';
 import { PROJECT_ROUTE_STORE_PREFIX } from './projectRouteStore.ts';
 import { LANGUAGE_WRITING_DRAFT_LIMIT, LANGUAGE_WRITING_DRAFT_PREFIX } from './languageWritingDraft.ts';
 const PREFIX = 'spriq_';
 const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
-const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:', LANGUAGE_WRITING_DRAFT_PREFIX];
+const EXAM_LEARNER_PREFIX = 'spriq_exam_v3:';
+const LEGACY_EXAM_KEYS = new Set(['spriq_authored_exam_attempts_v2','spriq_exam_topic_nav_v1_ege','spriq_exam_topic_nav_v1_oge','spriq_exam_nav_v1']);
+const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:', LANGUAGE_WRITING_DRAFT_PREFIX, EXAM_LEARNER_PREFIX];
 const LEGACY_PROGRAMMING_KEYS = new Set([
   'spriq_saved_project_files_v1', 'spriq_custom_pet_projects_v1', 'spriq_selected_pet_project_v1',
   'spriq_code_nav_v1', 'spriq_lang_addons_v1', 'spriq_code_srs_v1', 'spriq_last_compile_v2',
@@ -46,6 +49,11 @@ function programmingScope(key: string, id?: number): boolean | null {
 function inScope(key: string, id?: number) {
   // Accessibility choice belongs to the device, not a restored learner account.
   if (!key.startsWith(PREFIX) || key === DEVICE_MOTION_KEY) return false;
+  if (LEGACY_EXAM_KEYS.has(key)) return id === undefined;
+  if (key.startsWith(EXAM_LEARNER_PREFIX)) {
+    try { const parts: unknown = JSON.parse(key.slice(EXAM_LEARNER_PREFIX.length)); return Array.isArray(parts) && parts.length === 3 && parts[0] === (id === undefined ? 'guest' : 'account:'+id) && ['ege','oge'].includes(parts[1]) && typeof parts[2] === 'string' && parts[2].length <= 180 && (/^(nav|topics)$/.test(parts[2]) || /^(mock|practice):[a-z0-9_]+$/.test(parts[2])); }
+    catch { return false; }
+  }
   // Last-course labels and personal notes can contain private draft names/text.
   // Never attribute records from the old unscoped store to a particular account.
   if(key==='spriq_last_learning_spot_v1'||key==='spriq_course_comments_v1')return false;
@@ -60,6 +68,34 @@ function inScope(key: string, id?: number) {
     catch { return false; }
   }
   return true;
+}
+
+function validExamBackup(key:string,raw:string):boolean {
+  if(raw.length>4_800_000)return false;
+  try {
+    const [, ,slot]=JSON.parse(key.slice(EXAM_LEARNER_PREFIX.length)) as [string,string,string];
+    if(slot.startsWith('mock:'))return readRun(raw)!==null;
+    const value:unknown=JSON.parse(raw);
+    if(!value||typeof value!=='object'||Array.isArray(value))return false;
+    const record=value as Record<string,unknown>;
+    if(slot==='nav'){
+      return (record.subjectId===null||typeof record.subjectId==='string'&&record.subjectId.length<=80)&&
+        typeof record.mode==='string'&&['topics','variants','number','criteria'].includes(record.mode)&&
+        (record.topicId===null||typeof record.topicId==='string'&&record.topicId.length<=120)&&
+        typeof record.number==='number'&&Number.isInteger(record.number)&&record.number>=1&&record.number<=100&&
+        typeof record.selected==='number'&&Number.isInteger(record.selected)&&record.selected>=1&&record.selected<=150&&typeof record.opened==='boolean';
+    }
+    const rows=Object.entries(record);
+    if(rows.length>1500)return false;
+    return rows.every(([id,row])=>{
+      if(!row||typeof row!=='object'||Array.isArray(row))return false;
+      const r=row as Record<string,unknown>;
+      if(slot.startsWith('practice:'))return /^[1-9]\d{0,2}$/.test(id)&&typeof r.input==='string'&&r.input.length<=30000&&typeof r.checked==='boolean';
+      return id.length<=220&&/^[a-zA-Z0-9_:\-]+$/.test(id)&&
+        (r.input===undefined||typeof r.input==='string'&&r.input.length<=30000)&&
+        (r.correct===undefined||typeof r.correct==='boolean')&&(r.reviewed===undefined||typeof r.reviewed==='boolean');
+    });
+  }catch{return false;}
 }
 
 export interface SpriqBackupPayload {
@@ -124,6 +160,8 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
       if (v.length > 20000) throw new Error('Черновик ответа превышает допустимую длину.');
     } else if (k.startsWith(LANGUAGE_WRITING_DRAFT_PREFIX)) {
       if (v.length > LANGUAGE_WRITING_DRAFT_LIMIT) throw new Error('Письменный черновик превышает допустимую длину.');
+    } else if (k.startsWith(EXAM_LEARNER_PREFIX)) {
+      if(!validExamBackup(k,v)) throw new Error('Некорректная запись экзамена. Старые данные не заменены.');
     } else if (k.startsWith(LEARNER_PREFIXES[1])) {
       const draft = JSON.parse(v);
       if (!draft || typeof draft.revision !== 'string' || !draft.answers || typeof draft.answers !== 'object' || Array.isArray(draft.answers) || v.length > 200000) throw new Error('В копии повреждён черновик теста.');

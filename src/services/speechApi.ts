@@ -2,7 +2,7 @@
  * Same-origin Spriq speech API. No browser/cloud speech recognition or external service.
  * API transport is intentionally separated from playback so microphone requests can be aborted independently.
  */
-export type SpeechBaseLocale = 'en' | 'de' | 'fr' | 'es' | 'zh';
+export type SpeechBaseLocale = 'en' | 'de' | 'fr' | 'es' | 'zh' | 'ru';
 export interface SpeechTtsVoice {
   available: boolean;
   voice: string | null;
@@ -38,8 +38,8 @@ export interface SpeechAudio {
   engine: 'piper';
 }
 
-const BASES: SpeechBaseLocale[] = ['en','de','fr','es','zh'];
-const DEFAULT_LOCALES: Record<SpeechBaseLocale,string>={en:'en-US',de:'de-DE',fr:'fr-FR',es:'es-ES',zh:'zh-CN'};
+const BASES: SpeechBaseLocale[] = ['en','de','fr','es','zh','ru'];
+const DEFAULT_LOCALES: Record<SpeechBaseLocale,string>={en:'en-US',de:'de-DE',fr:'fr-FR',es:'es-ES',zh:'zh-CN',ru:'ru-RU'};
 export const SPEECH_TEXT_LIMIT = 500;
 export const SPEECH_RECORDING_LIMIT_SECONDS = 15;
 const TTL_MS=15_000;

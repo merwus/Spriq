@@ -6,6 +6,26 @@ import {
   type EgeSourceLink,
 } from './egeCatalog.ts';
 
+import { buildMathExam, mathExamSpecs } from './examFullMath.ts';
+import { buildScienceExam, scienceExamSpecs } from './examFullScience.ts';
+import { buildHumanitiesExam, humanitiesExamSpecs } from './examFullHumanities.ts';
+import { buildRussianExam, russianExamSpecs } from './examFullRussian.ts';
+import { buildEnglishExam, englishExamSpecs } from './examFullEnglish.ts';
+import type { FullExamSpec, FullExamTaskSeed } from './examFullTypes.ts';
+
+const FULL_SPECIFICATIONS: Readonly<Record<string,FullExamSpec>> = {
+  ...mathExamSpecs, ...scienceExamSpecs, ...humanitiesExamSpecs, ...russianExamSpecs, ...englishExamSpecs,
+};
+const BUILDERS = [
+  [mathExamSpecs, buildMathExam], [scienceExamSpecs, buildScienceExam],
+  [humanitiesExamSpecs, buildHumanitiesExam], [russianExamSpecs, buildRussianExam], [englishExamSpecs, buildEnglishExam],
+] as const;
+export const FULL_VARIANT_COUNT = 25;
+
+export function getExamSpecification(exam:ExamKind,subjectId:string):FullExamSpec|undefined {
+  return FULL_SPECIFICATIONS[`${exam}:${subjectId}`];
+}
+
 export type ExamKind = 'ege' | 'oge';
 
 export type VariantDifficulty = 'Базовый' | 'Средний' | 'Повышенный';
@@ -35,9 +55,12 @@ export interface VariantSummary {
   difficulty: VariantDifficulty;
   totalTasks: number;
   maxPrimary: number;
+  durationMinutes: number;
+  sharedManualPoints?: number;
+  notes?: string;
 }
 
-export const OGE_SUBJECTS_CATALOG: ExamSubjectMeta[] = [
+const OGE_SUBJECTS_BASE: ExamSubjectMeta[] = [
   {
     id: 'russian',
     name: 'Русский язык (ОГЭ)',
@@ -199,7 +222,7 @@ export const OGE_SUBJECTS_CATALOG: ExamSubjectMeta[] = [
 ];
 
 // Обогащаем список источников ЕГЭ проверенными онлайн-школами (Школково, NeoFamily, Яндекс Учебник)
-export const ENHANCED_EGE_CATALOG: ExamSubjectMeta[] = EGE_SUBJECTS_CATALOG.map((s) => {
+const ENHANCED_EGE_BASE: ExamSubjectMeta[] = EGE_SUBJECTS_CATALOG.map((s) => {
   const extra: EgeSourceLink[] = [];
   if (['math_prof', 'math_base', 'physics', 'informatics'].includes(s.id)) {
     extra.push({ id: 'shkolkovo', name: 'Школково', url: 'https://shkolkovo.online/' });
@@ -225,6 +248,14 @@ export const EXAM_RUBRICS: Record<string, CriterionItem[]> = {
     { code: 'СК4', name: 'Композиционная стройность', max: 1, desc: 'Чёткое вступление, основная часть и вывод. Объём от 70 слов.' },
   ],
 };
+
+function withFullSpec(exam:ExamKind,subject:ExamSubjectMeta):ExamSubjectMeta {
+  const spec=getExamSpecification(exam,subject.id);
+  if(!spec)return subject;
+  return {...subject,part1Count:spec.part1Count,part2Start:spec.part2Start,totalTasks:spec.totalTasks,maxPrimary:spec.maxPrimary,notes2026:spec.notes};
+}
+export const OGE_SUBJECTS_CATALOG=OGE_SUBJECTS_BASE.map(s=>withFullSpec('oge',s));
+export const ENHANCED_EGE_CATALOG=ENHANCED_EGE_BASE.map(s=>withFullSpec('ege',s));
 
 export function getSubjectsForExam(exam: ExamKind): ExamSubjectMeta[] {
   return exam === 'ege' ? ENHANCED_EGE_CATALOG : OGE_SUBJECTS_CATALOG;
@@ -347,16 +378,46 @@ function makePractice(subjectId: string, n: number, exam: ExamKind): PracticeSet
   return set;
 }
 
-export function getVariantSummaries(exam:ExamKind,subjectId:string,count=6):VariantSummary[] {
+export function getLegacyVariantSummaries(exam:ExamKind,subjectId:string,count=6):VariantSummary[] {
   const limit=FIXED_SETS[subjectId]?1:6;
   return Array.from({length:Math.min(Math.max(0,count),limit)},(_,i)=>{
     const number=i+1, set=makePractice(subjectId,number,exam);
-    return {id:`${exam}_${subjectId}_practice2_v${number}`,exam,subjectId,number,title:`Тренировка ${number}: ${set.title}`, year:2026,sourceName:AUTHOR,sourceUrl:'',difficulty:'Базовый',totalTasks:set.short.length+1,maxPrimary:set.short.length};
+    return {id:`${exam}_${subjectId}_practice2_v${number}`,exam,subjectId,number,title:`Тренировка ${number}: ${set.title}`, year:2026,sourceName:AUTHOR,sourceUrl:'',difficulty:'Базовый',totalTasks:set.short.length+1,maxPrimary:set.short.length,durationMinutes:25};
   });
 }
-export function buildFullVariantTasks(exam:ExamKind,subjectId:string,variant:VariantSummary):EgeFullTask[] {
+function buildLegacyVariantTasks(exam:ExamKind,subjectId:string,variant:VariantSummary):EgeFullTask[] {
   const set=makePractice(subjectId,variant.number,exam);
   const base={subject:subjectId as EgeFullTask['subject'],year:variant.year,sourceName:AUTHOR,sourceUrl:'',criteriaKey:null};
   return [...set.short.map(([topic,prompt,answer,options,solution],i):EgeFullTask=>({...base,id:`${variant.id}_t${i+1}`,taskNumber:i+1,part:1,topic,prompt,options,correctAnswer:answer,numericAnswer:options?null:answer,solutionText:solution,maxPoints:1})),
     {...base,id:`${variant.id}_t${set.short.length+1}`,taskNumber:set.short.length+1,part:2,topic:set.extended[0],prompt:set.extended[1],options:null,correctAnswer:null,numericAnswer:null,solutionText:set.extended[2],maxPoints:0}];
+}
+
+
+/** These are new authored mock exams, deliberately distinct from the old four-item practice IDs. */
+export function getVariantSummaries(exam:ExamKind,subjectId:string,count=FULL_VARIANT_COUNT):VariantSummary[] {
+  const spec=getExamSpecification(exam,subjectId);
+  if(!spec)return [];
+  const length=Number.isFinite(count)?Math.min(FULL_VARIANT_COUNT,Math.max(0,Math.floor(count))):0;
+  return Array.from({length},(_,i)=>({
+    id:`${exam}_${subjectId}_mock2027_v${i+1}`, exam, subjectId, number:i+1,
+    title:`Пробный вариант №${i+1}`, year:2027, sourceName:AUTHOR, sourceUrl:spec.sourceUrl,
+    difficulty:'Средний',totalTasks:spec.totalTasks,maxPrimary:spec.maxPrimary,
+    durationMinutes:spec.durationMinutes,notes:spec.notes,sharedManualPoints:spec.sharedManualPoints,
+  }));
+}
+
+export function buildFullVariantTasks(exam:ExamKind,subjectId:string,variant:VariantSummary):EgeFullTask[] {
+  if(variant.exam!==exam||variant.subjectId!==subjectId)return [];
+  if(variant.id===`${exam}_${subjectId}_practice2_v${variant.number}`)return buildLegacyVariantTasks(exam,subjectId,variant);
+  if(!Number.isInteger(variant.number)||variant.number<1||variant.number>FULL_VARIANT_COUNT||
+    variant.id!==`${exam}_${subjectId}_mock2027_v${variant.number}`)return [];
+  const id=`${exam}:${subjectId}`;
+  const builder=BUILDERS.find(([spec])=>Object.prototype.hasOwnProperty.call(spec,id))?.[1];
+  if(!builder)return [];
+  const tasks:FullExamTaskSeed[]=builder(exam,subjectId,variant.number);
+  return tasks.map((seed):EgeFullTask=>({
+    ...seed,id:`${variant.id}_t${seed.taskNumber}`,subject:subjectId as EgeFullTask['subject'],
+    year:2027,sourceName:AUTHOR,sourceUrl:'',criteriaKey:null,
+    numericAnswer:seed.options||seed.correctAnswer===null?null:seed.correctAnswer,
+  }));
 }
