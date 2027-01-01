@@ -154,7 +154,7 @@ try{
    equal(await ev(query(button('route-final-status'))+'.dataset.finalStatus'),'incomplete',plan.projectId+' incomplete graph not reported ready');
    check(!await ev("!!document.querySelector('[data-testid=route-integrated-check]')"),plan.projectId+' final integration unavailable before prerequisites');
    check(await ev("document.querySelector('[data-testid=route-run]')?.disabled"),plan.projectId+' no code cannot be run as product');
-   await click('button','К контрольному этапу');await exists(button('route-practice'));await stage(plan,0);
+   await byId('route-product-next');await exists(button('route-practice'));await stage(plan,0);
    for(const width of [320,390,1280]){await resize(width);await fit(plan.projectId+' stage editor');}
    let result=await run('SELECT 1; -- wrong schema fixture');equal(result,'fail',plan.projectId+' missing schema not passed');equal((await state(plan)).completedCount,0,plan.projectId+' failed schema no saved progress');
    await verifyStage(plan,0);await byId('route-next');
