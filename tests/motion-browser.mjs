@@ -15,7 +15,7 @@ async function wait(f,label,ms=12000){const end=Date.now()+ms;while(Date.now()<e
 const btn=async(match,label)=>{const b=await wait(()=>[...(doc()?.querySelectorAll('button')??[])].find(el=>!el.disabled&&el.getClientRects().length&&match(el)),label);b.click();await sleep(100);return b;};
 const check=(v,m)=>{if(!v)throw Error(m);checks.push(m)};
 const post=v=>fetch('/__motion_result',{method:'POST',body:JSON.stringify(v)});
-const preview=()=>doc()?.querySelector('[data-testid="learning-preview"]');
+const preview=()=>doc()?.querySelector('.learning-track-grid');
 const metric=async()=>await (await fetch('/__metrics')).json();
 async function idleMeasure(el,label){
   let count=0;const obs=new frame.contentWindow.MutationObserver(records=>count+=records.length);
@@ -27,41 +27,53 @@ async function idleMeasure(el,label){
 try{
  await fetch('/__reduced?on=0');
  frame.src='/#/learning';
- const p=await wait(preview,'Learning preview');p.scrollIntoView({block:'center'});
- if(!p.getClientRects().length)throw Error('Preview hidden');
- check(p.dataset.playing==='false'&&p.querySelectorAll('svg[role="img"]').length===1,'One rendered learning scene; decorative playback off by default');
- await sleep(300);
- await idleMeasure(p,'Learning preview');
- await btn(b=>p.contains(b)&&b.textContent.trim()==='Воспроизвести','Play');
- await wait(()=>p.dataset.playing==='true','Playback visible');
- const first=p.dataset.scene;
- frame.style.height='80px';await wait(()=>p.dataset.playing==='false','Pause outside viewport');
- await sleep(5200);
- check(p.dataset.scene===first,'Offscreen preview does not advance across its playback interval');
- frame.style.height='780px';p.scrollIntoView({block:'center'});
- await wait(()=>p.dataset.playing==='true','Playback visible again');
+ const p=await wait(preview,'Learning tracks');
+ const tracks=[...p.querySelectorAll('button[data-track]')];
+ check(tracks.length===5&&tracks.every(b=>b.querySelector('svg.learning-track-art[aria-hidden="true"]')),'Five actual course buttons with decorative inline artwork');
+ check(!doc().querySelector('[data-testid="learning-preview"],.learning-showcase')&&!t().includes('Предпросмотр учебных разделов'),'Old bottom preview and its redundant controls removed');
+ const detail=tracks[0].querySelector('.track-art-detail'), artwork=tracks[0].querySelector('.learning-track-art');
+ const style=el=>frame.contentWindow.getComputedStyle(el);
+ check(style(artwork).animationName==='learningArtArrive'&&style(artwork).animationIterationCount==='1','Finite entrance animation');
+ await sleep(1000);
+ const running=()=>p.getAnimations({subtree:true}).filter(a=>a.playState==='running'||a.playState==='pending');
+ check(running().length===0,'All card animations settle to rest');
+ await idleMeasure(p,'Learning artwork');
+ const pointOn=async el=>{
+   el.scrollIntoView({block:'center',behavior:'instant'});
+   const f=frame.getBoundingClientRect(),r=el.getBoundingClientRect();
+   await fetch('/__pointer',{method:'POST',body:JSON.stringify({type:'mouseMoved',x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2})});
+ };
+ await pointOn(tracks[0]);
+ await wait(()=>running().some(a=>a.transitionProperty==='transform'),'Hover triggers smooth artwork transition');
+ await wait(()=>style(detail).transform!=='none'&&style(detail).transform!=='matrix(1, 0, 0, 1, 0, 0)','Visible hover movement',2000);
  const hiddenDocument=doc();
- // Exercise Page Visibility's handler independently of window-manager occlusion.
  Object.defineProperty(hiddenDocument,'hidden',{configurable:true,value:true});
  hiddenDocument.dispatchEvent(new frame.contentWindow.Event('visibilitychange'));
- await wait(()=>p.dataset.playing==='false'&&hiddenDocument.documentElement.hasAttribute('data-motion-hidden'),'Document visibility pause');
- await sleep(5200);
- check(p.dataset.scene===first,'Visibility event stops the active timer and pauses global CSS');
+ await wait(()=>hiddenDocument.documentElement.hasAttribute('data-motion-hidden')&&style(detail).transitionDuration==='0s','Document visibility disables transitions');
  delete hiddenDocument.hidden;hiddenDocument.dispatchEvent(new frame.contentWindow.Event('visibilitychange'));
- await wait(()=>p.dataset.playing==='true','Restore visibility');
+ await sleep(850);
+ check(running().length===0,'Stationary hover settles instead of repeating');
+ await idleMeasure(p,'Learning artwork stationary hover');
+ await fetch('/__pointer',{method:'POST',body:JSON.stringify({type:'mouseMoved',x:2,y:4})});
+ await wait(()=>style(detail).transform==='none'&&running().length===0,'Smooth return after pointer exits');
  await fetch('/__reduced?on=1');
- await wait(()=>frame.contentWindow.matchMedia('(prefers-reduced-motion: reduce)').matches&&p.dataset.playing==='false','Reactive OS preference');
- check(![...p.querySelectorAll('button')].some(b=>b.textContent.trim()==='Воспроизвести'||b.textContent.trim()==='Пауза'),'Live reduced-motion setting removes decorative playback');
- await btn(b=>b.getAttribute('aria-label')==='Предпросмотр: Языки','Manual scene');
- check(p.dataset.scene==='languages','Manual scene selection remains available with reduced motion');
+ await wait(()=>frame.contentWindow.matchMedia('(prefers-reduced-motion: reduce)').matches&&style(artwork).animationName==='none','Live reduced motion');
+ await pointOn(tracks[0]);
+ check(style(detail).transitionDuration==='0s'&&style(detail).transform==='none','Reduced preference retains static art even on hover');
  await fetch('/__reduced?on=0');
  await wait(()=>!frame.contentWindow.matchMedia('(prefers-reduced-motion: reduce)').matches,'Disable motion override');
- check(p.dataset.playing==='false','Changing preference back does not restart playback automatically');
- await btn(b=>b.getAttribute('aria-label')==='Предпросмотр: ОГЭ','Initial scene');
- p.scrollIntoView({block:'center'});await btn(b=>p.contains(b)&&b.textContent.trim()==='Воспроизвести','Explicit playback');
- await wait(()=>p.dataset.scene==='ege','Visible playback advances',6500);
- await btn(b=>p.contains(b)&&b.textContent.trim()==='Пауза','User pause');
- check(p.dataset.playing==='false','Visible walkthrough can play and pause');
+ await fetch('/__pointer',{method:'POST',body:JSON.stringify({type:'mouseMoved',x:2,y:4})});
+ for(const width of [320,390,1280]){
+   frame.style.width=width+'px';await sleep(130);
+   check(doc().documentElement.scrollWidth<=doc().documentElement.clientWidth+1,'Learning artwork fits '+width+'px');
+ }
+ // Keyboard can use the native button, without needing a separate preview control.
+ tracks[0].focus();
+ check(doc().activeElement===tracks[0],'Course card is keyboard-focusable');
+ tracks[0].click();
+ await wait(()=>doc()?.querySelector('.exam-subject-card'),'Actual course opens from art card');
+ await btn(b=>b.closest('.learning-back'),'All learning sections');
+ await wait(preview,'Learning grid on return');
  frame.src='/#/custom_courses';
  frame.style.width='1280px';frame.style.height='900px';
  const map=await wait(()=>doc()?.querySelector('[data-testid="cloud-map-geometry"]'),'Course map');

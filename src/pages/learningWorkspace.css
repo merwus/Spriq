@@ -89,7 +89,6 @@
 .learning-track-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:13px; border-top:1px solid var(--border); font-size:13px; color:var(--text-secondary); }
 .learning-track-cta { display:inline-flex; align-items:center; gap:7px; font-weight:750; color:var(--accent); margin-left:auto; }
 .learning-track-cta svg { flex:none; }
-.learning-showcase { margin-top:3px; min-width:0; }
 .learning-page-hero { padding:clamp(18px,2.5vw,28px); }
 .learning-page-hero.is-compact { padding:16px 21px; border-radius:16px; background:var(--surface); }
 .learning-page-hero .page-title { margin:5px 0 5px; line-height:1.16; font-size:clamp(24px,3vw,36px); letter-spacing:-.025em; }
@@ -380,7 +379,7 @@
 .learning-workspace :where(.code-curriculum,.code-theory-sheet,.code-practice-shell,.project-product,.project-schema,.exam-variant-panel,.exam-question,.learning-state-enter) {
   animation: spriqReveal var(--motion-state,240ms) var(--motion-ease,cubic-bezier(.22,.74,.24,1));
 }
-.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(-n+4),.code-hub-grid > .code-hub-card:nth-child(-n+6)) {
+.learning-workspace :where(.learning-track-grid > .learning-track:nth-child(-n+5),.code-hub-grid > .code-hub-card:nth-child(-n+6)) {
   animation: spriqEnter var(--motion-panel,300ms) var(--motion-ease,cubic-bezier(.22,.74,.24,1)) backwards;
 }
 .learning-workspace :where(.learning-track-grid > .learning-track:nth-child(2),.code-hub-grid > .code-hub-card:nth-child(2)) { animation-delay: 15ms; }
@@ -470,3 +469,55 @@
 }
 
 .learning-hub-heading{margin:8px 0 20px}.learning-track-foot:has(>span:first-child:empty){justify-content:flex-end}
+
+/* Navigation is the animation: illustrations describe each actual destination.
+   One short entrance and one finite pointer/focus response; nothing runs at rest.
+   Use only opacity and transforms, with no permanent will-change layers. */
+.learning-track-art {
+  display:block; flex:none; width:100px; height:60px; overflow:visible;
+  color:var(--accent); pointer-events:none; --art-x:3px; --art-y:-6px;
+  animation:learningArtArrive 660ms var(--motion-ease,cubic-bezier(.22,.74,.24,1)) backwards;
+}
+.learning-track-art .track-art-field { fill:var(--accent-soft); stroke:var(--accent-border); stroke-width:1; }
+.learning-track-art .track-art-guide { stroke:currentColor; stroke-width:1; opacity:.19; stroke-dasharray:2 4; }
+.learning-track-art .track-art-paper { fill:var(--surface); stroke:currentColor; stroke-width:1.55; }
+.learning-track-art .track-art-line { stroke:currentColor; stroke-width:1.6; opacity:.63; }
+.learning-track-art .track-art-emphasis { stroke:currentColor; stroke-width:2.4; }
+.learning-track-art .track-art-accent { fill:currentColor; stroke:var(--surface); stroke-width:1.5; }
+.learning-track-art .track-art-inverse { stroke:var(--surface); stroke-width:2.8; }
+.learning-track-art :is(.track-art-main,.track-art-detail) { transform-box:fill-box; transform-origin:center; }
+.learning-track-art .track-art-main { transition:transform 300ms var(--motion-ease,cubic-bezier(.22,.74,.24,1)); }
+.learning-track-art .track-art-detail { transition:transform 430ms var(--motion-ease,cubic-bezier(.22,.74,.24,1)); }
+.learning-track[data-track=oge] .learning-track-art { --art-x:7px; --art-y:-5px; }
+.learning-track[data-track=code] .learning-track-art { --art-x:5px; --art-y:-4px; }
+.learning-track[data-track=languages] .learning-track-art { --art-x:5px; --art-y:-7px; }
+.learning-track[data-track=digital] .learning-track-art { --art-x:3px; --art-y:-8px; }
+/* Transitions reverse smoothly on pointer exit instead of replaying the entrance. */
+.learning-track:focus-visible .track-art-main { transform:translate(-3px,-2px) scale(1.035); }
+.learning-track:focus-visible .track-art-detail { transform:translate(var(--art-x),var(--art-y)) scale(1.12); }
+@media (hover:hover) and (pointer:fine) {
+  .learning-track:hover .track-art-main { transform:translate(-3px,-2px) scale(1.035); }
+  .learning-track:hover .track-art-detail { transform:translate(var(--art-x),var(--art-y)) scale(1.12); }
+}
+@keyframes learningArtArrive {
+  from { opacity:.15; transform:translateY(9px) scale(.91); }
+  to { opacity:1; transform:none; }
+}
+:where(html[data-motion="reduced"]) .learning-track-art :is(.track-art-main,.track-art-detail) { transform:none!important; }
+@media (prefers-reduced-motion:reduce) {
+  :where(html:not([data-motion])) .learning-track-art :is(.track-art-main,.track-art-detail) { transform:none!important; }
+}
+@container (min-width:611px) {
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) {
+    grid-column:1/-1; display:grid; grid-template-columns:auto minmax(0,1fr) max-content;
+    grid-template-areas:"art copy count" "art copy action"; align-items:center; column-gap:20px; row-gap:8px;
+  }
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) .learning-track-top { display:contents; }
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) .learning-track-art { grid-area:art; }
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) .learning-track-top .badge { grid-area:count; justify-self:end; }
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) .learning-track-copy { grid-area:copy; }
+  .learning-track-grid > .learning-track:last-child:nth-child(odd) .learning-track-foot { grid-area:action; padding:0; border-top:0; justify-self:end; }
+}
+@container (max-width:340px) {
+  .learning-track-art { width:88px; height:auto; }
+}
