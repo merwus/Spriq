@@ -1,3 +1,4 @@
+import {ContextTutor} from '../components/learning/ContextTutor';
 import { FullExamWorkspace } from '../components/exams/FullExamWorkspace';
 import { ExamDrill } from '../components/exams/ExamDrill';
 import { examKey,loadExamValue } from '../components/exams/examAttempt';
@@ -114,7 +115,7 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
       const id=topicKey(exam,subjectId,current,i);
       const a=attempts[id]??{};
       const checked=typeof a.correct==='boolean';
-      return <article className="card exam-question" key={id} style={stack}>
+      return <article className="card exam-question" id={'question-'+id} tabIndex={-1} key={id} style={stack}>
         <div style={flex}><span className="badge badge-accent">{i+1} · {q.level}</span><span className="badge">{q.answer===null?'Самопроверка':'Краткий ответ'}</span></div>
         <strong style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{q.prompt}</strong>
         {q.answer!==null?<>
@@ -126,6 +127,10 @@ function ExamTopicStudy({exam,subjectId,topics,topicId,onTopic,attempts,onPatch,
           <label style={{...stack,gap:4}}>Ваше решение<textarea className="textarea" value={a.input??''} rows={5} onChange={e=>onPatch(id,{input:e.target.value,reviewed:false})} placeholder="Ответьте и объясните ход рассуждения."/></label>
           {!a.reviewed?<button type="button" className="btn btn-primary" style={{justifySelf:'start'}} disabled={!a.input?.trim()} onClick={()=>onPatch(id,{reviewed:true})}>Сверить с образцом</button>:<div role="status" className="card-subtle learning-state-enter" style={{overflowWrap:'anywhere'}}> <strong>Разбор для самопроверки</strong><p style={{whiteSpace:'pre-wrap'}}>{q.explanation}</p><small>Проверьте факты, полноту и ход рассуждения. Самопроверка не пересчитывается в официальные баллы.</small></div>}
         </>}
+        <ContextTutor identity={id} title={current.title} prompt={q.prompt} learnerInput={a.input} feedback={checked||a.reviewed?q.explanation:undefined} hints={[current.theory,current.example.prompt]} onSimilar={current.exercises.some((_,j)=>j!==i&&!attempts[topicKey(exam,subjectId,current,j)]?.reviewed&&typeof attempts[topicKey(exam,subjectId,current,j)]?.correct!=='boolean')?()=>{
+          const j=current.exercises.findIndex((_,n)=>n!==i&&!attempts[topicKey(exam,subjectId,current,n)]?.reviewed&&typeof attempts[topicKey(exam,subjectId,current,n)]?.correct!=='boolean');
+          document.getElementById('question-'+topicKey(exam,subjectId,current,j))?.focus();
+        }:undefined}/>
       </article>;
     })}
     {status.answered===current.exercises.length&&<div className="card-subtle exam-complete" role="status">{status.mistakes?'Урок пройден. Вернитесь к заданиям с ошибкой и попробуйте ещё раз.':'Все задания урока пройдены. Запланируйте повтор без подсказки.'}</div>}</div></div>

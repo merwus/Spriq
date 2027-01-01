@@ -1,3 +1,4 @@
+import {ContextTutor} from '../learning/ContextTutor';
 import { useState } from 'react';
 import { BookOpen, CheckCircle2, Code2, Lightbulb } from 'lucide-react';
 import type { ApplicationCase, LessonWorkshop } from '../../data/programming-workshops/types';
@@ -15,7 +16,7 @@ export function ApplicationCasePanel({ item, heading = 'Самостоятель
   </section>;
 }
 
-export function LessonWorkshopPanel({ item, lang }: { item: LessonWorkshop; lang: string }) {
+export function LessonWorkshopPanel({ item, lang, title, onSimilar }: { item: LessonWorkshop; lang: string;title?:string;onSimilar?:()=>void }) {
   const localContext = lang === 'cpp' ? 'Фрагмент C++17/20: используйте main() для исполняемых строк и подключите указанные стандартные заголовки.'
     : lang === 'go' ? 'Фрагмент Go: объявления функций — на уровне пакета; исполняемые строки — внутри main(), подключите необходимые импорты.'
     : lang === 'rust' ? 'Фрагмент Rust 2021+: объявления — на уровне модуля; исполняемые строки — внутри main().'
@@ -39,6 +40,7 @@ export function LessonWorkshopPanel({ item, lang }: { item: LessonWorkshop; lang
       <p style={{ margin: 0, lineHeight: 1.65 }}>{item.pitfall}</p>
     </section>
     <ApplicationCasePanel item={item} heading="Попробуйте сами: измените пример" />
+    <ContextTutor identity={lang+item.challenge} title={title??lang} prompt={item.challenge} hints={[item.concept,item.pitfall]} onSimilar={onSimilar}/>
   </>;
 }
 

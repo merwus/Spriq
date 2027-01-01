@@ -24,6 +24,8 @@ import {
 import { ENGLISH_DIALOGUES } from '../data/englishDialogues';
 import { EnglishDialoguesLab } from '../components/EnglishDialoguesLab';
 import { EnglishSpeechStatus } from '../components/EnglishSpeechStatus';
+import {PhraseQueue} from '../components/languages/ConversationRecap';
+import {hasDuePhrase} from '../services/conversationReview';
 import { EnglishVoiceEntry, EnglishVoicePanel, type EnglishVoiceContext, type EnglishVoiceSource } from '../components/EnglishVoiceEntry';
 import { stopActivePronunciationCapture } from '../services/pronunciationRecorder';
 import { useEnglishPlayback } from '../components/useEnglishPlayback';
@@ -129,6 +131,7 @@ export function ForeignLanguagesPage({
       return null;
     }
   });
+  const [reviewTarget,setReviewTarget]=useState<WorldLangId|null>(null);
   const [innerTab, setInnerTab] = useState<InnerTab>('path');
   const [enPracticeSub, setEnPracticeSub] = useState<EnPracticeSub>('dialogues');
   const [practiceLevel, setPracticeLevel] = useState<CefrLevel | 'all'>('all');
@@ -185,7 +188,7 @@ export function ForeignLanguagesPage({
   // unmounted when hidden, so pending transcription cannot award a result.
   const renderEnglishVoice=(content:ReactNode)=><>
     <div style={{display:voiceContext?'none':'contents'}} inert={Boolean(voiceContext)}>{content}</div>
-    {voiceContext&&<EnglishVoicePanel key={voiceContext.source+':'+voiceContext.level+':'+progress.accent} context={voiceContext} accent={progress.accent} onClose={closeEnglishVoice}/>}
+    {voiceContext&&<EnglishVoicePanel learnerScope={learnerScope} key={voiceContext.source+':'+voiceContext.level+':'+progress.accent} context={voiceContext} accent={progress.accent} onClose={closeEnglishVoice}/>}
   </>;
   const [srsMap, setSrsMap] = useState<WordSrsMap>(() => loadEnglishSrsMap(learnerScope));
   useEffect(()=>{
@@ -363,7 +366,13 @@ export function ForeignLanguagesPage({
   useEffect(()=>{
     if(!resume||appliedResume.current)return;
     appliedResume.current=true;
-    if(resume.id==='en'&&resume.lessonId){
+    if('review' in resume&&resume.review===true){
+      setReviewTarget(resume.id);
+      if(resume.id==='en'){
+        if(hasDuePhrase(learnerScope,'en'))setInnerTab('dialogues');
+        else if(dueReview.due>0)void launchDynamicSession('srs_review',dueReview.level);
+      }
+    }else if(resume.id==='en'&&resume.lessonId){
       const unit=ENGLISH_UNITS.find(candidate=>candidate.lessons.some(lesson=>lesson.id===resume.lessonId));
       const lesson=unit?.lessons.find(candidate=>candidate.id===resume.lessonId);
       if(unit&&lesson)startLesson(unit,lesson);
@@ -638,6 +647,7 @@ export function ForeignLanguagesPage({
         enLessonsTotal={TOTAL_ENGLISH_LESSONS}
         otherStats={otherStats}
         onSelect={(langId) => {
+          setReviewTarget(null);
           setSelectedLang(langId);
           const name = langId === 'en' ? 'Английский язык' : languageMeta(langId).name;
           saveLastLearningSpot({
@@ -659,7 +669,7 @@ export function ForeignLanguagesPage({
   if (selectedLang !== 'en') {
     return (
       <Suspense fallback={<section className="language-workspace"><button type="button" className="btn btn-secondary btn-sm" onClick={()=>setSelectedLang(null)} style={{justifySelf:'start'}}><ArrowLeft size={15}/> Все языки</button><div className="card lang-empty" role="status">Загружаем учебный маршрут…</div></section>}>
-        <OtherLanguageRoute key={selectedLang} learnerScope={learnerScope} id={selectedLang} onBack={()=>setSelectedLang(null)} onLessonSolved={onLessonSolved} onToast={onToast}/>
+        <OtherLanguageRoute review={reviewTarget===selectedLang} key={selectedLang} learnerScope={learnerScope} id={selectedLang} onBack={()=>setSelectedLang(null)} onLessonSolved={onLessonSolved} onToast={onToast}/>
       </Suspense>
     );
   }
@@ -1594,6 +1604,7 @@ export function ForeignLanguagesPage({
               {CEFR_ORDER.map(level => <option key={level} value={level}>{level === 'A0' ? 'A0 · первые шаги' : level}</option>)}
             </select>
           </label>
+          <PhraseQueue scope={learnerScope} locale="en" startDue={reviewTarget==='en'}/>
           <EnglishVoiceEntry detailed source="practice" level={practiceLevel==='all'?currentLevelUnit.cefr:practiceLevel} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>
           <div className="lang-practice-controls">
             <button

@@ -73,6 +73,7 @@ from course_assets import router as course_assets_router
 from speech_routes import router as speech_router
 from code_runner_routes import router as code_runner_router
 from conversation_routes import router as conversation_router
+from lesson_tutor import router as lesson_tutor_router
 from local_ai import shutdown_local_ai, local_ai_status
 from study_ai import summarize_note, suggest_defense_questions, suggest_interview, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
@@ -111,6 +112,7 @@ app.include_router(course_assets_router)
 app.include_router(speech_router)
 app.include_router(code_runner_router)
 app.include_router(conversation_router)
+app.include_router(lesson_tutor_router)
 
 app.add_middleware(
     CORSMiddleware,

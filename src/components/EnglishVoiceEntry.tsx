@@ -37,8 +37,8 @@ export function EnglishVoiceEntry({ source, level, accent, detailed=false, disab
   );
 }
 
-export function EnglishVoicePanel({ context, accent, onClose }: {
-  context: EnglishVoiceContext; accent: 'en-US' | 'en-GB'; onClose: () => void;
+export function EnglishVoicePanel({ context, accent, onClose,learnerScope }: {
+  learnerScope?:string; context: EnglishVoiceContext; accent: 'en-US' | 'en-GB'; onClose: () => void;
 }) {
   const backRef=useRef<HTMLButtonElement>(null);
   const [Conversation,setConversation]=useState<ComponentType<VoiceConversationProps>|null>(null);
@@ -65,7 +65,7 @@ export function EnglishVoicePanel({ context, accent, onClose }: {
         </button>
         <span className="english-voice-panel-context">English · {context.level} · {accent==='en-US'?'US':'UK'}</span>
       </div>
-      {Conversation?<Conversation locale={accent} level={context.level} courseTitle="Английский язык" onClose={onClose}/>:loadError?
+      {Conversation?<Conversation learnerScope={learnerScope} locale={accent} level={context.level} courseTitle="Английский язык" onClose={onClose}/>:loadError?
         <div className="card lang-empty" role="alert"><p>Не удалось загрузить разговорную практику. Ваш урок сохранён. Проверьте соединение и попробуйте снова или вернитесь к курсу.</p><button type="button" className="btn btn-secondary btn-sm" onClick={()=>setAttempt(value=>value+1)}>Повторить загрузку</button></div>:
         <div className="card lang-empty" role="status">Загружаем разговорную практику…</div>}
       <p className="english-voice-note">Свободная практика не изменяет текущий урок, оценку произношения или XP курса.</p>

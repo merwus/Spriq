@@ -47,12 +47,15 @@ import {
 import { getSpeechPlaybackState, subscribeSpeechPlayback } from '../../services/speechPlayback';
 import { stopActivePronunciationCapture } from '../../services/pronunciationRecorder';
 
+import {PhraseQueue} from './ConversationRecap';
+import {hasDuePhrase} from '../../services/conversationReview';
 import { LanguageReadingLab } from './LanguageReadingLab';
 import { LanguageSpecialDrill } from './LanguageSpecialDrill';
 import { LanguageWritingLab } from './LanguageWritingLab';
 import { WorldPronunciationButton, WorldPronunciationPanel, WorldVoiceNotice, vocabularyPronunciationTarget, type WorldPronunciationTarget } from './WorldPronunciation';
 
 interface GenericLanguagePageProps {
+  review?:boolean;
   learnerScope?: string;
   pack: WorldLanguagePack;
   onBack: () => void;
@@ -66,7 +69,7 @@ type VoiceEntry = {source:'overview'|'practice'|'lesson';level:string;topic?:str
 const VoiceConversation=lazy(()=>import('./VoiceConversation').then(module=>({default:module.VoiceConversation})));
 
 export function GenericLanguagePage({
-  learnerScope='guest',
+  learnerScope='guest',review=false,
   pack,
   onBack,
   onLessonSolved,
@@ -80,7 +83,8 @@ export function GenericLanguagePage({
   useEffect(()=>watchStudyKeys(learnerScope,[worldLangKey(meta.id,'prog',learnerScope),worldLangKey(meta.id,'srs',learnerScope)],()=>{
     setProgress(loadWorldLangProgress(meta.id,defaultAccent,learnerScope));setSrsMap(loadWorldSrs(meta.id,learnerScope));
   }),[meta.id,defaultAccent,learnerScope]);
-  const [tab, setTab] = useState<MainTab>('path');
+  const [reviewMode]=useState(()=>review?(hasDuePhrase(learnerScope,meta.id)?'phrases':Object.values(srsMap).some(w=>w.dueAt<=Date.now())?'words':null):null);
+  const [tab, setTab] = useState<MainTab>(reviewMode==='phrases'?'practice':reviewMode==='words'?'vocab':'path');
   const [practiceTab, setPracticeTab] = useState<PracticeSubTab>(
     specialDrill && specialDrill.length > 0 ? 'drill' : 'reading',
   );
@@ -155,8 +159,8 @@ export function GenericLanguagePage({
   const [vocabTopic,setVocabTopic]=useState('ALL');
   const [vocabPage,setVocabPage]=useState(0);
   const topics = useMemo(()=>Array.from(new Set(vocab.map(v=>v.topic).filter((t):t is string=>Boolean(t)))).sort((a,b)=>a.localeCompare(b,'ru')),[vocab]);
-  const [vocabMode, setVocabMode] = useState<'list' | 'cards'>('list');
-  const [dueOnly, setDueOnly] = useState(false);
+  const [vocabMode, setVocabMode] = useState<'list' | 'cards'>(reviewMode==='words'?'cards':'list');
+  const [dueOnly, setDueOnly] = useState(reviewMode==='words');
   const [cardIdx, setCardIdx] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
 
@@ -355,7 +359,7 @@ export function GenericLanguagePage({
         </div>
       </header>
       <Suspense fallback={<div className="card lang-empty" role="status">Загружаем разговорную практику…</div>}>
-        <VoiceConversation key={progress.accentCode+':'+voiceEntry.level} locale={progress.accentCode}
+        <VoiceConversation learnerScope={learnerScope} key={progress.accentCode+':'+voiceEntry.level} locale={progress.accentCode}
           level={voiceEntry.level} courseTitle={meta.name} onClose={closeVoiceConversation}/>
       </Suspense>
     </section>
@@ -1080,6 +1084,7 @@ export function GenericLanguagePage({
             </button>
           </div>
 
+          <PhraseQueue scope={learnerScope} locale={meta.id} startDue={reviewMode==='phrases'}/>
           <div className="card-subtle lang-practice-voice-entry">
             <div className="lang-section-intro"><h3>Разговорная практика с ИИ</h3><p>Самостоятельный диалог голосом или текстом; уровень можно изменить перед началом.</p></div>
             <button type="button" className="btn btn-secondary" data-testid="world-voice-open-practice"

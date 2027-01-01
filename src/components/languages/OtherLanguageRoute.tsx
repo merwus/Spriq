@@ -11,8 +11,8 @@ const loaders: Record<OtherId, () => Promise<WorldLanguagePack>> = {
   es: () => import('../../data/languages/spanishPack').then(m => m.SPANISH_PACK),
   zh: () => import('../../data/languages/chinesePack').then(m => m.CHINESE_PACK),
 };
-type Props = { learnerScope?: string; id: OtherId; onBack: () => void; onLessonSolved: (lessonId: string,xp:number)=>void; onToast?: (msg:string)=>void };
-export default function OtherLanguageRoute({learnerScope='guest',id,onBack,onLessonSolved,onToast}:Props) {
+type Props = { review?:boolean; learnerScope?: string; id: OtherId; onBack: () => void; onLessonSolved: (lessonId: string,xp:number)=>void; onToast?: (msg:string)=>void };
+export default function OtherLanguageRoute({learnerScope='guest',review=false,id,onBack,onLessonSolved,onToast}:Props) {
   const [pack,setPack] = useState<WorldLanguagePack|null>(null);
   const [failed,setFailed] = useState(false);
   const [retry,setRetry] = useState(0);
@@ -21,6 +21,6 @@ export default function OtherLanguageRoute({learnerScope='guest',id,onBack,onLes
     loaders[id]().then(p=>{if(alive)setPack(p);}).catch(()=>{if(alive)setFailed(true);});
     return ()=>{alive=false;};
   },[id,retry]);
-  if(pack?.meta.id===id)return <GenericLanguagePage key={id} learnerScope={learnerScope} pack={pack} onBack={onBack} onLessonSolved={onLessonSolved} onToast={onToast}/>;
+  if(pack?.meta.id===id)return <GenericLanguagePage review={review} key={id} learnerScope={learnerScope} pack={pack} onBack={onBack} onLessonSolved={onLessonSolved} onToast={onToast}/>;
   return <section className="language-workspace"><button type="button" className="btn btn-secondary btn-sm" onClick={onBack} style={{justifySelf:'start'}}><ArrowLeft size={15}/> Все языки</button><div className="card lang-empty" role="status">{failed?<><p>Не удалось загрузить учебный маршрут. Проверьте соединение и повторите попытку.</p><button className="btn btn-primary" type="button" onClick={()=>{setFailed(false);setRetry(v=>v+1);}}><RotateCcw size={16}/> Повторить</button></>:<><Loader2 className="spin" size={22}/> <p>Загружаем учебный маршрут…</p></>}</div></section>;
 }

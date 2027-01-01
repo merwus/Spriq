@@ -2210,7 +2210,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
                 {expandedTheory.intro}
               </p>
 
-              {workshop && <LessonWorkshopPanel key={topic.id} item={workshop} lang={language.id} />}
+              {workshop && <LessonWorkshopPanel key={topic.id} item={workshop} lang={language.id} title={topic.title} onSimilar={()=>changePracticeKind('standalone')} />}
               {masteryCase && <ApplicationCasePanel key={topic.id} item={masteryCase} heading="Инженерный сценарий: проверьте себя" />}
               {addonLab && <ApplicationCasePanel key={topic.id} item={addonLab} heading="Задача интеграции и эталонный разбор" />}
               {addonCase && <>

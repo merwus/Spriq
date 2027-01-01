@@ -106,6 +106,25 @@ try{
  await click('voice-send');await wait(()=>assistantTurns().length===3,'Voice draft sent, assistant reply');await idle();
  check((await stats()).turns.at(-1).messages.some(m=>m.role==='user'&&m.content==='I would like tea.'),'Recognized voice draft sent via actual SSE request');
  check((await stats()).asr.length===1&&(await stats()).asr[0].validWav,'Exactly one valid synthetic WAV transcribed');
+ // Review is explicit. Confirm/edit ASR text before extracting constructions; saving never stores it.
+ await click('talk-finish');
+ check(visible(node('talk-recap'))&&!visible(node('voice-record')),'Finishing opens ephemeral review and no recording control');
+ const line=node('talk-recap').querySelectorAll('textarea')[0];
+ Object.getOwnPropertyDescriptor(w().HTMLTextAreaElement.prototype,'value').set.call(line,'I am agree with you.');
+ line.dispatchEvent(new (w().Event)('input',{bubbles:true}));
+ await btn(b=>b.textContent==='Подтвердить текст','Confirm transcript for debrief');
+ check(node('talk-recap').textContent.includes('I agree with you')&&node('talk-recap').textContent.includes('I would like tea'),'Verified correction and useful phrase grounded in confirmed lines');
+ const getSaved=()=>Object.keys(localStorage).filter(k=>k.includes('speaking-practice'));
+ check(!getSaved().length,'Debrief persisted no transcript or cards before opt-in');
+ await btn(b=>b.textContent==='Повторить в другой ситуации','Opt into fresh practice after conversation');
+ const savedRows=getSaved();check(savedRows.length===1&&!savedRows.some(k=>/Alex|agree with you|would like tea/i.test(localStorage.getItem(k))),'Only rule id and schedule stored, never transcript or audio');
+ await wait(()=>node('talk-queue'),'Saved exercise displayed');node('talk-queue').querySelector('summary').click();
+ await btn(b=>b.textContent==='Начать','Open fresh scenario');
+ const exercise=node('talk-queue').querySelector('input');check(node('talk-queue').textContent.includes('совещании'),'Different construction use in an original workplace context');
+ Object.getOwnPropertyDescriptor(w().HTMLInputElement.prototype,'value').set.call(exercise,'agree');exercise.dispatchEvent(new (w().Event)('input',{bubbles:true}));
+ await btn(b=>b.textContent==='Проверить слово','Check against curated key');await wait(()=>node('talk-queue').textContent.includes('Верно.'),'Grounded practice check');
+ check(JSON.parse(localStorage.getItem(savedRows[0])).round===1&&JSON.parse(localStorage.getItem(savedRows[0])).dueAt>Date.now(),'Repeat scheduled after exact independent answer');
+ await btn(b=>b.textContent==='Вернуться в диалог','Return to same conversation');
  await fetch('/__english_voice_mode?mode=slow');setInput('Wait for a long answer.');await click('voice-send');
  await wait(()=>visible(node('voice-partial'))&&visible(node('voice-interrupt')),'Slow partial streaming');
  const oldCount=assistantTurns().length;

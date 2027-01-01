@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDown, AudioLines, CheckCircle2, CircleHelp, Languages, Loader2, MessageCircle, Mic, MicOff, RotateCcw, Send, Settings2, Square, ShieldCheck, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { normalizeSpeechLocale, speechLanguage } from '../../services/speechApi';
 import { resolveConversationLocale } from '../../services/conversationApi';
+import {ConversationRecap} from './ConversationRecap';
 import { useVoiceConversation } from './useVoiceConversation';
 import './voiceConversation.css';
 
 export interface VoiceConversationProps {
+  learnerScope?:string;
   locale:string;
   level?:string;
   courseTitle?:string;
@@ -48,10 +50,10 @@ function timeLabel(seconds:number){
 export function VoiceConversation(props:VoiceConversationProps){
   const locale=normalizeSpeechLocale(props.locale)??props.locale;
   // Changing the actual language owns a new transient session, never continuing the old microphone or dialogue.
-  return <VoiceConversationPanel key={locale} {...props} locale={locale}/>;
+  return <VoiceConversationPanel key={locale+':'+(props.learnerScope??'guest')} {...props} locale={locale}/>;
 }
 
-function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversationProps){
+function VoiceConversationPanel({locale,level,courseTitle,onClose,learnerScope='guest'}:VoiceConversationProps){
   const conversation=useVoiceConversation(locale,level);
   const {
     phase,status,statusLoading,messages,partial,draft,setDraft,scenario,level:activeLevel,profile,rate,setScenario,
@@ -59,6 +61,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
     refreshStatus,start,warmup,startRecording,stopRecording,cancelRecording,sendText,interrupt,replay,clear,dispose,
     voiceEnabled,setVoiceEnabled,speechStatus,playbackSource,playbackLocale,playbackVoice,ttsAvailable,ttsVoice,ttsLocale,ttsSource,
   }=conversation;
+  const [recap,setRecap]=useState(false);
   const [confirmClear,setConfirmClear]=useState(false);
   const [hasNew,setHasNew]=useState(false);
   const [showSettings,setShowSettings]=useState(true);
@@ -192,7 +195,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
     onClose?.();
   }
   function confirmReset(){
-    clear();
+    setRecap(false);clear();
     setConfirmClear(false);
     followNext();
   }
@@ -370,7 +373,8 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
       {hasNew&&<button className="btn btn-secondary voice-latest" type="button" onClick={scrollLatest}><ArrowDown size={15}/> К последней реплике</button>}
     </div>
 
-    <div className="voice-composer">
+    {!recap&&messages.some(m=>m.role==='user')&&messages.at(-1)?.role==='assistant'&&!busy&&!confirmClear&&<button type="button" className="btn btn-secondary btn-sm" data-testid="talk-finish" onClick={()=>setRecap(true)}>Завершить и разобрать разговор</button>}
+    {recap?<ConversationRecap scope={learnerScope} locale={locale} messages={messages} onResume={()=>setRecap(false)}/>:<div className="voice-composer">
       <div className="voice-mic-controls">
         {isRecording?<><button type="button" className="btn btn-primary voice-record-stop" data-testid="voice-stop-recording" ref={stopRef} onClick={()=>void stopRecording()}><Square size={17}/> Завершить запись</button>
           <button type="button" className="btn btn-ghost" data-testid="voice-cancel-recording" ref={cancelMicRef} onClick={()=>void cancelRecording()}>Отменить запись</button></>:
@@ -393,7 +397,7 @@ function VoiceConversationPanel({locale,level,courseTitle,onClose}:VoiceConversa
       {!busy&&draft.trim()&&<button type="button" className="btn btn-ghost btn-sm voice-clear-draft" data-testid="voice-clear-draft" onClick={()=>setDraft('')}><RotateCcw size={14}/> Очистить черновик</button>}
       <p className="voice-small voice-context-note">Контекст модели ограничен (до {maxHistory} последних реплик и {finite(limits?.maxHistoryChars,3500,1,3500)} символов). История только в текущем разговоре.</p>
       {!voiceEnabled&&<p className="voice-small voice-mic-note"><VolumeX size={15}/> Ответы в текстовом режиме. Озвучивание можно включить в настройках.</p>}
-    </div>
+    </div>}
   </section>;
 }
 export default VoiceConversation;
