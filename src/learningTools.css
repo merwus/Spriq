@@ -263,3 +263,9 @@
   :where(html:not([data-motion])) .tools-game .game-board-card {animation:none!important;transform:none!important}
 }
 @media print{.spriki-hero,.tools-game .game-board-card{animation:none!important;transform:none!important}}
+
+.assistant-choice{display:flex;flex-direction:column;align-items:stretch;gap:12px;text-align:left;padding:20px}
+.assistant-choice-top{display:flex;align-items:center;justify-content:space-between;color:var(--accent)}
+.assistant-choice>strong{font-size:1.15rem}.assistant-choice>span:not(.assistant-choice-top),.assistant-choice>small{color:var(--text-secondary);line-height:1.5}
+
+.profile-identity-editor{display:grid;gap:8px}.profile-identity-actions{display:flex;flex-wrap:wrap;gap:6px}.profile-identity-message{font-size:.875rem;color:var(--text-secondary)}.profile-identity-message:empty{display:none}

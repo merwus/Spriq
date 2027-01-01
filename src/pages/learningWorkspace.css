@@ -468,3 +468,5 @@
   :where(html:not([data-motion])) .learning-workspace .card-interactive:hover :where(.learning-track-cta,.exam-topic-foot) svg { transform:none!important; }
   /* Progress and sort sizes are data transforms, not decorative movement. */
 }
+
+.learning-hub-heading{margin:8px 0 20px}.learning-track-foot:has(>span:first-child:empty){justify-content:flex-end}

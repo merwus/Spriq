@@ -1922,3 +1922,7 @@ select:focus-visible, summary:focus-visible, [role='button']:focus-visible, [tab
   .skip-link,.overview-footer {display:none!important;}
   .desktop-topbar,.mobile-header,.sidebar,.mobile-nav {display:none!important;}
 }
+
+.view-failure{padding:24px}.view-failure p{margin:8px 0 16px}.view-failure .btn+.btn{margin-left:6px}.search-failure{position:fixed;inset:auto 16px 20px;z-index:210;max-width:620px;margin-inline:auto;box-shadow:0 6px 20px #0002}
+
+.desktop-actions>span.sync-chip{background:none;border-color:transparent;cursor:default}

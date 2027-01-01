@@ -1,13 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Code2, GraduationCap, Languages, Loader2, Target } from 'lucide-react';
-import { Breadcrumbs } from '../components/Breadcrumbs';
+import { ArrowLeft, ArrowRight, BookOpen, Code2, GraduationCap, Languages, Loader2 } from 'lucide-react';
 import './learningWorkspace.css';
 import { LearningPeopleShowcase } from '../components/LearningPeopleShowcase';
-import { TOTAL_PROG_TOPICS } from '../data/programmingCurriculum';
 import {
   loadLearningSection,
   saveLearningSection,
-  type LearningSectionId,
+  type LearningSectionId, type LastLearningSpot,
 } from '../services/resumeTracker';
 
 const CodePage = lazy(() => import('./CodePage').then((m) => ({ default: m.CodePage })));
@@ -23,6 +21,8 @@ interface LearningPageProps {
   ogeCorrect: number;
   codeSolvedIds: string[];
   learnerScope?: string;
+  languageResume?:LastLearningSpot['language'];
+  onConsumeLanguageResume?:()=>void;
   csSolvedIds: string[];
   onEgeAnswer: (correct: boolean) => void;
   onOgeAnswer: (correct: boolean) => void;
@@ -48,7 +48,7 @@ export function LearningPage({
   ogeSolved,
   ogeCorrect,
   codeSolvedIds,
-  learnerScope = 'guest',
+  learnerScope = 'guest',languageResume,onConsumeLanguageResume,
   csSolvedIds,
   onEgeAnswer,
   onOgeAnswer,
@@ -98,35 +98,25 @@ export function LearningPage({
   if (!section) {
     const tracks = [
       { id: 'ege' as const, title: 'ЕГЭ', eyebrow: '10–11 класс', count: '12 предметов', icon: GraduationCap,
-        desc: 'Теория по темам, разобранные примеры и авторские тренировочные задания.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : 'Начните со своего предмета' },
-      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '5–9 класс', count: '10 предметов', icon: BookOpen,
-        desc: 'Подготовка от основных понятий до самостоятельной практики и разбора ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : 'Начните со своего предмета' },
-      { id: 'code' as const, title: 'Программирование', eyebrow: 'Карьера и проекты', count: `${TOTAL_PROG_TOPICS} тем + CS`, icon: Code2,
-        desc: 'Семь языков, алгоритмы, системный дизайн и реальные учебные проекты.', progress: allSolvedCode.length > 0 ? `Освоено глав: ${allSolvedCode.length}` : 'Выберите язык или инженерную тему' },
-      { id: 'languages' as const, title: 'Языки', eyebrow: 'От основ к свободной речи', count: 'A0 → C2', icon: Languages,
-        desc: 'Пять языков: лексика, грамматика, чтение, аудирование и практика общения.', progress: 'Выберите язык и уровень' },
+        desc: 'Теория по темам, разобранные примеры и авторские тренировочные задания.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : '' },
+      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '10 предметов', icon: BookOpen,
+        desc: 'Подготовка от основных понятий до самостоятельной практики и разбора ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : '' },
+      { id: 'code' as const, title: 'Программирование', eyebrow: 'Карьера и проекты', count: '7 языков', icon: Code2,
+        desc: 'Изучайте теорию и собирайте свой работающий проект.', progress: allSolvedCode.length > 0 ? `Освоено глав: ${allSolvedCode.length}` : '' },
+      { id: 'languages' as const, title: 'Языки', eyebrow: 'Иностранные языки', count: '5 языков', icon: Languages,
+        desc: 'Тренируйте словарь, произношение и разговорную речь.', progress: '' },
     ];
     return (
       <div className="learning-hub learning-workspace">
-        <Breadcrumbs items={[{ label: 'Обучение' }]} />
-        <header className="learning-hero">
-          <div className="learning-hero-copy">
-            <span className="learning-kicker">УЧЕБНЫЙ ЦЕНТР</span>
-            <h1 className="page-title">Обучение</h1>
-            <p className="page-subtitle">Выберите направление и двигайтесь в своём темпе: изучайте, применяйте, повторяйте.</p>
-            <div className="learning-hero-points" aria-label="Как устроено обучение">
-              <span><BookOpen size={16}/> Теория</span><span><Target size={16}/> Практика</span><span><CheckCircle2 size={16}/> Прогресс</span>
-            </div>
-          </div>
-          <div className="learning-hero-mark" aria-hidden="true"><BookOpen size={55} strokeWidth={1.3}/><span>4</span><small>направления</small></div>
+        <header className="learning-hub-heading"><h1 className="page-title">Обучение</h1>
+          <p className="page-subtitle">Какой навык хотите развить?</p>
         </header>
-        <div className="learning-section-head"><h2 className="section-title">Выберите раздел</h2><span className="learning-muted">Ваши цели, ваш темп</span></div>
         <div className="learning-track-grid grid-2">
           {tracks.map(({ id, title, eyebrow, count, icon: Icon, desc, progress }) => (
             <button type="button" className="card card-interactive learning-track" data-track={id} key={id} onClick={() => openSection(id)}>
               <div className="learning-track-top"><div className="learning-track-icon"><Icon size={25} strokeWidth={1.8}/></div><span className="badge tabular">{count}</span></div>
               <div className="learning-track-copy"><span className="learning-kicker">{eyebrow}</span><strong>{title}</strong><p>{desc}</p></div>
-              <div className="learning-track-foot"><span>{progress}</span><span className="learning-track-cta">Открыть <ArrowRight size={17}/></span></div>
+              <div className="learning-track-foot"><span>{progress}</span><span className="learning-track-cta"><ArrowRight size={17} aria-hidden="true"/></span></div>
             </button>
           ))}
         </div>
@@ -150,7 +140,7 @@ export function LearningPage({
       <Suspense fallback={<SectionLoader />}>
         {section === 'ege' && (
           <ExamPage
-            exam="ege"
+            exam="ege" learnerScope={learnerScope}
             totalSolved={egeSolved}
             totalCorrect={egeCorrect}
             onAnswer={onEgeAnswer}
@@ -159,7 +149,7 @@ export function LearningPage({
 
         {section === 'oge' && (
           <ExamPage
-            exam="oge"
+            exam="oge" learnerScope={learnerScope}
             totalSolved={ogeSolved}
             totalCorrect={ogeCorrect}
             onAnswer={onOgeAnswer}
@@ -171,7 +161,7 @@ export function LearningPage({
         )}
 
         {section === 'languages' && (
-          <ForeignLanguagesPage
+          <ForeignLanguagesPage learnerScope={learnerScope} resume={languageResume} onConsumeResume={onConsumeLanguageResume}
             onLessonSolved={onForeignLangSolved}
             onToast={onToast}
           />

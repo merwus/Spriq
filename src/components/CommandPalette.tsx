@@ -125,7 +125,7 @@ export function CommandPalette({
   const filtered = useMemo(() => {
     const normalize=(text:string)=>text.toLocaleLowerCase().replace(/ё/g,'е').trim();
     const q=normalize(query);
-    if(!q)return items.slice(0,14);
+    if(!q)return items.filter(item=>['nav_overview','nav_learning','nav_assistant','nav_spriki','nav_courses','nav_profile'].includes(item.id));
     const tokens=q.split(/\s+/).filter(Boolean);
     return items.map(item=>{
       const title=normalize(item.title);
@@ -133,7 +133,7 @@ export function CommandPalette({
       if(!tokens.every(token=>full.includes(token)))return {item,score:-1};
       const score=(title===q?100:title.startsWith(q)?60:title.includes(q)?36:0)+tokens.filter(token=>title.includes(token)).length*12;
       return {item,score};
-    }).filter(row=>row.score>=0).sort((a,b)=>b.score-a.score).slice(0,18).map(row=>row.item);
+    }).filter(row=>row.score>=0).sort((a,b)=>b.score-a.score).map(row=>row.item);
   }, [items, query]);
 
   useEffect(() => {
@@ -174,7 +174,7 @@ export function CommandPalette({
         }}>
         <div className="search-drawer-inner">
           <div className="palette-heading">
-            <div><div className="eyebrow">Навигация</div><h2 id="spriq-palette-title">Найти в Spriq</h2></div>
+            <div><h2 id="spriq-palette-title">Найти в Spriq</h2></div>
             <button type="button" className="btn btn-ghost btn-sm" aria-label="Закрыть поиск" onClick={onClose}><X size={20}/></button>
           </div>
           <div className="search-drawer-bar">
@@ -182,17 +182,17 @@ export function CommandPalette({
             <input ref={inputRef} role="combobox" aria-label="Поиск разделов и уроков" aria-controls="spriq-palette-results" aria-expanded="true" aria-autocomplete="list" aria-activedescendant={filtered[activeIdx]?`palette-option-${filtered[activeIdx].id}`:undefined}
               className="search-drawer-input" value={query} onChange={e=>{setQuery(e.target.value);setActiveIdx(0);}}
               onKeyDown={e=>{
-                if(e.key==='ArrowDown'){e.preventDefault();setActiveIdx(i=>Math.max(0,Math.min(filtered.length-1,i+1)));}
+                if(e.key==='ArrowDown'){e.preventDefault();setActiveIdx(i=>Math.max(0,Math.min(17,filtered.length-1,i+1)));}
                 else if(e.key==='ArrowUp'){e.preventDefault();setActiveIdx(i=>Math.max(0,i-1));}
                 else if(e.key==='Home'&&e.ctrlKey){e.preventDefault();setActiveIdx(0);}
-                else if(e.key==='End'&&e.ctrlKey){e.preventDefault();setActiveIdx(Math.max(0,filtered.length-1));}
+                else if(e.key==='End'&&e.ctrlKey){e.preventDefault();setActiveIdx(Math.max(0,Math.min(17,filtered.length-1)));}
                 else if(e.key==='Enter'&&filtered[activeIdx]){e.preventDefault();pick(filtered[activeIdx]);}
               }} placeholder="Раздел, предмет или тема…" autoComplete="off"/>
             {query&&<button type="button" className="btn btn-ghost btn-sm" aria-label="Очистить запрос" onClick={()=>{setQuery('');setActiveIdx(0);inputRef.current?.focus();}}><X size={16}/></button>}
           </div>
-          <div className="palette-result-caption"><span>{query?'Результаты поиска':'Быстрые переходы'}</span><span role="status">{query?'Найдено: ':'Разделов: '}{filtered.length}</span></div>
+          <div className="palette-result-caption"><span>{query?'Результаты поиска':'Быстрые переходы'}</span><span role="status">{query&&filtered.length>18?`Показано 18 из ${filtered.length}`:`${query?'Найдено':'Разделов'}: ${filtered.length}`}</span></div>
           <div className="search-drawer-results" id="spriq-palette-results" role="listbox" aria-label="Результаты поиска">
-            {filtered.map((item,idx)=><button key={item.id} id={`palette-option-${item.id}`} type="button" role="option" aria-selected={idx===activeIdx} tabIndex={-1}
+            {filtered.slice(0,18).map((item,idx)=><button key={item.id} id={`palette-option-${item.id}`} type="button" role="option" aria-selected={idx===activeIdx} tabIndex={-1}
               className={`search-drawer-item ${idx===activeIdx?'active':''}`} onMouseEnter={()=>setActiveIdx(idx)} onMouseDown={e=>e.preventDefault()} onClick={()=>pick(item)}>
               <span style={{display:'inline-flex',alignItems:'center',gap:10,minWidth:0}}>
                 <span className="palette-item-icon">{item.icon}</span>

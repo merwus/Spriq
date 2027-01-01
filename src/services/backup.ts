@@ -46,6 +46,11 @@ function programmingScope(key: string, id?: number): boolean | null {
 function inScope(key: string, id?: number) {
   // Accessibility choice belongs to the device, not a restored learner account.
   if (!key.startsWith(PREFIX) || key === DEVICE_MOTION_KEY) return false;
+  // Last-course labels and personal notes can contain private draft names/text.
+  // Never attribute records from the old unscoped store to a particular account.
+  if(key==='spriq_last_learning_spot_v1'||key==='spriq_course_comments_v1')return false;
+  const personalPrefix=['spriq_last_learning_spot_v2_','spriq_course_notes_v2_'].find(prefix=>key.startsWith(prefix));
+  if(personalPrefix)return key===personalPrefix+(id===undefined?'guest':'account:'+id);
   const codeScope = programmingScope(key, id); if (codeScope !== null) return codeScope;
   if (key.startsWith(ACCOUNT_CACHE_PREFIX)) return id !== undefined && key === accountCacheKey(id);
   if (key.startsWith(COURSE_DRAFT_PREFIX)) return key.startsWith(`${COURSE_DRAFT_PREFIX}${id === undefined ? 'guest' : id}_`);

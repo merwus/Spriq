@@ -228,7 +228,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
           learningSection: 'code',
           label: `${langObj.name} • ${topicTab === 'practice' ? 'Практика' : 'Теория'}`,
           subtitle: tObj.title,
-        });
+        },learnerScope);
       } else if (langObj) {
         saveLastLearningSpot({
           route: 'learning',
@@ -240,7 +240,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
               : langSubTab === 'product'
                 ? 'Сборка продукта'
                 : 'Список тем курса',
-        });
+        },learnerScope);
       }
     } else if (hubTab && hubTab !== 'languages') {
       const sec = CS_HUB_SECTIONS.find((s) => s.id === hubTab);
@@ -253,7 +253,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest' }: CodePag
           learningSection: 'code',
           label: sec.title,
           subtitle: lesson ? lesson.title : 'Обзор раздела',
-        });
+        },learnerScope);
       }
     }
   }, [hubTab, selectedCsLessonId, langId, langSubTab, selectedTopicId, viewingPetProject, topicTab, learnerScope, practiceKind]);

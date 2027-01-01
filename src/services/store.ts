@@ -84,11 +84,12 @@ export function loadState(): AppDataState {
   }
 }
 
-export function saveState(state: AppDataState): void {
+export function saveState(state: AppDataState): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Ignore storage quota errors
+    return false;
   }
 }
 

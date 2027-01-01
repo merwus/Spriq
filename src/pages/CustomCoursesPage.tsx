@@ -58,7 +58,7 @@ import {
   type CloudSubDomain,
 } from '../data/programKeywords';
 import { runSandboxCode, type SandboxRunResult } from '../services/codeSandbox';
-import { saveLastLearningSpot } from '../services/resumeTracker';
+import { saveLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 
 interface CustomCoursesPageProps {
   username: string;
@@ -69,6 +69,8 @@ interface CustomCoursesPageProps {
   onStepSolved: (stepId: string) => void;
   onToast: (message: string) => void;
   resetSignal?: number;
+  resume?: LastLearningSpot['course'];
+  onConsumeResume?: () => void;
 }
 
 interface CourseComment {
@@ -79,7 +81,18 @@ interface CourseComment {
 }
 
 type CoursesTab = 'all' | 'favorites' | 'learning' | 'my';
-const LOCAL_COMMENTS_KEY = 'spriq_course_comments_v1';
+const noteKey=(scope:string)=>'spriq_course_notes_v2_'+scope;
+type LocalNotes=Record<string,CourseComment[]>;
+function readNotes(scope:string):LocalNotes {
+  const saved=JSON.parse(localStorage.getItem(noteKey(scope))??'{}');
+  return saved && typeof saved==='object' && !Array.isArray(saved) ? saved : {};
+}
+function notesFor(scope:string,id:string):CourseComment[]{
+  try {
+    const notes=readNotes(scope)[id];
+    return Array.isArray(notes)?notes.filter(n=>n&&typeof n.text==='string'&&typeof n.author==='string'&&typeof n.createdAt==='string'):[];
+  } catch{return [];}
+}
 
 function StepTypeIcon({ type, size = 12 }: { type: CustomStepType; size?: number }) {
   if (type === 'code') return <Code2 size={size} />;
@@ -104,8 +117,12 @@ export function CustomCoursesPage({
   onOpenAuth,
   onStepSolved,
   onToast,
+  resume,onConsumeResume,
   resetSignal = 0,
 }: CustomCoursesPageProps) {
+  const learnerScope=authUser?'account:'+authUser.id:'guest';
+  const consumedResume=useRef<LastLearningSpot['course']>(undefined);
+  const stepEpoch=useRef(0);
   const importRef = useRef<HTMLInputElement | null>(null);
   const [courses, setCourses] = useState<CustomCourse[]>(() => getAllCustomCourses().filter(c=>!c.isUserCreated));
   const publicRequest = useRef(0);
@@ -195,6 +212,7 @@ export function CustomCoursesPage({
   // Комментарии и рейтинг
   const [comments, setComments] = useState<CourseComment[]>([]);
   const [commentText, setCommentText] = useState('');
+  const [commentPending,setCommentPending]=useState(false);
   const [myRating, setMyRating] = useState(0);
 
   useEffect(() => {
@@ -270,34 +288,28 @@ export function CustomCoursesPage({
     }
     let active = true;
     const localKey = `${activeCourse.id}::${activeStep.id}`;
-    const readLocal = (): CourseComment[] => {
-      try {
-        const raw = window.localStorage.getItem(LOCAL_COMMENTS_KEY);
-        const map = raw ? (JSON.parse(raw) as Record<string, CourseComment[]>) : {};
-        return map[localKey] ?? [];
-      } catch {
-        return [];
-      }
-    };
-    setComments(readLocal());
-    void fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments?stepId=${encodeURIComponent(activeStep.id)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { comments?: CourseComment[] } | null) => {
-        if (active && data?.comments) setComments(data.comments);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [activeCourse, activeStep, restrictedPlay]);
+    setComments(notesFor(learnerScope,localKey));
+    if(activeCourse.isServerBacked){
+      void fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments?stepId=${encodeURIComponent(activeStep.id)}`)
+        .then(r=>r.ok?r.json():null)
+        .then((data:{comments?:CourseComment[]}|null)=>{
+          if(active && Array.isArray(data?.comments))setComments(current=>{
+            // A POST or a local note may have completed while this request was in flight.
+            const known=new Set(current.map(c=>c.id));
+            return [...current,...data!.comments!.filter(c=>!known.has(c.id))];
+          });
+        }).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  }, [activeCourse, activeStep, restrictedPlay,learnerScope]);
+  useEffect(()=>()=>{++stepEpoch.current;},[]);
 
   function openCourse(course: CustomCourse, stepId?: string, enroll=true) {
     setPreviewCourse(null);setPrivateCourse(null);setMyRating(0);
     setActiveCourseId(course.id);
-    const first =
-      course.modules.flatMap((m) => m.steps).find((s) => s.id === stepId) ??
-      course.modules.flatMap(m=>m.steps)[0];
-    if (first) openStep(course, first);
+    const steps=course.modules.flatMap(m=>m.steps);
+    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!doneSteps.includes(s.id))??steps[0];
+    if (first) openStep(course,first,false,false);
     if (enroll && !enrolledIds.includes(course.id)) {
       setEnrolledIds(toggleEnrollCourse(course.id));
     }
@@ -310,22 +322,24 @@ export function CustomCoursesPage({
     setPrivateCourse(null);setActiveCourseId(null);setPreviewDone([]);setPreviewCourse(snapshot);
     openStep(snapshot,first,true);
   }
-  function openLocalLearning(course:CustomCourse) {
+  function openLocalLearning(course:CustomCourse,stepId?:string) {
     const snapshot=structuredClone(course);
-    const first=snapshot.modules.flatMap(m=>m.steps).find(s=>!doneSteps.includes(s.id))??snapshot.modules.flatMap(m=>m.steps)[0];
+    const steps=snapshot.modules.flatMap(m=>m.steps);
+    const first=steps.find(s=>s.id===stepId)??steps.find(s=>!doneSteps.includes(s.id))??steps[0];
     if(!first){onToast('Добавьте шаг для обучения.');return;}
     setPreviewCourse(null);setActiveCourseId(null);setPrivateCourse(snapshot);
-    openStep(snapshot,first,false);
+    openStep(snapshot,first,false,true);
     if(!enrolledIds.includes(course.id))setEnrolledIds(toggleEnrollCourse(course.id));
   }
   function closePlayer() {
     if(deepLinkId){window.history.replaceState(null,'','#/custom_courses');setDeepLinkId(null);}
-    ++runEpoch.current;setRunning(false);setActiveCourseId(null);setActiveStepId(null);
+    ++stepEpoch.current;++runEpoch.current;setRunning(false);setActiveCourseId(null);setActiveStepId(null);
     if(restrictedPlay)setTab('my');
     setPreviewCourse(null);setPrivateCourse(null);setPreviewDone([]);
   }
 
-  function openStep(course: CustomCourse, step: CustomCourseStep, suppressResume=isPreview) {
+  function openStep(course: CustomCourse, step: CustomCourseStep, suppressResume=isPreview, privateStudy=Boolean(privateCourse)) {
+    ++stepEpoch.current;setCommentText('');setCommentPending(false);
     ++runEpoch.current;setRunning(false);
     setActiveStepId(step.id);
     setEditorCode(step.starterCode ?? '');
@@ -359,9 +373,10 @@ export function CustomCoursesPage({
 
     if(!suppressResume)saveLastLearningSpot({
       route: 'custom_courses',
+      course:{id:course.id,stepId:step.id,private:privateStudy},
       label: course.title,
       subtitle: step.title,
-    });
+    },learnerScope);
   }
 
   function markDone(stepId: string) {
@@ -392,46 +407,32 @@ export function CustomCoursesPage({
   }
 
   async function handleAddComment() {
-    if (!activeCourse || !activeStep || restrictedPlay || commentText.trim().length < 2) return;
-    const text = commentText.trim();
-    const localKey = `${activeCourse.id}::${activeStep.id}`;
-    const optimistic: CourseComment = {
-      id: `loc_${Date.now()}`,
-      author: username || 'Гость',
-      text,
-      createdAt: new Date().toISOString(),
-    };
-    setComments((prev) => [optimistic, ...prev]);
-    setCommentText('');
-
+    const text=commentText.trim();
+    if (!activeCourse || !activeStep || restrictedPlay || commentPending || text.length<2 || text.length>1200) return;
+    const epoch=stepEpoch.current;
+    const localKey=`${activeCourse.id}::${activeStep.id}`;
+    const localOnly=!activeCourse.isServerBacked||!authUser;
+    setCommentPending(true);
     try {
-      const resp = await fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json',...getAuthHeaders() },
-        credentials: 'include',
-        body: JSON.stringify({ stepId: activeStep.id, author: username || 'Гость', text }),
-      });
-      if (resp.ok) {
-        const data = (await resp.json()) as { comment?: CourseComment };
-        if (data.comment) {
-          setComments((prev) => [data.comment!, ...prev.filter((c) => c.id !== optimistic.id)]);
-          onToast('Комментарий сохранён на сервере');
-          return;
-        }
+      let entry:CourseComment;
+      if (localOnly){
+        entry={id:'local_'+crypto.randomUUID(),author:username||'Гость',text,createdAt:new Date().toISOString()};
+        const map=readNotes(learnerScope);
+        map[localKey]=[entry,...notesFor(learnerScope,localKey)];
+        localStorage.setItem(noteKey(learnerScope),JSON.stringify(map));
+      }else{
+        const resp=await fetch(`/api/courses/${encodeURIComponent(activeCourse.id)}/comments`,{
+          method:'POST',headers:{'Content-Type':'application/json',...getAuthHeaders()},credentials:'include',
+          body:JSON.stringify({stepId:activeStep.id,text}),
+        });
+        if(!resp.ok)throw Error(resp.status===401?'Сессия истекла. Войдите, чтобы опубликовать комментарий.':resp.status===429?'Слишком много попыток. Попробуйте позже.':'Комментарий не опубликован. Проверьте соединение и повторите.');
+        entry=(await resp.json()).comment;
+        if(!entry)throw Error('Сервер не подтвердил публикацию.');
       }
-    } catch {
-      // local fallback
-    }
-
-    try {
-      const raw = window.localStorage.getItem(LOCAL_COMMENTS_KEY);
-      const map = raw ? (JSON.parse(raw) as Record<string, CourseComment[]>) : {};
-      map[localKey] = [optimistic, ...(map[localKey] ?? [])];
-      window.localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(map));
-    } catch {
-      // ignore
-    }
-    onToast('Комментарий сохранён локально');
+      if(epoch===stepEpoch.current){setComments(prev=>[entry,...prev.filter(c=>c.id!==entry.id)]);setCommentText('');onToast(localOnly?'Заметка сохранена на этом устройстве.':'Комментарий опубликован.');}
+    }catch(error){
+      if(epoch===stepEpoch.current)onToast(localOnly?'Не удалось сохранить заметку. Текст остался в поле.':error instanceof Error && !(error instanceof TypeError)?error.message:'Комментарий не опубликован. Текст остался в поле.');
+    }finally{if(epoch===stepEpoch.current)setCommentPending(false);}
   }
 
   async function handleRate(stars: number) {
@@ -566,6 +567,29 @@ export function CustomCoursesPage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[deepLinkId,catalogLoaded,catalogOnline,courses]);
 
+  // Private targets resolve only within this learner's own Studio, never a public link.
+  useEffect(()=>{
+    if(!resume||consumedResume.current===resume||deepLinkId)return;
+    const course=resume.private?studio.rows.find(row=>row.course.id===resume.id)?.course:courses.find(c=>c.id===resume.id);
+    if(!course&&(resume.private?studio.mineState==='loading':!catalogLoaded))return;
+    consumedResume.current=resume;
+    if(course){
+      const steps=course.modules.flatMap(m=>m.steps);
+      if(steps.length){
+        if(resume.private)openLocalLearning(course,resume.stepId);
+        else openCourse(course,resume.stepId,false);
+        if(!steps.some(s=>s.id===resume.stepId))onToast('Шаг изменился. Открыт доступный шаг программы.');
+      }else onToast('В этой версии программы пока нет шагов.');
+    }else{
+      const offline=resume.private?studio.mineState==='offline':!catalogOnline;
+      onToast(offline?'Нет связи с каталогом. Попробуйте продолжить позже.':'Программа больше недоступна.');
+      if(resume.private)setTab('my');
+    }
+    onConsumeResume?.();
+    // Helpers use the same render's catalogue and completion snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[resume,deepLinkId,courses,catalogLoaded,catalogOnline,studio.rows,studio.mineState]);
+
   // Плеер открытой программы
   if (activeCourse && activeStep) {
     const stepIdx = flatSteps.findIndex((s) => s.id === activeStep.id);
@@ -586,26 +610,15 @@ export function CustomCoursesPage({
           >
             <ArrowLeft size={14} /> {isPreview?'Вернуться в редактор':restrictedPlay?'К студии':'К списку программ'}
           </button>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {!restrictedPlay&&!isPreview&&authUser?.id!==activeCourse.authorUserId&&<div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title="Оценить программу">
-              {[1, 2, 3, 4, 5].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => void handleRate(st)}
-                  style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}
-                >
-                  <Star size={15} color={st <= myRating ? '#f59e0b' : 'var(--text-muted)'} fill={st <= myRating ? '#f59e0b' : 'none'} />
-                </button>
-              ))}
-            </div>}
-            <span className="badge badge-accent mono">
-              {doneInCourse} / {total} шагов
-            </span>
-            {!restrictedPlay&&activeCourse.isServerBacked&&activeCourse.status==='published'&&activeCourse.visibility==='public'&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>void copyCourseLink(activeCourse.id,()=>onToast('Ссылка на открытую версию скопирована'))}><Link2 size={13}/> Копировать ссылку</button>}
-            {!isPreview&&<button type="button" className="btn btn-ghost btn-sm" onClick={() => handleExportCourse(activeCourse)}>
-              <Download size={13} /> JSON
-            </button>}
+          <div className="cp-toolbar-actions">
+            <span className="badge badge-accent mono">{doneInCourse} / {total} шагов</span>
+            {!isPreview&&<details className="cp-extra-actions"><summary>Действия с программой</summary><div>
+              {!restrictedPlay&&activeCourse.isServerBacked&&authUser?.id!==activeCourse.authorUserId&&<div role="group" aria-label="Оценить программу" className="cp-stars">
+                {[1,2,3,4,5].map(st=><button type="button" className="btn btn-ghost btn-sm" key={st} aria-label={`Оценка: ${st} из 5`} aria-pressed={myRating===st} onClick={()=>void handleRate(st)}><Star size={16} fill={st<=myRating?'currentColor':'none'}/></button>)}
+              </div>}
+              {!restrictedPlay&&activeCourse.isServerBacked&&activeCourse.status==='published'&&activeCourse.visibility==='public'&&<button type="button" className="btn btn-ghost btn-sm" onClick={()=>void copyCourseLink(activeCourse.id,()=>onToast('Ссылка на открытую версию скопирована'))}><Link2 size={14}/> Копировать ссылку</button>}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={()=>handleExportCourse(activeCourse)}><Download size={14}/> Скачать программу (.json)</button>
+            </div></details>}
           </div>
         </div>
 
@@ -622,7 +635,7 @@ export function CustomCoursesPage({
               </div>
               <div className="cp-route-body">
                 <div className="cp-route-heading">
-                  <div><span className="course-eyebrow">Учебный маршрут</span><strong>{activeCourse.title}</strong><small>Автор @{activeCourse.author} · модулей: {activeCourse.modules.length} · шагов: {total}</small></div>
+                  <div><strong>{activeCourse.title}</strong><small>Автор @{activeCourse.author} · модулей: {activeCourse.modules.length} · шагов: {total}</small></div>
                   <span className="cp-route-percent mono">{coursePct}%</span>
                 </div>
                 <div className="cp-route-active"><BookOpen size={16}/><div><strong>{activeStep.moduleTitle}</strong>{activeStep.moduleGoal&&<small>Цель: {activeStep.moduleGoal}</small>}</div></div>
@@ -1219,26 +1232,25 @@ export function CustomCoursesPage({
         </div>
 
         {/* Комментарии относятся только к опубликованной версии; preview/локальные редакции не имеют запросов. */}
-        {!restrictedPlay&&<div className="card cp-comments-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5, marginBottom: 10 }}>
-            <MessageSquare size={16} color="var(--accent)" /> Комментарии к шагу ({comments.length})
-          </div>
+        {!restrictedPlay&&<details key={'comments-'+activeStep.id} className="card cp-comments-card">
+          <summary><MessageSquare size={16} aria-hidden="true"/> {activeCourse.isServerBacked?'Комментарии к шагу':'Заметки к шагу'} ({comments.length})</summary>
+          {(!authUser||!activeCourse.isServerBacked)&&<p className="course-note-hint">Ваша заметка останется на этом устройстве.</p>}
           <div className="cp-comment-input">
             <input
               className="input"
-              value={commentText}
+              value={commentText} maxLength={1200} disabled={commentPending}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleAddComment()}
-              aria-label="Комментарий к шагу"
+              aria-label={activeCourse.isServerBacked&&authUser?"Комментарий к шагу":"Личная заметка к шагу"}
               placeholder="Поделитесь мыслью, вопросом или примером…"
             />
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleAddComment()}>
-              Отправить
+            <button type="button" className="btn btn-primary btn-sm" disabled={commentPending||commentText.trim().length<2} onClick={() => void handleAddComment()}>
+              {activeCourse.isServerBacked&&authUser?'Опубликовать':'Сохранить'}
             </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {comments.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Пока комментариев нет.</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{activeCourse.isServerBacked?'Пока нет комментариев.':'Пока нет заметок.'}</div>
             ) : (
               comments.map((c) => (
                 <div key={c.id} className="card-subtle" style={{ fontSize: 13 }}>
@@ -1251,7 +1263,7 @@ export function CustomCoursesPage({
               ))
             )}
           </div>
-        </div>}
+        </details>}
       </div>
     );
   }
@@ -1310,11 +1322,6 @@ export function CustomCoursesPage({
 
       {(tab === 'all' || tab === 'favorites' || tab === 'learning') && (
         <div key={tab} className="course-tab-panel">
-          {tab === 'all' && <section className="course-catalog-intro">
-            <div className="course-intro-icon"><BookOpen size={24}/></div>
-            <div><span className="course-eyebrow">Библиотека знаний</span><h2>Найдите следующую тему</h2><p>Короткие шаги, теория, практика и собственные программы сообщества.</p></div>
-            <button type="button" className="btn btn-primary" onClick={()=>setTab('my')}>Создать программу <ArrowRight size={15}/></button>
-          </section>}
           {/* Компактная строка поиска + раскрываемые по кнопке фильтры */}
           <div className="course-catalog-tools">
             <div style={{ position: 'relative', flex: '1 1 220px',minWidth:0 }}>
@@ -1480,18 +1487,9 @@ export function CustomCoursesPage({
                 const isFav = favoriteIds.includes(course.id);
 
                 return (
-                  <div
+                  <article
                     key={course.id}
                     className="card course-catalog-card"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => openCourse(course)}
-                    onKeyDown={(e) => {
-                      if (e.target===e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        openCourse(course);
-                      }
-                    }}
                     style={{
                       padding: 0,
                       overflow: 'hidden',
@@ -1510,11 +1508,12 @@ export function CustomCoursesPage({
 
                     <div className="course-catalog-card-body">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <div className="course-card-title">{course.title}</div>
+                        <h3 className="course-card-title"><button type="button" className="course-title-open" onClick={()=>openCourse(course)}>{course.title}</button></h3>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
                           style={{ padding: 4, flexShrink: 0, color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
+                          aria-pressed={isFav}
                           title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                           aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                           onClick={(e) => {
@@ -1531,7 +1530,7 @@ export function CustomCoursesPage({
                       <div className="course-card-meta"><span><Layers size={13}/> {course.modules.length} мод.</span><span>Шагов: {totalSteps}</span><span>{course.level}</span>{course.estimatedMinutes&&<span>{course.estimatedMinutes} мин</span>}</div>
 
                       {(course.keywords ?? []).length > 0 && (
-                        <div className="course-keywords">
+                        <details className="course-keyword-disclosure"><summary>Темы программы</summary><div className="course-keywords">
                           {(course.keywords ?? []).slice(0, 5).map((kw) => {
                             const kwActive = selectedKeyword?.toLowerCase() === kw.toLowerCase();
                             return (
@@ -1563,7 +1562,7 @@ export function CustomCoursesPage({
                               </button>
                             );
                           })}
-                        </div>
+                        </div></details>
                       )}
 
                       <div className="course-card-footer"><span>{done>0?`${done} из ${totalSteps} шагов`:'Открыть программу'}</span><ArrowRight size={15}/></div>
@@ -1575,7 +1574,7 @@ export function CustomCoursesPage({
                         }}>Открыть в студии</button>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>

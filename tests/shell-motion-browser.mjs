@@ -67,6 +67,7 @@ try {
     check(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"),name+' no horizontal overflow');
     check(await evaluate("getComputedStyle(document.querySelector('.route-scene')).animationName==='spriqEnter'"),name+' route entrance');
     await snapshot('overview-'+width+'-'+theme);
+    await click('.overview-history-toggle');await frame();
     await click('.overview-day[aria-current="date"]');
     await frame();
     check(await evaluate("document.querySelector('.overview-day[aria-pressed=true]')?.getAnimations().some(a=>a.animationName==='spriqConfirm') || window.motionEvents.some(e=>e.name==='spriqConfirm'&&e.cls.includes('overview-day'))"),name+' calendar selection pulse');
@@ -134,9 +135,10 @@ try {
   }
   await load(390,844,'dark',true);
   check(await evaluate("getComputedStyle(document.querySelector('.route-scene')).animationName==='none'&&getComputedStyle(document.querySelector('.overview-continue')).transitionProperty==='none'"),'reduced motion disables transitions and animation');
-  await click('.overview-day[aria-current="date"]');await frame();
+  await click('.overview-history-toggle');await frame();
+    await click('.overview-day[aria-current="date"]');await frame();
   check(await evaluate("document.querySelector('.overview-day[aria-pressed=true]')&&getComputedStyle(document.querySelector('.overview-day[aria-pressed=true]')).animationName==='none'&&!!document.querySelector('.overview-day-detail')"),'reduced motion retains calendar action');
-  await click('.mobile-header button[aria-label="Поиск"]');await frame();
+  await click('.mobile-header button[aria-label="Поиск"]');await wait(()=>evaluate("!!document.querySelector('.search-drawer')"),'lazy search ready');await frame();
   check(await evaluate("getComputedStyle(document.querySelector('.search-drawer')).animationName==='none'&&document.activeElement?.role==='combobox'"),'reduced motion dialog still focuses');
   await escape();await frame();
   check(await evaluate("!document.querySelector('.search-drawer')"),'reduced motion closes without exit timer');
@@ -144,7 +146,7 @@ try {
   // during a closing overlay releases the inert afterimage immediately.
   await load(390,844,'dark',true,'full');
   check(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches&&document.documentElement.dataset.motionPreference==='full'&&document.documentElement.dataset.motion==='full'&&getComputedStyle(document.querySelector('.route-scene')).animationName==='spriqEnter'"),'explicit full overrides OS reduce before route render');
-  await click('.mobile-header button[aria-label="Поиск"]');await frame();
+  await click('.mobile-header button[aria-label="Поиск"]');await wait(()=>evaluate("!!document.querySelector('.search-drawer')"),'lazy search ready');await frame();
   check(await evaluate("getComputedStyle(document.querySelector('.search-drawer')).animationName==='spriqPanelIn'&&document.activeElement?.role==='combobox'"),'explicit full enables palette entrance and focus');
   await escape();
   check(await evaluate("!!document.querySelector('.search-drawer')&&document.querySelector('.search-drawer').inert"),'full override keeps short inert closing afterimage');
@@ -155,9 +157,10 @@ try {
   await evaluate("import('/src/services/motionPreference.ts').then(m=>m.setMotionPreference('system'))");await frame();
   check(await evaluate("document.documentElement.dataset.motionPreference==='system'&&document.documentElement.dataset.motion==='full'"),'system choice resumes live OS preference');
   await evaluate("import('/src/services/motionPreference.ts').then(m=>m.setMotionPreference('full'))");await media(true);
-  await send('Page.reload');await wait(()=>evaluate("document.querySelector('.overview-dashboard')&&document.documentElement.dataset.motionPreference==='full'"),'persisted full reload');
+  const previousDocument=await evaluate('performance.timeOrigin');
+  await send('Page.reload');await wait(()=>evaluate(`performance.timeOrigin!==${previousDocument}&&!!document.querySelector('.overview-dashboard')&&document.documentElement.dataset.motionPreference==='full'`),'persisted full reload');
   check(await evaluate("document.documentElement.dataset.motion==='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches"),'explicit full preserved across reload');
-  await click('.mobile-header button[aria-label="Поиск"]');await frame();
+  await click('.mobile-header button[aria-label="Поиск"]');await wait(()=>evaluate("!!document.querySelector('.search-drawer')"),'lazy search ready');await frame();
   await evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));true");
   check(await evaluate("document.documentElement.hasAttribute('data-motion-hidden')&&getComputedStyle(document.querySelector('.search-drawer')).animationPlayState==='paused'&&getComputedStyle(document.querySelector('.overview-continue')).transitionProperty==='none'"),'hidden document pauses CSS and disables transitions');
   await escape();await frame();

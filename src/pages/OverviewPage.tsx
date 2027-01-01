@@ -8,6 +8,7 @@ import './overviewMotion.css';
 
 interface OverviewPageProps {
   data: AppDataState;
+  learnerScope?:string;
   onNavigate: (route: RouteId) => void;
   onResumeLearning: (spot: LastLearningSpot | null) => void;
 }
@@ -26,6 +27,8 @@ const CAT_LABELS: Record<ActivityCategory, string> = {
   games: 'Мини-игры',
 };
 
+const fullDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric', month:'long',year:'numeric'});
+const shortMonth = new Intl.DateTimeFormat('ru-RU',{month:'short'});
 const WEEKDAY_LABELS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const QUICK_LINKS: Array<{route:RouteId;title:string;description:string;icon:typeof BookOpen}> = [
   {route:'learning',title:'Обучение',description:'Экзамены, код и языки',icon:BookOpen},
@@ -68,12 +71,16 @@ function dayButton(target: EventTarget | null, root: HTMLDivElement): HTMLButton
 
 export function OverviewPage({
   data,
+  learnerScope='guest',
   onNavigate,
   onResumeLearning,
 }: OverviewPageProps) {
   const streak = computeStreak(data.activityByDay);
-  const lastSpot = useMemo(() => getLastLearningSpot(), []);
+  const lastSpot = useMemo(() => getLastLearningSpot(learnerScope), [learnerScope]);
   const dueReviews = data.hardQuestions.filter(isDueForReview).length;
+  const hasActivity = Object.values(data.activityByDay).some(n=>activityCount(n)>0) || dueReviews>0;
+  const [showEmptyHistory,setShowEmptyHistory]=useState(false);
+  const showAnalytics=hasActivity||showEmptyHistory;
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -109,7 +116,7 @@ export function OverviewPage({
   useEffect(() => {
     const node = calendarRef.current;
     if (node) node.scrollLeft = node.scrollWidth;
-  }, []);
+  }, [showAnalytics]);
   // Reveal an explicitly selected date horizontally. Hover never scrolls or
   // writes layout, and selection never jumps the user's vertical viewport.
   useEffect(() => {
@@ -125,6 +132,7 @@ export function OverviewPage({
 
   // Сетка посещаемости и успехов в стиле GitHub: 20 недель × 7 дней = 140 дней
   const { weeks, monthLabels, days } = useMemo(() => {
+    if (!showAnalytics) return {weeks:[],monthLabels:[],days:new Map<string,ActivityDay>()};
     const anchor = new Date(today + 'T12:00:00');
     const cells: ActivityDay[] = [];
     const totalDays = 20 * 7;
@@ -136,8 +144,8 @@ export function OverviewPage({
       cells.push({
         key,
         count: key > today ? 0 : activityCount(data.activityByDay[key]),
-        label: d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
-        month: d.toLocaleDateString('ru-RU', { month: 'short' }),
+        label: fullDate.format(d),
+        month: shortMonth.format(d),
       });
     }
     const cols: Array<typeof cells> = [];
@@ -151,7 +159,7 @@ export function OverviewPage({
       prevMonth = m;
     }
     return { weeks: cols, monthLabels: mLabels, days: new Map(cells.map(cell => [cell.key, cell])) };
-  }, [data.activityByDay, today]);
+  }, [data.activityByDay, today, showAnalytics]);
 
   const totalActionsInWindow = useMemo(
     () => Array.from(days.values()).reduce((sum, d) => sum + d.count, 0),
@@ -179,8 +187,9 @@ export function OverviewPage({
   function pointerOver(event: PointerEvent<HTMLDivElement>, origin: PreviewOrigin) {
     // One delegated pointerover/leave per group, no pointermove/rAF, no
     // permanent hover on a coarse/touch pointer.
-    if ((event.pointerType !== 'mouse' && event.pointerType !== 'pen')
-      || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    // A tablet can report a coarse primary pointer while a connected mouse
+    // genuinely hovers. Use the actual input, not a device-wide assumption.
+    if (event.pointerType !== 'mouse' && !(event.pointerType === 'pen' && event.buttons === 0)) return;
     const key = dayButton(event.target, event.currentTarget)?.dataset.dayKey;
     setPointerPreview(prev => key && (prev?.key !== key || prev?.origin !== origin)
       ? { key, origin } : key ? prev : prev?.origin === origin ? null : prev);
@@ -234,28 +243,27 @@ export function OverviewPage({
     <div className="overview-workspace">
       <header className="overview-heading">
         <div>
-          <div className="eyebrow"><span className="status-dot" /> Личное пространство</div>
           <h1>{greeting}</h1>
-          <p>Один осмысленный шаг сегодня — ещё один уровень завтра.</p>
         </div>
         <div className="overview-date"><CalendarClock size={17} aria-hidden="true"/><span>{formattedDate}</span></div>
       </header>
-      <div className="overview-dashboard">
+      <div className={'overview-dashboard'+(!showAnalytics?' is-first-visit':'')}>
         <section className="overview-hero" aria-label="Продолжение обучения">
           <div className="overview-hero-decoration" aria-hidden="true"><div/><div/><div/></div>
           <div className="overview-hero-content">
             <div className="overview-hero-kicker"><span className="overview-hero-icon"><BookOpen size={19} aria-hidden="true"/></span>{lastSpot?'Последнее занятие':'Начало маршрута'}</div>
-            <h2>{lastSpot?.label || 'Продолжайте в своём темпе'}</h2>
-            <p>{lastSpot?.subtitle || 'Выберите направление: экзамены, программирование или иностранный язык. Мы сохраним ваше место в маршруте.'}</p>
+            <h2>{lastSpot?.label || 'С чего хотите начать?'}</h2>
+            <p>{lastSpot?.subtitle || 'Готовьтесь к экзамену, соберите свой первый проект или начните говорить на другом языке.'}</p>
             <button type="button" className="btn overview-continue" onClick={()=>onResumeLearning(lastSpot)}>
-              <Play size={16} fill="currentColor" aria-hidden="true"/>{lastSpot?'Продолжить обучение':'Начать обучение'}<ArrowRight size={17} aria-hidden="true"/>
+              <Play size={16} fill="currentColor" aria-hidden="true"/>{lastSpot?'Продолжить обучение':'Выбрать направление'}<ArrowRight size={17} aria-hidden="true"/>
             </button>
           </div>
         </section>
 
+        {showAnalytics && <>
         <section className="card overview-rhythm" aria-labelledby="overview-rhythm-title">
           <div className="overview-panel-heading">
-            <div><div className="eyebrow">В вашем темпе</div><h2 id="overview-rhythm-title">Учебный ритм</h2></div>
+            <div><h2 id="overview-rhythm-title">Учебный ритм</h2></div>
             <Flame size={25} className="overview-flame" aria-hidden="true"/>
           </div>
           <div className="overview-streak"><strong>{streak}</strong><span>дн.</span><span className="overview-streak-caption">{streak>0?'Текущая серия занятий':'Начните свою серию'}</span></div>
@@ -355,17 +363,18 @@ export function OverviewPage({
           </div>}
         </section>
 
+        </>}
         <section className="card overview-quick" aria-labelledby="overview-quick-title">
-          <div className="overview-panel-heading"><div><div className="eyebrow">Ваши направления</div><h2 id="overview-quick-title">Быстрый доступ</h2></div></div>
+          <div className="overview-panel-heading"><div><h2 id="overview-quick-title">Быстрый доступ</h2></div></div>
           <div className="overview-links">
-            {QUICK_LINKS.map(({route,title,description,icon:Icon})=><button key={route} type="button" className="overview-link" onClick={()=>onNavigate(route)}>
+            {QUICK_LINKS.filter(link=>link.route!=='learning'||Boolean(lastSpot)||hasActivity).map(({route,title,description,icon:Icon})=><button key={route} type="button" className="overview-link" onClick={()=>onNavigate(route)}>
               <span className="overview-link-icon"><Icon size={20} aria-hidden="true"/></span>
               <span className="overview-link-text"><strong>{title}</strong><small>{description}</small></span><ArrowRight size={17} aria-hidden="true"/>
             </button>)}
           </div>
         </section>
       </div>
-      <footer className="overview-footer"><span>SPRIQ</span><span>Учитесь регулярно. Отдыхайте вовремя.</span></footer>
+      {!hasActivity&&<button type="button" className="overview-history-toggle" aria-expanded={showEmptyHistory} onClick={()=>setShowEmptyHistory(!showEmptyHistory)}><CalendarClock size={15} aria-hidden="true"/>{showEmptyHistory?'Скрыть историю занятий':'История занятий'}</button>}
     </div>
   );
 }

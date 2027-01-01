@@ -105,137 +105,21 @@ export function StudyAssistantPage({
   }, [resetSignal]);
 
   if (!section) {
-    return (
-      <div className="tools-page assistant-home" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <div>
-            <span className="tools-eyebrow">Учебные инструменты</span>
-            <h1 className="page-title">Помощник в учёбе</h1>
-            <p className="page-subtitle">
-              Инструменты для понимания сложных тем, оформления конспектов, подготовки к защите работ и прохождения собеседований.
-            </p>
-          </div>
-        </div>
-
-        <div className="tools-entry-grid assistant-entry-grid tools-panel-enter"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
-            gap: 16,
-          }}
-        >
-          <button
-            type="button"
-            className="card card-interactive tools-entry-card"
-            onClick={() => setSection('defense')}
-            style={{
-              textAlign: 'left',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: '20px 22px',
-              borderTop: '1px solid var(--border)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="icon-box icon-box-accent">
-                <ShieldCheck size={22} />
-              </div>
-              {data.hardQuestions.length > 0 && (
-                <span className="badge badge-warning mono">{data.hardQuestions.length} сложных</span>
-              )}
-            </div>
-            <div>
-              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Спринт-защита</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Загрузите отчёт, курсовую или код — получите простое объяснение разделов и тренировку с вопросами комиссии.
-              </div>
-            </div>
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-              Открыть <ArrowRight size={14} />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className="card card-interactive tools-entry-card"
-            onClick={() => setSection('notes')}
-            style={{
-              textAlign: 'left',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: '20px 22px',
-              borderTop: '1px solid var(--border)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div
-                className="icon-box"
-                style={{
-                  background: 'rgba(2,132,199,0.11)',
-                  border: '1px solid rgba(2,132,199,0.32)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <FileText size={22} />
-              </div>
-              <span className="badge badge-info mono">Текст · Документы · Фото</span>
-            </div>
-            <div>
-              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Конспекты</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Структурируйте текст и документы, фото (при доступном OCR) или расшифровку записи. Создавайте карточки и печатные шпаргалки.
-              </div>
-            </div>
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-              Открыть <ArrowRight size={14} />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className="card card-interactive tools-entry-card"
-            onClick={() => setSection('interview')}
-            style={{
-              textAlign: 'left',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: '20px 22px',
-              borderTop: '1px solid var(--border)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div
-                className="icon-box"
-                style={{
-                  background: 'rgba(124,58,237,0.11)',
-                  border: '1px solid rgba(124,58,237,0.32)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <Briefcase size={22} />
-              </div>
-              <span className="badge mono" style={{ background: 'rgba(124,58,237,0.11)', color: 'var(--accent)', borderColor: 'rgba(124,58,237,0.32)' }}>
-                6 отраслей + Live Code
-              </span>
-            </div>
-            <div>
-              <div style={{ fontSize: 19, fontWeight: 760, marginBottom: 5 }}>Тренажёр собеседований</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Тренируйтесь по шести направлениям: выбор, пары, порядок, STAR и задачи с кодом. Получите ориентиры по описанию вакансии.
-              </div>
-            </div>
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-              Открыть <ArrowRight size={14} />
-            </div>
-          </button>
-        </div>
-      </div>
-    );
+    const entries=[
+      {id:'defense' as const,icon:ShieldCheck,title:'Спринт-защита',description:'Подготовьте ответы на вопросы по своей работе.'},
+      {id:'notes' as const,icon:FileText,title:'Конспекты',description:'Соберите конспект и карточки из текста, фото или записи.'},
+      {id:'interview' as const,icon:Briefcase,title:'Тренажёр собеседований',description:'Отрепетируйте интервью и решите задачу по своему направлению.'},
+    ];
+    return <div className="tools-page assistant-home">
+      <header className="page-header"><h1 className="page-title">Помощник в учёбе</h1></header>
+      <div className="tools-entry-grid assistant-entry-grid tools-panel-enter">{entries.map(({id,icon:Icon,title,description})=>
+        <button type="button" key={id} className="card card-interactive tools-entry-card assistant-choice" onClick={()=>setSection(id)}>
+          <span className="assistant-choice-top"><span className="icon-box"><Icon size={22} aria-hidden="true"/></span><ArrowRight size={17} aria-hidden="true"/></span>
+          <strong>{title}</strong><span>{description}</span>
+          {id==='defense'&&data.hardQuestions.length>0&&<small>Сложных вопросов: {data.hardQuestions.length}</small>}
+        </button>)}</div>
+    </div>;
   }
-
   return (
     <div key={section} className="tools-page assistant-inner tools-panel-enter">
       <div className="no-print tools-backbar" style={{ marginBottom: 12 }}>

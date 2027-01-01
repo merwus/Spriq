@@ -77,7 +77,7 @@ import {
   ENGLISH_MANIFEST_FALLBACK,
   type VocabManifest,
 } from '../services/englishVocabLoader';
-import { saveLastLearningSpot } from '../services/resumeTracker';
+import { saveLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import type { ReviewQuality } from '../types';
 
 type InnerTab = 'path' | 'vocab' | 'dialogues' | 'grammar' | 'placement';
@@ -90,6 +90,8 @@ const SELECTED_LANG_KEY = 'spriq_lang_selected_v1';
 
 interface ForeignLanguagesPageProps {
   learnerScope?: string;
+  resume?:LastLearningSpot['language'];
+  onConsumeResume?:()=>void;
   onLessonSolved: (lessonId: string, xp: number) => void;
   onToast?: (msg: string) => void;
 }
@@ -112,11 +114,12 @@ function deterministicShuffle<T>(items: T[], seed: string): T[] {
 }
 
 export function ForeignLanguagesPage({
-  learnerScope='guest',
+  learnerScope='guest',resume,onConsumeResume,
   onLessonSolved,
   onToast,
 }: ForeignLanguagesPageProps) {
   const [selectedLang, setSelectedLang] = useState<WorldLangId | null>(() => {
+    if(resume)return resume.id;
     try {
       const v = window.localStorage.getItem(SELECTED_LANG_KEY);
       if (v === 'en' || v === 'de' || v === 'fr' || v === 'es' || v === 'zh') return v;
@@ -327,9 +330,10 @@ export function ForeignLanguagesPage({
     saveLastLearningSpot({
       route: 'learning',
       learningSection: 'languages',
-      label: 'Английский язык',
-      subtitle: `${unit.cefr}: ${lesson.title}`,
-    });
+      language:{id:'en',...(!isDynamic?{lessonId:lesson.id}:{})},
+      label:'Английский язык',
+      subtitle:isDynamic?`Практика уровня ${unit.cefr}`:`${unit.cefr}: ${lesson.title}`,
+    },learnerScope);
     resetExerciseUi();
     setActiveSession({
       unit,
@@ -344,6 +348,21 @@ export function ForeignLanguagesPage({
       earnedXp: 0,
     });
   }
+
+  const appliedResume=useRef(false);
+  useEffect(()=>{
+    if(!resume||appliedResume.current)return;
+    appliedResume.current=true;
+    if(resume.id==='en'&&resume.lessonId){
+      const unit=ENGLISH_UNITS.find(candidate=>candidate.lessons.some(lesson=>lesson.id===resume.lessonId));
+      const lesson=unit?.lessons.find(candidate=>candidate.id===resume.lessonId);
+      if(unit&&lesson)startLesson(unit,lesson);
+      else onToast?.('Этот урок изменился. Открыта программа языка.');
+    }
+    onConsumeResume?.();
+    // Only an explicit overview continuation should restart a lesson.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[resume]);
 
   async function launchDynamicSession(
     kind: DynamicSessionKind,
@@ -614,12 +633,13 @@ export function ForeignLanguagesPage({
           saveLastLearningSpot({
             route: 'learning',
             learningSection: 'languages',
+            language:{id:langId},
             label: name,
             subtitle:
               langId === 'en'
                 ? `Уровень ${currentLevelUnit.cefr} • ${completedCount}/${TOTAL_ENGLISH_LESSONS} уроков`
                 : `${languageMeta(langId).frameworkLabel}`,
-          });
+          },learnerScope);
         }}
       />
     );

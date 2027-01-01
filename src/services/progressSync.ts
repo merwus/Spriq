@@ -18,7 +18,15 @@ function readDraft(id: number): Draft | null {
 /** Per-account journal. No writes before a validated GET; at most one PUT in flight.
  * Conflicting sessions keep their own copies until the learner selects one. */
 export class ProgressSession {
-  readonly user: AuthUser;
+  private profile:AuthUser;
+  get user(){return this.profile;}
+  applyConfirmedIdentity(user:AuthUser){
+    if(this.signal.signal.aborted||user.id!==this.profile.id)return false;
+    this.profile=user;
+    this.draft.state=this.identity(this.draft.state);
+    this.persist();
+    return true;
+  }
   private report: (status: SyncStatus) => void;
   private signal = new AbortController();
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -28,7 +36,7 @@ export class ProgressSession {
   private draft: Draft;
   private remote: RemoteProgress | null = null;
   constructor(user: AuthUser, report: (status: SyncStatus) => void) {
-    this.user = user; this.report = report;
+    this.profile = user; this.report = report;
     this.draft = readDraft(user.id) ?? { state: getDefaultState(), revision: null, dirty: false };
     this.draft.state = this.identity(this.draft.state);
   }

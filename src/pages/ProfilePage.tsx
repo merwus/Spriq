@@ -33,7 +33,7 @@ interface ProfilePageProps {
   backendHealth: BackendHealth | null;
   onOpenAuth: () => void;
   onLogout: () => void;
-  onUpdateIdentity: (username: string, avatarColor: string) => void;
+  onUpdateIdentity: (username: string, avatarColor: string) => Promise<void>;
   onTogglePro: () => void;
   onToggleTheme: () => void;
   onSetDefenseDate: (date: string | null) => void;
@@ -63,6 +63,28 @@ export function ProfilePage({
   onResetProgress,
   onToast,
 }: ProfilePageProps) {
+  const [identityDraft,setIdentityDraft]=useState<{username:string;avatarColor:string}|null>(null);
+  const [savingIdentity,setSavingIdentity]=useState(false);
+  const identityLock=useRef(false);
+  const [identityMessage,setIdentityMessage]=useState('');
+  const chosen=identityDraft??data;
+  const dirty=chosen.username!==data.username||chosen.avatarColor!==data.avatarColor;
+  function editIdentity(next:{username:string;avatarColor:string}){
+    setIdentityDraft(next);setIdentityMessage('');
+  }
+  async function submitIdentity(){
+    if(!dirty||identityLock.current)return;
+    const name=chosen.username.trim(),old=data.username;
+    if(name!==old&&(!name||name.length>28||(authUser&&name.length<3))){
+      setIdentityMessage(authUser?'Введите имя от 3 до 28 символов.':'Введите имя от 1 до 28 символов.');return;
+    }
+    identityLock.current=true;setSavingIdentity(true);setIdentityMessage('');
+    try{
+      await onUpdateIdentity(name,chosen.avatarColor);
+      setIdentityDraft(null);setIdentityMessage(authUser?'Профиль сохранён.':'Профиль сохранён на устройстве.');
+    }catch(error){setIdentityMessage(error instanceof Error?error.message:'Не удалось сохранить профиль.');}
+    finally{identityLock.current=false;setSavingIdentity(false);}
+  }
   const motion = useMotionPreference();
   const backupRef = useRef<HTMLInputElement | null>(null);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
@@ -149,14 +171,15 @@ export function ProfilePage({
                   {authUser ? `Вход: ${authUser.email}` : 'Локальный режим (без входа)'}
                 </span>
               </div>
+              <form className="profile-identity-editor" onSubmit={e=>{e.preventDefault();void submitIdentity();}}>
               <label style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 Имя пользователя
                 <input
                   className="input"
                   style={{ maxWidth: 280 }}
-                  value={data.username}
+                  value={chosen.username} disabled={savingIdentity} autoComplete="nickname"
                   maxLength={28}
-                  onChange={(e) => onUpdateIdentity(e.target.value, data.avatarColor)}
+                  onChange={(e)=>editIdentity({username:e.target.value,avatarColor:chosen.avatarColor})}
                 />
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -165,21 +188,28 @@ export function ProfilePage({
                   <button
                     key={c}
                     type="button"
-                    onClick={() => onUpdateIdentity(data.username, c)}
+                    disabled={savingIdentity}
+                    onClick={()=>editIdentity({username:chosen.username,avatarColor:c})}
                     className="profile-color-swatch"
                     aria-label={'Цвет аватара: '+c}
-                    aria-pressed={data.avatarColor === c}
+                    aria-pressed={chosen.avatarColor === c}
                     style={{
                       width: 36,
                       height: 36,
                       borderRadius: '50%',
                       background: c,
-                      border: data.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
+                      border: chosen.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
                       cursor: 'pointer',
                     }}
                   />
                 ))}
               </div>
+              {dirty&&<div className="profile-identity-actions">
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingIdentity}>{savingIdentity?'Сохраняем…':'Сохранить профиль'}</button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={savingIdentity} onClick={()=>{setIdentityDraft(null);setIdentityMessage('');}}>Отменить</button>
+              </div>}
+              <span role="status" className="profile-identity-message">{identityMessage}</span>
+              </form>
             </div>
           </div>
 

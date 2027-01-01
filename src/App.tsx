@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Component, type ReactNode, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Calculator,
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { BrandMark } from './components/BrandMark';
-import { CommandPalette, type CommandPaletteTarget } from './components/CommandPalette';
+import type { CommandPaletteTarget } from './components/CommandPalette';
 import { OverviewPage } from './pages/OverviewPage';
 import { fetchBackendHealth } from './services/api';
 import { isReducedMotion, subscribeMotionPreference } from './services/motionPreference';
@@ -48,6 +48,7 @@ import type {
   StudyAssistantSectionId,
 } from './types';
 
+const CommandPalette = lazy(() => import('./components/CommandPalette').then(m=>({default:m.CommandPalette})));
 const LearningPage = lazy(() => import('./pages/LearningPage').then((m) => ({ default: m.LearningPage })));
 const StudyAssistantPage = lazy(() => import('./pages/StudyAssistantPage').then((m) => ({ default: m.StudyAssistantPage })));
 const MathPage = lazy(() => import('./pages/MathPage').then((m) => ({ default: m.MathPage })));
@@ -134,6 +135,20 @@ function useOverlayMotion() {
   return { ...state, open: state.phase === 'open', present: state.phase !== 'closed', setOpen };
 }
 
+class ViewBoundary extends Component<{children:ReactNode;leave:()=>void;compact?:boolean},{failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    if(!this.state.failed)return this.props.children;
+    return <section className={this.props.compact?'card view-failure search-failure':'card view-failure'} role="alert">
+      <h2>{this.props.compact?'Поиск не загрузился':'Не удалось открыть раздел'}</h2>
+      <p>Проверьте соединение и обновите страницу.</p>
+      <button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>Обновить страницу</button>
+      <button type="button" className="btn btn-ghost" onClick={this.props.leave}>{this.props.compact?'Закрыть':'К обзору'}</button>
+    </section>;
+  }
+}
+
 function PageLoader() {
   return (
     <div className="card page-loader" role="status" aria-live="polite">
@@ -178,6 +193,8 @@ export function App() {
     useState<LearningSectionId | null>(null);
   const [requestedAssistantSection, setRequestedAssistantSection] =
     useState<StudyAssistantSectionId | null>(null);
+  const [courseResume,setCourseResume]=useState<{scope:string;spot:LastLearningSpot}|null>(null);
+  const learnerScope=authUser?'account:'+authUser.id:'guest';
   const [routeResetSeq, setRouteResetSeq] = useState<Partial<Record<RouteId, number>>>({});
   const progressRef = useRef<ProgressSession | null>(null);
   const authGeneration = useRef(0);
@@ -275,12 +292,14 @@ export function App() {
   }
 
   function handleNavClick(targetRoute: RouteId) {
+    setCourseResume(null);
+    if (targetRoute==='learning') {
+      saveLearningSection(null);
+      setRequestedLearningSection(null);
+    }
     if (targetRoute === route) {
       if(targetRoute==='custom_courses'&&window.location.hash.includes('?'))window.history.replaceState(null,'','#/custom_courses');
-      if (targetRoute === 'learning') {
-        saveLearningSection(null);
-        setRequestedLearningSection(null);
-      } else if (targetRoute === 'spriki') {
+      if (targetRoute === 'spriki') {
         try {
           window.localStorage.removeItem('spriq_spriki_section_v1');
         } catch {
@@ -305,6 +324,8 @@ export function App() {
   }
 
   function handlePaletteSelect(target: CommandPaletteTarget) {
+    setCourseResume(null);
+    if (target.route==='learning' && !target.learningSection) {handleNavClick('learning');return;}
     if (target.learningSection) {
       saveLearningSection(target.learningSection);
       setRequestedLearningSection(target.learningSection);
@@ -357,9 +378,10 @@ export function App() {
 
   function handleResumeLearning(spot: LastLearningSpot | null) {
     if (!spot) {
-      setRoute('learning');
+      handleNavClick('learning');
       return;
     }
+    setCourseResume({scope:learnerScope,spot});
     if (spot.route === 'custom_courses') {
       setRoute('custom_courses');
       return;
@@ -539,7 +561,7 @@ export function App() {
     { id: 'learning', label: 'Обучение', icon: <BookOpen size={19} strokeWidth={1.8} /> },
     { id: 'study_assistant', label: 'Помощник', icon: <Sparkles size={19} strokeWidth={1.8} /> },
     { id: 'spriki', label: 'Сприки', icon: <Calculator size={19} strokeWidth={1.8} /> },
-    { id: 'custom_courses', label: 'Курсы', icon: <FolderKanban size={19} strokeWidth={1.8} /> },
+    { id: 'custom_courses', label: 'Программы', icon: <FolderKanban size={19} strokeWidth={1.8} /> },
   ];
 
   const avatarInitials = (data.username || 'У').trim().slice(0, 2).toUpperCase() || 'У';
@@ -567,11 +589,9 @@ export function App() {
           <BrandMark size={34} />
           <div className="sidebar-label">
             <div className="brand-title">Spriq</div>
-            <div className="brand-sub">Учитесь в своём темпе</div>
           </div>
         </button>
 
-        <div className="nav-section-label sidebar-label">Рабочее пространство</div>
         <nav aria-label="Основная навигация" className="sidebar-nav">
           {navItems.map((item) => (
             <button
@@ -591,7 +611,6 @@ export function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <span className="sidebar-footer-caption sidebar-label">Личное</span>
           <button type="button" className={`nav-item ${route==='profile'?'active':''}`} title="Профиль и настройки" aria-label="Профиль и настройки" aria-current={route==='profile'?'page':undefined} onClick={()=>handleNavClick('profile')}><UserRound size={19} strokeWidth={1.8}/><span className="sidebar-label">Профиль и настройки</span></button>
           <button
             type="button"
@@ -653,7 +672,7 @@ export function App() {
       {/* Main Content */}
       <div className={`main-area ${sidebarPinned ? 'sidebar-pinned' : ''}`}>
         <header className="desktop-topbar no-print">
-          <div className="desktop-context"><small>Пространство обучения</small><strong>{sectionName}</strong></div>
+          <div className="desktop-context"><strong>{sectionName}</strong></div>
           <button
             type="button"
             className="search-trigger"
@@ -666,7 +685,8 @@ export function App() {
           </button>
 
           <div className="desktop-actions">
-            <button type="button" className={`sync-chip ${status.tone==='ok'?'is-ok':status.tone==='warning'?'is-warning':''}`} title={status.label} aria-label={`${status.label}. Открыть профиль`} onClick={()=>setRoute('profile')}><StatusIcon size={15}/><span>{status.label}</span></button>
+            {status.tone==='warning'?<button type="button" className="sync-chip is-warning" title={status.label} aria-label={`${status.label}. Открыть профиль`} onClick={()=>setRoute('profile')}><StatusIcon size={15}/><span>{status.label}</span></button>:
+              <span className={`sync-chip ${status.tone==='ok'?'is-ok':''}`} title={status.label}><StatusIcon size={15} aria-hidden="true"/><span>{status.label}</span></span>}
             {!authUser && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAuthOpen(true)}>
                 Войти
@@ -683,18 +703,21 @@ export function App() {
         </header>
 
         <main id="main-content" tabIndex={-1} aria-label={sectionName} className="main-content" key={`${route}:${routeResetSeq[route] ?? 0}`}>
-          <Suspense fallback={<PageLoader />}>
+          <ViewBoundary leave={()=>handleNavClick('overview')}><Suspense fallback={<PageLoader />}>
             <div className="route-scene" data-route={route}>
           {route === 'overview' && (
             <OverviewPage
               data={data}
-              onNavigate={setRoute}
+              learnerScope={learnerScope}
+              onNavigate={handleNavClick}
               onResumeLearning={handleResumeLearning}
             />
           )}
 
             {route === 'learning' && (
-              <LearningPage
+              <LearningPage key={learnerScope}
+                languageResume={courseResume?.scope===learnerScope?courseResume.spot.language:undefined}
+                onConsumeLanguageResume={()=>setCourseResume(null)}
                 egeSolved={data.egeSolved}
                 egeCorrect={data.egeCorrect}
                 ogeSolved={data.ogeSolved}
@@ -748,6 +771,8 @@ export function App() {
             {route === 'custom_courses' && (
               <CustomCoursesPage
                 key={authUser?.id ?? 'guest'}
+                resume={courseResume?.scope===learnerScope?courseResume.spot.course:undefined}
+                onConsumeResume={()=>setCourseResume(null)}
                 username={authUser?.username || data.username || 'Студент'}
                 userRole={authUser?.role ?? 'user'}
                 authUser={authUser}
@@ -759,7 +784,7 @@ export function App() {
             )}
 
             {route === 'profile' && (
-              <ProfilePage
+              <ProfilePage key={learnerScope}
                 data={data}
                 authUser={authUser}
                 syncStatus={syncStatus}
@@ -771,11 +796,20 @@ export function App() {
                 backendHealth={backendHealth}
                 onOpenAuth={() => setAuthOpen(true)}
                 onLogout={() => void handleLogout()}
-                onUpdateIdentity={(username, avatarColor) => {
-                  setData((prev) => ({ ...prev, username, avatarColor }));
-                  if (authUser) {
-                    void updateServerProfile(username, avatarColor);
+                onUpdateIdentity={async(username,avatarColor)=>{
+                  if(!authUser){
+                    if(!saveState({...data,username,avatarColor}))throw Error('Не удалось сохранить на устройстве. Проверьте свободное место.');
+                    setData(prev=>({...prev,username,avatarColor}));return;
                   }
+                  const session=progressRef.current;
+                  if(!session||session.user.id!==authUser.id)throw Error('Сессия аккаунта изменилась.');
+                  const changed=await updateServerProfile({
+                    ...(username!==authUser.username?{username}:{}),
+                    ...(avatarColor!==authUser.avatarColor?{avatarColor}:{}),
+                  },authUser.id);
+                  if(session!==progressRef.current||!session.applyConfirmedIdentity(changed))throw Error('Сессия аккаунта изменилась.');
+                  setAuthUser(changed);
+                  setData(prev=>({...prev,username:changed.username,avatarColor:changed.avatarColor}));
                 }}
                 onTogglePro={() => setData((prev) => ({ ...prev, isPro: !prev.isPro }))}
                 onToggleTheme={() =>
@@ -810,7 +844,7 @@ export function App() {
               />
             )}
             </div>
-          </Suspense>
+          </Suspense></ViewBoundary>
         </main>
       </div>
 
@@ -830,14 +864,14 @@ export function App() {
         ))}
       </nav>
 
-      {paletteOverlay.present && <CommandPalette
+      {paletteOverlay.present && <ViewBoundary compact leave={()=>setPaletteOpen(false)}><Suspense fallback={<div role="status" className="toast">Загружаем поиск…</div>}><CommandPalette
         key={paletteOverlay.cycle}
         closing={paletteOverlay.phase === 'closing'}
         open={paletteOpen}
         sidebarPinned={sidebarPinned}
         onClose={() => setPaletteOpen(false)}
         onSelect={handlePaletteSelect}
-      />}
+      /></Suspense></ViewBoundary>}
 
       {authOverlay.present && <AuthModal
         key={authOverlay.cycle}

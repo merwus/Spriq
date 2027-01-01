@@ -101,23 +101,23 @@ export async function logoutUser(): Promise<boolean> {
   return true;
 }
 
-export async function updateServerProfile(
-  username: string,
-  avatarColor: string,
-): Promise<AuthUser | null> {
+export async function updateServerProfile(changes:{username?:string;avatarColor?:string},userId:number):Promise<AuthUser> {
+  let res:Response;
   try {
-    const res = await fetch('/api/auth/profile', {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ username, avatarColor }),
+    res=await fetch('/api/auth/profile',{
+      method:'PUT',credentials:'include',headers:{'Content-Type':'application/json',...getAuthHeaders()},
+      body:JSON.stringify(changes),signal:AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { user: AuthUser };
-    return data.user;
-  } catch {
-    return null;
+  }catch{throw Error('Нет подтверждения от сервера. Проверьте соединение и повторите.');}
+  if(!res.ok){
+    if(res.status===409)throw Error('Это имя уже занято. Выберите другое.');
+    if(res.status===401)throw Error('Сессия истекла. Войдите в аккаунт ещё раз.');
+    if(res.status===422||res.status===400)throw Error('Сервер отклонил изменения. Проверьте имя и цвет.');
+    throw Error('Не удалось сохранить профиль. Попробуйте ещё раз.');
   }
+  const user=(await res.json().catch(()=>({}))).user;
+  if(user?.id!==userId||typeof user.username!=='string'||typeof user.avatarColor!=='string')throw Error('Сервер не подтвердил изменения этого профиля.');
+  return user;
 }
 
 export interface RemoteProgress { state: Partial<AppDataState> | null; revision: string | null }

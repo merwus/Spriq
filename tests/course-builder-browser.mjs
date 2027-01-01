@@ -157,6 +157,7 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
      await btn('Все курсы');await wait(()=>txt().includes('Другой опубликованный курс'),'returned catalog');
      await width(390,'Motion mobile catalog restored');
    }
+   const topics=doc().querySelector('.course-keyword-disclosure summary');topics?.click();
    const tags=[...doc().querySelectorAll('.course-keywords button')].filter(visible);
    check(tags.length>0&&tags.every(t=>t.getBoundingClientRect().height>=39&&t.tabIndex===0),'Catalog keyword chips use 40px mobile hit targets and native keyboard tab order');
    if(captureEnabled){

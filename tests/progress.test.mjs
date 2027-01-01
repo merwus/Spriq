@@ -96,3 +96,21 @@ test('empty notes remain empty and day key uses calendar fields', t => {
   const {localStorage:s}=fixture(t); s.setItem('spriq_study_notes_v1','[]'); assert.deepEqual(loadNotes(),[]);
   assert.equal(todayKey(new Date(2026,0,2,0,1)), '2026-01-02');
 });
+
+test('confirmed identity survives progress reloads and unrelated user updates are rejected',async t=>{
+  const {session}=fixture(t,()=>ok({userId:user.id,progress:{state:{username:'stale',avatarColor:'#000000'},updatedAt:'v1'}}));
+  await session.read();
+  assert.equal(session.applyConfirmedIdentity({...user,id:66,username:'wrong user'}),false);
+  assert.equal(session.applyConfirmedIdentity({...user,username:'confirmed',avatarColor:'#0284c7'}),true);
+  const state=await session.read();
+  assert.equal(state.username,'confirmed');assert.equal(state.avatarColor,'#0284c7');
+});
+test('backups and imports do not move bookmarks and private notes across learners',t=>{
+  const {localStorage:s}=fixture(t);
+  for(const scope of ['guest','account:7','account:8'])for(const prefix of ['spriq_last_learning_spot_v2_','spriq_course_notes_v2_'])s.setItem(prefix+scope,'{}');
+  s.setItem('spriq_course_comments_v1','old');
+  assert.deepEqual(Object.keys(buildFullBackup(7).entries).sort(),['spriq_course_notes_v2_account:7','spriq_last_learning_spot_v2_account:7']);
+  assert.deepEqual(Object.keys(buildFullBackup().entries).sort(),['spriq_course_notes_v2_guest','spriq_last_learning_spot_v2_guest']);
+  assert.throws(()=>restoreFullBackup(JSON.stringify({app:'Spriq',version:2,entries:{'spriq_course_notes_v2_account:8':'wrong'}}),7),/Нет подходящих записей/);
+  assert.equal(s.getItem('spriq_course_notes_v2_account:8'),'{}');
+});

@@ -419,3 +419,8 @@ html[data-motion="reduced"] .overview-workspace .overview-hero::after {
   .overview-workspace .overview-day:hover:not(:disabled):not(:focus-visible) { box-shadow: none; }
   .overview-workspace .overview-continue:hover:not(:focus-visible) { background: #e9fff0; }
 }
+
+.overview-workspace .overview-dashboard.is-first-visit{grid-template-areas:'hero links';grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.overview-history-toggle{display:inline-flex;align-items:center;gap:.45rem;background:none;border:0;color:var(--text-secondary);padding:10px 0;margin-top:8px;cursor:pointer;font:inherit;font-size:.85rem}
+.overview-history-toggle:hover{color:var(--text)}
+@media(max-width:760px){.overview-workspace .overview-dashboard.is-first-visit{grid-template-columns:minmax(0,1fr);grid-template-areas:'hero' 'links'}}

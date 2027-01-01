@@ -7,6 +7,7 @@ import { loadExamNav, saveExamNav, saveLastLearningSpot } from '../services/resu
 import { getExamTopics, topicAnswerMatches, EXAM_STUDY_SOURCES, type ExamTopic } from '../data/examTopics';
 
 interface ExamPageProps {
+  learnerScope?: string;
   exam: ExamKind;
   totalSolved: number;
   totalCorrect: number;
@@ -140,7 +141,7 @@ export function ExamPage(props:ExamPageProps){
   return <ExamPractice key={props.exam} {...props}/>;
 }
 
-function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
+function ExamPractice({exam,totalSolved,totalCorrect,onAnswer,learnerScope='guest'}:ExamPageProps){
   const label=exam==='ege'?'ЕГЭ':'ОГЭ';
   const subjects=useMemo(()=>getSubjectsForExam(exam),[exam]);
   const [saved]=useState(()=>loadExamNav(exam));
@@ -181,8 +182,8 @@ function ExamPractice({exam,totalSolved,totalCorrect,onAnswer}:ExamPageProps){
       else localStorage.removeItem(COURSE_NAV+'_'+exam);
     }catch{/* Состояние курса остаётся доступным в текущем сеансе. */}
     if(mode!=='topics'||!subjectId)saveExamNav({exam,subjectId,mode:mode==='topics'?'variants':mode,activeVariantNumber:variant?.number??null,activeTaskId:current?.id??null,selectedNumber:current?.taskNumber??1});
-    if(subject)saveLastLearningSpot({route:'learning',learningSection:exam,label:`${label} · ${subject.shortName}`,subtitle:mode==='topics'?currentTopic?.title??'Программа обучения':variant&&current?`Тренировка ${variant.number}, задание ${current.taskNumber}`:subject.name});
-  },[exam,label,mode,subjectId,subject,variant,current,currentTopic]);
+    if(subject)saveLastLearningSpot({route:'learning',learningSection:exam,label:`${label} · ${subject.shortName}`,subtitle:mode==='topics'?currentTopic?.title??'Программа обучения':variant&&current?`Тренировка ${variant.number}, задание ${current.taskNumber}`:subject.name},learnerScope);
+  },[exam,label,mode,subjectId,subject,variant,current,currentTopic,learnerScope]);
   useEffect(()=>{
     if(end===null)return;
     const id=window.setInterval(()=>{
