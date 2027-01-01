@@ -96,6 +96,49 @@ try{
    await test('python','while True: pass','',{timeoutMs:150},'Python loop deadline',r=>!r.ok&&r.stderr.includes('таймаут'));
    const network='import js\ntry:\n    await js.fetch('+target+')\nexcept Exception:\n    print("blocked")';
    await test('python',network,'blocked',{},'Python network blocked');
+   // Simulate APIs which never settle despite fetch cancellation. The lesson
+   // must become available again; successful retries still execute the actual
+   // pinned runtime with integrity checks, never a fake worker.
+   if(localAssets){
+     const originalOpen=caches.open.bind(caches),hang=()=>new Promise(()=>{});
+     const stalledCache=await import('/src/services/pyodideRunner.ts?cache-stall');
+     try{
+       caches.open=hang;
+       const r=await stalledCache.runPythonInPyodide('print(7)');
+       check(r.ok&&r.stdout.trim()==='7','Python bypasses a stalled CacheStorage.open');
+     }finally{caches.open=originalOpen;}
+     const stalledWrites=await import('/src/services/pyodideRunner.ts?cache-write-stall');
+     try{
+       caches.open=async()=>({match:hang,put:hang,delete:hang});
+       const r=await stalledWrites.runPythonInPyodide('print(8)');
+       check(r.ok&&r.stdout.trim()==='8','Python bypasses stuck cache reads and writes');
+     }finally{caches.open=originalOpen;}
+     // Speed up the production 60s total deadline only. The fixture injects
+     // a digest or fetch Promise ignoring the real abort signal.
+     async function recover(kind){
+       await caches.delete(PYODIDE_CACHE_NAME);
+       const fresh=await import('/src/services/pyodideRunner.ts?qa-deadline-'+kind);
+       const origTimeout=window.setTimeout, origFetch=window.fetch, origDigest=crypto.subtle.digest.bind(crypto.subtle);
+       let p;
+       try{
+         if(kind==='fetch')window.fetch=(url,options)=>typeof url==='string'&&[PYODIDE_LOCAL_PATH,PYODIDE_INDEX_URL].some(prefix=>url.startsWith(prefix))?hang():origFetch(url,options);
+         else crypto.subtle.digest=hang;
+         window.setTimeout=(fn,ms,...a)=>origTimeout(fn,ms===60000?1000:ms,...a);
+         p=fresh.runPythonInPyodide('print(9)');
+         window.setTimeout=origTimeout;
+         const stalled=await p;
+         check(!stalled.ok&&!stalled.available&&fresh.getPyodideStatus()==='failed',kind+' deadline returns unavailable instead of hanging');
+       }finally{window.setTimeout=origTimeout;window.fetch=origFetch;crypto.subtle.digest=origDigest;}
+       const retry=await fresh.runPythonInPyodide('print(10)');
+       check(retry.ok&&retry.stdout.trim()==='10',kind+' deadline releases cached Promise; real retry succeeds');
+     }
+     await recover('fetch');await recover('digest');
+     const c=new AbortController();
+     const next=await import('/src/services/pyodideRunner.ts?qa-cancel-active-cache');
+     try{caches.open=hang;window.setTimeout(()=>c.abort(),100);const r=await next.runPythonInPyodide('print(11)',{signal:c.signal});check(!r.ok&&!r.available&&r.stderr.includes('отмен'),'Cancel releases the caller even on a stuck cache');}
+     finally{caches.open=originalOpen;}
+     const retry=await next.runPythonInPyodide('print(12)');check(retry.ok&&retry.stdout.trim()==='12','Cancelled cache load is recoverable');
+   }
  }else{
    check(!py.ok&&py.passedTest===undefined&&py.verification==='unavailable','Python offline truthful');
    if(localAssets)throw Error('Provided real Python fixture failed: '+py.stderr);

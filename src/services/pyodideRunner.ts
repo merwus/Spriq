@@ -3,6 +3,7 @@ import workerCommon from './browserWorkerCommon.js?raw';
 import pythonWorker from './pythonSandboxWorker.js?raw';
 import harness from './pythonHarness.py?raw';
 import { prepareVirtualFiles, runIsolatedWorker, validateTaskLimits, type VirtualFile } from './browserSandbox';
+import { abortable } from './runtimeDeadline';
 
 export type PyodideProjectFile = VirtualFile;
 export interface PyodideRunResult {
@@ -39,23 +40,26 @@ async function verifiedBytes(bytes: ArrayBuffer, asset: ReleaseAsset) {
   return Array.from(digest, value => value.toString(16).padStart(2, '0')).join('') === asset.sha256;
 }
 
-async function lazyCache(): Promise<Cache | null> {
+const CACHE_TIMEOUT_MS=2000;
+const cacheSignal=(signal:AbortSignal)=>AbortSignal.any([signal,AbortSignal.timeout(CACHE_TIMEOUT_MS)]);
+async function lazyCache(signal:AbortSignal): Promise<Cache | null> {
   try {
     // CacheStorage and SubtleCrypto may be unavailable in non-secure or
     // restricted contexts. Native fetch SRI remains mandatory in that case.
     if (!globalThis.crypto?.subtle || !globalThis.caches) return null;
-    return await caches.open(PYODIDE_CACHE_NAME);
+    return await abortable(caches.open(PYODIDE_CACHE_NAME),cacheSignal(signal));
   } catch { return null; }
 }
 
-async function readVerifiedCache(cache: Cache | null, key: string, asset: ReleaseAsset) {
+async function readVerifiedCache(cache: Cache | null, key: string, asset: ReleaseAsset, signal:AbortSignal) {
   if (cache) {
     try {
-      const response = await cache.match(key);
+      const bounded=cacheSignal(signal);
+      const response = await abortable(cache.match(key),bounded);
       if (response) {
-        const bytes = await response.arrayBuffer();
-        if (await verifiedBytes(bytes, asset)) return bytes;
-        await cache.delete(key);
+        const bytes = await abortable(response.arrayBuffer(),bounded);
+        if (await abortable(verifiedBytes(bytes, asset),bounded)) return bytes;
+        await abortable(cache.delete(key),bounded);
       }
     } catch { /* Corrupt/blocked cache is a miss, never an execution input. */ }
   }
@@ -80,7 +84,7 @@ async function fromNetwork(url: string, asset: ReleaseAsset, signal: AbortSignal
 
 async function fetchAsset(cache: Cache | null, asset: ReleaseAsset, signal: AbortSignal) {
   const key = new URL(PYODIDE_LOCAL_PATH + asset.name, location.href).href;
-  const cached = await readVerifiedCache(cache, key, asset);
+  const cached = await readVerifiedCache(cache, key, asset,signal);
   if (cached) return [asset.name, cached] as const;
   if (signal.aborted) throw Error('Загрузка отменена.');
   let bytes: ArrayBuffer;
@@ -94,7 +98,7 @@ async function fetchAsset(cache: Cache | null, asset: ReleaseAsset, signal: Abor
   }
   if (cache && !signal.aborted) {
     try {
-      await cache.put(key, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+      await abortable(cache.put(key, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })),cacheSignal(signal));
     } catch { /* Storage quota/private mode must not stop Python execution. */ }
   }
   return [asset.name, bytes] as const;
@@ -105,9 +109,12 @@ function getAssets() {
   loadStatus = 'loading';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
-  assetsPromise = lazyCache().then(cache =>
+  const loading=lazyCache(controller.signal).then(cache =>
     Promise.all(ASSETS.map(asset => fetchAsset(cache, asset, controller.signal))),
-  ).then(pairs => Object.fromEntries(pairs)).catch(error => {
+  ).then(pairs => Object.fromEntries(pairs));
+  // Aborting fetch alone does not stop CacheStorage, response decoding or
+  // crypto. A stuck operation must release the shared promise and permit retry.
+  assetsPromise = abortable(loading,controller.signal).catch(error => {
     assetsPromise = null;
     loadStatus = 'failed';
     controller.abort();
@@ -118,13 +125,7 @@ function getAssets() {
 
 async function assetsForRun(signal?: AbortSignal) {
   if (signal?.aborted) throw Error('Запуск отменён.');
-  if (!signal) return getAssets();
-  return new Promise<Record<string, ArrayBuffer>>((resolve, reject) => {
-    const stop = () => reject(Error('Запуск отменён.'));
-    signal.addEventListener('abort', stop, { once: true });
-    getAssets().then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-    if (signal.aborted) stop();
-  });
+  return abortable(getAssets(),signal);
 }
 
 export async function runPythonInPyodide(
@@ -154,7 +155,7 @@ export async function runPythonInPyodide(
   );
   if (!isolated.ready && isolated.status !== 'aborted') loadStatus = 'failed';
   if (!isolated.result) {
-    return result(isolated.ready, '', isolated.error || 'Среда Python недоступна.', 1);
+    return result(isolated.ready&&isolated.status!=='aborted'&&isolated.status!=='unavailable', '', isolated.error || 'Среда Python недоступна.', 1);
   }
   const py = isolated.result;
   return result(true, String(py.stdout ?? '').slice(0, 16000), String(py.stderr ?? '').slice(0, 8000), py.exitCode === 0 ? 0 : 1, py.testResults);

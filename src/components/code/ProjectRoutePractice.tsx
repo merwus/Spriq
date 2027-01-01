@@ -240,7 +240,7 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
         </div>
         <div className="route-draft-status" data-testid="route-draft-status" role="status">{storage==='saved'?'Черновик сохранён на устройстве':storage==='session'?'Черновик только в этой вкладке':'Изменения сохраняются автоматически'}{draft.revealedSolution?' · эталон был открыт':''}</div>
         <div className="route-action-row">
-          <button type="button" className="btn btn-primary" data-testid="route-check" disabled={locked||running||!draft.code.trim()} onClick={()=>void check()}>{running?<Loader2 size={17} className="spin"/>:<Play size={16}/>} Проверить этап</button>
+          <button type="button" className="btn btn-primary" data-testid="route-check" disabled={locked||running||!draft.code.trim()} aria-busy={running} onClick={()=>void check()}>{running?<Loader2 size={17} className="spin"/>:<Play size={16}/>} {running?'Проверяем код…':outcome?'Проверить ещё раз':'Проверить этап'}</button>
           <button type="button" className="btn btn-secondary" data-testid="route-export-draft" disabled={locked||running||!draft.code.trim()} onClick={exportDraft}><Download size={15}/> Скачать черновик этапа</button>
           {running&&<button type="button" className="btn btn-secondary" onClick={()=>{cancel();setOutcome(null);}}>Отменить</button>}
           {!running&&!locked&&(outcome?.status==='unavailable'||outcome?.status==='review')&&<button type="button" className="btn btn-secondary" data-testid="route-manual-review" onClick={manual}>Проверил локально</button>}

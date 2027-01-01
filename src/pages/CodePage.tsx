@@ -2154,7 +2154,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
               <button
                 type="button"
                 className={`segmented-btn ${topicTab === 'theory' ? 'active' : ''}`} aria-pressed={topicTab==='theory'}
-                onClick={() => setTopicTab('theory')}
+                onClick={() => {cancelCheck();setTopicTab('theory');}}
               >
                 <BookOpen size={14} /> Теория
               </button>
@@ -2942,10 +2942,10 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                   type="button"
                   className="btn btn-primary"
                   data-testid="code-check" onClick={() => void handleCheck()}
-                  disabled={running}
+                  disabled={running} aria-busy={running}
                 >
                   {running ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                  {activeTopicAddon ? 'Сверить конструкции' : 'Проверить'}
+                  {running?'Проверяем код…':activeTopicAddon ? 'Сверить конструкции' : status==='idle'?'Проверить':'Проверить ещё раз'}
                 </button>
                 {running&&<button type="button" className="btn btn-ghost" onClick={()=>{cancelCheck();setStatus('idle');setFeedback('');}}>Отменить проверку</button>}
                 {status==='review'&&<button type="button" className="btn btn-secondary" data-testid="code-manual-review" disabled={!code.trim()||running} onClick={handleManualReview}>Я проверил локально</button>}

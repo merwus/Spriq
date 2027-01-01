@@ -97,7 +97,7 @@ export function runIsolatedWorker<T>(
       const msg = ev.data;
       if (msg?.type === 'ready' && !ready) {
         ready = true;
-        opts.onReady?.();
+        try{opts.onReady?.();}catch{complete('unavailable','Не удалось подготовить изолированную среду.');return;}
         clearTimeout(timer);
         timer = window.setTimeout(() => complete('timeout', 'Превышен таймаут выполнения (' + timeoutMs + ' мс).'), timeoutMs);
       } else if (msg?.type === 'result' && ready) {
@@ -114,7 +114,8 @@ export function runIsolatedWorker<T>(
     };
     frame.onerror = () => complete('unavailable', 'Не удалось создать изолированную среду.');
     frame.srcdoc = FRAME_DOCUMENT;
-    document.body.appendChild(frame);
+    try {document.body.appendChild(frame);}
+    catch {complete('unavailable','Не удалось создать изолированную среду.');return;}
     if (opts.signal?.aborted) abort();
   });
 }

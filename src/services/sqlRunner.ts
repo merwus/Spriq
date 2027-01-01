@@ -2,6 +2,7 @@ import common from './browserWorkerCommon.js?raw';
 import sqlWorker from './sqlSandboxWorker.js?raw';
 import { MAX_SOURCE_CHARS, runIsolatedWorker } from './browserSandbox';
 import { canonicalSqlCaseSeed } from './sqlInterviewFixture';
+import { abortable } from './runtimeDeadline';
 
 export interface SqlRunResult {
   ok: boolean;
@@ -35,14 +36,14 @@ function getAssets() {
   if (!enginePromise) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
-    enginePromise = Promise.all([
+    enginePromise = abortable(Promise.all([
       import('sql.js/dist/sql-wasm.js?raw'),
       fetch('/sql-wasm.wasm', { credentials: 'omit', signal: controller.signal }).then(res => {
         if (!res.ok) throw Error('SQLite WASM недоступен.');
         return res.arrayBuffer();
       }),
-    ]).then(([engine, wasm]) => ({ engineSource: engine.default, wasm }))
-      .catch(error => { enginePromise = null; throw error; })
+    ]),controller.signal).then(([engine, wasm]) => ({ engineSource: engine.default, wasm }))
+      .catch(error => { enginePromise = null; controller.abort(); throw error; })
       .finally(() => clearTimeout(timer));
   }
   return enginePromise;
@@ -62,12 +63,7 @@ export async function runSqlTask(
   if(extra===null)return fail('Дополнительный набор данных некорректен.', 'unavailable');
   let assets;
   try {
-    assets = await new Promise<Awaited<ReturnType<typeof getAssets>>>((resolve, reject) => {
-      const stop = () => reject(Error('Запуск отменён.'));
-      opts?.signal?.addEventListener('abort', stop, { once:true });
-      getAssets().then(resolve, reject).finally(() => opts?.signal?.removeEventListener('abort', stop));
-      if (opts?.signal?.aborted) stop();
-    });
+    assets = await abortable(getAssets(),opts?.signal);
   } catch { return fail(opts?.signal?.aborted ? 'Запуск отменён.' : 'Среда SQLite WASM недоступна.', 'unavailable'); }
   const isolated = await runIsolatedWorker<SqlRunResult>(
     '(()=>{\n' + common + '\n' + sqlWorker + '\n})();',
