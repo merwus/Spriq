@@ -2,11 +2,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {buildRussianExam as build,russianExamSpecs as specs} from '../src/data/examFullRussian.ts';
-const tags=[['ege','russian',27,210,50,[27]],['oge','russian',13,235,38,[1,13]],['ege','literature',11,235,48,[4,5,9,10,11]]];
+const tags=[['ege','russian',27,210,50,[27]],['oge','russian',13,235,38,[1,13]],['ege','literature',11,235,48,[4,5,9,10,11]],['oge','literature',5,235,40,[1,2,3,4,5]]];
 const rows=p=>[...p.matchAll(/^\s*(\d+)\) (.+)$/gm)].map(x=>[Number(x[1]),x[2]]);
 const nums=t=>String(t.correctAnswer).split('').map(Number);
 const norm=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е');
-test('75 full papers: FIPI 2027 structure and every item has distinct stimulus on each of 25 papers',()=>{
+test('100 full papers: FIPI 2027 structure and every item has distinct stimulus on each of 25 papers',()=>{
  for(const [e,id,len,mins,points,manual] of tags){const sp=specs[`${e}:${id}`],perLine=Array.from({length:len},()=>new Set());
  assert.equal(sp.durationMinutes,mins);assert.equal(sp.maxPrimary,points);assert.equal(sp.totalTasks,len);
  for(let v=1;v<=25;v++){const a=build(e,id,v);assert.deepEqual(a,build(e,id,v));assert.equal(a.length,len);
@@ -18,7 +18,7 @@ test('75 full papers: FIPI 2027 structure and every item has distinct stimulus o
  }
  for(const [j,g] of perLine.entries())assert.equal(g.size,25,`${e}:${id} №${j+1}`);
  }
- for(const val of [0,26,1.5,NaN])assert.throws(()=>build('ege','russian',val)); assert.throws(()=>build('oge','literature',1));
+ for(const val of [0,26,1.5,NaN])assert.throws(()=>build('ege','russian',val)); assert.throws(()=>build('oge','unsupported-subject',1));
 });
 const dictionary=[
  'з[а]ря|к[а]саться|отр[а]стить|пол[а]гать|р[а]внина|сн[е]га|л[е]сной|зв[е]зда|обл[е]гчить|св[е]тить|л[и]са (зверь)|объед[и]нить|м[и]рить друзей|уд[и]вить|прим[и]рять спорящих|г[о]ристый|в[о]да|скл[о]ниться|выг[о]реть|пл[о]ды',
