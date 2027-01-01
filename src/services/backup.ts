@@ -5,9 +5,10 @@
 import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
 import { validateProjectBackupValue } from './projectBackupValidation.ts';
 import { PROJECT_ROUTE_STORE_PREFIX } from './projectRouteStore.ts';
+import { LANGUAGE_WRITING_DRAFT_LIMIT, LANGUAGE_WRITING_DRAFT_PREFIX } from './languageWritingDraft.ts';
 const PREFIX = 'spriq_';
 const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
-const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:'];
+const LEARNER_PREFIXES = ['spriq_course_assignment_draft_v1:', 'spriq_course_assessment_draft_v1:', LANGUAGE_WRITING_DRAFT_PREFIX];
 const LEGACY_PROGRAMMING_KEYS = new Set([
   'spriq_saved_project_files_v1', 'spriq_custom_pet_projects_v1', 'spriq_selected_pet_project_v1',
   'spriq_code_nav_v1', 'spriq_lang_addons_v1', 'spriq_code_srs_v1', 'spriq_last_compile_v2',
@@ -116,6 +117,8 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
       next = JSON.stringify({ ...draft, localRevision, course: { ...draft.course, isUserCreated: true, status: 'draft', visibility: 'private' } });
     } else if (k.startsWith(LEARNER_PREFIXES[0])) {
       if (v.length > 20000) throw new Error('Черновик ответа превышает допустимую длину.');
+    } else if (k.startsWith(LANGUAGE_WRITING_DRAFT_PREFIX)) {
+      if (v.length > LANGUAGE_WRITING_DRAFT_LIMIT) throw new Error('Письменный черновик превышает допустимую длину.');
     } else if (k.startsWith(LEARNER_PREFIXES[1])) {
       const draft = JSON.parse(v);
       if (!draft || typeof draft.revision !== 'string' || !draft.answers || typeof draft.answers !== 'object' || Array.isArray(draft.answers) || v.length > 200000) throw new Error('В копии повреждён черновик теста.');

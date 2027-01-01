@@ -1,11 +1,12 @@
 /** Browser-local writing drafts never cross account or language boundaries. */
 export const LANGUAGE_WRITING_DRAFT_LIMIT = 20_000;
+export const LANGUAGE_WRITING_DRAFT_PREFIX = 'spriq_language_writing_draft_v1:';
 type DraftStorage = Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 interface Draft { text: string; persisted: boolean }
 
 export function languageWritingDraftKey(learnerScope: string, accentCode: string, promptId: string): string {
   const language = accentCode.trim().toLowerCase().split(/[-_]/u)[0];
-  return 'spriq_language_writing_draft_v1:' + JSON.stringify([learnerScope.trim() || 'guest',language,promptId]);
+  return LANGUAGE_WRITING_DRAFT_PREFIX + JSON.stringify([learnerScope.trim() || 'guest',language,promptId]);
 }
 
 export function readLanguageWritingDraft(key: string, storage?: DraftStorage): Draft {
