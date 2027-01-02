@@ -787,8 +787,25 @@ export function GenericLanguagePage({
         )}
       </header>
 
+      {/* Навигация курса */}
+      <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
+        <button type="button" className={`segmented-btn ${tab === 'path' ? 'active' : ''}`} aria-pressed={tab === 'path'} onClick={() => setTab('path')}>
+          Путь
+        </button>
+        <button type="button" className={`segmented-btn ${tab === 'vocab' ? 'active' : ''}`} aria-pressed={tab === 'vocab'} onClick={() => setTab('vocab')}>
+          Словарь ({vocab.length})
+        </button>
+        <button type="button" className={`segmented-btn ${tab === 'practice' ? 'active' : ''}`} aria-pressed={tab === 'practice'} onClick={() => setTab('practice')}>
+          Практика
+        </button>
+        <button type="button" className={`segmented-btn ${tab === 'grammar' ? 'active' : ''}`} aria-pressed={tab === 'grammar'} onClick={() => setTab('grammar')}>
+          Грамматика
+        </button>
+      </div>
+
+      {tab==='path'&&<>
       <section className="card lang-today" aria-label="План на сегодня">
-        <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{dailyPct>=100?'Цель дня выполнена':'Вернитесь к своему маршруту'}</h2><p>Продвигайтесь небольшими уроками и возвращайтесь к словам, когда подходит срок повторения.</p></div>
+        <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{nextLessonPair.lesson.title}</h2><p>Уровень {nextLessonPair.unit.level} · {dailyPct>=100?'цель дня выполнена':'следующий урок'}</p></div>
         <div className="lang-today-main">
         <div className="lang-today-progress">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
@@ -809,12 +826,15 @@ export function GenericLanguagePage({
           <Sparkles size={15} /> Продолжить: {nextLessonPair.lesson.title}
         </button>
         </div>
+        <details className="lang-progress-details">
+          <summary>Прогресс по навыкам</summary>
         <div className="lang-stat-grid">
           <div><div className="lang-kicker">Чтение</div><strong>{progress.completedReadings.length}/{readings.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Тексты</div></div>
           <div><div className="lang-kicker">Письмо</div><strong>{progress.completedWritings.length}/{writings.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Задания</div></div>
           <div><div className="lang-kicker">Повтор</div><strong>{srsSummary.due}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>На сегодня</div></div>
           <div><div className="lang-kicker">Словарь</div><strong>{srsSummary.mastered}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Освоено</div></div>
         </div>
+        </details>
       </section>
 
 
@@ -822,33 +842,18 @@ export function GenericLanguagePage({
         <div className="lang-ai-entry-copy">
           <span className="lang-ai-entry-icon" aria-hidden="true"><MessageCircle size={25} strokeWidth={1.8}/></span>
           <div className="lang-section-intro">
-            <span className="lang-kicker">Свободная практика · {currentUnit.level}</span>
+            <span className="lang-kicker">Разговорная практика · {currentUnit.level}</span>
             <h2 id={'world-ai-title-'+meta.id}>Диалог с ИИ</h2>
-            <p>Разговаривайте на изучаемом языке голосом или текстом. Выберите ситуацию и тренируйте живое общение. Результаты уроков и XP не меняются.</p>
+            <p>Свободный диалог голосом или текстом, без оценки урока и XP.</p>
           </div>
         </div>
-        <button type="button" className="btn btn-primary" data-testid="world-voice-open-overview"
+        <button type="button" className="btn btn-secondary" data-testid="world-voice-open-overview"
           onClick={()=>openVoiceConversation('overview',currentUnit.level)}>
           <MessageCircle size={17}/> Начать диалог
         </button>
       </section>
 
-      {/* Навигация курса */}
-      <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
-        <button type="button" className={`segmented-btn ${tab === 'path' ? 'active' : ''}`} aria-pressed={tab === 'path'} onClick={() => setTab('path')}>
-          Путь
-        </button>
-        <button type="button" className={`segmented-btn ${tab === 'vocab' ? 'active' : ''}`} aria-pressed={tab === 'vocab'} onClick={() => setTab('vocab')}>
-          Словарь ({vocab.length})
-        </button>
-        <button type="button" className={`segmented-btn ${tab === 'practice' ? 'active' : ''}`} aria-pressed={tab === 'practice'} onClick={() => setTab('practice')}>
-          Практика
-        </button>
-        <button type="button" className={`segmented-btn ${tab === 'grammar' ? 'active' : ''}`} aria-pressed={tab === 'grammar'} onClick={() => setTab('grammar')}>
-          Грамматика
-        </button>
-      </div>
-
+      </>}
       {/* 1. ПУТЬ */}
       {tab === 'path' && (
         <div className="lang-path">
@@ -1109,6 +1114,12 @@ export function GenericLanguagePage({
             </button>
           </div>
 
+          {practiceTab !== 'drill' && <label className="lang-control-row">Уровень практики{' '}
+            <select className="input" style={{width: 'auto'}} value={practiceLevel} onChange={e => setPracticeLevel(e.target.value)}>
+              <option value="ALL">Все уровни</option>
+              {meta.levels.map(lv => <option key={lv}>{lv}</option>)}
+            </select>
+          </label>}
           <PhraseQueue scope={learnerScope} locale={meta.id} startDue={reviewMode==='phrases'}/>
           <div className="card-subtle lang-practice-voice-entry">
             <div className="lang-section-intro"><h3>Разговорная практика с ИИ</h3><p>Самостоятельный диалог голосом или текстом; уровень можно изменить перед началом.</p></div>
@@ -1117,12 +1128,6 @@ export function GenericLanguagePage({
               <MessageCircle size={16}/> Диалог с ИИ
             </button>
           </div>
-          {practiceTab !== 'drill' && <label className="lang-control-row">Уровень практики{' '}
-            <select className="input" style={{width: 'auto'}} value={practiceLevel} onChange={e => setPracticeLevel(e.target.value)}>
-              <option value="ALL">Все уровни</option>
-              {meta.levels.map(lv => <option key={lv}>{lv}</option>)}
-            </select>
-          </label>}
           {practiceTab === 'drill' && specialDrill && (
             <LanguageSpecialDrill
               title={meta.specialDrillTitle ?? 'Специальный тренажёр'}

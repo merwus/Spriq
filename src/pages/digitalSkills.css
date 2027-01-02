@@ -1,1 +1,30 @@
 .digital-work{display:grid;gap:1rem;max-width:64rem}.digital-work header{display:grid;gap:.45rem;justify-items:start}.digital-work h1,.digital-work h2,.digital-work h3,.digital-work p,.digital-work figure{margin:0}.digital-panel,.digital-controls,.digital-field,.digital-export{display:grid;gap:.8rem}.digital-field{font-weight:600;gap:.3rem}.digital-actions,.digital-stepnav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.digital-stepnav{justify-content:space-between}.digital-stepnav label{display:flex;align-items:center;gap:.4rem;max-width:100%}.digital-card{display:grid;gap:.7rem;text-align:start;padding:1.3rem}.digital-card strong{font-size:1.15rem}.digital-card small,.digital-chart small{color:var(--text-secondary)}.digital-work .card-subtle{padding:.8rem}.digital-work summary{cursor:pointer}.digital-work summary+p{margin-top:.7rem}.digital-table-scroll{overflow:auto;max-width:100%}.digital-work table{border-collapse:collapse;font-size:.92rem;width:100%}.digital-work th,.digital-work td{border-bottom:1px solid var(--border);padding:.5rem;text-align:left}.digital-work caption{text-align:left;font-weight:650;padding:.4rem 0}.digital-work td input{width:1.2rem;height:1.2rem;accent-color:var(--accent)}.digital-chart{padding:1rem;background:var(--surface-subtle);border-radius:.7rem;display:grid;gap:.7rem}.digital-chart figcaption{font-weight:700}.digital-chart meter{width:100%;height:1.1rem;accent-color:var(--accent)}.digital-chart strong{float:right}.digital-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.5rem}.digital-sources h3{font-size:1rem}.digital-sources p,.digital-work p{line-height:1.55}.digital-export{border-top:1px solid var(--border);padding-top:1rem}.digital-work .input,.digital-work .select{width:100%}
+
+/* Keep the active task and controls closer; long source tables scroll in context. */
+.digital-work,.digital-panel,.digital-controls{min-width:0}
+.digital-work .digital-panel{padding:clamp(12px,2.4vw,25px)}
+.digital-work .digital-stepnav{column-gap:12px;row-gap:5px}
+.digital-work .digital-stepnav label{min-width:0;max-width:100%;flex:0 1 22rem;color:var(--text-secondary)}
+.digital-work .digital-stepnav .select{min-width:0}
+.digital-work .digital-progress{display:grid;gap:4px;color:var(--text-secondary);font-size:12px}
+.digital-work .digital-progress progress{height:5px}
+.digital-work .digital-goal{color:var(--text-secondary)}
+.digital-work .digital-panel h2{font-size:clamp(19px,2.5vw,25px);line-height:1.28;scroll-margin-top:94px}
+.digital-work .digital-panel h2:focus{outline:none}
+.digital-work .digital-table-tip{font-size:12px;color:var(--text-secondary)}
+.digital-work .digital-table-scroll{border:1px solid var(--border);border-radius:9px;max-height:340px;overscroll-behavior:contain}
+.digital-work .digital-table-scroll:focus-visible{outline:2px solid var(--accent)}
+.digital-work table thead th{position:sticky;top:0;background:var(--surface-subtle);z-index:1;white-space:nowrap;box-shadow:0 1px var(--border)}
+.digital-work table caption{padding-inline:8px}
+.digital-work table td,.digital-work table th{min-width:3.4rem}
+.digital-work .digital-actions .btn{min-height:44px}
+.digital-work .digital-card{min-height:150px;align-content:start}
+.digital-work .digital-panel .digital-controls{animation:spriqReveal var(--motion-feedback,150ms) ease-out}
+@media(max-width:600px){
+ .digital-work .digital-panel{gap:10px}
+ .digital-work .digital-table-scroll{max-height:236px}
+ .digital-work .digital-stepnav label{flex:1 1 100%}
+ .digital-work .digital-panel h2{scroll-margin-top:90px}
+ .digital-work .digital-actions>.btn-primary{width:100%;white-space:normal}
+ .digital-work .digital-table-scroll td,.digital-work .digital-table-scroll th{padding:6px;min-width:3.3rem}
+}

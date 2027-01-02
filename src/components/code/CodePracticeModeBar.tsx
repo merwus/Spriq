@@ -23,8 +23,9 @@ export function CodePracticeModeBar({
   engineLabel,
   onReviewDue,
 }: CodePracticeModeBarProps) {
+  const modeName=MODES.find(item=>item.id===mode)?.label??'Задача';
   return (
-    <div
+    <div className="code-practice-mode"
       style={{
         display: 'flex',
         justifyContent: 'space-between',
@@ -34,7 +35,9 @@ export function CodePracticeModeBar({
         marginBottom: 10,
       }}
     >
-      <div className="segmented code-mode-segment" aria-label="Режим практики">
+      <details className="code-mode-picker">
+        <summary>Режим: {modeName}</summary>
+        <div className="segmented code-mode-segment" aria-label="Режим практики">
         {MODES.map((m) => {
           const Icon = m.icon;
           return (
@@ -42,14 +45,14 @@ export function CodePracticeModeBar({
               key={m.id}
               type="button"
               className={`segmented-btn ${mode === m.id ? 'active' : ''}`}
-              aria-pressed={mode===m.id} data-testid={`code-practice-mode-${m.id}`} onClick={() => onChangeMode(m.id)}
+              aria-pressed={mode===m.id} data-testid={`code-practice-mode-${m.id}`} onClick={event => {const panel=event.currentTarget.closest("details");onChangeMode(m.id);panel?.removeAttribute("open");panel?.querySelector("summary")?.focus();}}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Icon size={13} /> {m.label}
             </button>
           );
         })}
-      </div>
+      </div></details>
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         {dueSrsCount > 0 && (

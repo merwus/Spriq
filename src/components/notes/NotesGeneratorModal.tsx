@@ -245,6 +245,14 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
   }
 
   const model=dictation.status?.models[dictation.locale];
+  const sourceTextField=(<label className="notes-local-field">
+          {sourceKind==='audio'?'Расшифровка диктофона или тезисы аудио':sourceKind==='video'?'Субтитры или ключевые моменты видео':sourceKind==='image'?'Дополнительные формулы / пояснения с фото':'Текст лекции, параграфа или заметок'}
+          <textarea className="textarea" data-testid="notes-source-input" style={{minHeight:140}} value={rawText}
+            maxLength={NOTES_TEXT_MAX_CHARS} disabled={generating} onChange={e=>changeRawText(e.target.value)}
+            placeholder={isAV?'Распознанный текст появится здесь. Можно вставить свою расшифровку и исправить ошибки.':'Пример: Бинарный поиск — алгоритм поиска в отсортированном массиве за O(log N)...'}/>
+          <small>{Array.from(rawText).length.toLocaleString('ru-RU')} / {NOTES_TEXT_MAX_CHARS.toLocaleString('ru-RU')} символов</small>
+        </label>);
+
   return (
     <div ref={panel} className="tools-dialog tools-notes-dialog" tabIndex={-1} role="dialog" aria-modal="true"
       aria-label="Создать конспект из материала" data-testid="notes-generator"
@@ -259,15 +267,12 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
           {SOURCE_TABS.map(tab=>{const Icon=tab.icon;return <button key={tab.id} data-testid={'notes-source-'+tab.id} type="button" disabled={busy}
             aria-pressed={sourceKind===tab.id} className={'segmented-btn '+(sourceKind===tab.id?'active':'')} onClick={()=>selectSource(tab.id)}><Icon size={14} aria-hidden="true"/>{tab.label}</button>;})}
         </div>
-        <div className="notes-local-grid">
-          <label>Название конспекта<input className="input" value={title} maxLength={NOTES_TITLE_MAX_CHARS} disabled={generating} onChange={e=>setTitle(e.target.value)} placeholder="Например: Лекция 5 — Графы и BFS"/></label>
-          <label>Предмет / тег<input className="input" value={subject} disabled={generating} onChange={e=>setSubject(e.target.value)} placeholder="Математика, информатика…"/></label>
-        </div>
+        {sourceKind==='text'&&sourceTextField}
         <section className="card-subtle notes-file-card" aria-label="Загрузка материала">
           <input ref={fileRef} data-testid="notes-source-file" type="file" accept={formats.map(item=>'.'+item).join(',')} hidden onChange={e=>pickFile(e.target.files?.[0]??null)}/>
           <div className="notes-file-details">
             {imagePreviewUrl?<img src={imagePreviewUrl} alt="Превью фотографии" className="notes-image-preview"/>:<div className="icon-box icon-box-accent"><Upload size={19}/></div>}
-            <div className="notes-file-copy"><strong>{file?file.name:'Выберите файл'}</strong>
+            <div className="notes-file-copy"><strong>{file?file.name:sourceKind==='text'?'Файл вместо текста (необязательно)':'Выберите файл'}</strong>
               <small>{file?sizeLabel(file.size)+' · ':''}{formats.map(v=>v.toUpperCase()).join(', ')} · до {sizeLabel(fileLimit)}</small>
             </div>
           </div>
@@ -333,15 +338,15 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
           {dictation.error&&<div role="alert" data-testid="notes-dictation-error" className="notes-local-error">{dictation.error}</div>}
         </section>}
 
-        <label className="notes-local-field">
-          {sourceKind==='audio'?'Расшифровка диктофона или тезисы аудио':sourceKind==='video'?'Субтитры или ключевые моменты видео':sourceKind==='image'?'Дополнительные формулы / пояснения с фото':'Текст лекции, параграфа или заметок'}
-          <textarea className="textarea" data-testid="notes-source-input" style={{minHeight:110}} value={rawText}
-            maxLength={NOTES_TEXT_MAX_CHARS} disabled={generating} onChange={e=>changeRawText(e.target.value)}
-            placeholder={isAV?'Распознанный текст появится здесь. Можно вставить свою расшифровку и исправить ошибки.':'Пример: Бинарный поиск — алгоритм поиска в отсортированном массиве за O(log N)...'}/>
-          <small>{Array.from(rawText).length.toLocaleString('ru-RU')} / {NOTES_TEXT_MAX_CHARS.toLocaleString('ru-RU')} символов</small>
-        </label>
+        {sourceKind!=='text'&&sourceTextField}
         {file&&reviewedMedia&&<p className="notes-local-status">Конспект будет создан по тексту в поле выше. {extraction?'Файл уже расшифрован; повторная отправка файла не нужна.':'Чтобы добавить содержимое файла, сначала нажмите «Расшифровать файл».'}</p>}
 
+        <div className="notes-local-grid">
+          <label>Название конспекта<input className="input" value={title} maxLength={NOTES_TITLE_MAX_CHARS} disabled={generating} onChange={e=>setTitle(e.target.value)} placeholder="Например: Лекция 5 — Графы и BFS"/></label>
+          <label>Предмет / тег<input className="input" value={subject} disabled={generating} onChange={e=>setSubject(e.target.value)} placeholder="Математика, информатика…"/></label>
+        </div>
+
+        <details className="notes-optional"><summary>Формат и дополнительные пожелания</summary>
         <div className="notes-local-field">
           <div className="notes-local-actions" role="group" aria-label="Стиль конспекта">
             {STYLE_OPTIONS.map(option=><button key={option.id} type="button" className={'btn btn-sm '+(style===option.id?'btn-primary':'btn-secondary')}
@@ -351,11 +356,11 @@ export function NotesGeneratorModal({open,onClose,onGenerated,onToast}:NotesGene
             disabled={generating} onChange={e=>setCustomPrompt(e.target.value)} style={{minHeight:68}}
             placeholder="Например: выдели определения и добавь вопросы для самопроверки"/></label>
         </div>
+        </details>
 
         {error&&<div role="alert" data-testid="notes-generator-error" className="notes-local-error">{error}</div>}
-        <p className="notes-privacy-note">Автоматическое распознавание использует только локальные модели SPRIQ. При недоступной модели можно составить конспект по вашему тексту; результат по правилам будет отмечен отдельно.</p>
+        <p className="notes-privacy-note">Распознавание выполняется на сервере SPRIQ. Если модель недоступна, можно ввести текст вручную; результат по правилам будет отмечен отдельно.</p>
         <footer className="notes-local-footer">
-          <small>Карточки повторения создаются из фактического содержания, если доступны.</small>
           <div className="notes-local-actions">
             {busy&&<button type="button" className="btn btn-secondary btn-sm" data-testid="notes-operation-cancel" onClick={cancelOperation}>Отменить операцию</button>}
             <button type="button" className="btn btn-secondary btn-sm" onClick={close}>Закрыть</button>

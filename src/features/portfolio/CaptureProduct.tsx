@@ -20,7 +20,7 @@ export function CaptureProduct({scope,input,unavailable}:{scope:string;input:Sna
     catch(e){setMessage(e instanceof Error?e.message:'Не сохранено.');}
     finally{setBusy(false);}
   }
-  return <details className="portfolio-capture" data-testid="portfolio-capture"><summary><Camera size={16}/> Показать продукт</summary>
+  return <details className="portfolio-capture" data-testid="portfolio-capture"><summary><Camera size={16}/> Снимок в портфолио</summary>
     {draft?<div className="portfolio-stack">
       <label>Название версии<input maxLength={128} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
       <label>Что изменилось <small>(необязательно)</small><textarea maxLength={600} rows={2} placeholder="Например: добавил фильтр по дате" value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>

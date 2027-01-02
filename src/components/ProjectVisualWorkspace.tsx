@@ -229,9 +229,9 @@ export function ProjectVisualWorkspace({language, scope, files, result, busy, st
 
   return <section className="card project-visual-workspace learning-state-enter" data-testid="project-visual-workspace">
     <header className="project-visual-head">
-      <div><span className="learning-kicker"><LayoutTemplate size={15}/> ВАШ ПРОДУКТ</span><h2>Результат работы</h2><p className="project-muted">Ваш код и его результат.</p></div>
+      <div><span className="learning-kicker"><LayoutTemplate size={15}/> РЕЗУЛЬТАТ РАБОТЫ</span><h2>{projectTitle??language.petProject.title}</h2></div>
       <button type="button" className="btn btn-secondary" data-testid="project-editor-toggle" aria-expanded={editing}
-        onClick={()=>editing?setEditing(false):beginEdit()}><FileCode2 size={16}/>{editing?'Скрыть редактор':'Редактор интерфейса'}</button>
+        onClick={()=>editing?setEditing(false):beginEdit()}><FileCode2 size={16}/>{editing?'Скрыть редактор':'HTML/CSS'}</button>
     </header>
     <div className={'project-visual-grid'+(editing?' project-visual-editing':'')}>
       {editing && <section className="project-web-editor" aria-label="Редактор HTML и CSS">

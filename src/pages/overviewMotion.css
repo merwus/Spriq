@@ -424,3 +424,50 @@ html[data-motion="reduced"] .overview-workspace .overview-hero::after {
 .overview-history-toggle{display:inline-flex;align-items:center;gap:.45rem;background:none;border:0;color:var(--text-secondary);padding:10px 0;margin-top:8px;cursor:pointer;font:inherit;font-size:.85rem}
 .overview-history-toggle:hover{color:var(--text)}
 @media(max-width:760px){.overview-workspace .overview-dashboard.is-first-visit{grid-template-columns:minmax(0,1fr);grid-template-areas:'hero' 'links'}}
+
+/* A quieter first screen: one prominent next step, honest destinations as list
+   rows and a visible history shortcut—even on a 320px phone. */
+.overview-workspace {gap:18px;}
+.overview-workspace .overview-dashboard {gap:16px;}
+.overview-workspace .overview-hero {background:linear-gradient(133deg,#143f37,#164b41);min-height:242px;}
+.overview-workspace .overview-hero-content {max-width:54ch;}
+.overview-workspace .overview-hero h2 {margin:12px 0 8px;letter-spacing:-.045em;}
+.overview-workspace .overview-hero p {margin:0 0 15px;max-width:42ch;}
+.overview-workspace .overview-hero-icon {width:30px;height:30px;border-radius:9px;}
+.overview-workspace .overview-hero-kicker {font-size:10.5px;letter-spacing:.065em;}
+.overview-workspace .overview-hero-decoration {position:absolute;inset:auto -27px -18px auto;width:clamp(220px,32vw,370px);height:auto;color:#76b9a2;opacity:.38;transform:rotate(0);z-index:-1;}
+.overview-workspace .overview-hero-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px 11px;}
+.overview-workspace .overview-hero .adaptive-plan-link {margin:0;text-decoration:none;min-height:40px;font-weight:620;color:#d9f3e8;padding-inline:5px;}
+.overview-workspace .overview-hero .adaptive-plan-link:hover {text-decoration:underline;text-underline-offset:3px;}
+.overview-workspace .overview-quick {padding:20px;}
+.overview-workspace .overview-links {gap:0;margin-top:9px;}
+.overview-workspace .overview-link {min-height:59px;background:transparent;border:1px solid transparent;border-radius:10px;padding:8px 7px;}
+.overview-workspace .overview-link + .overview-link {border-top-color:var(--border);border-top-left-radius:0;border-top-right-radius:0;}
+.overview-workspace .overview-link-icon {width:35px;height:35px;border-radius:10px;background:var(--accent-soft);flex:none;}
+.overview-workspace .overview-link-text small {line-height:1.4;}
+.overview-workspace .overview-history-toggle {align-self:flex-start;border-radius:8px;min-height:40px;margin:0;padding:7px 5px;}
+.overview-workspace .overview-metrics>div {border:0;background:var(--surface-subtle);}
+.overview-workspace .overview-weekly {border:0;background:var(--surface-subtle);}
+@media (hover:hover) and (pointer:fine) {
+  html[data-motion=full] .overview-workspace .overview-hero:has(.overview-continue:hover) .overview-hero-decoration {transform:translate(-5px,-3px);}
+}
+@media(max-width:760px) {
+  .overview-workspace {gap:12px;}
+  .overview-workspace .overview-heading {gap:5px;}
+  .overview-workspace .overview-heading h1 {font-size:clamp(25px,6.8vw,31px);}
+  .overview-workspace .overview-dashboard {gap:12px;}
+  .overview-workspace .overview-hero {padding:18px;min-height:0;}
+  .overview-workspace .overview-hero h2 {font-size:clamp(23px,6.7vw,29px);margin:10px 0 7px;}
+  .overview-workspace .overview-hero p {font-size:13px;margin:0 0 12px;line-height:1.52;}
+  .overview-workspace .overview-hero-decoration {width:205px;inset:auto -52px -10px auto;opacity:.28;}
+  .overview-workspace .overview-hero-icon {height:28px;width:28px;}
+  .overview-workspace .overview-hero-icon svg {width:16px;}
+  .overview-workspace .overview-hero .overview-continue {min-height:44px;padding:10px 12px;width:100%;}
+  .overview-workspace .overview-hero .adaptive-plan-link {min-height:36px;}
+  .overview-workspace .overview-quick {padding:14px;}
+  .overview-workspace .overview-quick .overview-panel-heading h2 {margin:0;}
+  .overview-workspace .overview-links {margin-top:6px;}
+  .overview-workspace .overview-link {min-height:51px;padding:6px 6px;}
+  .overview-workspace .overview-link-icon {width:33px;height:33px;}
+  .overview-workspace .overview-link-text small {font-size:11px;}
+}

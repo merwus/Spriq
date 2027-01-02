@@ -16,7 +16,7 @@ interface EntryProps {
 }
 export function EnglishVoiceEntry({ source, level, accent, detailed=false, disabled=false, onOpen }: EntryProps) {
   const button = (
-    <button type="button" className={'btn '+(detailed?'btn-primary':'btn-secondary btn-sm')+' english-voice-open'}
+    <button type="button" className={'btn '+(detailed?'btn-secondary':'btn-secondary btn-sm')+' english-voice-open'}
       data-testid={'english-voice-open-'+source} aria-label={'Диалог с ИИ · '+level+' · '+(accent==='en-US'?'US':'UK')}
       disabled={disabled} onClick={event => onOpen(level, source, event.currentTarget)}>
       <MessageCircle size={16} aria-hidden="true" /> Диалог с ИИ
@@ -28,8 +28,8 @@ export function EnglishVoiceEntry({ source, level, accent, detailed=false, disab
       <div className="english-voice-entry-icon" aria-hidden="true"><Mic size={24}/></div>
       <div className="english-voice-entry-copy">
         <span className="lang-kicker"><Sparkles size={13} aria-hidden="true"/> Разговорная практика</span>
-        <h2>Поговорите на английском с ИИ</h2>
-        <p>Выберите ситуацию и общайтесь голосом или текстом. Свободный диалог отдельно от уроков и проверки произношения; опыт не начисляется.</p>
+        <h2>Диалог с ИИ</h2>
+        <p>Свободный диалог голосом или текстом, без оценки урока и XP.</p>
         <div className="english-voice-meta"><span className="badge lang-level mono">{level}</span><span className="badge mono">{accent==='en-US'?'US · en-US':'UK · en-GB'}</span></div>
       </div>
       {button}

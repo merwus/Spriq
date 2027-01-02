@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown,ArrowUp,BookOpen,CheckCircle2,Copy,Eye,FileText,GripVertical,Plus,Trash2,Undo2 } from 'lucide-react';
+import { ArrowDown,ArrowUp,BookOpen,ChevronDown,MoreHorizontal,CheckCircle2,Copy,Eye,FileText,GripVertical,Plus,Trash2,Undo2 } from 'lucide-react';
 import { COURSE_CATEGORIES,STEP_TYPE_META,countCourseSteps,type CustomCourse,type CustomCourseModule,type CustomCourseStep,type CustomStepType } from '../../data/customCoursesCatalog';
 import { COURSE_LIMITS,createCourseModule,createCourseStep,duplicateCourseModule,duplicateCourseStep,moveCourseSteps,moveItem,validateCourse } from '../../services/courseBuilder';
 import { uploadCourseAsset, listCourseAssets, type CourseAsset } from '../../services/courseAssetsApi';
@@ -7,6 +7,7 @@ import { Field,IconButton,Lines,NumberField,SelectField } from './CourseFields';
 import { CourseStepEditor } from './CourseStepEditor';
 import { useStudioTreeMotion } from './useStudioTreeMotion';
 import './courseStudio.css';
+import '../course-studio-shell/studioWorkspacePolish.css';
 
 export interface CourseStudioEditorProps {
   course:CustomCourse;
@@ -15,13 +16,14 @@ export interface CourseStudioEditorProps {
   onPreview:()=>void;
   readOnly?:boolean;
   canUploadAssets?:boolean;
+  embedded?:boolean;
 }
 type Selection={moduleId?:string;stepId?:string};
 const accents=[['#0d9488','Бирюзовый'],['#0891b2','Голубой'],['#7c3aed','Фиолетовый'],['#ea580c','Оранжевый'],['#16a34a','Зелёный'],['#2563eb','Синий'],['#e11d48','Розовый']];
 const stepTypes=Object.keys(STEP_TYPE_META) as CustomStepType[];
 type DragPayload={kind:'module';id:string}|{kind:'step';moduleId:string;id:string};
 
-export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly=false,canUploadAssets=false}:CourseStudioEditorProps){
+export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly=false,canUploadAssets=false,embedded=false}:CourseStudioEditorProps){
   const [picked,setPicked]=useState<Selection>({});
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
   const [target,setTarget]=useState('');
@@ -32,7 +34,7 @@ export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly
   const [notice,setNotice]=useState('');
   const [history,setHistory]=useState<CustomCourse[]>([]);
   const [filter,setFilter]=useState('');
-  const [detailsOpen,setDetailsOpen]=useState(true);
+  const [detailsOpen,setDetailsOpen]=useState(false);
   const latest=useRef(course),live=useRef(false),blocked=useRef(readOnly),change=useRef(onChange);
   useLayoutEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   useLayoutEffect(()=>{latest.current=course;blocked.current=readOnly;change.current=onChange;},[course,readOnly,onChange]);
@@ -172,39 +174,50 @@ export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly
       commit({...moved,modules:moved.modules.map(x=>x.id===m.id?{...x,steps}:x)},'Шаг перенесён.',true);select({moduleId:m.id,stepId:d.id});
     }
   }
+  function closeExtrasOnEscape(e:React.KeyboardEvent<HTMLDetailsElement>){
+    if(e.key==='Escape'&&e.currentTarget.open){
+      e.preventDefault();e.currentTarget.open=false;
+      e.currentTarget.querySelector('summary')?.focus();
+    }
+  }
   return <section ref={rootRef} className="course-studio">
-    <header className="card studio-heading">
+    {!embedded&&<header className="card studio-heading">
       <div><small className="studio-eyebrow">Редактор программы</small><h2>Содержание программы</h2><p>Модулей: {course.modules.length} · шагов: {stepsCount} {course.estimatedMinutes?'· '+course.estimatedMinutes+' мин':''}</p></div>
       <div className="studio-actions"><span key={errors.length?'pending':'ready'} className={'badge studio-ready-state '+(errors.length?'badge-warning':'badge-success')}>{errors.length?'Требуется заполнить: '+errors.length:'Готово к публикации'}</span>
         <button type="button" className="btn btn-secondary" data-testid="builder-preview" disabled={stepsCount===0} onClick={onPreview}><Eye size={16}/> Вид ученика</button>
       </div>
-    </header>
-    <div role="status" className="studio-notice"><span key={notice} className="studio-notice-message">{notice||'Перемещайте модули и шаги мышью или кнопками со стрелками. Черновики можно редактировать до публикации.'}</span></div>
+    </header>}
+    <div role="status" className="studio-notice"><span key={notice} className="studio-notice-message">{notice||'Добавляйте модули и шаги. Для изменения порядка используйте перетаскивание или меню действий.'}</span></div>
     <fieldset disabled={readOnly} className="studio-fieldset">
       <div className="studio-layout">
         <aside className="card studio-outline">
-          <div className="studio-outline-head"><strong>Содержание</strong><span className="badge">{course.modules.length}/40</span></div>
+          <details className="studio-outline-panel" open>
+          <summary className="studio-outline-head"><strong>Содержание</strong><span className="studio-outline-count">{course.modules.length}/40</span><ChevronDown size={16} aria-hidden="true"/></summary>
+          <div className="studio-outline-contents">
           <button type="button" className={'studio-outline-select '+(!mod?'is-selected':'')} onClick={()=>select({})}><FileText size={16}/> О программе</button>
+          <div className="studio-outline-list">
           {course.modules.map((m,i)=>{
             const issueCount=errors.filter(x=>x.moduleId===m.id).length;return <div key={m.id} className="studio-module-row" data-motion-row-id={'module:'+m.id} data-dragging={dragging==='module:'+m.id||undefined} data-drop-target={dropTarget==='module:'+m.id||undefined} onDragOver={e=>highlightDrop(e,'module:'+m.id,!!drag.current&&(drag.current.kind==='module'?drag.current.id!==m.id:drag.current.moduleId!==m.id))} onDragLeave={e=>leaveDrop(e,'module:'+m.id)} onDrop={e=>dropModule(e,m.id)}>
               <div className="studio-outline-row">
                 <button className="studio-handle" type="button" draggable={!readOnly} onDragStart={e=>startDrag(e,{kind:'module',id:m.id})} onDragEnd={finishDrag} title="Перетащить модуль" aria-label="Ручка переноса модуля"><GripVertical size={18}/></button>
                 <button type="button" data-testid="module-row" aria-pressed={mod?.id===m.id} className={'studio-outline-select '+(mod?.id===m.id&&!step?'is-selected':'')} onClick={()=>select({moduleId:m.id})}><span>{i+1}. {m.title||'Без названия'}</span><small>Шагов: {m.steps.length} {issueCount?'· ⚠ '+issueCount:'· ✓'}</small></button>
               </div>
-              <div className="studio-mini-actions">
+              <details className="studio-row-extras" onKeyDown={closeExtrasOnEscape}><summary aria-label={'Действия с модулем '+(i+1)}><MoreHorizontal size={17}/> <span>Действия</span></summary><div className="studio-mini-actions">
                 <IconButton testId="move-module-up" label="Модуль выше" disabled={i===0} onClick={()=>moveModule(i,i-1)}><ArrowUp size={14}/></IconButton>
                 <IconButton testId="move-module-down" label="Модуль ниже" disabled={i===course.modules.length-1} onClick={()=>moveModule(i,i+1)}><ArrowDown size={14}/></IconButton>
                 <IconButton testId="duplicate-module" label="Копировать модуль" disabled={course.modules.length>=COURSE_LIMITS.modules||stepsCount+m.steps.length>COURSE_LIMITS.steps} onClick={()=>duplicateModule(m.id)}><Copy size={14}/></IconButton>
                 <IconButton testId="delete-module" label="Удалить модуль" onClick={()=>deleteModule(m)}><Trash2 size={14}/></IconButton>
-              </div>
+              </div></details>
             </div>;
           })}
+          </div>
           <button type="button" className="btn btn-secondary btn-sm" data-testid="add-module" disabled={course.modules.length>=COURSE_LIMITS.modules} onClick={()=>appendModule()}><Plus size={16}/> Модуль</button>
           <button type="button" className="btn btn-ghost btn-sm" data-testid="add-template-module" disabled={course.modules.length>=COURSE_LIMITS.modules||stepsCount+4>COURSE_LIMITS.steps} onClick={()=>appendModule(true)}><Plus size={15}/> Модуль: теория + тест + проект</button>
           {history.length>0&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
             const last=history.at(-1);if(!last)return;
             snapshotRows();onChange({...course,modules:last.modules});setHistory(prev=>prev.slice(0,-1));setNotice('Предыдущее изменение структуры отменено.');select({});
           }}><Undo2 size={15}/> Отменить структуру</button>}
+          </div></details>
         </aside>
         <section ref={workpane} className="card studio-workpane" aria-label="Редактирование программы">
         {!mod?<div className="studio-fields">
@@ -238,12 +251,12 @@ export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly
                 <label className="studio-check"><input type="checkbox" aria-label={'Выбрать шаг '+(i+1)} checked={selectedIds.includes(s.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelectedIds(prev=>checked?[...prev,s.id]:prev.filter(x=>x!==s.id));}}/></label>
                 <button type="button" className="studio-outline-select" data-testid="step-row" aria-pressed={step?.id===s.id} onClick={()=>setPicked({moduleId:mod.id,stepId:s.id})}><span>{i+1}. {s.title||'Без названия'}</span><small>{STEP_TYPE_META[s.type]?.label??s.type} {errors.some(x=>x.stepId===s.id)?'· ⚠':''}</small></button>
               </div>
-              <div className="studio-mini-actions">
+              <details className="studio-row-extras" onKeyDown={closeExtrasOnEscape}><summary aria-label={'Действия с шагом '+(i+1)}><MoreHorizontal size={17}/> <span>Действия</span></summary><div className="studio-mini-actions">
                 <IconButton testId="move-step-up" label="Шаг выше" disabled={i===0} onClick={()=>reorderSteps(mod,i,i-1)}><ArrowUp size={14}/></IconButton>
                 <IconButton testId="move-step-down" label="Шаг ниже" disabled={i===mod.steps.length-1} onClick={()=>reorderSteps(mod,i,i+1)}><ArrowDown size={14}/></IconButton>
                 <IconButton testId="duplicate-step" label="Копировать шаг" disabled={stepsCount>=COURSE_LIMITS.steps} onClick={()=>duplicateStep(mod,s)}><Copy size={14}/></IconButton>
                 <IconButton testId="delete-step" label="Удалить шаг" onClick={()=>deleteStep(mod,s)}><Trash2 size={14}/></IconButton>
-              </div>
+              </div></details>
             </div>)}
           </div>
           {activeSelection.length>0&&<div className="card-subtle studio-fields" data-testid="bulk-step-actions">
@@ -262,12 +275,12 @@ export function CourseStudioEditor({course,focusStep,onChange,onPreview,readOnly
               {assets&&<div className="card-subtle studio-fields"><strong>Файлы программы</strong>{assets.length===0&&<small>Пока нет загруженных файлов.</small>}{assets.filter(a=>a.courseId===course.id).map(a=><button type="button" className="btn btn-secondary" key={a.id} onClick={()=>selectAsset(a,step.type==='media'?'mediaUrl':'resourceUrl')}>{a.name} · {Math.ceil(a.size/1024)} КБ</button>)}<button type="button" className="btn btn-ghost btn-sm" onClick={()=>setAssets(null)}>Закрыть список</button></div>}
             </div>}
           </section>}
-          <div className="studio-step-catalog">
-            <h3>Добавить учебный шаг</h3><p className="studio-muted">Сочетайте объяснения, практику и проверку знаний.</p>
+          <details className="studio-step-catalog" onKeyDown={closeExtrasOnEscape}>
+            <summary><Plus size={17}/><strong>Добавить учебный шаг</strong><small>{stepTypes.length} типов</small><ChevronDown size={16}/></summary><p className="studio-muted">Сочетайте объяснения, практику и проверку знаний.</p>
             <div className="studio-types">
               {stepTypes.map(type=><button type="button" key={type} className="card-subtle studio-type" data-testid={'add-step-'+type} disabled={stepsCount>=COURSE_LIMITS.steps} onClick={()=>appendStep(type)}><Plus size={16}/><span><strong>{STEP_TYPE_META[type].label}</strong><small>{STEP_TYPE_META[type].desc}</small></span></button>)}
             </div>
-          </div>
+          </details>
           <details className="card-subtle studio-fields"><summary>Добавить несколько шагов сразу</summary><SelectField label="Тип новых шагов" value={bulkType} onChange={v=>setBulkType(v as CustomStepType)} options={stepTypes.map(t=>({value:t,label:STEP_TYPE_META[t].label}))}/><Field label="Названия новых шагов (по одному на строку)" testId="bulk-step-titles" area value={bulkTitles} onChange={setBulkTitles}/><button type="button" className="btn btn-secondary btn-sm" disabled={!bulkTitles.trim()} onClick={bulkAdd}>Добавить по списку</button></details>
         </>}
         </section>

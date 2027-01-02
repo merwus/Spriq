@@ -22,6 +22,8 @@ interface ProjectProductViewProps {
   scope?: ProjectScope;
   customPreset?: CustomPetPreset | null;
   route?: ProjectRoutePlan;
+  autoPreview?:boolean;
+  onAutoPreviewConsumed?:()=>void;
   onOpenRouteCheckpoint?: (checkpointId: string) => void;
   onOpenLearning: () => void;
   onOpenTopicPractice: (topicId: string) => void;
@@ -39,7 +41,7 @@ export function ProjectProductView(props: ProjectProductViewProps) {
       return <section className="card" role="alert">Маршрут не соответствует выбранному проекту. Запуск заблокирован, чтобы не смешать исходники.</section>;
     return <ProjectRouteProductView key={JSON.stringify([scope.learnerScope,scope.projectId,props.route.langId])}
       language={props.language} solvedIds={props.solvedIds} scope={scope} route={props.route}
-      onOpenLearning={props.onOpenLearning} onOpenRouteCheckpoint={props.onOpenRouteCheckpoint}/>;
+      onOpenLearning={props.onOpenLearning} onOpenRouteCheckpoint={props.onOpenRouteCheckpoint} autoPreview={props.autoPreview} onAutoPreviewConsumed={props.onAutoPreviewConsumed}/>;
   }
   const key = productCacheKey(props.language.id, scope);
   // A switched project or account cannot inherit an old run, preview, output, or cancellation token.
@@ -162,11 +164,14 @@ function ProjectProductInner({
 
   return (
     <div className="project-product">
+      <ProjectVisualWorkspace projectTitle={language.petProject.title} language={language} scope={scope} files={files} rootSlug={rootSlug}
+        result={buildIsForSelected && !running ? terminalResult : null} busy={Boolean(running)} stale={stale || Boolean(fresh && !buildIsForSelected)}
+        canRun={Boolean(selectedFile)} onRun={()=>void handleBuild('run')} onOpenLearning={onOpenLearning}/>
+
       <section className="card project-product-head">
         <div className="project-product-heading">
-          <span className="learning-kicker"><Terminal size={15}/> МАСТЕРСКАЯ ПРОЕКТА</span>
-          <strong className="project-product-title">{language.petProject.title}</strong>
-          <p>Каталог <code>{rootSlug}/</code> · {actualCount} сохранённых файлов · {scaffoldCount} каркасов.</p>
+          <strong className="project-product-title">Файлы проекта</strong>
+          <p>{actualCount} сохранённых файлов · {scaffoldCount} каркасов.</p><details className="route-command-details"><summary>Каталог проекта</summary><p><code>{rootSlug}/</code></p></details>
         </div>
         <div className="project-product-actions">
           {files.length > 0 && <button type="button" className="btn btn-secondary" onClick={handleExportZip} data-testid="project-export">
@@ -175,10 +180,6 @@ function ProjectProductInner({
           <button type="button" className="btn btn-secondary" onClick={onOpenLearning}>Открыть обучение <ArrowRight size={15}/></button>
         </div>
       </section>
-
-      <ProjectVisualWorkspace language={language} scope={scope} files={files} rootSlug={rootSlug}
-        result={buildIsForSelected && !running ? terminalResult : null} busy={Boolean(running)} stale={stale || Boolean(fresh && !buildIsForSelected)}
-        canRun={Boolean(selectedFile)} onRun={()=>void handleBuild('run')} onOpenLearning={onOpenLearning}/>
 
       <section className="card-subtle project-readiness">
         <h3><ShieldCheck size={17}/> Состояние учебного проекта</h3>

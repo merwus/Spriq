@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, Loader2 } from 'lucide-react';
 import './learningWorkspace.css';
 import { LearningTrackArtwork } from '../components/LearningTrackArtwork';
 import {
+  getLastLearningSpot,
   loadLearningSection,
   saveLearningSection,
   type LearningSectionId, type LastLearningSpot,
@@ -73,8 +74,11 @@ export function LearningPage({
     requestedSection ?? loadLearningSection(),
   );
 
+  const [hubLanguageResume, setHubLanguageResume] = useState<LastLearningSpot['language']>();
+
   useEffect(() => {
     if (requestedSection) {
+      setHubLanguageResume(undefined);
       setSection(requestedSection);
       saveLearningSection(requestedSection);
       onClearRequestedSection?.();
@@ -83,6 +87,7 @@ export function LearningPage({
 
   useEffect(() => {
     if (!resetSignal) return;
+    setHubLanguageResume(undefined);
     setSection(null);
     saveLearningSection(null);
   }, [resetSignal]);
@@ -95,29 +100,41 @@ export function LearningPage({
   const allSolvedCode = [...codeSolvedIds, ...csSolvedIds];
 
   if (!section) {
+    const spot = getLastLearningSpot(learnerScope);
+    const previous = spot?.route === 'learning' ? spot : null;
     const tracks = [
-      { id: 'ege' as const, title: 'ЕГЭ', eyebrow: '10–11 класс', count: '12 предметов',
-        desc: '25 полных пробников на предмет и тренажёр каждого номера.', progress: egeSolved > 0 ? `Проверено ответов: ${egeSolved}` : '' },
-      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '11 предметов',
-        desc: '25 полных пробников на предмет, отдельные задания и разбор ошибок.', progress: ogeSolved > 0 ? `Проверено ответов: ${ogeSolved}` : '' },
+      { id: 'ege' as const, title: 'ЕГЭ', eyebrow: '10–11 класс', count: '',
+        desc: 'Теория, задания по номерам и полные пробные варианты.', progress: egeSolved > 0 ? `Ответов проверено: ${egeSolved}` : '' },
+      { id: 'oge' as const, title: 'ОГЭ', eyebrow: '9 класс', count: '',
+        desc: 'Тренировка по темам и варианты целиком.', progress: ogeSolved > 0 ? `Ответов проверено: ${ogeSolved}` : '' },
       { id: 'code' as const, title: 'Программирование', eyebrow: 'Карьера и проекты', count: '7 языков',
-        desc: 'Изучайте теорию и собирайте свой работающий проект.', progress: allSolvedCode.length > 0 ? `Освоено глав: ${allSolvedCode.length}` : '' },
+        desc: 'От первой строки кода до своего рабочего проекта.', progress: allSolvedCode.length > 0 ? `Освоено тем: ${new Set(allSolvedCode).size}` : '' },
       { id: 'languages' as const, title: 'Языки', eyebrow: 'Иностранные языки', count: '5 языков',
-        desc: 'Тренируйте словарь, произношение и разговорную речь.', progress: '' },
+        desc: 'Словарь, произношение и разговорная речь.', progress: '' },
       { id: 'digital' as const, title: 'Цифровые навыки', eyebrow: 'Прикладная мастерская', count: '2 маршрута',
-        desc: 'Соберите отчёт по данным или проверьте выводы ИИ по источникам.', progress: '' },
+        desc: 'Таблицы, анализ данных и проверка ответов ИИ.', progress: '' },
     ];
     return (
       <div className="learning-hub learning-workspace">
         <header className="learning-hub-heading"><h1 className="page-title">Обучение</h1>
           <p className="page-subtitle">Какой навык хотите развить?</p>
         </header>
+        {previous?.learningSection && <button className="learning-hub-resume" type="button" onClick={()=>{
+          setHubLanguageResume(previous.language); openSection(previous.learningSection!);
+        }}>
+          <span className="learning-resume-icon"><Clock3 size={20} aria-hidden="true"/></span>
+          <span className="learning-resume-copy"><small>Продолжить обучение</small><strong>{previous.label}</strong><span>{previous.subtitle}</span></span>
+          <span className="learning-resume-arrow"><ArrowRight size={20} aria-hidden="true"/></span>
+        </button>}
         <div className="learning-track-grid grid-2">
           {tracks.map(({ id, title, eyebrow, count, desc, progress }) => (
-            <button type="button" className="card card-interactive learning-track" data-track={id} key={id} onClick={() => openSection(id)}>
-              <div className="learning-track-top"><LearningTrackArtwork track={id}/><span className="badge tabular">{count}</span></div>
-              <div className="learning-track-copy"><span className="learning-kicker">{eyebrow}</span><strong>{title}</strong><p>{desc}</p></div>
-              <div className="learning-track-foot"><span>{progress}</span><span className="learning-track-cta"><ArrowRight size={17} aria-hidden="true"/></span></div>
+            <button type="button" className="card card-interactive learning-track" data-track={id} key={id}
+              onClick={() => {setHubLanguageResume(undefined); openSection(id);}}>
+              <span className="learning-track-top"><LearningTrackArtwork track={id}/></span>
+              <span className="learning-track-copy"><span className="learning-kicker">{eyebrow}</span><strong>{title}</strong><span className="learning-track-description">{desc}</span>
+                {(count||progress)&&<span className="learning-track-meta">{count&&<span>{count}</span>}{progress && <span className="learning-track-state">{progress}</span>}</span>}
+              </span>
+              <span className="learning-track-cta"><ArrowRight size={19} aria-hidden="true"/></span>
             </button>
           ))}
         </div>
@@ -164,7 +181,7 @@ export function LearningPage({
 
         {section === 'digital' && <DigitalSkillsPage key={learnerScope} scope={learnerScope} initialCourse={recommendation?.section === 'digital' ? recommendation.digitalCourse : undefined} onConsumeInitialCourse={onConsumeRecommendation}/>}
         {section === 'languages' && (
-          <ForeignLanguagesPage learnerScope={learnerScope} resume={languageResume} onConsumeResume={onConsumeLanguageResume}
+          <ForeignLanguagesPage learnerScope={learnerScope} resume={languageResume ?? hubLanguageResume} onConsumeResume={()=>{setHubLanguageResume(undefined);onConsumeLanguageResume?.();}}
             onLessonSolved={onForeignLangSolved}
             onToast={onToast}
           />

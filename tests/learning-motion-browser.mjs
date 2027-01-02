@@ -42,9 +42,13 @@ try{
     const fit=async(label)=>{const result=await ev(`(()=>{const e=document.documentElement;return {scroll:e.scrollWidth,width:e.clientWidth}})()`);assert.ok(result.scroll<=result.width+1,label+' horizontal overflow');checks++;};
     const style=async(selector)=>{await exists(selector);return ev(`(()=>{const s=getComputedStyle(document.querySelector(${JSON.stringify(selector)}));return {animation:s.animationName,duration:Math.round(parseFloat(s.animationDuration)*1000),properties:s.transitionProperty,transitionDuration:s.transitionDuration}})()`);};
     const animated=async(selector,name,duration)=>{const got=await style(selector);if(reduced){assert.equal(got.animation,'none',selector+' reduced animation');}else{assert.equal(got.animation,name,selector+' animation');assert.equal(got.duration,duration,selector+' duration');await sleep(65);}checks++;};
-    await animated('.learning-hero','spriqEnter',300);await fit('hub');
-    await click('button[data-track=ege]');await exists('.exam-subject-card');await click('.exam-subject-card','\u0420\u0443\u0441\u0441\u043a\u0438\u0439');
-    await exists('.learning-course-summary');
+    await animated('.learning-track-grid .learning-track','spriqEnter',300);
+    await animated('.learning-track-grid .learning-track-art','learningArtArrive',660);await fit('hub');
+    assert.equal(await ev("(()=>{const card=document.querySelector('button[data-track=ege]');card.focus();return document.activeElement===card&&[...document.querySelectorAll('.learning-track-grid>button')].length===5})()"),true);checks++;
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await exists('.exam-subject-card');await click('.exam-subject-card','\u0420\u0443\u0441\u0441\u043a\u0438\u0439');
+    await click('button','Учебные темы');await exists('.learning-course-summary');
     const progress=await ev(`(()=>{const p=document.querySelector('.learning-course-summary progress'),fill=document.querySelector('.learning-course-summary .learning-progress-fill'),s=getComputedStyle(fill);return {ratio:p.value/p.max,visible:new DOMMatrixReadOnly(s.transform).a,transition:s.transitionProperty,seconds:s.transitionDuration,accessible:!!p.getAttribute('aria-label')}})()`);
     assert.ok(progress.accessible&&Math.abs(progress.visible-progress.ratio)<.001);if(!reduced)assert.equal(progress.transition,'transform');else assert.equal(progress.seconds,'0s');checks++;
     await click('.learning-course-summary button.btn-primary');await animated('.exam-theory','spriqEnter',300);await fit('exam lesson');
@@ -78,7 +82,7 @@ try{
     await animated('.code-practice-shell','spriqReveal',240);await exists('.cm-content');
     await ev("window.originalEditor=document.querySelector('.cm-editor');document.querySelector('.cm-content').focus();true");await send('Input.insertText',{text:'// motion fixture'});await sleep(70);
     assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')&&document.querySelector('.cm-content').textContent.includes('// motion fixture')"),true);checks++;await fit('code practice');
-    await click('.code-mode-segment button:not([aria-pressed=true])');await animated('.code-practice-instructions','spriqReveal',240);assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')"),true);checks++;
+    await ev("document.querySelector('.code-mode-picker:not([open])>summary')?.click()");await click('.code-mode-segment button:not([aria-pressed=true])');await animated('.code-practice-instructions','spriqReveal',240);assert.equal(await ev("window.originalEditor===document.querySelector('.cm-editor')"),true);checks++;
     await click('button','\u041a \u0441\u043f\u0438\u0441\u043a\u0443 \u0442\u0435\u043c');await click('button.segmented-btn','\u041f\u0440\u043e\u0433\u0440\u0435\u0441\u0441');await animated('.project-schema','spriqReveal',240);
     await click('.project-file-row[role=button]:not([aria-current=true])');await animated('.project-file-preview','spriqReveal',240);
     assert.ok(await ev("!!document.querySelector('.project-file-row[aria-current=true]')"));checks++;await fit('project preview');
@@ -86,7 +90,7 @@ try{
 
     await sleep(350);
     const eventState=await ev(`(()=>{const root=document.querySelector('.learning-workspace');const events=window.learningMotionEvents.filter(e=>e.type==='animationstart'&&/spriq/.test(e.name));return {events:events.map(e=>({name:e.name,cls:e.cls})),persistent:root.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations===Infinity).length}})()`);
-    assert.equal(eventState.persistent,0,'no persistent learning animations');if(reduced)assert.equal(eventState.events.length,0);else {assert.ok(eventState.events.some(e=>e.cls.includes('exam-feedback')),'actual response animation event');assert.ok(eventState.events.some(e=>e.cls.includes('learning-hero')),'actual entrance animation event');assert.ok(eventState.events.some(e=>e.cls.includes('code-practice-shell')),'actual practice state animation event');assert.ok(eventState.events.some(e=>e.cls.includes('project-file-preview')),'actual project file animation event');}checks++;
+    assert.equal(eventState.persistent,0,'no persistent learning animations');if(reduced)assert.equal(eventState.events.length,0);else {assert.ok(eventState.events.some(e=>e.cls.includes('exam-feedback')),'actual response animation event');assert.ok(eventState.events.some(e=>e.cls.includes('learning-track')),'actual course tile entrance animation event');assert.ok(eventState.events.some(e=>e.cls.includes('code-practice-shell')),'actual practice state animation event');assert.ok(eventState.events.some(e=>e.cls.includes('project-file-preview')),'actual project file animation event');}checks++;
     reports.push({width,theme,reduced,events:eventState.events.length,persistent:eventState.persistent});console.log('Learning motion verified at '+width+'px ('+(reduced?'reduced':'normal')+')');
   }
   console.log(JSON.stringify({checks,reports},null,2));

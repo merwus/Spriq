@@ -72,3 +72,14 @@
   :where(html:not([data-motion])) .notes-local-result,
   :where(html:not([data-motion])) .notes-local-error {animation:none!important}
 }
+
+/* An action remains reachable at the end of the editor without hunting
+   through optional settings; keep the footer within the dialog scroll box. */
+.tools-notes-dialog .notes-local-panel{overscroll-behavior:contain;scroll-padding-bottom:92px}
+.tools-notes-dialog .notes-optional{min-width:0;border:1px solid var(--border);border-radius:12px;padding:7px 12px}
+.tools-notes-dialog .notes-optional>summary{font-size:13px;font-weight:650;line-height:1.45;color:var(--text);padding:11px 0;min-height:44px;cursor:pointer}
+.tools-notes-dialog .notes-optional[open]>.notes-local-field{margin-block:6px}
+.tools-notes-dialog .notes-optional summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.tools-notes-dialog .notes-local-footer{position:sticky;bottom:0;padding:9px 0 2px;background:var(--surface);border-top:1px solid var(--border);z-index:2}
+.tools-notes-dialog .notes-local-footer .btn{min-height:44px}
+.tools-notes-dialog .notes-local-field textarea{font-size:16px}

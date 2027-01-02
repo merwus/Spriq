@@ -1,5 +1,6 @@
 import '../learningTools.css';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import './sprikiPractice.css';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,7 +17,6 @@ import {
 import { GamesPage } from './GamesPage';
 import { LogicSection } from '../components/LogicSection';
 import { SprikiCourse } from '../components/SprikiCourse';
-import { SprikiMathDemo } from '../components/SectionAmbientDemos';
 import { BLITZ_BANK, FINANCE_BANK } from '../data/sprikiBanks';
 import { submitFeedback } from '../services/api';
 import type { MathDifficulty, MathProblem } from '../types';
@@ -378,6 +378,7 @@ export function MathPage({
 }: MathPageProps) {
   const [section, setSection] = useState<SprikiSection | null>(() => loadSprikiSection(learnerScope));
   const [courseOpen, setCourseOpen] = useState(false);
+  const problemHeading=useRef<HTMLDivElement>(null),focusProblem=useRef(false),nextButton=useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -420,12 +421,16 @@ export function MathPage({
   }, [resetSignal,learnerScope]);
 
   const nextMath = useCallback(
-    (diff: MathDifficulty = difficulty ?? 'elementary') => {
+    (diff: MathDifficulty = difficulty ?? 'elementary', focus=true) => {
+      focusProblem.current=focus;
       setSelected(null);
       setProblem(generateMathProblem(diff, !isPro));
     },
     [difficulty, isPro],
   );
+
+  useEffect(()=>{if(focusProblem.current){focusProblem.current=false;problemHeading.current?.focus()}},[problem.id]);
+  useEffect(()=>{if(selected!==null&&section==='math')nextButton.current?.focus({preventScroll:true})},[selected,section]);
 
   const pickMath = useCallback(
     (value: number) => {
@@ -465,24 +470,23 @@ export function MathPage({
   if (section && courseOpen) return <div className="tools-page spriki-learning-page" style={{ maxWidth: 900, margin: '0 auto' }}><SprikiCourse learnerScope={learnerScope} area={section} onBack={()=>setCourseOpen(false)} onResult={(ok)=>{const next=ok?streak+1:0;setStreak(next);onAnswer(ok,next);}} /></div>;
 
   return (
-    <div className="tools-page spriki-page" style={{ maxWidth: 780 }}>
+    <div className="tools-page spriki-page" data-practicing={Boolean(section)||undefined} style={{ maxWidth: 780 }}>
       <div className="page-header" style={{ marginBottom: 10 }}>
         <div>
           <span className="tools-eyebrow">Тренировка мышления</span>
-          <h1 className="page-title">Сприки</h1>
-          <p className="page-subtitle" style={{ fontSize: 13.5, marginTop: 4 }}>
-            Учебные курсы и интеллектуальные тренировки: математика от начальной школы до университета, логика, финансовая и общая грамотность, стратегии мини-игр.
-          </p>
+          <h1 className="page-title">{section?({math:'Математика',logic:'Логика',finance:'Финансы',blitz:'Блиц',games:'Мини-игры'})[section]:'Сприки'}</h1>
+          {!section&&<p className="page-subtitle" style={{ fontSize: 13.5, marginTop: 4 }}>
+            Выберите навык и тренируйтесь в своём темпе: короткие задания или курс с теорией.
+          </p>}
         </div>
-        <span className="badge badge-warning tabular">
+        {(streak>0||bestStreak>0)&&<span className="badge badge-warning tabular">
           <Flame size={12} /> Серия: {streak} (лучшая: {bestStreak})
-        </span>
+        </span>}
       </div>
 
       {/* По умолчанию показываем только выбор подраздела */}
       {!section && (
         <>
-        <SprikiMathDemo />
         <div className="grid-2 tools-entry-grid spriki-entry-grid" style={{ gap: 12 }}>
           <button type="button" className="card card-interactive tools-entry-card" style={{ padding: '14px 16px' }} onClick={() => { setSection('math'); setDifficulty(null); }}>
             <div className="icon-box icon-box-accent" style={{ marginBottom: 8, width: 34, height: 34 }}><Calculator size={18} /></div>
@@ -527,7 +531,7 @@ export function MathPage({
           >
             <ArrowLeft size={14} /> Все разделы
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={()=>{setCourseOpen(true);window.scrollTo({top:0,behavior:'instant'});}}><Sparkles size={14}/> Учебный курс · теория и практика</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{setCourseOpen(true);window.scrollTo({top:0,behavior:'instant'});}}><Sparkles size={14}/> Учебный курс · теория и практика</button>
         </div>
       )}
 
@@ -553,44 +557,10 @@ export function MathPage({
 
       {section === 'math' && difficulty && (
         <>
-          <div className="grid-4" style={{ gap: 8, marginBottom: 16 }}>
-            {DIFFICULTY_META.map((d) => {
-              const active = difficulty === d.id;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => {
-                    setDifficulty(d.id);
-                    nextMath(d.id);
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    border: `1.5px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-                    background: active ? 'var(--accent-soft)' : 'var(--surface)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
-                    {d.label}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    {d.desc}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              Клавиши: 1–4 для ответа, Enter — дальше
-            </span>
-            <span className="badge tabular">
-              Решено: {totalSolved} • Точность: {accuracy}%
-            </span>
+          <div className="spriki-difficulty">
+            <label>Уровень <select className="select" value={difficulty} onChange={e=>{const d=e.target.value as MathDifficulty;setDifficulty(d);nextMath(d,false)}} aria-label="Сложность">{DIFFICULTY_META.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
+            <span className="spriki-practice-stats tabular">Решено: {totalSolved} · Точность: {accuracy}%</span>
+            <small className="spriki-keyboard-hint">Клавиши: 1–4 для ответа, Enter — дальше</small>
           </div>
 
           <div key={problem.id} className="card tools-panel-enter" style={{ marginBottom: 14 }}>
@@ -605,7 +575,7 @@ export function MathPage({
               )}
             </div>
 
-            <div className="mono" style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.4, marginBottom: 20 }}>
+            <div ref={problemHeading} tabIndex={-1} className="mono spriki-question-heading" style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.4, marginBottom: 20 }}>
               {problem.question}
             </div>
 
@@ -662,7 +632,7 @@ export function MathPage({
             </div>
 
             {answered && (
-              <div className="tools-feedback" data-feedback={isCorrect?'correct':'incorrect'}
+              <div role="status" className="tools-feedback" data-feedback={isCorrect?'correct':'incorrect'}
                 style={{
                   marginTop: 18,
                   padding: '14px 16px',
@@ -682,7 +652,7 @@ export function MathPage({
                   </div>
                   <div style={{ fontSize: 13.5, marginTop: 2 }}>{problem.explanation}</div>
                 </div>
-                <button type="button" className="btn btn-ink btn-sm" onClick={() => nextMath()}>
+                <button ref={nextButton} type="button" className="btn btn-primary btn-sm" onClick={() => nextMath()}>
                   Дальше <ArrowRight size={14} />
                 </button>
               </div>

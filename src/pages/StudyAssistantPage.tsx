@@ -1,4 +1,5 @@
 import '../learningTools.css';
+import './assistantWorkspace.css';
 import type { InterviewCourseTarget } from '../services/interviewRoadmap';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {

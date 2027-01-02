@@ -164,7 +164,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
           <span className="tools-eyebrow">Личная библиотека</span>
           <h1 className="page-title">Конспекты</h1>
           <p className="page-subtitle">
-            Структурируйте лекции и документы, создавайте карточки повторения и шпаргалки. Локальные модели могут расшифровать аудио и видео и распознать текст с фото. Если модель недоступна, добавьте текст вручную.
+            Конспекты из текста, файла или записи. Повторяйте материал по карточкам и печатайте шпаргалки.
           </p>
         </div>
         <div className="tools-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -178,9 +178,8 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
         </div>
       </div>
 
-      {tab === 'notes' && <StudyPlaybook courseId="notes" />}
       {/* Рабочие вкладки */}
-      <div className="segmented no-print" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
+      <div className="segmented no-print notes-tabs" role="group" aria-label="Разделы конспектов" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
         <button type="button" className={`segmented-btn ${tab === 'notes' ? 'active' : ''}`} aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>
           <FileText size={13} /> Конспекты ({notes.length})
         </button>
@@ -220,7 +219,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
               />
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 520, overflowY: 'auto' }}>
+            <div className="notes-list-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 520, overflowY: 'auto' }}>
               {filtered.length === 0 && <p className="notes-empty">{query.trim() ? 'Ничего не найдено. Попробуйте другой запрос.' : 'У вас пока нет конспектов.'}</p>}
               {filtered.map((n) => {
                 const active = activeNote?.id === n.id;
@@ -260,7 +259,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
 
           {/* Просмотр и редактор */}
           {activeNote ? (
-            <div ref={editorRef} className="card notes-editor" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div ref={editorRef} className="card notes-editor" tabIndex={-1} aria-label="Выбранный конспект" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="notes-editor-heading">
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}>
                   {editMode ? (
@@ -276,7 +275,7 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
                   )}
                 </div>
 
-                <div className="notes-toolbar">
+                <div className="notes-toolbar" role="group" aria-label="Действия с выбранным конспектом">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditMode((m) => !m)}>
                     {editMode ? 'Просмотр' : 'Редактировать'}
                   </button>
@@ -357,6 +356,8 @@ export function NotesPage({ onActivity, onToast, learnerScope='guest', initialTa
           )}
         </div>
       )}
+
+      {tab === 'notes' && <StudyPlaybook courseId="notes" />}
 
       {genOpen && <NotesGeneratorModal
         open={genOpen}

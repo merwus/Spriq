@@ -1,12 +1,15 @@
 import {PrivateStudyControls} from '../components/PrivateStudyControls';
 import type {PrivateStudySession} from '../services/privateStudySync';
 import '../learningTools.css';
+import './profileUx.css';
 import { PortfolioPanel } from '../features/portfolio/PortfolioPanel';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookmarkX,
   CalendarClock,
   Cpu,
+  ChevronDown,
+  Database,
   Download,
   Eye,
   EyeOff,
@@ -29,6 +32,7 @@ import type { AppDataState, BackendHealth, ReviewQuality } from '../types';
 
 interface ProfilePageProps {
   studySession?:PrivateStudySession|null;
+  reviewFirst?: boolean;
   data: AppDataState;
   authUser: AuthUser | null;
   syncStatus: SyncStatus;
@@ -52,7 +56,7 @@ const AVATAR_COLORS = ['#0f766e', '#0284c7', '#7c3aed', '#ea580c', '#e11d48', '#
 export function ProfilePage({
   data,
   authUser,
-  syncStatus, studySession,
+  syncStatus, studySession, reviewFirst=false,
   onRetrySync,
   onResolveSync,
   backendHealth,
@@ -91,8 +95,14 @@ export function ProfilePage({
   }
   const motion = useMotionPreference();
   const backupRef = useRef<HTMLInputElement | null>(null);
+  const reviewHeading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(reviewFirst){reviewHeading.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}},[reviewFirst]);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
-  const initials = (data.username || 'У').trim().slice(0, 2).toUpperCase();
+  const initials = (data.username || 'У').trim().slice(0, 2).toUpperCase() || 'У';
+  const avatarBackground=/^#[\da-f]{6}$/i.test(data.avatarColor||'')?data.avatarColor:'#075b59';
+  const rgb=avatarBackground.slice(1).match(/.{2}/g)?.map(x=>parseInt(x,16)/255)??[0,0,0];
+  const lin=rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  const avatarInk=(.2126*lin[0]+.7152*lin[1]+.0722*lin[2])>.179?'#000000':'#ffffff';
 
   const mathAcc =
     data.mathSolved > 0 ? Math.round((data.mathCorrect / data.mathSolved) * 100) : 0;
@@ -139,323 +149,12 @@ export function ProfilePage({
     onToast(`Полный сброс выполнен (очищено записей: ${deleted})`);
   }
 
-  return (
-    <div className="tools-page profile-page" style={{ maxWidth: 880 }}>
-      <div className="page-header">
-        <div>
-          <span className="tools-eyebrow">Личное пространство</span>
-          <h1 className="page-title">Профиль и настройки</h1>
-          <p className="page-subtitle">
-            Аккаунт и синхронизация с БД, раздельные счётчики успехов, резервное копирование и
-            интервальное повторение SM-2.
-          </p>
-        </div>
-      </div>
-
-      {/* Аккаунт (авторизация / регистрация) и профиль */}
-      <div className="card profile-identity" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: '50%',
-                background: data.avatarColor || '#0f766e',
-                color: '#fff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 20,
-                fontWeight: 800,
-                flexShrink: 0,
-              }}
-            >
-              {initials}
-            </div>
-            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className={`badge ${authUser ? 'badge-success' : 'badge-info'}`}>
-                  {authUser ? `Вход: ${authUser.email}` : 'Локальный режим (без входа)'}
-                </span>
-              </div>
-              <form className="profile-identity-editor" onSubmit={e=>{e.preventDefault();void submitIdentity();}}>
-              <label style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                Имя пользователя
-                <input
-                  className="input"
-                  style={{ maxWidth: 280 }}
-                  value={chosen.username} disabled={savingIdentity} autoComplete="nickname"
-                  maxLength={28}
-                  onChange={(e)=>editIdentity({username:e.target.value,avatarColor:chosen.avatarColor})}
-                />
-              </label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Цвет:</span>
-                {AVATAR_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    disabled={savingIdentity}
-                    onClick={()=>editIdentity({username:chosen.username,avatarColor:c})}
-                    className="profile-color-swatch"
-                    aria-label={'Цвет аватара: '+c}
-                    aria-pressed={chosen.avatarColor === c}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: '50%',
-                      background: c,
-                      border: chosen.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
-                      cursor: 'pointer',
-                    }}
-                  />
-                ))}
-              </div>
-              {dirty&&<div className="profile-identity-actions">
-                <button type="submit" className="btn btn-primary btn-sm" disabled={savingIdentity}>{savingIdentity?'Сохраняем…':'Сохранить профиль'}</button>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={savingIdentity} onClick={()=>{setIdentityDraft(null);setIdentityMessage('');}}>Отменить</button>
-              </div>}
-              <span role="status" className="profile-identity-message">{identityMessage}</span>
-              </form>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {authUser ? (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
-                <LogOut size={14} /> Выйти из аккаунта
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-                <LogIn size={14} /> Войти / Регистрация
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {authUser && <section className="card" style={{ marginBottom: 16 }} aria-label="Синхронизация статистики">
-        <h2 className="section-title">Синхронизация прогресса</h2>
-        <p key={syncStatus} role="status" className="tools-reveal">{({
-          loading: 'Проверяем серверную версию…', ready: 'Серверная версия проверена.',
-          pending: 'Изменения ожидают отправки.', offline: 'Сервер не подтвердил синхронизацию. Локальная версия сохранена, если доступно хранилище браузера.',
-          conflict: 'Серверная и локальная версии изменились независимо. Автозапись остановлена: выберите, какую оставить.',
-          'storage-full': 'Не удалось сохранить локальную копию. Экспортируйте важные данные и проверьте свободное место браузера.',
-        })[syncStatus]}</p>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>В аккаунт сохраняются статистика обучения, настройки и сложные вопросы. Синхронизация личных материалов включается отдельно. Локальный режим без входа имеет отдельную статистику.</p>
-        {(syncStatus === 'offline' || syncStatus === 'storage-full') && <button className="btn btn-secondary" onClick={onRetrySync}>Повторить синхронизацию</button>}
-        {syncStatus === 'conflict' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить локальную статистику данными аккаунта? Сначала экспортируйте JSON, если нужна локальная копия.')) onResolveSync(true); }}>Загрузить с сервера</button>
-          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить ранее прочитанную серверную версию прогрессом этого устройства?')) onResolveSync(false); }}>Оставить данные устройства</button>
-        </div>}
-        {studySession&&<PrivateStudyControls session={studySession}/>}
-      </section>}
-
-      {/* Раздельная сводная статистика */}
-      <h2 className="section-title">Раздельная статистика</h2>
-      <div className="grid-3 profile-stat-grid" style={{ gap: 12, marginBottom: 20 }}>
-        <div className="card">
-          <div className="stat-value">{data.egeSolved > 0 ? `${egeAcc}%` : '—'}</div>
-          <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.ogeSolved > 0 ? `${ogeAcc}%` : '—'}</div>
-          <div className="stat-label">ОГЭ ({data.ogeSolved} заданий)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.codeSolvedIds.length}/{TOTAL_PROG_TOPICS}</div>
-          <div className="stat-label">Языки программирования (тем)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.csSolvedIds.length}/{ALL_CS_LESSONS.length}</div>
-          <div className="stat-label">CS, алгоритмы и принципы</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.customStepSolvedIds.length}</div>
-          <div className="stat-label">Пользовательские курсы (шагов)</div>
-        </div>
-        <div className="card">
-          <div className="stat-value">{data.foreignLangSolved}</div>
-          <div className="stat-label">Иностранные языки (уроков)</div>
-        </div>
-        <div
-          className="card"
-          style={{
-            gridColumn: '1 / -1',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: 16,
-          }}
-        >
-          <div>
-            <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
-            <div className="stat-label">Сприки: математика, логика и блиц ({data.mathSolved} задач)</div>
-          </div>
-          <div>
-            <div className="stat-value">{data.gamesPlayed > 0 ? `${data.gamesWon}/${data.gamesPlayed}` : '—'}</div>
-            <div className="stat-label">Мини-игры: победы в шахматах и морском бое</div>
-          </div>
-        </div>
-      </div>
-
-      <PortfolioPanel key={authUser?.id??'guest'} owner={authUser?.id??null}/>
-
-      {/* Резервное копирование и полный сброс */}
-      <div className="card profile-backup" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div>
-            <strong style={{ fontSize: 15 }}>Резервная копия и сброс данных</strong>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Включает прогресс, файлы пет-проектов, ответы ЕГЭ/ОГЭ, дерево дополнений и ваши курсы.
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                downloadFullBackup(authUser?.id);
-                onToast('Резервная копия Spriq скачана');
-              }}
-            >
-              <Download size={14} /> Экспорт JSON
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => backupRef.current?.click()}
-            >
-              <Upload size={14} /> Импорт JSON
-            </button>
-            <input ref={backupRef} type="file" accept=".json" hidden onChange={handleImportBackup} />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ color: 'var(--danger)' }}
-              onClick={handleFullWipe}
-            >
-              <RotateCcw size={13} /> Полный сброс
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Дата защиты и планировщик SM-2 */}
-      <div className="card profile-date" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
-              <CalendarClock size={18} color="var(--accent)" />
-              Дата защиты и интервальное повторение (SM-2)
-            </div>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-              Укажите дату экзамена или защиты диплома для оптимального расписания повторов.
-            </p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <input
-              type="date"
-              aria-label="Дата защиты или экзамена"
-              className="input"
-              style={{ width: 170 }}
-              value={data.defenseDate ?? ''}
-              onChange={(e) => onSetDefenseDate(e.target.value || null)}
-            />
-            {data.defenseDate && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSetDefenseDate(null)}>
-                Очистить
-              </button>
-            )}
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          {daysLeft !== null && (
-            <span className={`badge ${daysLeft <= 3 ? 'badge-warning' : 'badge-accent'} tabular`}>
-              {daysLeft > 0 ? `До защиты: ${daysLeft} дн.` : daysLeft === 0 ? 'Защита сегодня' : 'Дата прошла'}
-            </span>
-          )}
-          <span className={`badge ${dueCount > 0 ? 'badge-info' : 'badge-success'} tabular`}>
-            {dueCount > 0 ? `К повторению сегодня: ${dueCount}` : 'Все карточки повторены'}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid-2" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>
-              Тариф {data.isPro ? 'Spriq Pro' : 'Spriq Free'}
-            </div>
-            <span className={`badge ${data.isPro ? 'badge-accent' : ''}`}>
-              {data.isPro ? '299 ₽/мес • демо' : '0 ₽/мес'}
-            </span>
-          </div>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.5 }}>
-            {data.isPro
-              ? 'Реклама ожидания отключена. Безлимитные разборы в «Спринт-защите» и экспорт .md.'
-              : `Лимит в «Спринт-защите»: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} на неделе.`}
-          </p>
-          <button type="button" className={`btn btn-sm ${data.isPro ? 'btn-secondary' : 'btn-primary'}`} onClick={onTogglePro}>
-            <ShieldCheck size={14} />
-            {data.isPro ? 'Переключить на Free' : 'Протестировать Spriq Pro'}
-          </button>
-        </div>
-
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Тема оформления</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {data.theme === 'dark' ? 'Тёмная' : 'Светлая'}
-              </div>
-            </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onToggleTheme}>
-              {data.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-              {data.theme === 'dark' ? 'Светлая' : 'Тёмная'}
-            </button>
-          </div>
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Анимации</div>
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 9px' }}>
-              Настройте плавность переходов и реакций на наведение только в SPRIQ. Настройки Windows или браузера не изменятся.
-            </p>
-            <div className="segmented" role="group" aria-label="Режим анимаций" style={{ width: '100%' }}>
-              {([['system','Автоматически'],['full','Плавные'],['reduced','Минимум']] as [MotionPreference,string][]).map(([key,label]) => (
-                <button key={key} type="button" data-testid={`motion-preference-${key}`} aria-pressed={motion.preference === key}
-                  className={`segmented-btn${motion.preference === key ? ' active' : ''}`} style={{ flex: '1 1 92px', minHeight: 42, padding: '7px 8px' }}
-                  onClick={() => setMotionPreference(key)}>{label}</button>
-              ))}
-            </div>
-            <div data-testid="motion-preference-status" aria-live="polite" style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55, marginTop: 9 }}>
-              {motion.preference === 'full'
-                ? 'Плавные переходы, живые карточки и водная карта включены.'
-                : motion.preference === 'reduced'
-                  ? 'Движение сведено к минимуму; подсветка, фокус и результаты действий остаются видимыми.'
-                  : motion.systemReduced
-                    ? 'Система сейчас просит уменьшить движение. Выберите «Плавные», чтобы включить анимации только на этом сайте.'
-                    : 'SPRIQ использует системную настройку: плавные анимации включены.'}
-            </div>
-          </div>
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
-              <Cpu size={14} /> Локальные вычисления и база данных
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              {backendHealth
-                ? `Backend активен • учебные проверки по критериям. Готовность локальных ИИ и речевых моделей отображается в соответствующих тренажёрах.`
-                : 'Backend не запущен — работает автономный режим. Для входа в аккаунт и серверных курсов запустите uvicorn main:app --port 8000.'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Сложные вопросы SM-2 */}
-      <h2 className="section-title">Сложные вопросы к защите ({data.hardQuestions.length})</h2>
+  const hardQuestionSection = (
+      <section className="profile-review-section" aria-labelledby="profile-review-title">
+      <h2 className="section-title" id="profile-review-title" tabIndex={-1} ref={reviewHeading}>Сложные вопросы к защите ({data.hardQuestions.length})</h2>
       {data.hardQuestions.length === 0 ? (
         <div className="card" style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-          Пока нет отмеченных вопросов. В «Спринт-защите» нажимайте «Сложный», чтобы добавить
-          карточку в расписание SM-2.
+          Добавьте сложный вопрос в «Спринт-защите», чтобы вернуться к нему позже.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -514,6 +213,210 @@ export function ProfilePage({
           })}
         </div>
       )}
+      </section>
+  );
+
+  return (
+    <div className="tools-page profile-page" style={{ maxWidth: 880 }}>
+      <header className="page-header profile-heading">
+        <h1 className="page-title">Профиль и настройки</h1>
+      </header>
+      {reviewFirst&&hardQuestionSection}
+
+      <section className="card profile-identity" aria-label="Аккаунт">
+        <div className="profile-account-heading">
+          <div className="profile-account-avatar" style={{background:avatarBackground,color:avatarInk}} aria-hidden="true">{initials}</div>
+          <div className="profile-account-description">
+            <h2>{data.username || 'Студент'}</h2>
+            <p>{authUser ? authUser.email : 'Без входа · на этом устройстве'}</p>
+          </div>
+          {authUser ? (
+            <button type="button" className="btn btn-secondary btn-sm profile-account-action" onClick={onLogout}><LogOut size={15}/> Выйти из аккаунта</button>
+          ) : (
+            <button type="button" className="btn btn-primary btn-sm profile-account-action" onClick={onOpenAuth}><LogIn size={15}/> Войти / Регистрация</button>
+          )}
+        </div>
+        <form className="profile-identity-editor" onSubmit={e=>{e.preventDefault();void submitIdentity();}}>
+          <label className="profile-identity-field">Имя пользователя
+            <input className="input" value={chosen.username} disabled={savingIdentity} autoComplete="nickname" maxLength={28}
+              onChange={e=>editIdentity({username:e.target.value,avatarColor:chosen.avatarColor})}/>
+          </label>
+          <fieldset className="profile-identity-colors">
+            <legend>Цвет аватара</legend>
+            <div className="profile-color-row">{AVATAR_COLORS.map(c=>(
+              <button key={c} type="button" disabled={savingIdentity} className="profile-color-swatch"
+                aria-label={'Цвет аватара: '+c} aria-pressed={chosen.avatarColor===c} style={{background:c}}
+                onClick={()=>editIdentity({username:chosen.username,avatarColor:c})}/>
+            ))}</div>
+          </fieldset>
+          {dirty&&<div className="profile-identity-actions">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingIdentity}>{savingIdentity?'Сохраняем…':'Сохранить профиль'}</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={savingIdentity} onClick={()=>{setIdentityDraft(null);setIdentityMessage('');}}>Отменить</button>
+          </div>}
+          <span role="status" className="profile-identity-message">{identityMessage}</span>
+        </form>
+      </section>
+
+      {authUser && <section className="card" style={{ marginBottom: 16 }} aria-label="Синхронизация статистики">
+        <h2 className="section-title">Синхронизация прогресса</h2>
+        <p key={syncStatus} role="status" className="tools-reveal">{({
+          loading: 'Проверяем серверную версию…', ready: 'Серверная версия проверена.',
+          pending: 'Изменения ожидают отправки.', offline: 'Сервер не подтвердил синхронизацию. Локальная версия сохранена, если доступно хранилище браузера.',
+          conflict: 'Серверная и локальная версии изменились независимо. Автозапись остановлена: выберите, какую оставить.',
+          'storage-full': 'Не удалось сохранить локальную копию. Экспортируйте важные данные и проверьте свободное место браузера.',
+        })[syncStatus]}</p>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>В аккаунт сохраняются статистика обучения, настройки и сложные вопросы. Синхронизация личных материалов включается отдельно. Локальный режим без входа имеет отдельную статистику.</p>
+        {(syncStatus === 'offline' || syncStatus === 'storage-full') && <button className="btn btn-secondary" onClick={onRetrySync}>Повторить синхронизацию</button>}
+        {syncStatus === 'conflict' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить локальную статистику данными аккаунта? Сначала экспортируйте JSON, если нужна локальная копия.')) onResolveSync(true); }}>Загрузить с сервера</button>
+          <button className="btn btn-secondary" onClick={() => { if (window.confirm('Заменить ранее прочитанную серверную версию прогрессом этого устройства?')) onResolveSync(false); }}>Оставить данные устройства</button>
+        </div>}
+        {studySession&&<PrivateStudyControls session={studySession}/>}
+      </section>}
+
+      <section className="card profile-appearance" aria-labelledby="profile-appearance-title">
+        <h2 className="section-title" id="profile-appearance-title">Оформление</h2>
+        <div className="profile-setting-row">
+          <div><strong>Тема</strong><small>{data.theme==='dark'?'Тёмная':'Светлая'}</small></div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onToggleTheme}>
+            {data.theme==='dark'?<Sun size={15}/>:<Moon size={15}/>}
+            {data.theme==='dark'?'Светлая':'Тёмная'}
+          </button>
+        </div>
+        <div className="profile-motion-setting">
+          <strong>Анимации</strong>
+          <div className="segmented profile-motion-options" role="group" aria-label="Режим анимаций">
+            {([['system','Автоматически'],['full','Плавные'],['reduced','Минимум']] as [MotionPreference,string][]).map(([key,label])=>(
+              <button key={key} type="button" data-testid={'motion-preference-'+key} aria-label={label} aria-pressed={motion.preference===key}
+                className={'segmented-btn'+(motion.preference===key?' active':'')} onClick={()=>setMotionPreference(key)}>{key==='system'?<><span className="profile-motion-long">{label}</span><span className="profile-motion-short" aria-hidden="true">Авто</span></>:label}</button>
+            ))}
+          </div>
+          <p data-testid="motion-preference-status" aria-live="polite">
+            {motion.preference==='full'?'Плавные переходы и водная карта включены.'
+              :motion.preference==='reduced'?'Минимум движения, подсветка и фокус сохранены.'
+              :motion.systemReduced?'Система уменьшает движение. «Плавные» изменит это только в Spriq.'
+              :'По настройкам системы: плавное движение включено.'}
+          </p>
+        </div>
+      </section>
+
+      {/* Раздельная сводная статистика */}
+      <section className="card profile-statistics" aria-labelledby="profile-stat-title">
+        <h2 className="section-title" id="profile-stat-title">Раздельная статистика</h2>
+        <div className="profile-stat-grid">
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.egeSolved > 0 ? `${egeAcc}%` : '—'}</div>
+          <div className="stat-label">ЕГЭ ({data.egeSolved} заданий)</div>
+        </div>
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.ogeSolved > 0 ? `${ogeAcc}%` : '—'}</div>
+          <div className="stat-label">ОГЭ ({data.ogeSolved} заданий)</div>
+        </div>
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.codeSolvedIds.length}/{TOTAL_PROG_TOPICS}</div>
+          <div className="stat-label">Языки программирования (тем)</div>
+        </div>
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.csSolvedIds.length}/{ALL_CS_LESSONS.length}</div>
+          <div className="stat-label">CS, алгоритмы и принципы</div>
+        </div>
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.customStepSolvedIds.length}</div>
+          <div className="stat-label">Пользовательские курсы (шагов)</div>
+        </div>
+        <div className="profile-stat-item">
+          <div className="stat-value">{data.foreignLangSolved}</div>
+          <div className="stat-label">Иностранные языки (уроков)</div>
+        </div>
+          <div className="profile-stat-item">
+            <div className="stat-value">{data.mathSolved > 0 ? `${mathAcc}%` : '—'}</div>
+            <div className="stat-label">Сприки: математика, логика и блиц ({data.mathSolved} задач)</div>
+          </div>
+          <div className="profile-stat-item">
+            <div className="stat-value">{data.gamesPlayed > 0 ? `${data.gamesWon}/${data.gamesPlayed}` : '—'}</div>
+            <div className="stat-label">Мини-игры: победы в шахматах и морском бое</div>
+          </div>
+        </div>
+      </section>
+
+      <PortfolioPanel key={authUser?.id??'guest'} owner={authUser?.id??null}/>
+
+      {/* Резервное копирование и полный сброс */}
+      <details className="card profile-data">
+        <summary className="profile-data-summary"><Database size={19} aria-hidden="true"/><strong>Данные и резервная копия</strong><ChevronDown size={18} aria-hidden="true"/></summary>
+        <div className="profile-backup">
+          <p>Локальный прогресс, учебные файлы и черновики. Сохраните копию перед переносом на другое устройство.</p>
+          <div className="profile-data-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
+              downloadFullBackup(authUser?.id);onToast('Резервная копия Spriq скачана');
+            }}><Download size={15}/> Экспорт JSON</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>backupRef.current?.click()}><Upload size={15}/> Импорт JSON</button>
+            <input ref={backupRef} type="file" accept=".json" hidden onChange={handleImportBackup}/>
+          </div>
+          <div className="profile-danger-row"><span>Удалить учебный прогресс и материалы</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleFullWipe}><RotateCcw size={14}/> Полный сброс</button>
+          </div>
+        </div>
+      </details>
+
+      {/* Дата защиты и планировщик SM-2 */}
+      <div className="card profile-date" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
+              <CalendarClock size={18} color="var(--accent)" />
+              Дата экзамена или защиты
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
+              Дата поможет запланировать повторы.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              aria-label="Дата защиты или экзамена"
+              className="input"
+              style={{ width: 170 }}
+              value={data.defenseDate ?? ''}
+              onChange={(e) => onSetDefenseDate(e.target.value || null)}
+            />
+            {data.defenseDate && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSetDefenseDate(null)}>
+                Очистить
+              </button>
+            )}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          {daysLeft !== null && (
+            <span className={`badge ${daysLeft <= 3 ? 'badge-warning' : 'badge-accent'} tabular`}>
+              {daysLeft > 0 ? `До защиты: ${daysLeft} дн.` : daysLeft === 0 ? 'Защита сегодня' : 'Дата прошла'}
+            </span>
+          )}
+          <span className={`badge ${dueCount > 0 ? 'badge-info' : 'badge-success'} tabular`}>
+            {dueCount > 0 ? `К повторению сегодня: ${dueCount}` : 'Все карточки повторены'}
+          </span>
+        </div>
+      </div>
+
+      <details className="card profile-data">
+        <summary className="profile-data-summary"><ShieldCheck size={19} aria-hidden="true"/><strong>Тариф и состояние сервиса</strong><ChevronDown size={18} aria-hidden="true"/></summary>
+        <div className="profile-service">
+          <div className="profile-setting-row">
+            <div><strong>{data.isPro?'Spriq Pro · демо':'Spriq Free'}</strong>
+              <small>{data.isPro?'Безлимитные разборы и экспорт .md.':`Спринт-защита: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} на неделе.`}</small></div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onTogglePro}>
+              {data.isPro?'Переключить на Free':'Протестировать Spriq Pro'}
+            </button>
+          </div>
+          <p>Тестовое переключение, без оплаты.</p>
+          <div className="profile-setting-row"><div><strong><Cpu size={15} aria-hidden="true"/> Сервис</strong>
+            <small>{backendHealth?'Доступен. Готовность ИИ и речи показана в соответствующих тренажёрах.':'Сервис недоступен. Можно продолжать сохранённые занятия на устройстве; вход и серверные функции потребуют соединения.'}</small></div>
+          </div>
+        </div>
+      </details>
+
+      {!reviewFirst&&hardQuestionSection}
     </div>
   );
 }

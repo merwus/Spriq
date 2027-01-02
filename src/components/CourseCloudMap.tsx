@@ -60,6 +60,7 @@ interface CourseCloudMapProps {
   onSelectSubDomain: (category: string, sub: CloudSubDomain | null) => void;
   onSelectKeyword: (keyword: string | null, category?: string) => void;
   onResetFilters: () => void;
+  onShowResults: () => void;
   resetSignal?: number;
 }
 
@@ -124,6 +125,7 @@ export function CourseCloudMap({
   onSelectSubDomain,
   onSelectKeyword,
   onResetFilters,
+  onShowResults,
   resetSignal = 0,
 }: CourseCloudMapProps) {
   const isDark = useIsDarkTheme();
@@ -525,7 +527,7 @@ export function CourseCloudMap({
           </button>}
 
         </div>
-        <p className="atlas-caption">Чем крупнее область, тем выше оценочный спрос за последние 90 дней.</p>
+        <p className="atlas-caption">Размер отражает оценочный спрос, не число программ. {snapshot ? "Срез за 90 дней." : "Ориентировочная карта."}</p>
       </header>
 
       <div className="atlas-surface">
@@ -833,6 +835,7 @@ export function CourseCloudMap({
       <AtlasIndex
         domain={previewDomain} theme={previewTheme} isDark={isDark} tapToOpen={isMobile || motion.reducedMotion}
         demand={demandByCat} selectedCategory={selectedCategory} selectedSubId={selectedSubId} selectedKeyword={selectedKeyword}
+        resultCount={matchingCourses.length} canShowResults={hasActiveFilter} onShowResults={onShowResults}
         canReset={hasActiveFilter || Boolean(isMobile && focusedCat)} onReset={handleAtlasReset}
         onCategory={handleIndexCategory} onSub={onSelectSubDomain} onKeyword={onSelectKeyword}
       />

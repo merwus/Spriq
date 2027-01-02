@@ -1,0 +1,33 @@
+/* Assistant tools: work first, reference second. Scoped to learning assistant only. */
+.assistant-inner :is(.notes-page,.defense-page) .page-header{gap:12px}
+.assistant-inner .notes-page .tools-header-actions{align-items:center}
+.assistant-inner .notes-page .notes-tabs{width:100%!important;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.assistant-inner .notes-page .notes-tabs .segmented-btn{justify-content:center;min-height:44px}
+.assistant-inner .notes-page .notes-list-scroll{min-width:0;overscroll-behavior:contain}
+.assistant-inner .notes-page .notes-list-item{min-height:60px}
+.assistant-inner .notes-page .notes-editor:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.assistant-inner .defense-page .tools-defense-grid{align-items:start;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+.assistant-inner .defense-page .defense-context{display:grid;gap:12px;min-width:0}
+.assistant-inner .defense-page .defense-selected{margin:8px 0 0;padding:9px 11px;background:var(--surface-subtle);border-radius:8px;color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.assistant-inner .defense-page .defense-mode-choice{min-height:54px;font:inherit;transition:background-color var(--motion-feedback,150ms),border-color var(--motion-feedback,150ms)}
+.assistant-inner .defense-page .defense-mode-choice:hover{border-color:var(--accent)!important}
+.assistant-inner .defense-page .defense-mode-choice:focus-visible,.assistant-inner .defense-page .defense-preview>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.assistant-inner .defense-page .defense-preview{padding:10px 15px}
+.assistant-inner .defense-page .defense-preview>summary{cursor:pointer;font-size:14px;min-height:44px;padding:12px 0;font-weight:650;color:var(--text)}
+.assistant-inner .defense-page .defense-preview[open]>.tools-defense-demo{margin-top:8px;animation:spriqReveal var(--motion-state,240ms) var(--motion-ease)}
+.assistant-inner .defense-page .defense-context>.study-course-card{margin:0}
+@media(max-width:850px){
+  .assistant-inner .defense-page .tools-defense-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:480px){
+  .assistant-inner .notes-page .notes-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .assistant-inner .notes-page .notes-tabs .segmented-btn{padding:9px 3px;font-size:11.5px}
+  .assistant-inner .notes-page .notes-tabs .segmented-btn svg{display:none}
+  .assistant-inner .defense-page .defense-selected{font-size:12px}
+}
+:where(html[data-motion="reduced"]) .assistant-inner .defense-preview[open]>.tools-defense-demo{animation:none}
+:where(html[data-motion="reduced"]) .assistant-inner .defense-mode-choice{transition:none}
+@media(prefers-reduced-motion:reduce){
+  :where(html:not([data-motion])) .assistant-inner .defense-preview[open]>.tools-defense-demo{animation:none}
+  :where(html:not([data-motion])) .assistant-inner .defense-mode-choice{transition:none}
+}

@@ -83,7 +83,7 @@ try{
  async function click(selector,text='',exact=false,ms=16000){
   await wait(()=>ev('(()=>{const e=[...document.querySelectorAll('+j(selector)+')].find(x=>x.getClientRects().length&&!x.disabled&&('+exact+'?x.textContent.trim()==='+j(text)+':x.textContent.includes('+j(text)+')));if(!e)return false;e.scrollIntoView({block:"nearest"});e.click();return true})()'),selector+' '+text,ms);await sleep(80);
  }
- async function byId(id,fallback='button',text='',exact=false){if(await ev('!!'+q('[data-testid="'+id+'"]')))return click('[data-testid="'+id+'"]');return click(fallback,text,exact);}
+ async function byId(id,fallback='button',text='',exact=false){if(id.startsWith('code-practice-mode-'))await ev("document.querySelector('.code-mode-picker:not([open])>summary')?.click()");if(await ev('!!'+q('[data-testid="'+id+'"]')))return click('[data-testid="'+id+'"]');return click(fallback,text,exact);}
  async function setField(selector,value){await exists(selector);await ev('(()=>{const e='+q(selector)+';const p=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:e instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,"value").set.call(e,'+j(value)+');e.dispatchEvent(new Event(e instanceof HTMLSelectElement?"change":"input",{bubbles:true}));return true;})()');await sleep(80);}
  async function key(key,code=key,modifiers=0){await send('Input.dispatchKeyEvent',{type:'keyDown',key,code,modifiers});await send('Input.dispatchKeyEvent',{type:'keyUp',key,code,modifiers});}
  async function editorText(){return ev('Array.from(document.querySelectorAll(".code-practice-shell .cm-content .cm-line")).map(x=>x.textContent.replace(/\\u200B/g,"").replace(/\\u00A0/g," ")).join("\\n")');}

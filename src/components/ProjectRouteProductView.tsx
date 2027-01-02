@@ -20,10 +20,12 @@ interface Props{
   scope:ProjectScope;
   onOpenLearning:()=>void;
   onOpenRouteCheckpoint?:(id:string)=>void;
+  autoPreview?:boolean;
+  onAutoPreviewConsumed?:()=>void;
 }
 const buildLabel={ok:'Выполнено',compiled:'Скомпилировано',warn:'Требуется проверка',error:'Ошибка',unavailable:'Среда недоступна'} as const;
 
-export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLearning,onOpenRouteCheckpoint}:Props){
+export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLearning,onOpenRouteCheckpoint,autoPreview,onAutoPreviewConsumed}:Props){
   const state=useProjectRouteState(route,scope);
   const [legacyRevision,setLegacyRevision]=useState(0);
   useEffect(()=>{
@@ -115,6 +117,20 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       saveProductBuild(cacheKey,next);setBuildSignature(runSignature);setBuild(next);
     }finally{if(active.current===controller){active.current=null;setBusy(null);}}
   }
+  // Explicit “Показать продукт” after a stage may launch the real browser-safe
+  // entry once. Opening the Product tab or editing settings never auto-runs.
+  // Wait one frame so the development StrictMode cleanup cannot start a second run.
+  useEffect(()=>{
+    if(!autoPreview)return;
+    const frame=requestAnimationFrame(()=>{
+      onAutoPreviewConsumed?.();
+      if(canRun&&isBrowserProjectLanguage(route.langId)&&!freshBuild&&!active.current)void run('run');
+    });
+    return()=>cancelAnimationFrame(frame);
+    // This is a one-shot intent, not an effect of changes to source, settings or input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[autoPreview]);
+
   async function checkIntegration(){
     if(!allReviewed||active.current)return;
     const controller=new AbortController();active.current=controller;setBusy('integration');setMessage('');
@@ -158,7 +174,7 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       <p><code>{latest.path}</code> · {latest.verification==='executed'?'проверен тестами этапа':latest.verification==='type-checked'?'проверен компилятором, без запуска':'отмечен после самопроверки'}.</p>
       <pre aria-label="Фрагмент вашего сохранённого кода"><code>{latest.code.split('\n',9).slice(0,8).join('\n').slice(0,850)}</code></pre>
       <p className="project-muted">Это исходник, а не результат запуска. Проект можно будет запустить, когда появится <code>{route.entryPath}</code>.</p>
-    </>:<><h3>Начните с первого файла</h3><p>{next?'На первом этапе вы напишете '+next.path+'. Здесь появится ваш код.':'В этом маршруте пока нет этапов.'}</p></>}
+    </>:<><h3>Начните с первого файла</h3><p>{next?'Выполните '+next.path+', затем здесь появится ваш реальный код.':'В этом маршруте пока нет этапов.'}</p></>}
     {next&&<button type="button" className="btn btn-primary" data-testid="route-product-next" onClick={goNext}>{latest?'Продолжить':'Начать'} этап {state.nextIndex+1}<ArrowRight size={15}/></button>}
   </div>;
   const runControls=<div className="project-product-actions route-run-actions" hidden={!entry}>
@@ -171,18 +187,6 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       </div>;
 
   return <div className="project-product project-route-product" data-testid="route-product" data-project-id={route.projectId}>
-    <section className="card project-product-head">
-      <div className="project-product-heading">
-        <span className="learning-kicker"><Terminal size={15}/> МАСТЕРСКАЯ НАКОПИТЕЛЬНОГО ПРОЕКТА</span>
-        <strong className="project-product-title">{route.title}</strong>
-        <p>Каталог <code>{root}/</code> · реальных исходников: {actualCount} · инфраструктурных: {supportCount}.</p>
-        <p>{route.summary}</p>
-      </div>
-      <div className="project-product-actions">
-        <button type="button" className="btn btn-secondary" data-testid="route-export-current" disabled={Boolean(state.storageError)||(!state.files.length&&!workspace.length)}
-          onClick={exportCurrent}><Download size={15}/> Скачать текущий ZIP</button>
-      </div>
-    </section>
     <ProjectVisualWorkspace projectTitle={route.title}
       portfolioChecks={state.activeSnapshots.flatMap(s=>s.verification==='manual'?[]:[{label:route.milestones[s.milestoneIndex].title,
         kind:s.verification,at:s.updatedAt,code:s.code}])}
@@ -190,6 +194,17 @@ export function ProjectRouteProductView({language,solvedIds,route,scope,onOpenLe
       result={visibleBuild} busy={busy==='run'||busy==='compile'} stale={staleBuild}
       canRun={canRun&&!busy} onRun={()=>void run('run')} onOpenLearning={goNext} pendingProject={pendingProject} runControls={runControls}/>
 
+    <section className="card project-product-head">
+      <div className="project-product-heading">
+        <strong className="project-product-title">Файлы проекта</strong>
+        <p>Ваших исходников: {actualCount} · инфраструктура: {supportCount}.</p>
+        <details className="route-command-details"><summary>Описание проекта и каталог</summary><p>{route.summary}</p><p><code>{root}/</code></p></details>
+      </div>
+      <div className="project-product-actions">
+        <button type="button" className="btn btn-secondary" data-testid="route-export-current" disabled={Boolean(state.storageError)||(!state.files.length&&!workspace.length)}
+          onClick={exportCurrent}><Download size={15}/> Скачать текущий ZIP</button>
+      </div>
+    </section>
     <section className="card route-readiness" aria-label="Готовность накопленного проекта">
       <div><h3><ShieldCheck size={18}/> Готовность продукта</h3>
         <span className={'badge '+(integrationPassed?'badge-success':'badge-warning')} data-testid="route-final-status" data-final-status={integrationPassed?'verified':allReviewed?'needs-check':'incomplete'}>

@@ -1,5 +1,5 @@
-import { lazy,Suspense,useEffect,useRef,useState } from 'react';
-import { ChevronDown,ChevronRight,FileCode2,Folder,FolderPlus,FilePlus2,Pencil,Trash2 } from 'lucide-react';
+import { lazy,Suspense,useEffect,useId,useRef,useState } from 'react';
+import { ChevronDown,ChevronRight,FileCode2,Folder,FolderPlus,FilePlus2,Pencil,PanelLeft,Trash2 } from 'lucide-react';
 import { baseName, parentPath, createInterviewPath, editInterviewFile, initialInterviewWorkspace, missingInterviewPaths,
   removeInterviewPath, renameInterviewPath, workspaceDirectories, INTERVIEW_FILE_LIMIT, INTERVIEW_FOLDER_LIMIT,
   type InterviewWorkspaceState,type InterviewWorkspaceSpec } from '../../services/interviewWorkspace';
@@ -9,6 +9,9 @@ type Operation='file'|'folder'|'rename'|'delete';
 export function InterviewWorkspace({q,state,update,locked,onRun,manual=false}:{q:InterviewWorkspaceSpec;state?:InterviewWorkspaceState;update:(x:InterviewWorkspaceState)=>void;locked:boolean;onRun:()=>void;manual?:boolean}) {
   const value=state??initialInterviewWorkspace(q);
   const folders=workspaceDirectories(value);
+  const filesPanelId=useId();
+  const [filesOpen,setFilesOpen]=useState(()=>!window.matchMedia('(max-width:620px)').matches);
+  const filesToggle=useRef<HTMLButtonElement>(null);
   const [picked,setPicked]=useState<string|null>(()=>value.activePath);
   const [readPath,setReadPath]=useState<string|null>(()=>value.activePath);
   const [collapsed,setCollapsed]=useState<string[]>([]);
@@ -51,9 +54,13 @@ export function InterviewWorkspace({q,state,update,locked,onRun,manual=false}:{q
   };
   const pathLang=activeFile?.path.endsWith('.ts')||activeFile?.path.endsWith('.tsx')?'typescript':activeFile?.path.endsWith('.py')?'python':activeFile?.path.endsWith('.js')?'javascript':q.lang;
   return <section className="ivw-workspace" aria-label="Учебная среда разработки">
-    <div className="ivw-meta"><span><strong>Проект</strong> · {q.lang}</span><small>{value.files.length}/{INTERVIEW_FILE_LIMIT} файлов</small></div>
-    <div className="ivw-body">
-      <aside className="ivw-sidebar" aria-label="Файлы проекта">
+    <div className="ivw-meta"><div><strong>Проект</strong> <span>· {q.lang}</span></div>
+      <button ref={filesToggle} type="button" className="btn btn-ghost btn-sm ivw-files-toggle" aria-expanded={filesOpen} aria-controls={filesPanelId} onClick={()=>setFilesOpen(open=>!open)}><PanelLeft size={16}/> <span>Файлы</span><small>{value.files.length}/{INTERVIEW_FILE_LIMIT}</small>{filesOpen?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</button>
+    </div>
+    <div className={'ivw-body'+(filesOpen?'':' ivw-files-closed')}>
+      <aside id={filesPanelId} className="ivw-sidebar" hidden={!filesOpen} aria-label="Файлы проекта" onKeyDown={event=>{
+        if(event.key==='Escape'&&!op&&!event.defaultPrevented){event.preventDefault();setFilesOpen(false);filesToggle.current?.focus();}
+      }}>
         {!locked&&<div className="ivw-toolbar"><button ref={newFileButton} type="button" className="btn btn-ghost btn-sm" aria-label="Новый файл" onClick={()=>begin('file')} disabled={value.files.length>=INTERVIEW_FILE_LIMIT}><FilePlus2 size={15}/>Файл</button>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="Новая папка" onClick={()=>begin('folder')} disabled={folders.length>=INTERVIEW_FOLDER_LIMIT}><FolderPlus size={15}/>Папка</button></div>}
         {op&&op!=='delete'&&<form className="ivw-form" onSubmit={e=>{e.preventDefault();commit();}}><label>{op==='rename'?'Новый путь':op==='folder'?'Путь папки':'Путь файла'}<input ref={formInput} className="input mono" value={path} maxLength={120} placeholder={op==='folder'?'src/utils':'src/utils.js'} onChange={e=>setPath(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();close();}}}/></label>

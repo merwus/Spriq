@@ -1,5 +1,5 @@
 import { memo, useId, useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, List, Navigation2, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, ChevronDown, List, Navigation2, RotateCcw } from 'lucide-react';
 import { CLOUD_DOMAINS, type CloudDomainNode, type CloudSubDomain } from '../data/programKeywords';
 import { collectDomainSections } from '../services/voronoiCloudEngine';
 import { ATLAS_TONES } from './courseAtlasVisuals';
@@ -14,6 +14,9 @@ interface Props {
   selectedSubId: string | null;
   selectedKeyword: string | null;
   canReset: boolean;
+  resultCount: number;
+  canShowResults: boolean;
+  onShowResults: () => void;
   onReset: () => void;
   onCategory: (category: string) => void;
   onSub: (category: string, sub: CloudSubDomain | null) => void;
@@ -21,7 +24,7 @@ interface Props {
 }
 
 export const AtlasIndex = memo(function AtlasIndex({
-  domain, theme, isDark, tapToOpen, demand, selectedCategory, selectedSubId, selectedKeyword, canReset, onReset, onCategory, onSub, onKeyword,
+  domain, theme, isDark, tapToOpen, demand, selectedCategory, selectedSubId, selectedKeyword, canReset, resultCount, canShowResults, onShowResults, onReset, onCategory, onSub, onKeyword,
 }: Props) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -58,6 +61,9 @@ export const AtlasIndex = memo(function AtlasIndex({
             <List size={15} /> Список <ChevronDown size={13} className={open ? 'atlas-chevron is-open' : 'atlas-chevron'} />
           </button>
         </div>
+        {canShowResults && <button className="atlas-control atlas-results" type="button" onClick={onShowResults}>
+          <span>К результатам <span className="atlas-result-count">{resultCount}</span></span><ArrowDown size={15} aria-hidden="true"/>
+        </button>}
       </div>
       <div id={panelId} hidden={!open} className="atlas-directory">
         <p className="atlas-eyebrow">Указатель направлений</p>

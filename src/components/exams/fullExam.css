@@ -17,3 +17,50 @@
 @media (max-width:500px){.exam-actions .btn,.exam-pager .btn,.exam-run-head .btn{height:auto;min-height:40px;white-space:normal}.exam-metrics{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}}
 
 .exam-variation-picker{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:.875rem}.exam-variation-picker select{width:auto;min-width:6.25rem}
+
+/* Goal-first modes and a single main action. Scoped to exams. */
+.exam-workspace .exam-context{padding-block-end:9px;min-height:0;gap:6px;align-items:end}
+.exam-workspace .exam-subject-back{min-height:36px;color:var(--text-secondary)}
+.exam-workspace .exam-mode-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:0}
+.exam-workspace .exam-mode-tabs>.btn{min-width:0;white-space:normal;line-height:1.28;min-height:44px;padding:7px 5px}
+.exam-workspace .exam-mode-tabs>.btn[aria-pressed=true]{color:var(--accent);border:1px solid var(--accent-border);background:var(--surface);font-weight:720;box-shadow:none}
+.exam-workspace .exam-support{display:grid;gap:9px;min-width:0}
+.exam-workspace .exam-support-links{display:flex;flex-wrap:wrap;gap:5px;border-top:1px solid var(--border);padding-top:5px;align-items:center}
+.exam-workspace .exam-support-links .btn[aria-pressed=true]{color:var(--accent);font-weight:720}
+.exam-workspace .exam-intro{max-width:48rem;padding:clamp(14px,2.4vw,25px);gap:10px}
+.exam-workspace .exam-intro .exam-list-controls{margin-block:3px;max-width:100%}
+.exam-workspace .exam-intro .exam-check{align-items:flex-start;flex-wrap:nowrap;min-height:44px;font-weight:650;cursor:pointer}
+.exam-workspace .exam-check input{margin-top:4px}
+.exam-workspace .exam-check small{display:block;color:var(--text-secondary);font-weight:400;font-size:12px}
+.exam-workspace .exam-intro>.btn-primary,.exam-workspace .exam-task>.btn-primary{min-height:44px;white-space:normal}
+.exam-workspace .exam-intro h2:focus,.exam-workspace .exam-task h3:focus{outline:none}
+.exam-workspace .exam-task{padding:clamp(13px,2.3vw,24px)}
+.exam-workspace .exam-run-head{position:sticky;top:0;z-index:6;border:1px solid var(--border);border-radius:11px;padding:9px 11px;background:var(--surface);display:grid;grid-template-columns: minmax(0,1fr) auto;gap:5px 8px;align-items:center}
+.exam-workspace .exam-run-head>.exam-meta{grid-column:1;min-width:0}
+.exam-workspace .exam-run-head>.btn{grid-column:2;grid-row:1;justify-self:end}
+.exam-workspace .exam-run-head>.exam-run-progress{grid-column:1/-1;grid-row:2;height:4px}
+.exam-workspace .exam-countdown{padding:3px 6px;border-radius:6px;background:var(--surface-subtle);font-variant-numeric:tabular-nums;font-weight:720;line-height:1.5;color:var(--text)}
+.exam-workspace .exam-countdown[data-urgent=true]{color:var(--danger);background:var(--danger-soft)}
+.exam-workspace .exam-task h3,.exam-workspace .exam-task :is(input,textarea){scroll-margin-top:94px}
+.exam-workspace .exam-number-grid button{min-height:44px}
+.exam-workspace .exam-number-grid button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.exam-workspace .exam-drill-settings{display:grid;gap:8px;padding:clamp(12px,1.8vw,18px)}
+.exam-workspace .exam-drill-settings .exam-field{max-width:100%}
+.exam-workspace .exam-drill-settings .exam-actions{width:100%;justify-content:space-between}
+.exam-workspace .exam-drill-progress{height:5px}
+.exam-workspace .exam-drill .exam-worked:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.exam-workspace .exam-drill .exam-worked .exam-actions{border-top:1px solid var(--border);padding-top:10px;width:100%}
+.exam-workspace .exam-task,.exam-workspace .exam-result,.exam-workspace .exam-intro,.exam-workspace .exam-worked{animation:spriqReveal var(--motion-state,240ms) var(--motion-ease,ease-out)}
+.exam-workspace .exam-pager .btn,.exam-workspace .exam-actions .btn{min-height:42px}
+@media(max-width:960px){.exam-workspace .exam-run-head{top:calc(63px + env(safe-area-inset-top))}.exam-workspace .exam-task h3,.exam-workspace .exam-task :is(input,textarea){scroll-margin-top:156px}}
+@media(max-width:480px){
+ .exam-workspace .exam-context{align-items:start}
+ .exam-workspace .exam-subject-back{padding:5px 0}
+ .exam-workspace .exam-mode-tabs .btn{font-size:12px}
+ .exam-workspace .exam-intro>.btn-primary,.exam-workspace .exam-task>.btn-primary{width:100%}
+ .exam-workspace .exam-meta{gap:4px 8px;font-size:12px;line-height:1.3}
+ .exam-workspace .exam-run-head{padding:7px 8px;gap:3px 5px}
+ .exam-workspace .exam-run-head>.btn{min-height:40px;padding-inline:7px}
+ .exam-workspace .exam-actions .btn-primary{width:100%}
+ .exam-workspace .exam-variation-picker{flex-wrap:wrap}
+}

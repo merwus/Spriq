@@ -11,7 +11,6 @@ import {
   Cpu,
   Download,
   Loader2,
-  Megaphone,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -48,17 +47,17 @@ const MODE_OPTIONS: Array<{
   {
     id: 'standard',
     title: 'Стандарт',
-    desc: 'Структурное объяснение разделов и уверенная проверка базового понимания работы.',
+    desc: 'Понимание материала и основные вопросы.',
   },
   {
     id: 'commission',
     title: 'Комиссия',
-    desc: 'Жёсткий формат защиты: фокус на обоснованиях, метриках, альтернативах и рисках.',
+    desc: 'Обоснования, метрики, альтернативы и риски.',
   },
   {
     id: 'custom',
     title: 'Свой вариант',
-    desc: 'Вы сами указываете, к какому формату защиты или собеседования готовитесь.',
+    desc: 'Введите собственные требования к защите.',
   },
 ];
 
@@ -73,6 +72,7 @@ export function DefensePage({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [docName, setDocName] = useState(BUBBLE_SORT_FILENAME);
   const [text, setText] = useState(BUBBLE_SORT_CODE);
+  const [previewOpen,setPreviewOpen]=useState(false);
   const [mode, setMode] = useState<DefenseStrictness>('standard');
   const [customPrompt, setCustomPrompt] = useState('');
   const [generationIssue,setGenerationIssue]=useState('');
@@ -95,23 +95,13 @@ export function DefensePage({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!analyzing && !result) {
-      document.documentElement.setAttribute('data-no-scroll', '1');
-    } else {
-      document.documentElement.removeAttribute('data-no-scroll');
-    }
-    return () => {
-      document.documentElement.removeAttribute('data-no-scroll');
-    };
-  }, [analyzing, result]);
-
-  useEffect(() => {
     if (!resetSignal) return;
     generateController.current?.abort();generateController.current=null;uploadController.current?.abort();uploadController.current=null;setUploading(false);
     setResult(null);
     setDocName(BUBBLE_SORT_FILENAME);
     setText(BUBBLE_SORT_CODE);
     setMode('standard');
+    setPreviewOpen(false);
     setCustomPrompt('');
     setViewMode('explanation');
     setSelectedAnswers({});
@@ -257,24 +247,17 @@ export function DefensePage({
     <div className="tools-page defense-page">
       <div className="page-header no-print" style={{ marginBottom: 14 }}>
         <div>
-          <span className="tools-eyebrow">Подготовка к защите</span>
           <h1 className="page-title">Спринт-защита</h1>
           <p className="page-subtitle" style={{ fontSize: 13 }}>
-            Загрузите отчёт, курсовую или код — получите понятное «Объяснение» и тест-тренажёр «Защита».
+            Загрузите работу и потренируйте ответы на вопросы.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span
-            className="badge"
-            title="Объяснения и оцениваемые тесты создаются по правилам. При наличии локальной модели добавляются отдельные открытые вопросы."
-          >
-            Локальные правила + необязательные вопросы ИИ
-          </span>
           <span className={`badge ${canStart ? 'badge-accent' : 'badge-warning'}`}>
             <ShieldCheck size={12} />
             {data.isPro
-              ? 'Безлимит • Pro'
-              : `Free: ${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} на неделе`}
+              ? 'Безлимит · Pro'
+              : `${data.weeklyDefenseUsed}/${data.weeklyDefenseLimit} разборов на неделе`}
           </span>
           {result && (
             <button
@@ -288,17 +271,11 @@ export function DefensePage({
         </div>
       </div>
 
-      {!analyzing && !result && <StudyPlaybook courseId="defense" />}
 
       {/* Ввод работы: слева — компактный пример bubble_sort.py + визуализация + демо Q&A (только показ, без скролла на десктопе) */}
       {!analyzing && !result && (
         <div className="defense-entry-grid tools-defense-grid tools-panel-enter">
-          <DefenseBubbleDemo
-            docName={docName}
-            text={text}
-          />
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="defense-form" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {/* Спокойная фирменная кнопка загрузки документа НАД выбором формата */}
             <div>
               <input
@@ -349,17 +326,18 @@ export function DefensePage({
                     {uploading ? 'Загружаем документ…' : 'Загрузить свой документ'}
                   </span>
                   <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    PDF, DOCX, TXT, MD или код • {docName}
+                    PDF, DOCX, TXT, MD или код
                   </span>
                 </span>
               </button>
-              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '5px 4px 0' }}>
-                TXT, MD и код читаются в браузере; PDF и DOCX — на сервере SPRIQ. При разборе туда отправятся текст работы и ваш запрос.
+              <p className="defense-selected" role="status"><strong>{docName===BUBBLE_SORT_FILENAME&&text===BUBBLE_SORT_CODE?'Учебный пример': 'Выбран документ'}:</strong> <span>{docName}</span></p>
+              <p className="defense-privacy" style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '5px 4px 0' }}>
+                TXT/MD и код читаются в браузере. PDF/DOCX и текст для разбора передаются на сервер SPRIQ.
               </p>
             </div>
 
             <div className="card" style={{ padding: '14px 16px' }}>
-              <h2 className="section-title" style={{ marginBottom: 8 }}>Формат принятия работы</h2>
+              <h2 className="section-title" style={{ marginBottom: 8 }}>Формат защиты</h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {MODE_OPTIONS.map((opt) => {
                   const active = mode === opt.id;
@@ -368,6 +346,8 @@ export function DefensePage({
                       key={opt.id}
                       type="button"
                       onClick={() => setMode(opt.id)}
+                      className="defense-mode-choice"
+                      aria-pressed={active}
                       style={{
                         textAlign: 'left',
                         padding: '10px 12px',
@@ -408,11 +388,11 @@ export function DefensePage({
               <button
                 type="button"
                 className="btn btn-primary btn-lg"
-                style={{ width: '100%', marginTop: 12, padding: '10px 18px', fontSize: 14.5 }}
+                style={{ minHeight:44, width: '100%', marginTop: 12, padding: '10px 18px', fontSize: 14.5 }}
                 data-testid="defense-generate" onClick={() => void handleGenerate()}
                 disabled={!canStart||uploading}
               >
-                Разобрать работу
+                {docName===BUBBLE_SORT_FILENAME&&text===BUBBLE_SORT_CODE?'Разобрать пример':'Разобрать работу'}
               </button>
 
               {uploading&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>{uploadController.current?.abort();uploadController.current=null;setUploading(false);if(fileInputRef.current)fileInputRef.current.value='';setGenerationIssue('Загрузка отменена. Предыдущий документ остаётся выбранным.');}}>Отменить загрузку</button>}
@@ -439,6 +419,13 @@ export function DefensePage({
               )}
             </div>
 
+          </div>
+          <div className="defense-context">
+            <details className="card defense-preview" open={previewOpen} onToggle={event=>setPreviewOpen(event.currentTarget.open)}>
+              <summary>{docName===BUBBLE_SORT_FILENAME&&text===BUBBLE_SORT_CODE?'Посмотреть учебный пример':'Предпросмотр документа'}</summary>
+              {previewOpen&&<DefenseBubbleDemo docName={docName} text={text}/>}
+            </details>
+            <StudyPlaybook courseId="defense" />
             <div className="card-subtle" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
                 <Cpu size={14} /> Структурный разбор материала
@@ -459,24 +446,7 @@ export function DefensePage({
           </p>
 
           <button type="button" className="btn btn-secondary btn-sm" style={{marginTop:14}} data-testid="defense-cancel" onClick={cancelGenerate}>Отменить разбор</button>
-          {!data.isPro && (
-            <div className="ad-slot" style={{ marginTop: 28, textAlign: 'left' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
-                  <Megaphone size={13} /> Рекламный блок ожидания (Free)
-                </span>
-                <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                  erid: 2VtzquSpriqDemo01
-                </span>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
-                Блок ожидания во время подготовки материала
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                На тарифе Spriq Pro этот блок полностью отключён.
-              </div>
-            </div>
-          )}
+
         </div>
       )}
 

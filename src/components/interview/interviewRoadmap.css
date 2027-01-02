@@ -200,3 +200,13 @@
 .interview-roadmap-detail-heading h3,.interview-roadmap-expand{scroll-margin-top:100px}
 .interview-roadmap-detail-heading h3:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 @container(max-width:620px){.interview-roadmap-back-map{display:inline-flex}}
+
+.interview-roadmap-resume{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:52px;padding:10px 12px;border:1px solid var(--accent-border);background:var(--accent-soft);border-radius:var(--radius-md);color:var(--accent);font:inherit;cursor:pointer}
+.interview-roadmap-resume span{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.interview-roadmap-resume small{color:var(--text-secondary);font-size:11px}
+.interview-roadmap-resume strong{font-size:13px;font-weight:650}
+.interview-roadmap-resume svg{flex:none;transition:transform var(--motion-feedback,150ms) var(--motion-ease)}
+.interview-roadmap-resume:hover svg{transform:translateX(3px)}
+.interview-roadmap-resume:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:where(html[data-motion=reduced]) .interview-roadmap-resume svg{transform:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){:where(html:not([data-motion])) .interview-roadmap-resume svg{transform:none!important;transition:none!important}}

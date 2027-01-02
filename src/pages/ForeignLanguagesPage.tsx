@@ -1386,10 +1386,25 @@ export function ForeignLanguagesPage({
         )}
       </header>
 
-      {innerTab==='path'&&<EnglishVoiceEntry detailed source="course" level={currentLevelUnit.cefr} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>}
+      {/* Навигация курса */}
+      <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
+        <button type="button" className={`segmented-btn ${innerTab === 'path' ? 'active' : ''}`} aria-pressed={innerTab === 'path'} onClick={() => setInnerTab('path')}>
+          Путь
+        </button>
+        <button type="button" className={`segmented-btn ${innerTab === 'vocab' ? 'active' : ''}`} aria-pressed={innerTab === 'vocab'} onClick={() => setInnerTab('vocab')}>
+          Словарь ({manifest.total.toLocaleString('ru-RU')})
+        </button>
+        <button type="button" className={`segmented-btn ${innerTab === 'dialogues' ? 'active' : ''}`} aria-pressed={innerTab === 'dialogues'} onClick={() => setInnerTab('dialogues')}>
+          Практика
+        </button>
+        <button type="button" className={`segmented-btn ${innerTab === 'grammar' ? 'active' : ''}`} aria-pressed={innerTab === 'grammar'} onClick={() => setInnerTab('grammar')}>
+          Грамматика
+        </button>
+      </div>
 
+      {innerTab==='path'&&<>
       <section className="card lang-today" aria-label="План на сегодня">
-        <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{dailyPct>=100?'Цель дня выполнена':dueReview.due>0?'Время повторить изученное':'Вернитесь к своему маршруту'}</h2><p>{dueReview.due>0?'Сначала закрепите слова по расписанию, затем переходите к следующему уроку.':'Продвигайтесь небольшими уроками и возвращайтесь к словам, когда подходит срок повторения.'}</p></div>
+        <div className="lang-section-intro"><span className="lang-kicker">План на сегодня</span><h2>{dueReview.due>0?'Повторение слов':nextEnLesson.lesson.title}</h2><p>{dueReview.due>0?'Слова готовы к повторению.':'Уровень '+nextEnLesson.unit.cefr+' · '+(dailyPct>=100?'цель дня выполнена':'следующий урок')}</p></div>
         <div className="lang-today-main">
           <div className="lang-today-progress">
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
@@ -1424,6 +1439,8 @@ export function ForeignLanguagesPage({
           </button>
         </div>
 
+        <details className="lang-progress-details" open={showEnSkills||undefined}>
+          <summary>Прогресс по навыкам</summary>
         <div className="lang-stat-grid">
           <div><div className="lang-kicker">Чтение</div><strong>{enCompletedReadings.length}/{ENGLISH_READINGS.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Тексты</div></div>
           <div><div className="lang-kicker">Письмо</div><strong>{enCompletedWritings.length}/{ENGLISH_WRITINGS.length}</strong><div style={{fontSize:12,color:'var(--text-secondary)'}}>Задания</div></div>
@@ -1446,23 +1463,11 @@ export function ForeignLanguagesPage({
             ))}
           </div>
         )}
+        </details>
       </section>
+      <EnglishVoiceEntry detailed source="course" level={currentLevelUnit.cefr} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>
+      </>}
 
-      {/* Навигация курса */}
-      <div className="segmented lang-tabs" role="group" aria-label="Разделы курса">
-        <button type="button" className={`segmented-btn ${innerTab === 'path' ? 'active' : ''}`} aria-pressed={innerTab === 'path'} onClick={() => setInnerTab('path')}>
-          Путь
-        </button>
-        <button type="button" className={`segmented-btn ${innerTab === 'vocab' ? 'active' : ''}`} aria-pressed={innerTab === 'vocab'} onClick={() => setInnerTab('vocab')}>
-          Словарь ({manifest.total.toLocaleString('ru-RU')})
-        </button>
-        <button type="button" className={`segmented-btn ${innerTab === 'dialogues' ? 'active' : ''}`} aria-pressed={innerTab === 'dialogues'} onClick={() => setInnerTab('dialogues')}>
-          Практика
-        </button>
-        <button type="button" className={`segmented-btn ${innerTab === 'grammar' ? 'active' : ''}`} aria-pressed={innerTab === 'grammar'} onClick={() => setInnerTab('grammar')}>
-          Грамматика
-        </button>
-      </div>
 
       {/* ПУТЬ ОБУЧЕНИЯ */}
       {innerTab === 'path' && (
@@ -1620,8 +1625,6 @@ export function ForeignLanguagesPage({
               {CEFR_ORDER.map(level => <option key={level} value={level}>{level === 'A0' ? 'A0 · первые шаги' : level}</option>)}
             </select>
           </label>
-          <PhraseQueue scope={learnerScope} locale="en" startDue={reviewTarget==='en'}/>
-          <EnglishVoiceEntry detailed source="practice" level={practiceLevel==='all'?currentLevelUnit.cefr:practiceLevel} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>
           <div className="lang-practice-controls">
             <button
               type="button"
@@ -1646,6 +1649,8 @@ export function ForeignLanguagesPage({
             </button>
           </div>
 
+          <PhraseQueue scope={learnerScope} locale="en" startDue={reviewTarget==='en'}/>
+          <EnglishVoiceEntry detailed source="practice" level={practiceLevel==='all'?currentLevelUnit.cefr:practiceLevel} accent={progress.accent} disabled={launchingDynamic} onOpen={openEnglishVoice}/>
           {enPracticeSub === 'dialogues' && (
             <EnglishDialoguesLab
               key={practiceLevel+':'+progress.accent} dialogues={practiceDialogues}

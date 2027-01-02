@@ -96,6 +96,9 @@ try{
  frame.style.width='390px';frame.style.height='780px';
  frame.src='/#/study_assistant';
  await btn(b=>b.classList.contains('card-interactive')&&b.textContent.includes('Спринт-защита'),'Open Defense');
+ const disclosure=await wait(()=>doc()?.querySelector('.defense-preview summary'),'Preview disclosure');
+ check(!doc().querySelector('[data-testid="defense-sort-preview"]'),'Defense demo not mounted before explicit action');
+ disclosure.click();
  const defence=await wait(()=>doc()?.querySelector('[data-testid="defense-sort-preview"]'),'Sorting demo');
  await idleMeasure(defence,'Defense sorting demo');
  const previous=defence.dataset.step;await btn(b=>b.getAttribute('aria-label')==='Следующий шаг сортировки','Sorting step');

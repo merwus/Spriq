@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {ArrowRight,ChevronDown,ClipboardCheck,Users} from 'lucide-react';
 import {learningFeedback as api,type Desk,type Group,type Review,type Ticket,type feedbackTarget} from '../../services/learningFeedback';
 import {courseLink} from '../../services/courseLinks';
 import {InviteLink} from './RequestReview';
@@ -8,14 +9,28 @@ type Target=ReturnType<typeof feedbackTarget>;
 type Selection={kind:'review';id:string;own:boolean}|{kind:'group';id:string};
 const message=(e:unknown)=>e instanceof Error?e.message:'Сервис недоступен.';
 
-export function TeacherDesk({accountId,onOpenAuth,target=null,expanded=false,onExit,courses=[]}:{accountId?:number|null;onOpenAuth?:()=>void;target?:Target;expanded?:boolean;onExit?:()=>void;courses?:{id:string;title:string}[]}){
+type DeskProps={accountId?:number|null;onOpenAuth?:()=>void;target?:Target;expanded?:boolean;onExit?:()=>void;courses?:{id:string;title:string}[]};
+export function TeacherDesk(props:DeskProps){
+  // Private lists, selected review and pending form must never migrate between accounts.
+  return <TeacherDeskBody key={String(props.accountId??'guest')+':'+(props.target?.token??'desk')} {...props}/>;
+}
+function TeacherDeskBody({accountId,onOpenAuth,target=null,expanded=false,onExit,courses=[]}:DeskProps){
   const [open,setOpen]=useState(Boolean(target)||expanded),[selection,select]=useState<Selection|null>(null),[pending,setPending]=useState(target),[desk,setDesk]=useState<Desk|null>(null);
   const [counter,refresh]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[alias,setAlias]=useState(''),[name,setName]=useState(''),[created,setCreated]=useState<Ticket|null>(null);
   useEffect(()=>{if(!open||!accountId||pending)return;let live=true;void api<Desk>('/desk','GET',undefined,accountId).then(x=>{if(live)setDesk(x)}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[open,accountId,pending,counter]);
+  const surface=useRef<HTMLElement>(null),toggle=useRef<HTMLButtonElement>(null),previous=useRef<Selection|null>(null);
+  useLayoutEffect(()=>{
+    const prior=previous.current;previous.current=selection;
+    if(selection){surface.current?.querySelector<HTMLButtonElement>('.lf-reader-back')?.focus();return;}
+    if(prior){
+      const row=[...(surface.current?.querySelectorAll<HTMLButtonElement>('[data-desk-entry]')??[])].find(el=>el.dataset.deskEntry===prior.id);
+      (row??toggle.current)?.focus();
+    }
+  },[selection]);
   function back(){select(null);setCreated(null);setError('');refresh(n=>n+1);}
   async function act(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(message(e));}finally{setBusy(false);}}
   const label=pending?(pending.kind==='review'?'Приглашение проверить работу':'Приглашение в закрытую группу'):'Работы и группы';
-  return <section className="lf-desk"><div className="lf-row"><button type="button" className="btn btn-ghost" aria-expanded={open} onClick={()=>setOpen(!open)}>{label}</button>{onExit&&<button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>К программам</button>}</div>
+  return <section ref={surface} className="lf-desk"><div className="lf-row"><button ref={toggle} type="button" className="btn btn-ghost lf-desk-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}><ClipboardCheck size={18}/>{label}<ChevronDown size={16}/></button>{onExit&&<button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>К программам</button>}</div>
     {open&&<div className="lf-stack">
     {!accountId?<><p>Для личных работ, приглашений и групп нужен свой аккаунт. До входа материалы не показываются.</p><button className="btn btn-secondary btn-sm" type="button" onClick={onOpenAuth}>Войти в аккаунт</button></>:pending?<><p>{pending.kind==='review'?'Примите приглашение, только если его отправил вам ученик. Доступ привяжется к вашему аккаунту и одной версии решения.':'После вступления преподаватель увидит только выбранное вами имя в группе и отметки выполнения её заданий.'}</p>
       {pending.kind==='group'&&<label>Имя в группе (можно псевдоним)<input className="input" value={alias} maxLength={48} onChange={e=>setAlias(e.target.value)}/></label>}
@@ -25,9 +40,9 @@ export function TeacherDesk({accountId,onOpenAuth,target=null,expanded=false,onE
       selection?.kind==='group'?<GroupPanel key={selection.id} id={selection.id} account={accountId} back={back} initial={created} courses={courses}/>:
       <><p>Работы открываются только по вашему приглашению. Проверяет ваш преподаватель, не автоматический оценщик.</p>
       {!desk&&!error&&<small role="status">Загружаем личное пространство…</small>}
-      {desk&&<><h3>Мои работы</h3>{!desk.mine.length&&<small>Пока нет работ. В задании с развёрнутым ответом выберите «Запросить проверку».</small>}{desk.mine.map(r=><button type="button" key={r.id} className="btn btn-secondary btn-sm" onClick={()=>select({kind:'review',id:r.id,own:true})}>{r.title} · v{r.revision}</button>)}
-      {!!desk.incoming.length&&<><h3>Проверка ученика</h3>{desk.incoming.map(r=><button key={r.id} className="btn btn-secondary btn-sm" onClick={()=>select({kind:'review',id:r.id,own:false})}>{r.title} · v{r.revision}</button>)}</>}
-      {!!desk.groups.length&&<><h3>Мои группы</h3>{desk.groups.map(g=><button className="btn btn-secondary btn-sm" key={g.id} onClick={()=>select({kind:'group',id:g.id})}>{g.title} · {g.owner?'преподаю':'учусь'}</button>)}</>}
+      {desk&&<><section className="lf-desk-bucket"><h3>Мои работы <small>{desk.mine.length}</small></h3>{!desk.mine.length?<small>Пока нет работ. В задании с развёрнутым ответом выберите «Запросить проверку».</small>:<div className="lf-desk-grid">{desk.mine.map(r=><button type="button" key={r.id} data-desk-entry={r.id} aria-label={r.title+' · v'+r.revision} className="lf-desk-entry" onClick={()=>select({kind:'review',id:r.id,own:true})}><ClipboardCheck size={17}/><span><strong>{r.title}</strong><small>Версия {r.revision} · {r.active?(r.claimed?'Доступ принят':'Ожидает принятия'):'Доступ закрыт'}</small></span><ArrowRight size={15}/></button>)}</div>}</section>
+      {!!desk.incoming.length&&<section className="lf-desk-bucket"><h3>Проверка ученика <small>{desk.incoming.length}</small></h3><div className="lf-desk-grid">{desk.incoming.map(r=><button type="button" key={r.id} data-desk-entry={r.id} aria-label={r.title+' · v'+r.revision} className="lf-desk-entry" onClick={()=>select({kind:'review',id:r.id,own:false})}><ClipboardCheck size={17}/><span><strong>{r.title}</strong><small>Версия {r.revision}</small></span><ArrowRight size={15}/></button>)}</div></section>}
+      {!!desk.groups.length&&<section className="lf-desk-bucket"><h3>Мои группы <small>{desk.groups.length}</small></h3><div className="lf-desk-grid">{desk.groups.map(g=><button type="button" key={g.id} data-desk-entry={g.id} aria-label={g.title+' · '+(g.owner?'преподаю':'учусь')} className="lf-desk-entry" onClick={()=>select({kind:'group',id:g.id})}><Users size={17}/><span><strong>{g.title}</strong><small>{g.owner?'Преподаю':'Учусь'}</small></span><ArrowRight size={15}/></button>)}</div></section>}
       <ConsentManager account={accountId}/><details className="lf-panel"><summary>Я преподаю: создать закрытую группу</summary><div className="lf-stack"><p>До 35 учеников. Вы назначаете задания и срок; работы не передаются без отдельного приглашения.</p><label>Название группы<input className="input" maxLength={180} value={name} onChange={e=>setName(e.target.value)}/></label>
       <button className="btn btn-secondary btn-sm" disabled={busy||!name.trim()} onClick={()=>void act(async()=>{const t=await api<Ticket>('/groups','POST',{title:name},accountId);setName('');setCreated(t);select({kind:'group',id:t.id!});})}>Создать группу</button></div></details></>}
       <button className="btn btn-ghost btn-sm" onClick={()=>{setError('');refresh(n=>n+1);}}>Обновить список</button></>}
@@ -40,7 +55,7 @@ function ReviewReader({id,own,account,back}:{id:string;own:boolean;account:numbe
   const path='/reviews/'+encodeURIComponent(id);
   useEffect(()=>{let live=true;void api<Review>(path,'GET',undefined,account).then(w=>{if(live){setWork(w);setRevision(w.versions[0].answer);setNotes(w.rubric.map(()=>''));}}).catch(e=>{if(live){setWork(null);setError(message(e));}});return()=>{live=false;};},[path,account,v]);
   async function action(fn:()=>Promise<unknown>){if(busy)return;setBusy(true);setError('');try{await fn();bump(x=>x+1);}catch(e){setError(message(e));}finally{setBusy(false);}}
-  const current=work?.versions[0];return <div className="lf-stack"><button type="button" className="btn btn-ghost btn-sm" onClick={back}>← Работы и группы</button>
+  const current=work?.versions[0];return <div className="lf-stack"><button type="button" className="btn btn-ghost btn-sm lf-reader-back" onClick={back}>← Работы и группы</button>
     {work&&current&&<><div><small>{own?'Моя работа':'Проверка ученика'} · версия {work.revision}</small><h2>{work.title}</h2></div>
       {work.prompt&&<details><summary>Условие задания</summary><p>{work.prompt}</p></details>}<pre>{current.answer}</pre>
       <h3>Критерии проверки</h3><ol>{work.rubric.map((c,i)=><li key={i}>{c}{current.notes[i]&&<p>{current.notes[i]}</p>}</li>)}</ol>
@@ -65,7 +80,7 @@ function GroupPanel({id,account,back,initial,courses}:{id:string;account:number;
   const path='/groups/'+encodeURIComponent(id);
   useEffect(()=>{let live=true;void api<Group>(path,'GET',undefined,account).then(x=>{if(live)setG(x);}).catch(e=>{if(live){setG(null);setError(message(e));}});return()=>{live=false;};},[path,account,n]);
   async function act(f:()=>Promise<unknown>){if(busy)return;setBusy(true);setError('');try{await f();bump(v=>v+1);}catch(e){setError(message(e));}finally{setBusy(false);}}
-  return <div className="lf-stack"><button className="btn btn-ghost btn-sm" onClick={back}>← Работы и группы</button>{g&&<><div><small>Закрытая группа · {g.owner?'преподаватель':'ученик'}</small><h2>{g.title}</h2></div>
+  return <div className="lf-stack"><button className="btn btn-ghost btn-sm lf-reader-back" onClick={back}>← Работы и группы</button>{g&&<><div><small>Закрытая группа · {g.owner?'преподаватель':'ученик'}</small><h2>{g.title}</h2></div>
     {g.owner&&<><details open={Boolean(ticket)||undefined}><summary>Участники и приглашения ({g.members.length})</summary><div className="lf-stack">
       {ticket&&<InviteLink ticket={ticket} kind="group"/>}<div className="lf-actions">
       <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void act(async()=>setTicket(await api<Ticket>(path+'/renew','POST',undefined,account)))}>Создать новую ссылку</button>

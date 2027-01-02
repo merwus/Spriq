@@ -105,7 +105,7 @@ try{
  for(let i=1;i<plan.milestones.length;i++){
    await click(tid('route-next'));await present(tid('route-check'));await edit(plan.milestones[i].reference);await run(tid('route-check'),tid('route-check-result'),'pass','Python project stage '+(i+1));
  }
- await click(tid('route-open-product'));await present(tid('route-run'));for(let i=0;i<5;i++)await productRun(tid('route-run'),tid('route-build-result'),'Python cumulative product repeated '+(i+1));
+ await click(tid('route-open-product'));await present(tid('route-run'));await until(()=>ev("document.querySelector('[data-testid=route-build-result]')?.dataset.buildStatus==='ok'&&!document.querySelector('[data-testid=route-run]')?.disabled"),'explicit show-product actual preview',100000);await idle(tid('route-run'),'automatic preview');for(let i=0;i<5;i++)await productRun(tid('route-run'),tid('route-build-result'),'Python cumulative product repeated '+(i+1));
  await click(tid('route-integrated-check'));await until(()=>ev(`${q(tid('route-integration-result'))}?.dataset.checkStatus==='pass'`),'real route integration',100000);await idle(tid('route-integrated-check'),'Python integration');
  }
  if(!section||section==='sql-ts'){

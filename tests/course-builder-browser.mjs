@@ -26,9 +26,14 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
  const stats=()=>json('/__studio_stats');
  async function wait(f,label,ms=16000){const end=Date.now()+ms;while(Date.now()<end){const v=f();if(v)return v;await sleep(60);}throw Error('Timeout: '+label);}
  const visible=e=>e&&e.getClientRects().length, query=id=>doc()?.querySelector('[data-testid="'+id+'"]'), nodes=id=>[...(doc()?.querySelectorAll('[data-testid="'+id+'"]')??[])].filter(visible);
- const need=async id=>wait(()=>{const e=query(id);return visible(e)&&e;},id);
- const click=async (id,match)=>{const e=await wait(()=>nodes(id).find(x=>(!match||x.textContent.includes(match)||(x.getAttribute('aria-label')??'').includes(match))&&!x.disabled),id+(match?' '+match:''));e.click();await sleep(70);};
- const near=async (row,text,action)=>{const e=await wait(()=>nodes(row).find(x=>x.textContent.includes(text))?.closest(row==='module-row'?'.studio-module-row':'.studio-step-row')?.querySelector('[data-testid="'+action+'"]:not(:disabled)'),row+' '+text+' '+action);e.click();await sleep(70);};
+ const reveal=id=>{const target=query(id);if(!target)return;const drawer=target.closest('.studio-step-catalog,.studio-extras');if(drawer&&!drawer.open)drawer.querySelector('summary').click();};
+ const need=async id=>{reveal(id);return wait(()=>{const e=query(id);return visible(e)&&e;},id);};
+ const click=async (id,match)=>{reveal(id);const e=await wait(()=>nodes(id).find(x=>(!match||x.textContent.includes(match)||(x.getAttribute('aria-label')??'').includes(match))&&!x.disabled),id+(match?' '+match:''));e.click();await sleep(70);};
+ const near=async (row,text,action)=>{
+   const parent=await wait(()=>nodes(row).find(x=>x.textContent.includes(text))?.closest(row==='module-row'?'.studio-module-row':'.studio-step-row'),row+' '+text);
+   const disclosure=parent.querySelector('.studio-row-extras');if(disclosure&&!disclosure.open)disclosure.querySelector('summary').click();
+   const e=await wait(()=>{const x=parent.querySelector('[data-testid="'+action+'"]:not(:disabled)');return visible(x)&&x;},row+' '+text+' '+action);e.click();await sleep(70);
+ };
  const btn=async (text,scope=doc())=>{const b=await wait(()=>[...(scope?.querySelectorAll('button')??[])].find(el=>visible(el)&&!el.disabled&&(el.textContent.trim()===text||el.getAttribute('aria-label')===text)),text);b.click();await sleep(70);};
  const check=(v,m)=>{if(!v)throw Error(m);checks.push(m)};
  const durationMs=value=>Math.max(...value.split(',').map(d=>Number.parseFloat(d)*(d.trim().endsWith('ms')?1:1000)||0));
@@ -152,7 +157,7 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
      check(panel.hidden&&panel.inert&&doc().activeElement!==select,'Closing filter removes it from keyboard interaction immediately');
      await sleep(280);check(w().getComputedStyle(panel).display==='none','Closed filter panel removed from layout');
      const previous=doc().querySelector('.course-tab-panel');
-     await btn('Избранное (1)');await wait(()=>doc().querySelector('.course-tab-panel')!==previous,'tab content replaced');
+     (await wait(()=>[...doc().querySelectorAll('button')].find(x=>x.textContent.trim().startsWith('Избранное')&&visible(x)),'Favorites tab')).click();await sleep(70);await wait(()=>doc().querySelector('.course-tab-panel')!==previous,'tab content replaced');
      checkMotion('.course-tab-panel','animation','Switching catalog tab');
      await btn('Все курсы');await wait(()=>txt().includes('Другой опубликованный курс'),'returned catalog');
      await width(390,'Motion mobile catalog restored');
@@ -171,6 +176,18 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
    check((await need('studio-visibility')).value==='private','New course defaults to private publication');
    await width(320,'New editor');await width(390,'New editor');await width(1280,'New editor');
    await width(390,'Editor returned to mobile');
+   const originalTheme=doc().documentElement.dataset.theme;
+   for(const wsize of [320,390,1280]){doc().documentElement.dataset.theme='dark';await width(wsize,'Dark editor');}
+   if(originalTheme)doc().documentElement.dataset.theme=originalTheme;else delete doc().documentElement.dataset.theme;
+   await width(390,'Return from dark editor');
+
+   const extras=doc().querySelector('.studio-author-actions .studio-extras');
+   check(extras&&!extras.open&&visible(query('studio-save-draft'))&&visible(query('studio-preview'))&&!visible(query('studio-export')),'Only draft and preview actions shown; export is in a disclosure');
+   extras.querySelector('summary').click();await sleep(80);
+   check(extras.open&&visible(query('studio-export')),'Export revealed deliberately');
+   query('studio-export').focus();query('studio-export').dispatchEvent(new (w().KeyboardEvent)('keydown',{key:'Escape',bubbles:true}));await sleep(60);
+   check(!extras.open&&doc().activeElement===extras.querySelector('summary'),'Escape closes actions and restores focus');
+
    const startCalls=(await stats()).calls;
    if(visible(query('studio-publish'))&&!query('studio-publish').disabled)await click('studio-publish');
    await sleep(350);
@@ -181,6 +198,8 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
    if(!visible(query('module-title')))await click('module-row');
    await set('module-title','Модуль A: Теория и задания');
    await setIf('module-goal','Восстановить порядок вычислений');
+   check(!doc().querySelector('.studio-step-catalog').open&&!visible(query('add-step-theory')),'13 step-type controls are collapsed until requested');
+
    for(const [t,name,body] of filled.slice(0,7))await add(t,name,body);
    if(motionEnabled){
      checkMotion('.studio-selected-step','animation','Selected editor step entry');
@@ -260,6 +279,14 @@ async function testClient(legacy,user,captureEnabled,reducedMotion,motionEnabled
    await click('studio-preview');await need('course-player-preview');
    await width(320,'Learner preview');await width(390,'Learner preview');await width(1280,'Learner preview');await width(390,'Learner preview after resize');
    const preview=await need('course-player-preview');
+   const routePicker=preview.querySelector('.cp-route-picker select');
+   check(routePicker?.options.length>10&&preview.querySelectorAll('.cp-route-step').length<=7&&routePicker.querySelectorAll('optgroup').length>=2,'Long course shows at most seven quick buttons and every lesson by module');
+   const originalStep=routePicker.value,lastOption=routePicker.options[routePicker.options.length-1];
+   routePicker.value=lastOption.value;routePicker.dispatchEvent(new (w().Event)('change',{bubbles:true}));await sleep(100);
+   check(preview.querySelector('.cp-route-step[aria-current=step]')?.getAttribute('aria-label')?.includes(lastOption.textContent.split('. ').slice(1).join('. ')),'Select reaches a distant lesson by title');
+   routePicker.value=originalStep;routePicker.dispatchEvent(new (w().Event)('change',{bubbles:true}));await sleep(100);
+   check(routePicker.value===originalStep,'Learner can return to the original lesson');
+
    await capture('player-mobile-dark',390,900,'dark','.cp-workspace');
    const priorLesson=doc().querySelector('.cp-lesson-card');
    checkMotion('.cp-lesson-card','animation','Player initial step');
@@ -390,7 +417,7 @@ async function captureImage({name,x,y,width,height}){
  const out=path.join(root,'docs','design-previews');await fs.mkdir(out,{recursive:true});await fs.writeFile(path.join(out,name+'.png'),Buffer.from(result.data,'base64'));
 }
 try{
- server=await createServer({root,logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{name:'studio-isolated-fixture',configureServer(v){v.middlewares.use(async(req,res,next)=>{
+ server=await createServer({root,cacheDir:path.join(dir,'vite'),logLevel:'error',server:{host:'127.0.0.1',hmr:false},plugins:[{name:'studio-isolated-fixture',configureServer(v){v.middlewares.use(async(req,res,next)=>{
    const u=new URL(req.url,'http://fixture.invalid'),method=req.method??'GET';
    const send=(value,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value));};
    if(u.pathname==='/__studio'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}

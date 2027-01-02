@@ -8,3 +8,23 @@
 .lf-stack pre,.lf-desk pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:8px;background:var(--bg);margin:0;max-height:24em;overflow:auto}
 .lf-stack article,.lf-list article{padding:10px;border-inline-start:3px solid var(--accent);min-width:0}.lf-row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.lf-ticket{padding:12px;border:1px solid var(--success-border,var(--border));border-radius:10px}
 .lf-stack h2,.lf-stack h3,.lf-stack h4{margin:0}.lf-analysis{display:grid;gap:12px}.lf-analysis dl{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.85rem;margin:.5rem 0}.lf-analysis dd{margin:0}.lf-consent{display:flex;align-items:flex-start;gap:7px;line-height:1.45;font-size:.85rem}.lf-consent input{margin-top:3px}.lf-desk textarea,.lf-panel textarea{resize:vertical}
+
+/* Private desk: compact, named entries instead of long strings of action buttons. */
+.lf-desk-toggle{min-width:0;white-space:normal!important;text-align:left;min-height:44px}
+.lf-desk-toggle svg{flex:none}
+.lf-desk-toggle svg:last-child{transition:transform var(--motion-feedback,150ms)}
+.lf-desk-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.lf-desk-bucket{display:grid;gap:8px;min-width:0;align-content:start}
+.lf-desk-bucket h3{display:flex;align-items:center;gap:8px;font-size:15px}
+.lf-desk-bucket h3 small{font-weight:600;min-width:22px;text-align:center;padding:3px 6px;border-radius:20px;background:var(--surface-subtle)}
+.lf-desk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:7px;min-width:0}
+.lf-desk-entry{display:flex;align-items:center;gap:9px;min-height:58px;padding:10px 12px;min-width:0;background:var(--surface-subtle);border:1px solid var(--border);border-radius:var(--radius-md);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--motion-feedback,150ms),border-color var(--motion-feedback,150ms)}
+.lf-desk-entry>span{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.lf-desk-entry>span strong{font-size:13px;font-weight:650}
+.lf-desk-entry>span small{font-size:11.5px}
+.lf-desk-entry>svg{flex:none;color:var(--accent)}
+.lf-desk-entry:hover{border-color:var(--accent-border);background:var(--accent-soft)}
+.lf-desk-entry:focus-visible,.lf-reader-back:focus-visible,.lf-desk-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:480px){.lf-desk{padding:10px}.lf-desk-grid{grid-template-columns:minmax(0,1fr)}}
+:where(html[data-motion=reduced]) :is(.lf-desk-entry,.lf-desk-toggle svg:last-child){transition:none!important}
+@media(prefers-reduced-motion:reduce){:where(html:not([data-motion])) :is(.lf-desk-entry,.lf-desk-toggle svg:last-child){transition:none!important}}

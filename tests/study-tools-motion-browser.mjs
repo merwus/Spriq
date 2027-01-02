@@ -57,7 +57,7 @@ try{
  const progress=d().querySelector('.study-progress span');
  check(css(progress).transitionProperty.includes('transform')&&progress.style.transform.startsWith('scaleX'),'study progress transforms only');
  await sleep(420);check(running(d().querySelector('.study-reader')).length===0,'study content rests after transition');
- await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await wait(()=>d().querySelector('[data-testid=defense-sort-preview]'),'defense');await sortSwap(false);
+ await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await click(e=>e.closest('.defense-preview'),'open preview','summary');await wait(()=>d().querySelector('[data-testid=defense-sort-preview]'),'defense');await sortSwap(false);
  await route('study_assistant',{spriq_study_assistant_section_v1:'interview'});await wait(()=>d().querySelector('.interview-page'),'interview');
  await click(b=>b.dataset.testid==='interview-start','interview start');
  await wait(()=>d().querySelector('.tools-interview-question'),'session question');
@@ -113,7 +113,7 @@ try{
  check(css(d().querySelector('.study-feedback')).animationName==='none','reduced feedback static, still visible');
  const reducedBar=d().querySelector('.study-progress span');
  check(css(reducedBar).transitionDuration==='0s'&&reducedBar.style.transform.includes('scaleX'),'reduced motion retains actual progress scale');
- await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await wait(()=>d().querySelector('[data-testid=defense-sort-preview]'),'reduced defense');await sortSwap(true);
+ await route('study_assistant',{spriq_study_assistant_section_v1:'defense'});await click(e=>e.closest('.defense-preview'),'open reduced preview','summary');await wait(()=>d().querySelector('[data-testid=defense-sort-preview]'),'reduced defense');await sortSwap(true);
  localStorage.removeItem('spriq_chess_state_v1');
  await route('spriki',{spriq_spriki_section_v1:'games',spriq_games_active_v1:'chess'});await wait(()=>d().querySelector('.chess-game'),'reduced chess');
  await click(b=>b.getAttribute('aria-label')==='Клетка e2','reduced select');

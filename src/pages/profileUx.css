@@ -1,0 +1,76 @@
+/* Account settings: edit the profile, then immediately adjust appearance. The
+   familiar native disclosures keep uncommon, destructive actions out of the way. */
+.profile-page.tools-page {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:940px!important;margin-inline:auto;min-width:0;}
+.profile-page .page-header.profile-heading {margin:0 0 3px;display:block;}
+.profile-page .profile-heading h1 {margin:0;}
+.profile-page .card {min-width:0;}
+.profile-page .profile-identity,.profile-page .profile-appearance,.profile-page .profile-statistics,.profile-page .profile-data {padding:clamp(14px,2vw,22px);margin:0;}
+.profile-page .profile-account-heading {display:flex;align-items:center;gap:12px;min-width:0;}
+.profile-account-avatar {width:44px;height:44px;border-radius:13px;font-weight:760;font-size:17px;display:grid;place-items:center;flex:none;}
+.profile-account-description {flex:1;min-width:0;}
+.profile-account-description h2 {font-size:18px;line-height:1.2;margin:0 0 3px;overflow-wrap:anywhere;letter-spacing:-.02em;}
+.profile-account-description p {font-size:12px;color:var(--text-muted);line-height:1.4;margin:0;overflow-wrap:anywhere;}
+.profile-account-action {min-height:42px;flex:none;white-space:normal;}
+.profile-page .profile-identity-editor {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:10px 24px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+.profile-identity-field {display:grid;gap:5px;font-size:12px;font-weight:620;color:var(--text-secondary);}
+.profile-identity-colors {padding:0;margin:0;min-width:0;border:0;}
+.profile-identity-colors legend {font-size:12px;font-weight:620;color:var(--text-secondary);padding:0;margin-bottom:5px;}
+.profile-color-row {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:44px;}
+.profile-page .profile-color-swatch {width:36px;height:36px;border-radius:50%;border:2px solid transparent;cursor:pointer;flex:none;outline-offset:3px;}
+.profile-page .profile-color-swatch[aria-pressed=true] {border-color:var(--surface);outline:2px solid var(--text);outline-offset:1px;}
+.profile-page .profile-color-swatch:focus-visible {outline:3px solid var(--accent);outline-offset:3px;}
+.profile-identity-actions,.profile-identity-message {grid-column:1/-1;}
+.profile-identity-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.profile-identity-message:empty {display:none;}
+.profile-identity-message {font-size:12px;color:var(--text-secondary);}
+.profile-page .profile-appearance {display:grid;gap:10px;}
+.profile-page .profile-appearance h2,.profile-page .profile-statistics h2 {margin:0;font-size:17px;letter-spacing:-.02em;}
+.profile-setting-row {display:flex;gap:12px;justify-content:space-between;align-items:center;}
+.profile-setting-row>div {min-width:0;}
+.profile-setting-row strong,.profile-motion-setting>strong {display:block;font-weight:650;font-size:14px;color:var(--text);line-height:1.3;}
+.profile-setting-row strong svg {vertical-align:-2px;margin-right:3px;}
+.profile-setting-row small {display:block;color:var(--text-muted);font-size:12px;line-height:1.4;margin-top:3px;}
+.profile-setting-row button {flex:none;min-height:40px;}
+.profile-motion-setting {display:grid;gap:7px;padding-top:10px;border-top:1px solid var(--border);}
+.profile-motion-options {display:grid!important;grid-template-columns:1.2fr 1fr 1fr;gap:3px;max-width:460px;width:100%;}
+.profile-page .profile-motion-options button {padding:7px 4px;min-height:42px;min-width:0;white-space:normal;font-size:12px;}
+.profile-motion-setting p,.profile-service p,.profile-backup p {font-size:12px;color:var(--text-secondary);line-height:1.45;margin:0;}
+.profile-stat-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:12px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.profile-stat-item {display:grid;align-content:start;gap:5px;background:var(--surface);padding:12px;min-width:0;}
+.profile-stat-item .stat-value {color:var(--text);font-size:clamp(24px,2.4vw,31px);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.035em;}
+.profile-stat-item .stat-label {font-size:12px;line-height:1.45;color:var(--text-secondary);overflow-wrap:anywhere;}
+.profile-data > summary {display:flex;align-items:center;gap:9px;min-height:34px;cursor:pointer;list-style:none;}
+.profile-data > summary::-webkit-details-marker {display:none;}
+.profile-data > summary svg:first-child {color:var(--accent);flex:none;}
+.profile-data > summary svg:last-child {margin-left:auto;flex:none;color:var(--text-muted);transition:transform var(--motion-feedback) var(--motion-ease);}
+.profile-data[open] > summary svg:last-child {transform:rotate(180deg);}
+.profile-backup,.profile-service {border-top:1px solid var(--border);padding-top:12px;margin-top:10px;display:grid;gap:12px;}
+.profile-data-actions {display:flex;flex-wrap:wrap;gap:8px;}
+.profile-danger-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);color:var(--text-secondary);font-size:12px;}
+.profile-danger-row .btn {color:var(--danger);min-height:40px;}
+.profile-data summary:focus-visible {outline:2px solid var(--accent);outline-offset:4px;border-radius:6px;}
+html[data-motion=reduced] .profile-data > summary svg:last-child {transition:none;}
+@media(max-width:640px){
+ .profile-page.tools-page {gap:11px;}
+ .profile-page .profile-account-heading {gap:8px;flex-wrap:wrap;}
+ .profile-account-avatar {width:38px;height:38px;}
+ .profile-account-description h2 {font-size:16px;}
+ .profile-account-action {font-size:12px;min-height:38px;}
+ .profile-page .profile-identity-editor {gap:8px 14px;grid-template-columns:minmax(0,1fr);margin-top:10px;padding-top:10px;}
+ .profile-color-row {gap:7px;min-height:37px;}
+ .profile-page .profile-color-swatch {width:34px;height:34px;}
+ .profile-stat-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+ .profile-stat-item {padding:10px;}
+ .profile-page .profile-data {padding-block:12px;}
+}
+@media(max-width:390px){
+ .profile-page .profile-account-heading .profile-account-action {flex:0 0 100%;min-height:38px;}
+ .profile-page .profile-identity-colors legend {margin-bottom:3px;}
+ .profile-color-row {gap:6px;}
+ .profile-page .profile-appearance {gap:8px;}
+ .profile-page .profile-motion-options button {font-size:11.5px;}
+ .profile-setting-row {gap:8px;}
+}
+
+.profile-page .profile-motion-short{display:none;}
+@media(max-width:350px){.profile-page .profile-motion-long{display:none;}.profile-page .profile-motion-short{display:inline;}}

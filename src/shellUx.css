@@ -1,0 +1,20 @@
+/* Shell controls, not page-specific controls. Layout remains stable on hover. */
+.app-shell .desktop-topbar {gap:12px; min-height:64px; padding-block:8px;}
+.app-shell .desktop-topbar .search-trigger {max-width:320px; min-width:140px;}
+.app-shell .desktop-context {flex-basis:100px;}
+.app-shell .desktop-actions > span.sync-chip:not(.is-ok){font-size:12px;color:var(--text-muted);}
+.app-shell .desktop-actions > span.sync-chip.is-ok {color:var(--success); background:transparent;border-color:transparent;}
+.app-shell .desktop-topbar .profile-chip,.app-shell .desktop-actions > .btn {min-height:42px}
+.app-shell .mobile-actions > button{min-width:44px;min-height:44px;justify-content:center;}
+.app-shell .mobile-brand-btn{min-height:44px;}
+.app-shell .mobile-nav-btn{isolation:isolate;}
+.app-shell .mobile-nav-btn.active{box-shadow:inset 0 1px 0 var(--accent-border);border-radius:8px;}
+.app-shell .mobile-nav-icon {min-height:22px;}
+@media (max-width:399px) {
+  .app-shell .mobile-header {padding-inline:10px;}
+  .app-shell .mobile-actions {gap:2px;}
+  .app-shell .mobile-header .profile-chip {min-width:44px;max-width:44px;}
+}
+@media (hover:hover) and (pointer:fine) {
+  .app-shell .mobile-actions > button:hover {background:var(--surface-hover);}
+}

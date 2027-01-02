@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCircle2, Copy, Download, Eye, Link2, FilePlus2, Globe2, History, Layers, Loader2, LockKeyhole, Plus, RefreshCw, Save, Search, Trash2, Upload, AlertCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronDown, MoreHorizontal, CheckCircle2, Copy, Download, Eye, Link2, FilePlus2, Globe2, History, Layers, Loader2, LockKeyhole, Plus, RefreshCw, Save, Search, Trash2, Upload, AlertCircle } from 'lucide-react';
 import type { CustomCourse } from '../../data/customCoursesCatalog';
 import { countCourseSteps } from '../../data/customCoursesCatalog';
 import { exportCourseJson } from '../../services/courseBuilder';
@@ -8,6 +8,7 @@ import { CourseAnalytics } from '../teacher/CourseAnalytics';
 import { CourseStudioEditor } from '../courses/CourseStudioEditor';
 import { CourseTemplatePicker } from '../course-templates/CourseTemplatePicker';
 import type { CourseStudioController, StudioRow } from './useCourseStudio';
+import './studioWorkspacePolish.css';
 
 function downloadJson(course:CustomCourse) {
   const blob=new Blob([exportCourseJson(course)],{type:'application/json'});
@@ -24,6 +25,15 @@ function publication(row:StudioRow) {
 }
 const field={display:'flex',flexWrap:'wrap' as const,gap:8,alignItems:'center' as const};
 const card={display:'flex',flexDirection:'column' as const,gap:12,minWidth:0};
+
+function StudioExtras({children,label='Другие действия'}:{children:React.ReactNode;label?:string}) {
+  return <details className="studio-extras" onKeyDown={event=>{
+    if(event.key==='Escape'&&event.currentTarget.open){
+      event.preventDefault();event.currentTarget.open=false;
+      event.currentTarget.querySelector('summary')?.focus();
+    }
+  }}><summary><MoreHorizontal size={17} aria-hidden="true"/><span>{label}</span><ChevronDown size={14} aria-hidden="true" className="studio-extras-chevron"/></summary><div className="studio-extras-body">{children}</div></details>;
+}
 
 export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onPreview,onLearnLocally,importRef}: {
   studio:CourseStudioController;accountId?:number;authenticated:boolean;onOpenAuth?:()=>void;
@@ -74,19 +84,24 @@ export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onP
           {editing.baseRevision>0&&<span className="badge mono">Серверная ревизия {editing.baseRevision}</span>}
         </div>
         <div className="studio-author-actions">
-          <button type="button" data-testid="studio-save-draft" className="btn btn-secondary" disabled={studio.busy} onClick={()=>void studio.saveWorking()}>{studio.busy?<Loader2 size={14} className="spin"/>:<Save size={14}/>} Сохранить черновик</button>
+          <button type="button" data-testid="studio-save-draft" className="btn btn-primary" disabled={studio.busy} onClick={()=>void studio.saveWorking()}>{studio.busy?<Loader2 size={14} className="spin"/>:<Save size={14}/>} Сохранить черновик</button>
           <button type="button" data-testid="studio-preview" className="btn btn-secondary" disabled={studio.busy||countCourseSteps(editing.course)===0} onClick={()=>onPreview(editing.course)}><Eye size={14}/> Предпросмотр</button>
-          <button type="button" data-testid="studio-export" className="btn btn-ghost" onClick={()=>downloadJson(editing.course)} title="JSON переносит структуру и текст; загруженные файлы требуют повторной загрузки"><Download size={14}/> Скачать JSON</button>
+          <StudioExtras><button type="button" data-testid="studio-export" className="btn btn-ghost" onClick={()=>downloadJson(editing.course)} title="JSON переносит структуру и текст; загруженные файлы требуют повторной загрузки"><Download size={14}/> Скачать JSON</button>
           <button type="button" className="btn btn-ghost" disabled={studio.busy} onClick={()=>studio.duplicateActive()}><Copy size={14}/> Дублировать</button>
           {confirmedPublic&&<button type="button" data-testid="studio-share" className="btn btn-secondary" onClick={()=>void copyCourseLink(editing.course.id,()=>{setLinkCopied(true);window.setTimeout(()=>setLinkCopied(false),2500);})}><Link2 size={14}/> {linkCopied?'Ссылка скопирована':'Копировать ссылку'}</button>}
+        {authenticated&&editing.baseRevision>0&&<>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={studio.busy} onClick={()=>void studio.openHistory()}><History size={14}/> История версий</button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={studio.busy} onClick={()=>void studio.reloadRemote()}><RefreshCw size={14}/> Открыть серверную редакцию</button>
+        </>}
+          </StudioExtras>
         </div>
         <div className="studio-publish-panel">
-          <div className="studio-publish-caption"><strong>Публикация</strong><small>Проверенный материал становится доступен только после подтверждения.</small></div>
+          <div className="studio-publish-caption"><strong>Опубликовать проверенную версию</strong><small>Черновик остаётся закрытым до подтверждения.</small></div>
           <div className="studio-author-actions"><label htmlFor="studio-visibility" style={{fontSize:13,fontWeight:600}}>Кому доступна публикация</label>
           <select id="studio-visibility" data-testid="studio-visibility" className="input" style={{width:'auto',maxWidth:'100%'}} value={studio.visibility} disabled={studio.busy} onChange={e=>studio.setVisibility(e.target.value as 'public'|'private')}>
             <option value="public">Открытый каталог</option><option value="private">Только мне</option>
           </select>
-          <button type="button" data-testid="studio-publish" className="btn btn-primary" disabled={studio.busy||errors.length>0||!authenticated} onClick={()=>void studio.publishWorking()}><Globe2 size={14}/> Опубликовать</button>
+          <button type="button" data-testid="studio-publish" className="btn btn-secondary" disabled={studio.busy||errors.length>0||!authenticated} onClick={()=>void studio.publishWorking()}><Globe2 size={14}/> Опубликовать</button>
           {(studio.serverWorking?.hasPublishedVersion||editing.course.hasPublishedVersion)&&<button type="button" className="btn btn-secondary" disabled={studio.busy||!authenticated} onClick={()=>void studio.withdrawWorking()}><LockKeyhole size={14}/> Снять с публикации</button>}
         </div></div>
         <details className="studio-author-note"><summary>Как работают черновики и прогресс</summary><p style={{color:'var(--text-secondary)',fontSize:13,margin:0,lineHeight:1.5}}>Изменения здесь не попадут в каталог до отдельного подтверждения публикации. Предпросмотр не засчитывает обучение. JSON не включает файлы с сервера: загрузите их заново после импорта.</p>
@@ -98,10 +113,6 @@ export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onP
             <ul style={{paddingLeft:20,lineHeight:1.65,fontSize:13,margin:'8px 0 0'}}>{studio.issues.map((issue,i)=><li key={issue.path+i} style={{color:issue.severity==='error'?'var(--danger)':'var(--text-secondary)'}}>{issue.message}</li>)}</ul>
           </details>}
         </div>
-        {authenticated&&editing.baseRevision>0&&<div style={{...field}}>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={studio.busy} onClick={()=>void studio.openHistory()}><History size={14}/> История версий</button>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={studio.busy} onClick={()=>void studio.reloadRemote()}><RefreshCw size={14}/> Открыть серверную редакцию</button>
-        </div>}
         {studio.historyOpen&&<div className="card-subtle" style={card}>
           <strong>История сохранений</strong>
           {studio.history.length===0&&<span style={{fontSize:13,color:'var(--text-secondary)'}}>Запрашиваем версии или история пуста.</span>}
@@ -111,9 +122,9 @@ export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onP
           </div>)}
         </div>}
       </div>
+      <CourseStudioEditor focusStep={focusStep} key={'editor:'+editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload} embedded/>
       {authenticated&&studio.serverWorking?.hasPublishedVersion&&<CourseAnalytics key={'analytics:'+editing.course.id} courseId={editing.course.id} account={accountId}
         canOpen={id=>editing.course.modules.some(m=>m.steps.some(s=>s.id===id))} onStep={id=>setFocusStep(prev=>({id,seq:(prev?.seq??0)+1}))}/>}
-      <CourseStudioEditor focusStep={focusStep} key={'editor:'+editing.course.id} course={editing.course} onChange={studio.changeCourse} onPreview={()=>onPreview(editing.course)} readOnly={studio.busy} canUploadAssets={canUpload}/>
     </section>:<>
       <div className="card studio-library-header">
         <div style={{...field,justifyContent:'space-between'}}>
@@ -151,9 +162,10 @@ export function CourseStudioShell({studio,accountId,authenticated,onOpenAuth,onP
             <button type="button" data-testid="studio-edit" aria-label={`Редактировать ${row.course.title||'Без названия'}`} className="btn btn-primary btn-sm" disabled={studio.busy} onClick={()=>studio.openRow(row)}>Редактировать</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={countCourseSteps(row.course)===0||studio.busy} onClick={()=>{if(studio.openRow(row))onPreview(row.course);}}><Eye size={14}/> Предпросмотр</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={countCourseSteps(row.course)===0||studio.busy} onClick={()=>onLearnLocally(row.course)}><BookOpen size={14}/> Пройти для себя</button>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={studio.busy} onClick={()=>studio.duplicateActive(row.course)}><Copy size={13}/> Копия</button>
+            <StudioExtras label="Ещё"><button type="button" className="btn btn-ghost btn-sm" disabled={studio.busy} onClick={()=>studio.duplicateActive(row.course)}><Copy size={13}/> Копия</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={()=>downloadJson(row.course)}><Download size={13}/> JSON</button>
             {row.source!=='legacy'&&<button type="button" className="btn btn-ghost btn-sm" style={{color:'var(--danger)'}} disabled={studio.busy} onClick={()=>void studio.deleteRow(row)}><Trash2 size={13}/> Удалить</button>}
+            </StudioExtras>
           </div>
         </article>)}
       </div>

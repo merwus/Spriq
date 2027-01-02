@@ -169,6 +169,7 @@ export function CustomCoursesPage({
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [stepTypeFilter, setStepTypeFilter] = useState<CustomStepType | 'ALL'>('ALL');
   const [showCloudMap, setShowCloudMap] = useState(true);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [serverDemand, setServerDemand] = useState<ServerDemandPayload | null>(null);
 
@@ -513,6 +514,18 @@ export function CustomCoursesPage({
     setStepTypeFilter('ALL');
   }
 
+  function chooseCatalogTab(next: CoursesTab) {
+    if(next===tab)return;
+    resetAllFilters();
+    setShowFilters(false);
+    setTab(next);
+  }
+  function showCatalogResults(){
+    const heading=resultsHeading.current;
+    if(!heading)return;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start',behavior:document.documentElement.dataset.motion==='full'?'smooth':'instant'});
+  }
   function handleSelectSubDomain(category: string, sub: CloudSubDomain | null) {
     if (!sub) {
       setCatFilter('Все');
@@ -699,27 +712,35 @@ export function CustomCoursesPage({
                 </div>
                 <div className="cp-route-active"><BookOpen size={16}/><div><strong>{activeStep.moduleTitle}</strong>{activeStep.moduleGoal&&<small>Цель: {activeStep.moduleGoal}</small>}</div></div>
                 <details className="cp-route-details"><summary>О программе</summary><p>{activeCourse.description||'Описание не добавлено.'}</p></details>
-                <nav aria-label="Шаги программы" className="cp-route-steps">
-            {flatSteps.map((s, idx) => {
-              const isCurrent = s.id === activeStep.id;
-              const isDone = activeDone(s.id);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  title={`${idx + 1}. ${s.title} (${STEP_TYPE_META[s.type].label})`}
-                  aria-label={`${idx + 1}. ${s.title}${isDone?', выполнено':''}`}
-                  aria-current={isCurrent?'step':undefined}
-                  className={`cp-route-step ${isCurrent?'is-current':isDone?'is-complete':''}`}
-                  onClick={() => openStep(activeCourse, s)}
-
-                >
-                  <StepTypeIcon type={s.type} />
-                  {idx + 1}
-                </button>
-              );
-            })}
-                </nav>
+                <div className="cp-route-navigation">
+                  {total>10&&<label className="cp-route-picker"><span>Перейти к уроку</span>
+                    <select className="input" value={activeStep.id} aria-label="Перейти к уроку" onChange={event=>{
+                      const next=flatSteps.find(s=>s.id===event.currentTarget.value);
+                      if(next)openStep(activeCourse,next);
+                    }}>
+                      {activeCourse.modules.map(m=><optgroup key={m.id} label={m.title}>{m.steps.map(s=>
+                        <option key={s.id} value={s.id}>{flatSteps.findIndex(fs=>fs.id===s.id)+1}. {s.title}{activeDone(s.id)?' · выполнено':''}</option>)}</optgroup>)}
+                    </select>
+                  </label>}
+                  <nav aria-label="Шаги программы" className="cp-route-steps">
+                    {flatSteps.map((s, idx) => {
+                      // Long programs remain fully reachable by title and module in the selector.
+                      // A compact window keeps the immediate context of the current step on screen.
+                      if(total>10&&Math.abs(idx-stepIdx)>3)return null;
+                      const isCurrent = s.id === activeStep.id;
+                      const isDone = activeDone(s.id);
+                      return (
+                        <button key={s.id} type="button" title={`${idx + 1}. ${s.title} (${STEP_TYPE_META[s.type].label})`}
+                          aria-label={`${idx + 1}. ${s.title}${isDone?', выполнено':''}`} aria-current={isCurrent?'step':undefined}
+                          className={`cp-route-step ${isCurrent?'is-current':isDone?'is-complete':''}`}
+                          onClick={() => openStep(activeCourse, s)}>
+                          <StepTypeIcon type={s.type} /> {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                  {total>10&&<small className="cp-route-window">Показаны ближайшие шаги. В списке выше — все уроки.</small>}
+                </div>
               </div>
             </div>
           );
@@ -1340,6 +1361,11 @@ export function CustomCoursesPage({
     (stepTypeFilter !== 'ALL' ? 1 : 0) +
     (selectedKeyword || selectedSubId ? 1 : 0);
 
+  const hasCatalogFilter = Boolean(activeFilterCount || search.trim());
+  const selectionLabel = [catFilter!=='Все'?catFilter:'',selectedKeyword??'',levelFilter!=='ALL'?levelFilter:'',stepTypeFilter!=='ALL'?STEP_TYPE_META[stepTypeFilter].label:''].filter(Boolean).join(' · ');
+  const tabIds = tab==='favorites' ? new Set(favoriteIds) : tab==='learning' ? new Set(enrolledIds) : null;
+  const totalCatalogCount=tabIds?courses.filter(c=>tabIds.has(c.id)).length:courses.length;
+
   return (
     <div className="course-experience">
       <div className="courses-header course-page-header">
@@ -1348,32 +1374,39 @@ export function CustomCoursesPage({
             <span className="courses-title-full">Пользовательские программы</span>
             <span className="courses-title-compact">Программы</span>
           </h1>
-          <div className="segmented courses-tabs" role="tablist" aria-label="Разделы программ">
+          <div className="segmented courses-tabs" role="tablist" aria-label="Разделы программ" onKeyDown={event=>{
+            const tabs:CoursesTab[]=['all','favorites','learning','my'];
+            const index=tabs.indexOf(tab);
+            const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
+            if(next<0)return;
+            event.preventDefault();chooseCatalogTab(tabs[next]);
+            (event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')[next])?.focus();
+          }}>
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'all'}
+              aria-selected={tab === 'all'} tabIndex={tab === 'all'?0:-1}
               className={`segmented-btn ${tab === 'all' ? 'active' : ''}`}
-              onClick={() => setTab('all')}
+              onClick={() => chooseCatalogTab('all')}
             >
               Все курсы
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'favorites'}
+              aria-selected={tab === 'favorites'} tabIndex={tab === 'favorites'?0:-1}
               className={`segmented-btn ${tab === 'favorites' ? 'active' : ''}`}
-              onClick={() => setTab('favorites')}
+              onClick={() => chooseCatalogTab('favorites')}
             >
               Избранное{favoriteIds.length > 0 ? ` (${favoriteIds.length})` : ''}
             </button>
-            <button type="button" role="tab" aria-selected={tab==='learning'} className={`segmented-btn ${tab==='learning'?'active':''}`} onClick={()=>setTab('learning')}>Моё обучение</button>
+            <button type="button" role="tab" aria-selected={tab==='learning'} tabIndex={tab==='learning'?0:-1} className={`segmented-btn ${tab==='learning'?'active':''}`} onClick={()=>chooseCatalogTab('learning')}>Моё обучение</button>
             <button
               type="button" data-testid="studio-open"
               role="tab"
-              aria-selected={tab === 'my'}
+              aria-selected={tab === 'my'} tabIndex={tab === 'my'?0:-1}
               className={`segmented-btn ${tab === 'my' ? 'active' : ''}`}
-              onClick={() => setTab('my')}
+              onClick={() => chooseCatalogTab('my')}
             >
               Студия автора
             </button>
@@ -1397,7 +1430,7 @@ export function CustomCoursesPage({
                 className="input"
                 style={{ paddingLeft: 34 }}
                 aria-label="Поиск программ в каталоге"
-                placeholder="Поиск по названию, ключевым словам или автору…"
+                placeholder="Найти программу"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -1423,7 +1456,8 @@ export function CustomCoursesPage({
             {tab === 'all' && (
               <button
                 type="button"
-                className={`btn btn-sm ${showCloudMap ? 'btn-ink' : 'btn-secondary'}`}
+                className={`btn btn-sm course-map-toggle ${showCloudMap ? 'btn-ink' : 'btn-secondary'}`}
+                aria-expanded={showCloudMap} aria-controls={showCloudMap?'program-direction-map':undefined}
                 onClick={() => setShowCloudMap((v) => !v)}
               >
                 {showCloudMap ? 'Скрыть карту' : 'Карта направлений'}
@@ -1441,7 +1475,7 @@ export function CustomCoursesPage({
             >
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <select
-                  className="input"
+                  className="input" aria-label="Уровень программы"
                   style={{ width: 165 }}
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
@@ -1452,7 +1486,7 @@ export function CustomCoursesPage({
                   <option value="Продвинутый">Продвинутый</option>
                 </select>
                 <select
-                  className="input"
+                  className="input" aria-label="Формат шагов"
                   style={{ width: 200 }}
                   value={stepTypeFilter}
                   onChange={(e) => setStepTypeFilter(e.target.value as CustomStepType | 'ALL')}
@@ -1469,6 +1503,7 @@ export function CustomCoursesPage({
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={catFilter===cat}
                     className={`btn btn-sm ${catFilter === cat ? 'btn-ink' : 'btn-secondary'}`}
                     onClick={() => {
                       setCatFilter(cat);
@@ -1511,7 +1546,7 @@ export function CustomCoursesPage({
 
           {/* Интерактивная карта облаков востребованности */}
           {tab === 'all' && showCloudMap && (
-            <CourseCloudMap
+            <div id="program-direction-map"><CourseCloudMap
               courses={courses}
               matchingCourses={filteredCatalog}
               serverDemand={serverDemand}
@@ -1531,19 +1566,21 @@ export function CustomCoursesPage({
               onSelectSubDomain={handleSelectSubDomain}
               onSelectKeyword={handleSelectKeyword}
               onResetFilters={resetAllFilters}
+              onShowResults={showCatalogResults}
               resetSignal={resetSignal}
-            />
+            /></div>
           )}
 
+          <div className="course-results-heading">
+            <h2 ref={resultsHeading} tabIndex={-1}>{hasCatalogFilter?'Результаты поиска':tab==='favorites'?'Избранные программы':tab==='learning'?'Мои программы':'Каталог программ'} <span className="course-result-total">{filteredCatalog.length}{hasCatalogFilter?` из ${totalCatalogCount}`:''}</span></h2>
+            {selectionLabel&&<p className="course-filter-summary">{selectionLabel}</p>}
+          </div>
           {filteredCatalog.length === 0 ? (
-            <div className="card" style={{ padding: '28px 20px', textAlign: 'center', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontSize: 14 }}>
-                {tab === 'favorites'
-                  ? 'Пока нет избранных программ. Нажмите ☆ на карточке курса, чтобы сохранить его сюда.'
-                  : tab === 'learning'
-                    ? 'Пока нет начатых программ в каталоге. Локальные курсы доступны из студии автора.'
-                    : 'По заданным фильтрам программы не найдены.'}
-              </div>
+            <div className="card course-empty-results">
+              <BookOpen size={24} aria-hidden="true"/>
+              <strong>{hasCatalogFilter?'Программы не найдены':tab==='favorites'?'Здесь будут избранные программы':tab==='learning'?'Здесь появятся начатые программы':'Каталог пока пуст'}</strong>
+              <p>{hasCatalogFilter?'Попробуйте другие условия поиска.':tab==='favorites'?'Сохраните интересную программу с помощью звезды.':tab==='learning'?'Выберите программу в каталоге, чтобы начать обучение.':'Попробуйте зайти позже.'}</p>
+              {hasCatalogFilter?<button type="button" className="btn btn-secondary btn-sm" onClick={resetAllFilters}>Сбросить фильтры</button>:tab!=='all'&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>chooseCatalogTab('all')}>К каталогу</button>}
             </div>
           ) : (
             <div className="course-catalog-grid">
@@ -1578,8 +1615,8 @@ export function CustomCoursesPage({
                         <h3 className="course-card-title"><button type="button" className="course-title-open" onClick={()=>openCourse(course)}>{course.title}</button></h3>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: 4, flexShrink: 0, color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
+                          className="btn btn-ghost btn-sm course-save-favorite"
+                          style={{ color: isFav ? '#f59e0b' : 'var(--text-muted)' }}
                           aria-pressed={isFav}
                           title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                           aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
@@ -1632,7 +1669,7 @@ export function CustomCoursesPage({
                         </div></details>
                       )}
 
-                      <div className="course-card-footer"><span>{done>0?`${done} из ${totalSteps} шагов`:'Открыть программу'}</span><ArrowRight size={15}/></div>
+                      <div className="course-card-footer"><span>{totalSteps>0&&done>=totalSteps?'Программа завершена':enrolledIds.includes(course.id)||done>0?'Продолжить':'Начать обучение'}</span>{done>0&&<small>{done} из {totalSteps}</small>}<ArrowRight size={15} aria-hidden="true"/></div>
                       {authUser&&course.authorUserId===authUser.id&&(
                         <button type="button" className="btn btn-ghost btn-sm" onClick={e=>{
                           e.stopPropagation();

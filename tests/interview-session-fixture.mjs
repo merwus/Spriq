@@ -14,7 +14,7 @@ const track={id:'fixture',title:'Тестовая тренировка',question
 const wait=async(f,label)=>{const end=Date.now()+20000;while(Date.now()<end){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,25));}throw Error('Timeout: '+label);};
 const check=(v,label)=>{if(!v)throw Error(label);checks.push(label);};
 const text=()=>box.innerText,sel=s=>box.querySelector(s),btn=t=>[...box.querySelectorAll('button')].find(e=>e.textContent.trim()===t||e.getAttribute('aria-label')===t);
-const click=async t=>{const b=await wait(()=>btn(t)&&!btn(t).disabled&&btn(t),t);b.click();await new Promise(r=>setTimeout(r,25));};
+const click=async t=>{const b=await wait(()=>btn(t)&&!btn(t).disabled&&btn(t),t);if(b.closest('.ivw-sidebar[hidden]')){sel('.ivw-files-toggle').click();await wait(()=>!sel('.ivw-sidebar').hidden,'show explorer');}b.click();await new Promise(r=>setTimeout(r,25));};
 const type=(el,value)=>{const d=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');d.set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));};
 const mount=(sessionId,mode='mock',t=track,learnerScope='a',timeLimitMinutes)=>{root.render(React.createElement(React.StrictMode,null,React.createElement(InterviewSessionRunner,{sessionId,mode,learnerScope,track:t,timeLimitMinutes,onExit:()=>root.render(null),onFinish:(_,title,r)=>results.push(r)})));};
 async function run(){
@@ -29,7 +29,7 @@ async function run(){
  check(!hasInterviewDraft('a','mock'),'Completion clears draft');check(!text().includes('готовность: 50%'),'No false readiness claim');
  const details=[...box.querySelectorAll('.iv-items details')];details[1].open=true;await wait(()=>text().includes(open.modelAnswer),'open review');check(text().includes('Мой пример без ключевых слов.'),'Review shows actual user answer next to rubric');
  sel('.iv-rubric input').click();await wait(()=>text().includes('Подтверждено вами: 1'),'rubric');check(results.at(-1).scorePct===50,'Self-rating cannot inflate objective score');
- check(box.clientWidth<=320&&box.scrollWidth<=box.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'No horizontal overflow at 320px');
+ check(box.clientWidth<=Number.parseInt(box.style.maxWidth,10)&&box.scrollWidth<=box.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'No horizontal overflow at '+box.style.maxWidth);
  await click('Повторить ошибки (1)');await click('HTTP');await click('Проверить');await wait(()=>text().includes(base.explanation),'practice feedback');await click('К результатам');await wait(()=>text().includes('Разбор собеседования'),'retry finish');check(results.length===1,'Targeted repeat cannot write a duplicate scored attempt');
 
  const noResults={...track,questions:[open,single]};mount('skip','practice',noResults);await wait(()=>sel('textarea'),'new practice');type(sel('textarea'),'   ');await new Promise(r=>setTimeout(r,40));check(btn('Сверить с критериями').disabled,'Whitespace-only text cannot be submitted');
@@ -95,6 +95,27 @@ async function run(){
  const replaceEditor=async source=>{const view=await wait(()=>sel('.cm-editor')&&EditorView.findFromDOM(sel('.cm-editor')),'editor view');view.dispatch({changes:{from:0,to:view.state.doc.length,insert:source}});await new Promise(r=>setTimeout(r,50));};
  const create=async (name,path)=>{await click(name);await setInput(path);await click('Создать');};
  mount('dev','mock',projectTrack);await wait(()=>sel('.ivw-workspace'),'project workspace');
+ const fileToggle=sel('.ivw-files-toggle');
+ if(!sel('.ivw-sidebar').hidden)fileToggle.click();await wait(()=>sel('.ivw-sidebar').hidden,'close file tree');
+ await wait(()=>sel('.cm-content'),'code editor ready');
+ check(fileToggle.getAttribute('aria-expanded')==='false'&&!sel('.ivw-sidebar').getClientRects().length&&!!sel('.cm-content'),'Collapsed file tree gives editor full workspace');
+ fileToggle.click();await wait(()=>!sel('.ivw-sidebar').hidden,'open file tree');
+ const treeControl=sel('.ivw-tree-row');treeControl.focus();treeControl.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait(()=>sel('.ivw-sidebar').hidden,'keyboard closes explorer');
+ check(document.activeElement===fileToggle&&fileToggle.getAttribute('aria-expanded')==='false','Escape restores focus to the file explorer toggle');
+ const priorTheme=document.documentElement.dataset.theme, savedWidth=box.style.maxWidth;
+ const responsiveWidth=Number.parseInt(savedWidth,10)||320;
+ for(const theme of ['light','dark']){
+   document.documentElement.dataset.theme=theme;
+   for(const width of [responsiveWidth]){
+      box.style.maxWidth=width+'px';box.style.width='min(100%,'+width+'px)';
+      await new Promise(r=>setTimeout(r,45));
+      check(sel('.ivw-workspace').scrollWidth<=sel('.ivw-workspace').clientWidth+1,theme+' IDE stays within workspace at max '+width+'px');
+   }
+ }
+ box.style.maxWidth=savedWidth;box.style.width='';if(priorTheme)document.documentElement.dataset.theme=priorTheme;else delete document.documentElement.dataset.theme;
+
+ fileToggle.click();await wait(()=>!sel('.ivw-sidebar').hidden,'reopen explorer');
+
  check(btn('Запустить и отправить').disabled&&text().includes('src/math.js'),'Missing required virtual file disables submission with exact path');
  await click('Пробный запуск');await wait(()=>sel('.iv-sample'),'sample before required module');
  check(text().includes('Ошибка выполнения')&&!sel('.tools-feedback')&&sel('[role=progressbar]').getAttribute('aria-valuenow')==='0','Sample can diagnose missing import before final required path check without recording an answer');

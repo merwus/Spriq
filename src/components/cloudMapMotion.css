@@ -95,3 +95,14 @@
   .atlas-tools .atlas-stat,.atlas-tools:not(:has(.atlas-control)) {display:none;}
   .atlas-reset {min-width:40px;}
 }
+
+/* Filtering results are a destination, not a second map control.
+   Reuse the existing readout instead of adding a floating or animated overlay. */
+.atlas-readout { flex-wrap:wrap; }
+.atlas-results { color:var(--accent);border-color:var(--accent-border);background:var(--accent-soft);min-height:36px;font-weight:650;}
+.atlas-results:hover { background:var(--surface);border-color:var(--accent); }
+.atlas-result-count { border-radius:999px;padding:1px 5px;background:var(--surface);font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .atlas-results{grid-column:1/-1;min-height:42px;justify-content:space-between}
+  .atlas-readout .atlas-detail{min-height:0}
+}

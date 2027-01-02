@@ -19,6 +19,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
+import './shellUx.css';
 import { BrandMark } from './components/BrandMark';
 import type { ReviewTarget } from './services/reviewQueue';
 import type { CommandPaletteTarget } from './components/CommandPalette';
@@ -180,7 +181,7 @@ export function App() {
   }
   function setRoute(next: RouteId) {
     setCourseRecommendation(null);
-    if (routeFromHash() !== next) window.history.pushState(null, '', `#/${next}`);
+    if (routeFromHash() !== next || (next==='profile' && window.location.hash.includes('?'))) window.history.pushState(null, '', `#/${next}`);
     clearCourseVisit();
     setCurrentRoute(next);
   }
@@ -387,7 +388,7 @@ export function App() {
     if (targetRoute === route) {
       clearCourseVisit();
       setCourseRecommendation(null);
-      if(targetRoute==='custom_courses'&&window.location.hash.includes('?'))window.history.replaceState(null,'','#/custom_courses');
+      if((targetRoute==='custom_courses'||targetRoute==='profile')&&window.location.hash.includes('?'))window.history.replaceState(null,'',`#/${targetRoute}`);
       if (targetRoute === 'spriki') {
         try {
           window.localStorage.removeItem(learnerScope==='guest'?'spriq_spriki_section_v1':'spriq_spriki_section_v2:'+encodeURIComponent(learnerScope));
@@ -760,7 +761,7 @@ export function App() {
             <Search size={17} />
           </button>
           <button type="button" className="btn btn-ghost btn-sm" aria-label={data.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} onClick={() => setData((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }))}>{data.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <button type="button" className="profile-chip" onClick={() => setRoute('profile')} aria-label={authUser?'Профиль':'Гостевой профиль и вход'}>
+          <button type="button" className="profile-chip" onClick={() => route==='profile'&&window.location.hash.includes('?')?handleNavClick('profile'):setRoute('profile')} aria-label={authUser?'Профиль':'Гостевой профиль и вход'}>
             <span className="profile-avatar" style={{ background: avatarBackground,color:avatarInk }}>
               {avatarInitials}
             </span>
@@ -786,13 +787,13 @@ export function App() {
 
           <div className="desktop-actions">
             {status.tone==='warning'?<button type="button" className="sync-chip is-warning" title={status.label} aria-label={`${status.label}. Открыть профиль`} onClick={()=>setRoute('profile')}><StatusIcon size={15}/><span>{status.label}</span></button>:
-              <span className={`sync-chip ${status.tone==='ok'?'is-ok':''}`} title={status.label}><StatusIcon size={15} aria-hidden="true"/><span>{status.label}</span></span>}
+              <span className={`sync-chip ${status.tone==='ok'?'is-ok':''}`} title={status.label}><StatusIcon size={15} aria-hidden="true"/><span>{authUser?status.label:"Без входа"}</span></span>}
             {!authUser && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAuthOpen(true)}>
                 Войти
               </button>
             )}
-            <button type="button" className="profile-chip" onClick={() => setRoute('profile')}>
+            <button type="button" className="profile-chip" aria-label={authUser?'Открыть профиль':'Гостевой профиль и вход'} onClick={() => route==='profile'&&window.location.hash.includes('?')?handleNavClick('profile'):setRoute('profile')}>
               <span className="profile-avatar" style={{ background:avatarBackground,color:avatarInk }}>
                 {avatarInitials}
               </span>
@@ -812,6 +813,7 @@ export function App() {
               onNavigate={handleNavClick}
               onResumeLearning={handleResumeLearning}
               onOpenReview={handleOpenReview}
+              onOpenDefenseReview={()=>{setRoute('profile');window.history.replaceState(null,'','#/profile?section=review');}}
             />
           )}
 
@@ -898,7 +900,7 @@ export function App() {
             )}
 
             {route === 'profile' && (
-              <ProfilePage key={learnerScope} studySession={studySession?.userId===authUser?.id?studySession:null}
+              <ProfilePage key={learnerScope} reviewFirst={new URLSearchParams(window.location.hash.split('?')[1]??'').get('section')==='review'} studySession={studySession?.userId===authUser?.id?studySession:null}
                 data={data}
                 authUser={authUser}
                 syncStatus={syncStatus}

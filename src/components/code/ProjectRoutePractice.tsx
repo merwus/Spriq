@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowRight, BookOpen, CheckCircle2, Code2, Download, FileCode2, GitBranch, Lightbulb, Loader2, Play, RotateCcw, Target, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, BookOpen, CheckCircle2, Code2, Download, GitBranch, Lightbulb, Loader2, Play, RotateCcw, XCircle } from 'lucide-react';
 import type { ProjectRoutePlan } from '../../data/projectRoutes/types';
 import type { ProjectScope } from '../../services/projectFilesStore';
 import { assembleRouteWorkspace, getProjectRouteVersion, getRouteMilestoneStarter, getRouteState, saveRouteMilestone, type ProjectRouteState } from '../../services/projectRouteStore';
@@ -190,15 +190,15 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
   return <section className="card route-practice" data-testid="route-practice" data-milestone-id={milestone.id}>
     <header className="route-practice-header">
       <div>
-        <div className="learning-kicker"><Target size={15}/> МАРШРУТ ВАШЕГО ПРОЕКТА</div>
-        <h2>{milestoneIndex+1}. {milestone.title}</h2>
-        <p><strong>{plan.title}</strong> · теория «{topicTitle}»</p>
-        <span className="badge badge-accent"><FileCode2 size={13}/> <code>{milestone.path}</code></span>
+        <p className="route-project-label">Этап {milestoneIndex+1}/{total}</p>
+        <h2>{milestone.title}</h2>
+
       </div>
-      <button type="button" className="btn btn-secondary btn-sm" data-testid="route-standalone-toggle" onClick={()=>{cancel();onStandalone();}}><BookOpen size={15}/> Самостоятельное упражнение</button>
+      <button type="button" className="btn btn-secondary btn-sm" data-testid="route-standalone-toggle" onClick={()=>{cancel();onStandalone();}}><BookOpen size={15}/> Отдельная задача</button>
     </header>
     <details className="route-stage-picker" data-testid="route-stage-picker">
-      <summary>План проекта <span>Этап {milestoneIndex+1} из {total}</span></summary>
+      <summary>План проекта <span>{reviewed}/{total} сохранено</span></summary>
+    <p className="route-context-note route-plan-context"><strong>{plan.title}</strong> · теория «{topicTitle}»</p>
     <div className="route-progress" aria-label="Прогресс накопленного проекта">
       <div><strong>{reviewed}/{total}</strong><span>Файлы этапов сохранены (вкл. самопроверку)</span><LearningProgress aria-label="Этапы сохранены" max={total} value={reviewed}/></div>
       <div><strong>{verified}/{total}</strong><span>Проверены автоматически</span><LearningProgress aria-label="Этапы подтверждены" max={total} value={verified}/></div>
@@ -220,12 +220,13 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
     {(state?.storageError||storageError)&&<div className="route-notice" role="alert"><AlertCircle size={16}/><div>{state?.storageError||storageError}</div></div>}
     <div className="route-practice-grid">
       <div className="route-requirements">
-        <h3>Задача этапа</h3>
         <p className="route-prompt">{milestone.prompt}</p>
-        <h4>Критерии приёмки</h4>
-        <ul>{milestone.acceptance.map((text,i)=><li key={i}>{text}</li>)}</ul>
-        <p className="route-context-note">Один этап может объединять несколько тем. Сохранённые модули этой цели используются в следующем этапе; отдельные упражнения и их прогресс не переписываются.</p>
+        <details className="route-task-criteria">
+          <summary>Критерии приёмки ({milestone.acceptance.length})</summary>
+          <ul>{milestone.acceptance.map((text,i)=><li key={i}>{text}</li>)}</ul>
+          <p className="route-context-note">Сохранённые модули используются в следующих этапах. Отдельные упражнения не переписываются.</p>
         {milestone.inputCases?.length?<details><summary>Примеры проверок ({milestone.inputCases.length})</summary>{milestone.inputCases.map((c,i)=><div className="route-case" key={i}><strong>{c.name}</strong><span>Ввод</span><pre>{c.input||'(пусто)'}</pre><span>Ожидаемый вывод</span><pre>{c.expectedOutput||'(пусто)'}</pre></div>)}</details>:milestone.expectedOutput!==undefined?<details><summary>Ожидаемый вывод</summary><pre className="route-code-sample">{milestone.expectedOutput||'(пусто)'}</pre></details>:null}
+        </details>
         {!!revealedHints.length&&<ol className="route-hints">{revealedHints.map((hint,i)=><li key={i}>{hint}</li>)}</ol>}
         <div className="route-action-row">
           <button type="button" className="btn btn-secondary btn-sm" data-testid="route-hint" disabled={running||draft.hintStep>=milestone.hints.length} onClick={()=>update({hintStep:Math.min(draft.hintStep+1,milestone.hints.length),hintTotal:milestone.hints.length},false)}><Lightbulb size={14}/> Подсказка {draft.hintStep}/{milestone.hints.length}</button>
@@ -234,17 +235,17 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
         {referenceOpen&&<div className="route-reference"><strong>Учебный эталон (не сохранён в ваши файлы)</strong><pre>{milestone.reference}</pre><button type="button" className="btn btn-secondary btn-sm" onClick={()=>{if(window.confirm('Заменить черновик показанным эталоном? Это будет отмечено как решение с подсказкой. Снимок проверенного проекта не изменится.'))update({code:milestone.reference,revealedSolution:true});}}>Вставить с отметкой подсказки</button></div>}
       </div>
       <div className="route-editor-column">
+        <div className="route-action-row route-main-actions">
+          <button type="button" className="btn btn-primary" data-testid="route-check" disabled={locked||running||!draft.code.trim()} aria-busy={running} onClick={()=>void check()}>{running?<Loader2 size={17} className="spin"/>:<Play size={16}/>} {running?'Проверяем код…':outcome?'Проверить ещё раз':'Проверить этап'}</button>
+          <button type="button" className="btn btn-secondary" data-testid="route-export-draft" disabled={locked||running||!draft.code.trim()} onClick={exportDraft}><Download size={15}/> Скачать черновик</button>
+          {running&&<button type="button" className="btn btn-secondary" onClick={()=>{cancel();setOutcome(null);}}>Отменить</button>}
+          {!running&&!locked&&(outcome?.status==='unavailable'||outcome?.status==='review')&&<button type="button" className="btn btn-secondary" data-testid="route-manual-review" onClick={manual}>Проверил локально</button>}
+        </div>
         <div className="route-editor-chrome">
           <header><span><Code2 size={16}/> <code>{milestone.path}</code></span><button type="button" className="btn btn-ghost btn-sm" data-testid="route-reset-draft" onClick={reset}><RotateCcw size={14}/> Рабочая основа</button></header>
           <div data-testid="route-code"><CodeEditor value={draft.code} lang={plan.langId} minHeight={330} onChange={code=>{if(code!==draftRef.current.code)update({code});}} onRun={()=>void check()}/></div>
         </div>
         <div className="route-draft-status" data-testid="route-draft-status" role="status">{storage==='saved'?'Черновик сохранён на устройстве':storage==='session'?'Черновик только в этой вкладке':'Изменения сохраняются автоматически'}{draft.revealedSolution?' · эталон был открыт':''}</div>
-        <div className="route-action-row">
-          <button type="button" className="btn btn-primary" data-testid="route-check" disabled={locked||running||!draft.code.trim()} aria-busy={running} onClick={()=>void check()}>{running?<Loader2 size={17} className="spin"/>:<Play size={16}/>} {running?'Проверяем код…':outcome?'Проверить ещё раз':'Проверить этап'}</button>
-          <button type="button" className="btn btn-secondary" data-testid="route-export-draft" disabled={locked||running||!draft.code.trim()} onClick={exportDraft}><Download size={15}/> Скачать черновик этапа</button>
-          {running&&<button type="button" className="btn btn-secondary" onClick={()=>{cancel();setOutcome(null);}}>Отменить</button>}
-          {!running&&!locked&&(outcome?.status==='unavailable'||outcome?.status==='review')&&<button type="button" className="btn btn-secondary" data-testid="route-manual-review" onClick={manual}>Проверил локально</button>}
-        </div>
         <CodeMentorPanel identity={JSON.stringify([scope.learnerScope,scope.projectId,version,milestone.id])}
           lang={plan.langId} topicTitle={milestone.title} taskPrompt={milestone.prompt} userCode={draft.code} disabled={running}/>
         {(outcome?.status==='unavailable'||outcome?.status==='review')&&<details className="route-local-help"><summary>Как проверить локально</summary><p>Скачайте черновик с фактическими зависимостями и критериями. Команды итогового проекта приведены ниже; на промежуточном этапе используйте имеющиеся файлы.</p><pre>{plan.runCommands.join('\n')}</pre></details>}
@@ -253,7 +254,7 @@ function ProjectRoutePracticeInner({plan,scope,milestoneIndex,topicTitle,onGoToM
         </div>}
         {outcome&&'run'in outcome&&outcome.run&&<div className="route-terminal"><header>Терминал · {outcome.run.engine} · {outcome.run.verification==='executed'?'exit '+outcome.run.exitCode:'не выполнялся'} · {outcome.run.durationMs} мс</header><pre>{[outcome.run.stdout,outcome.run.stderr].filter(Boolean).join('\n')||'(вывод пуст)'}</pre>{outcome.run.testResults?.map((t,i)=><div key={i} style={{color:t.passed?'#34d399':'#f87171'}}>{t.passed?'✓':'×'} {t.name}: {t.detail}</div>)}</div>}
         {outcome&&'sqlResult'in outcome&&outcome.sqlResult?.ok&&outcome.sqlResult.columns.length>0&&<div className="route-table-scroll"><table className="mono"><thead><tr>{outcome.sqlResult.columns.map((col,i)=><th key={i}>{col}</th>)}</tr></thead><tbody>{outcome.sqlResult.rows.slice(0,100).map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell===null?'NULL':String(cell)}</td>)}</tr>)}</tbody></table></div>}
-        {matching&&<div className="route-action-row route-next-row">{next?<button type="button" className="btn btn-primary" data-testid="route-next" onClick={()=>onGoToMilestone(next.id)}>Следующий этап <ArrowRight size={16}/></button>:<button type="button" className="btn btn-primary" data-testid="route-open-product" onClick={onProduct}>Открыть накопленный продукт <ArrowRight size={16}/></button>}<span>{active?.verification==='manual'?'Автоматическая проверка не подтверждена.':'Изменения модуля сохранены.'}</span></div>}
+        {matching&&<div className="route-action-row route-next-row">{next&&<button type="button" className="btn btn-primary" data-testid="route-next" onClick={()=>onGoToMilestone(next.id)}>Следующий этап <ArrowRight size={16}/></button>}<button type="button" className={'btn '+(next?'btn-secondary':'btn-primary')} data-testid="route-open-product" onClick={onProduct}>Показать продукт <ArrowRight size={16}/></button></div>}
       </div>
     </div>
   </section>;

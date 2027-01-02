@@ -65,7 +65,12 @@ try {
  const stageSelector=s=>'[data-roadmap-stage='+JSON.stringify(s.id)+']';
  const before=await ev(`${q('progress.interview-roadmap-progress')}.value`);await click(stageSelector(ml)+' .interview-roadmap-expand');await click(stageSelector(ml)+' input[type=checkbox]');
  check(await ev(`${q('progress.interview-roadmap-progress')}.value`)===before,'optional ML does not inflate completion of fundamentals');
+
  check(await ev(`Array.from(${q(stageSelector(ml))}.querySelectorAll('a[href]')).some(x=>x.hostname==='scikit-learn.org'&&x.protocol==='https:')`),'ML links to actual official material, not a fictional SPRIQ ML course');
+ await present('.interview-roadmap-resume');
+ await click('.interview-roadmap-resume');
+ check(await ev(`Boolean(document.querySelector('[data-roadmap-stage].is-active')===document.querySelector('[data-roadmap-stage]'))&&!document.querySelector('.interview-roadmap-resume')`),'Resume returns from optional review to first unfinished foundation stage');
+
  await click(stageSelector(sql)+' .interview-roadmap-expand');check(await ev(`Boolean(${q(stageSelector(sql)+' [data-course-id="cc_sql_dwh"]')})`),'analytics SQL stage retains full SPRIQ practice program beside topics');
  await click(stageSelector(sql)+' [data-course-id="sql_select"]');await present('.code-lesson');check(await ev('location.hash')==='#/learning','SQL recommendation opens actual programming lesson');
  await present(sel('code-standalone-lesson'));check(!await count(sel('code-goal-picker')),'fresh learner can study without choosing any pet project');

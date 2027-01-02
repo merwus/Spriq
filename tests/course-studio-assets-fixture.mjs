@@ -25,6 +25,7 @@ try{
  if(current.modules[1].steps[0].resourceUrl||current.modules[1].steps[0].title!=='Changed while uploading')throw Error('New step overwritten');
  checks.push('Upload targets original step and preserves concurrent edits on another step');
  await click('module-row','One');await click('step-row','First source');send();
+ const row=document.querySelector('[data-testid=delete-step]').closest('.studio-row-extras');row.querySelector('summary').click();
  (await wait(()=>document.querySelector('[data-testid=delete-step]'),'delete source')).click();
  await pause(750);
  if(current.modules[0].steps.some(s=>s.id===first.id))throw Error('Deleted step resurrected');

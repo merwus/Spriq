@@ -1,6 +1,6 @@
 import {PlanCard} from '../components/adaptive/PlanCard';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react';
-import { ArrowRight, BookOpen, CalendarClock, Calculator, Clock3, Flame, FolderKanban, Play, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarClock, Calculator, Clock3, Flame, FolderKanban, Sparkles, Target } from 'lucide-react';
 import { getLastLearningSpot, type LastLearningSpot } from '../services/resumeTracker';
 import { isDueForReview } from '../services/srs';
 import { computeStreak, todayKey } from '../services/store';
@@ -15,6 +15,7 @@ interface OverviewPageProps {
   onNavigate: (route: RouteId) => void;
   onResumeLearning: (spot: LastLearningSpot | null) => void;
   onOpenReview: (target:ReviewTarget)=>void;
+  onOpenDefenseReview: () => void;
 }
 
 const CAT_LABELS: Record<ActivityCategory, string> = {
@@ -78,7 +79,7 @@ export function OverviewPage({
   learnerScope='guest',
   onNavigate,
   onResumeLearning,
-  onOpenReview,
+  onOpenReview, onOpenDefenseReview,
 }: OverviewPageProps) {
   const streak = computeStreak(data.activityByDay);
   const lastSpot = useMemo(() => getLastLearningSpot(learnerScope), [learnerScope]);
@@ -254,15 +255,26 @@ export function OverviewPage({
       </header>
       <div className={'overview-dashboard'+(!showAnalytics?' is-first-visit':'')}>
         <PlanCard key={learnerScope} scope={learnerScope} today={today} onResume={onResumeLearning} whenUnconfigured={(onConfigure,onSkills)=><section className="overview-hero" aria-label="Продолжение обучения">
-          <div className="overview-hero-decoration" aria-hidden="true"><div/><div/><div/></div>
+          <svg className="overview-hero-decoration" viewBox="0 0 360 270" aria-hidden="true" focusable="false">
+            <g fill="none" stroke="currentColor">
+              <path d="M37 275c0-104 62-145 139-167C252 86 262 35 360 0" strokeWidth="1.2"/>
+              <path d="M74 284c0-104 65-121 138-152 64-27 90-60 148-70" strokeWidth="1.2"/>
+              <path d="M111 284c6-73 53-89 126-119 58-24 75-43 123-54" strokeWidth="1.2"/>
+              <path d="M148 284c22-54 44-62 111-93 57-26 80-30 101-33" strokeWidth="1.2"/>
+              <path d="M185 284c36-46 89-62 175-84" strokeWidth="1.2"/>
+              <path d="M227 284c34-25 79-43 133-54" strokeWidth="1.2"/>
+            </g>
+            <circle cx="176" cy="108" r="13" fill="#204b3e" stroke="currentColor"/><circle cx="176" cy="108" r="4" fill="#a6f9d2"/>
+            <circle cx="259" cy="191" r="9" fill="#204b3e" stroke="currentColor"/><circle cx="259" cy="191" r="2.5" fill="#a6f9d2"/>
+          </svg>
           <div className="overview-hero-content">
             <div className="overview-hero-kicker"><span className="overview-hero-icon"><BookOpen size={19} aria-hidden="true"/></span>{lastSpot?'Последнее занятие':'Начало маршрута'}</div>
             <h2>{lastSpot?.label || 'С чего хотите начать?'}</h2>
-            <p>{lastSpot?.subtitle || 'Готовьтесь к экзамену, соберите свой первый проект или начните говорить на другом языке.'}</p>
-            <button type="button" className="btn overview-continue" onClick={()=>onResumeLearning(lastSpot)}>
-              <Play size={16} fill="currentColor" aria-hidden="true"/>{lastSpot?'Продолжить обучение':'Выбрать направление'}<ArrowRight size={17} aria-hidden="true"/>
+            <p>{lastSpot?.subtitle || 'Выберите экзамен, программирование или иностранный язык.'}</p>
+            <div className="overview-hero-actions"><button type="button" className="btn overview-continue" onClick={()=>onResumeLearning(lastSpot)}>
+              {lastSpot?'Продолжить обучение':'Выбрать направление'}<ArrowRight size={17} aria-hidden="true"/>
             </button>
-            <button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onConfigure}><CalendarClock size={15}/> Настроить мой план</button>{onSkills&&<button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onSkills}>Мои ошибки и навыки</button>}
+            <button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onConfigure}><CalendarClock size={15}/> Настроить мой план</button>{onSkills&&<button type="button" className="btn btn-ghost btn-sm adaptive-plan-link" onClick={onSkills}>Мои ошибки и навыки</button>}</div>
           </div>
         </section>}/>
 
@@ -308,12 +320,12 @@ export function OverviewPage({
               <span>{weekPreview.shortLabel}{weekPreview.key===today?' · Сегодня':''}</span><strong>{activityLabel(weekPreview.count)}</strong>
             </div>
           </div>
-          {dueReviews>0?<button type="button" className="overview-review-link" onClick={()=>onNavigate('profile')}><Clock3 size={16} aria-hidden="true"/>Повторить сложные вопросы <ArrowRight size={14} aria-hidden="true"/></button>:<p className="overview-rhythm-note"><Target size={15} aria-hidden="true"/> {todayActions>0?'Сегодня уже есть прогресс.':'Первая задача — хороший старт.'}</p>}
+          {dueReviews>0?<button type="button" className="overview-review-link" onClick={onOpenDefenseReview}><Clock3 size={16} aria-hidden="true"/>Повторить сложные вопросы <ArrowRight size={14} aria-hidden="true"/></button>:<p className="overview-rhythm-note"><Target size={15} aria-hidden="true"/> {todayActions>0?'Сегодня уже есть прогресс.':'Первая задача — хороший старт.'}</p>}
         </section>
 
         <section className="card overview-activity" id="overview-activity-panel" aria-labelledby="overview-activity-title">
           <div className="overview-panel-heading">
-            <div><div className="eyebrow">Последние 20 недель</div><h2 id="overview-activity-title">Активность</h2><p>{activityLabel(totalActionsInWindow)} · наведите на день или выберите его</p></div>
+            <div><div className="eyebrow">Последние 20 недель</div><h2 id="overview-activity-title">Активность</h2><p>{activityLabel(totalActionsInWindow)} · выберите день</p></div>
             <label className="overview-activity-note"><CalendarClock size={15} aria-hidden="true"/><span className="sr-only">Выберите дату активности</span><input aria-label="Выберите дату активности" type="date" min={firstDay} max={today} value={selectedDayKey??today} onChange={event=>{const day=event.target.value;if(day>=firstDay&&day<=today){setSelectedDayKey(day);setFocusedDay(day);}}}/></label>
           </div>
           <div

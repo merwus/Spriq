@@ -162,15 +162,15 @@ function Session({track,onExit,onFinish,mode='practice',learnerScope='guest',ses
       <h3 ref={feedbackHeading} tabIndex={-1}>{a.verdict==='unavailable'?<><Clock3 size={18}/>Проверка недоступна</>:!practice?<><CheckCircle2 size={18}/>Ответ отправлен</>:a.verdict==='correct'?<><CheckCircle2 className="tools-feedback-icon" size={18}/>Верно</>:a.verdict==='incorrect'?<><XCircle className="tools-feedback-icon" size={18}/>Нужно доработать</>:<>Самопроверка ответа</>}</h3>
       {a.verdict==='unavailable'?<p>Среда не смогла проверить код. Сохраните его для разбора или запустите ещё раз. Это не ошибка в зачёте.</p>:practice?<Explanation q={q} a={a} updateRubric={list=>rubric(q.id,list)}/>:<p>Объяснение и критерии появятся после завершения интервью.</p>}
     </section>}
-    <div className="iv-actions iv-session-actions">
+    <div className="iv-actions iv-session-actions" aria-label="Действия с ответом" aria-busy={running||sampleRunning}>
       {draft.index>0&&<button type="button" className="btn btn-ghost" onClick={()=>go(draft.index-1)}><ArrowLeft size={15}/>Назад</button>}
       {(running||sampleRunning)&&<button type="button" className="btn btn-secondary" onClick={stop}>Отменить запуск</button>}
       {q.type==='code'&&!submitted&&!running&&!sampleRunning&&<button type="button" className="btn btn-secondary" disabled={!sampleReady} onClick={()=>void runSample()}><Play size={15}/>Пробный запуск</button>}
       {sampleRunning&&<span role="status" className="iv-muted"><Loader2 size={15} className="spin"/> Выполняется код…</span>}
       {!submitted&&!running&&<button type="button" className="btn btn-ghost" onClick={next}>{draft.index===activeTrack.questions.length-1?'К обзору вопросов':'Пропустить'}</button>}
       {submitted&&!practice&&<button type="button" className="btn btn-secondary" onClick={()=>update({verdict:undefined,evidence:undefined})}>Изменить ответ</button>}
-      {submitted?<button type="button" className="btn btn-primary" onClick={next}>{draft.index===activeTrack.questions.length-1?'К результатам':'Следующий вопрос'}<ChevronRight size={15}/></button>:
-        <button type="button" className="btn btn-primary" disabled={running||sampleRunning||!readyToSubmit(q,a)} onClick={()=>void submit()}>
+      {submitted?<button type="button" className="btn btn-primary iv-submit" onClick={next}>{draft.index===activeTrack.questions.length-1?'К результатам':'Следующий вопрос'}<ChevronRight size={15}/></button>:
+        <button type="button" className="btn btn-primary iv-submit" disabled={running||sampleRunning||!readyToSubmit(q,a)} onClick={()=>void submit()}>
           {running?<Loader2 size={15} className="spin"/>:<Play size={15}/>}
           {running?'Идёт проверка…':q.type==='code'?(a.verdict==='unavailable'?'Повторить запуск':'Запустить и отправить'):!practice?'Отправить ответ':q.type==='open'?'Сверить с критериями':'Проверить'}</button>}
     </div>

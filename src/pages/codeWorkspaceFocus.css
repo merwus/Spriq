@@ -1,0 +1,117 @@
+/* Programming-only focused workspace. Project/course shell stays intact.
+   Each visible action changes a real state; no idle background activity. */
+.code-workspace .code-subpage-nav,
+.code-workspace .code-subpage-tabs {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0;
+}
+.code-workspace .code-subpage-nav {justify-content:space-between;margin-bottom:12px}
+.code-workspace .code-subpage-tabs {flex:1}
+.code-workspace .code-subpage-tabs>.segmented {display:flex;flex-wrap:wrap;min-width:0;gap:3px}
+.code-workspace .code-subpage-tabs>.segmented>button {flex:1 1 auto;min-width:0;justify-content:center;white-space:normal}
+.code-workspace .code-source-links {color:var(--text-secondary);font-size:12px;min-width:0}
+.code-workspace .code-source-links summary {cursor:pointer;padding:7px;min-height:36px;font-weight:600}
+.code-workspace .code-source-links>div {display:flex;gap:6px;flex-wrap:wrap}
+.code-workspace.code-focused .code-context-compact {padding:0 0 6px;gap:6px}
+.code-workspace.code-focused .code-context-compact .page-title {font-size:clamp(18px,2vw,22px);margin:0}
+.code-workspace.code-focused .code-context-compact .code-context-badges .btn {padding:7px 10px;min-height:40px}
+.code-workspace .code-lesson,.code-workspace .code-language-workspace {min-width:0;scroll-margin-top:12px}
+.code-workspace .code-lesson-tools {padding:5px!important;margin-bottom:8px!important;gap:6px!important}
+.code-workspace .code-lesson-tools>.segmented {display:flex;min-width:0;gap:2px;flex-wrap:wrap}
+.code-workspace .code-lesson-tools>.segmented>.segmented-btn {justify-content:center;white-space:normal;flex:1 1 auto;gap:4px;padding-inline:9px}
+.code-workspace .code-lesson-tools>.btn {min-height:40px}
+.code-workspace .code-lesson .route-summary-card {padding:11px;margin-bottom:10px}
+.code-workspace .code-independent-summary p {font-size:12px}
+.code-workspace .route-practice {gap:10px;padding:clamp(12px,1.7vw,20px)}
+.code-workspace .route-practice-header {align-items:center;gap:8px}
+.code-workspace .route-practice-header h2 {margin:3px 0;font-size:clamp(18px,2vw,24px)}
+.code-workspace .route-practice-header .route-project-label {color:var(--accent);font-weight:650;font-size:12px;margin:0}
+.code-workspace .route-linked-topic {font-size:12px!important;margin:3px 0 0!important}
+.code-workspace .route-stage-picker {border-block:1px solid var(--border)}
+.code-workspace .route-stage-picker>summary {display:list-item;padding:8px 0;min-height:40px;line-height:1.55;font-size:13px}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker) {border:1px solid var(--border);border-radius:8px;padding:0 9px;background:var(--surface);min-width:0}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)>summary {cursor:pointer;padding:9px 0;min-height:40px;font-size:13px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)[open] {padding-bottom:8px}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)[open]>summary {border-bottom:1px solid var(--border);margin-bottom:8px}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)>summary:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.code-workspace .route-requirements {gap:7px}
+.code-workspace .route-prompt {font-size:14px;line-height:1.5}
+.code-workspace .route-task-criteria>ul {padding-block:3px 8px}
+.code-workspace .route-main-actions {align-items:stretch}
+.code-workspace .route-main-actions>.btn-primary,.code-workspace .code-editor-actions>.btn-primary {flex:1 1 auto}
+.code-workspace .route-main-actions>.btn {min-height:44px}
+.code-workspace .code-practice-shell {gap:10px;padding:clamp(12px,1.7vw,20px)}
+.code-workspace .code-practice-shell > :first-child {padding-bottom:8px;gap:5px!important}
+.code-workspace .code-practice-shell > :first-child strong {font-size:17px}
+.code-workspace .code-practice-brief {padding:11px;margin:0!important}
+.code-workspace .code-practice-brief>.learning-kicker {margin-bottom:6px}
+.code-workspace .code-practice-mode {display:grid!important;grid-template-columns:minmax(0,1fr);margin:4px 0 8px!important;gap:4px!important}
+.code-workspace .code-mode-segment {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.code-workspace .code-mode-segment>button {white-space:normal;min-height:44px;font-size:12px;padding:5px}
+.code-workspace .code-practice-instructions>.code-task-criteria {margin-top:9px}
+.code-workspace .code-editor-column {gap:8px}
+.code-workspace .code-editor-actions {flex-direction:row;align-items:stretch!important;gap:6px!important;padding:0;border-bottom:0}
+.code-workspace .code-editor-actions>.btn {width:auto;min-height:44px}
+.code-workspace .route-next-row {padding-top:8px;border-top:1px solid var(--border)}
+.code-workspace .route-next-row>.btn {flex:1 1 auto}
+.code-workspace .project-product .project-visual-workspace {padding:clamp(12px,1.7vw,20px)}
+.code-workspace .project-visual-head {gap:8px;align-items:center;margin-bottom:10px}
+.code-workspace .project-visual-head>div {flex:1 1 155px}
+.code-workspace .project-visual-head h2 {font-size:clamp(17px,2.4vw,25px);overflow-wrap:anywhere}
+.code-workspace .project-visual-head>.btn {flex:0 0 auto;min-height:44px}
+.code-workspace .project-product .project-product-head {align-items:center}
+.code-workspace .project-product .project-product-head .project-product-heading {flex:1 1 175px}
+.code-workspace .project-product .route-product-draft {gap:.4rem}
+.code-workspace .project-product .route-product-draft h3 {font-size:17px;line-height:1.3}
+.code-workspace .project-product .route-product-draft pre {max-height:150px;overflow:auto}
+.code-workspace .project-product .route-product-draft p {font-size:13px;overflow-wrap:anywhere}
+@container(max-width:610px) {
+  .code-workspace.code-focused .code-context {min-height:44px}
+  .code-workspace.code-focused .breadcrumbs {font-size:11px;gap:3px;margin:0}
+  .code-workspace .code-subpage-tabs {gap:4px}
+  .code-workspace .code-subpage-tabs>.segmented {flex:1 1 100%}
+  .code-workspace .code-lesson-tools>.btn {flex:0 1 auto}
+  .code-workspace .code-lesson-tools>.segmented {flex:1 1 100%;width:100%}
+  .code-workspace .code-lesson-tools>.segmented>.segmented-btn {min-height:44px}
+  .code-workspace .route-practice-header>.btn {min-height:44px;white-space:normal;font-size:12px}
+  .code-workspace .route-project-label {overflow-wrap:anywhere}
+  .code-workspace .route-practice-grid {gap:10px}
+  .code-workspace .route-prompt {font-size:13px;line-height:1.5}
+  .code-workspace .route-main-actions>.btn {font-size:12px;padding-inline:8px;flex:1 1 auto}
+  .code-workspace .route-requirements .route-action-row>.btn {min-height:44px;font-size:12px;padding:7px}
+  .code-workspace .route-stage-picker>summary span {display:inline;margin-left:.4em;font-size:11.5px}
+  .code-workspace .code-editor-actions>.btn {font-size:13px;flex:1 1 auto;padding-inline:8px}
+  .code-workspace .project-visual-head>.btn {min-height:44px;padding:7px 9px}
+}
+@media(pointer:coarse) {
+ .code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)>summary {min-height:44px}
+}
+
+@container(max-width:610px) {
+  .code-workspace .code-lesson-tools>.segmented {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .code-workspace .code-lesson-tools>.segmented:not(:has(> :nth-child(3))) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .code-workspace .code-lesson-tools>.segmented>.segmented-btn {padding:5px;font-size:12px}
+  .code-workspace .code-lesson-tools>.segmented>.segmented-btn>svg {display:none}
+}
+.code-workspace .route-plan-context {margin:6px 0 12px}
+
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker) {
+  transition:border-color var(--motion-feedback),background-color var(--motion-feedback);
+}
+.code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker)[open] {border-color:var(--accent-border)}
+@media (hover:hover) {
+ .code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker):hover {border-color:var(--accent-border)}
+ .code-workspace .code-source-links summary:hover {color:var(--accent)}
+}
+:where(html[data-motion="reduced"]) .code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker){transition:none!important}
+@media (prefers-reduced-motion:reduce) {
+ :where(html:not([data-motion])) .code-workspace :where(.route-task-criteria,.code-task-criteria,.code-mode-picker){transition:none!important}
+}
+
+@container(max-width:610px) {
+  /* No clipped horizontal track in the focused lesson: earlier links remain
+     keyboard/touch reachable and the duplicate current label can wrap. */
+  .code-workspace.code-focused > .breadcrumbs ol {flex-wrap:wrap;overflow-x:visible;gap:0 3px;padding:0}
+  .code-workspace.code-focused > .breadcrumbs li {max-width:100%;flex:0 1 auto;white-space:normal}
+  .code-workspace.code-focused > .breadcrumbs li > :where(button,span) {overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip}
+  .code-workspace.code-focused > .breadcrumbs li:last-child {font-size:11px}
+}

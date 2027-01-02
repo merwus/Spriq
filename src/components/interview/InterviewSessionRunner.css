@@ -34,3 +34,13 @@
 .iv-sample{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;background:#131b20;color:#e5e7eb;padding:12px;border-radius:var(--radius-md)}
 .iv-sample-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .iv-sample small{color:#cbd5e1}.iv-sample pre{background:#1b262d;color:#e5e7eb;border-color:#324049}
+
+.iv-session-actions{padding:10px 0 0;border-top:1px solid var(--border)}
+.iv-session-actions .iv-submit{min-height:46px;font-weight:650}
+.iv-session-actions .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:500px){
+  .iv-session-actions .btn{min-height:44px}
+  .iv-session-actions .iv-submit{flex:1 1 100%;min-height:48px}
+  .iv-toolbar{flex-wrap:wrap}
+  .iv-toolbar .tools-progress{order:5;flex:1 1 100%;height:5px}
+}

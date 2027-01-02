@@ -64,7 +64,7 @@ export function PortfolioPanel({owner}:{owner:number|null}){
   return <details className="card portfolio-profile" onToggle={e=>setOpen(e.currentTarget.open)} data-testid="portfolio-profile">
     <summary><BriefcaseBusiness size={19}/> Портфолио проектов</summary>
     {!owner?<p>Войдите, чтобы сохранять версии и открывать доступ к отдельному результату. Без входа снимок можно скачать во вкладке «Продукт».</p>:<>
-      <div className="portfolio-toolbar"><span>{loading?'Загружаем…':items.length?'Сохранено версий: '+items.length:'Снимки появятся после выбора «Показать продукт» в вашем проекте.'}</span>
+      <div className="portfolio-toolbar"><span>{loading?'Загружаем…':items.length?'Сохранено версий: '+items.length:'Снимки появятся после выбора «Снимок в портфолио» в вашем проекте.'}</span>
         <button type="button" className="btn btn-ghost" aria-label="Обновить портфолио" disabled={busy||loading} onClick={()=>{setFresh(n=>n+1);if(selected)void pick(selected);}}><RefreshCw size={15}/></button></div>
       {!selected&&items.length>0&&<ul className="portfolio-list">{items.map(i=><li key={i.id}><button type="button" disabled={busy} onClick={()=>void pick(i.id)}>
         <strong>{i.title} · v{i.version}</strong><small>{date(i.made)} · {isActive(i.expiry)?'по ссылке':'закрыто'}{i.comments?' · отзывов: '+i.comments:''}</small></button></li>)}</ul>}

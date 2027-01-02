@@ -20,7 +20,7 @@ const html = `<!doctype html><meta charset="utf-8"><title>SPRIQ Studio assets re
 const dir=await fs.mkdtemp(path.join(tmpdir(),'spriq-studio-asset-ui-'));
 let edge, server, timeout;
 try {
-  server=await createServer({root, logLevel:'error', server:{host:'127.0.0.1',hmr:false}, plugins:[{name:'fixture-api',configureServer(v){
+  server=await createServer({root,cacheDir:path.join(dir,'vite'), logLevel:'error', server:{host:'127.0.0.1',hmr:false}, plugins:[{name:'fixture-api',configureServer(v){
     v.middlewares.use(async(req,res,next)=>{
       const url=req.url?.split('?')[0];const json=(v,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(v));};
       if(url==='/__smoke'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}

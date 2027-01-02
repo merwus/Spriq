@@ -316,3 +316,25 @@
   :where(html:not([data-motion])) .language-workspace .lang-ai-entry,
   :where(html:not([data-motion])) .lang-voice-conversation-workspace {animation:none!important}
 }
+
+/* Put the action and course switcher before secondary statistics. Compact
+   header uses the same DOM/reading order, not a visual-only CSS reorder. */
+.language-workspace.lang-course{gap:clamp(12px,1.5vw,19px)}
+.language-workspace .lang-today{padding:clamp(14px,2vw,21px)!important;gap:12px!important}
+.language-workspace .lang-progress-details{padding-top:10px;border-top:1px solid var(--accent-border);min-width:0}
+.language-workspace .lang-progress-details>summary{min-height:40px;line-height:1.45;display:list-item;padding:9px 3px;color:var(--text-secondary);font-size:13px;font-weight:650;cursor:pointer}
+.language-workspace .lang-progress-details[open]>.lang-stat-grid{margin:8px 0}
+.language-workspace .lang-progress-details>.btn{margin-top:5px}
+.language-workspace .lang-ai-entry,.language-workspace .english-voice-entry{background:var(--surface);border-color:var(--border);padding:clamp(13px,1.8vw,20px)!important;gap:12px}
+.language-workspace .lang-ai-entry .lang-section-intro h2,.language-workspace .english-voice-entry h2{font-size:17px}
+.language-workspace .lang-today .lang-today-main>.btn{font-size:14px}
+@media(max-width:680px){
+  .language-workspace .lang-course-header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"back settings" "identity identity";gap:9px;padding:12px}
+  .language-workspace .lang-course-intro{display:contents}
+  .language-workspace .lang-course-intro>.btn{grid-area:back;justify-self:start}
+  .language-workspace .lang-course-header>.btn{grid-area:settings;justify-self:end}
+  .language-workspace .lang-course-identity{grid-area:identity}
+  .language-workspace .lang-course-meta .lang-level{font-size:11px}
+  .language-workspace .lang-today .lang-today-main>.btn{min-height:44px}
+  .language-workspace .lang-progress-details>summary{min-height:44px;padding-block:12px}
+}
