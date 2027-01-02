@@ -258,7 +258,11 @@ export async function analyzeCustomVacancy(title:string,description:string,signa
     const data=asRecord(await res.json());
     if(signal?.aborted)throw signal.reason??new DOMException('Анализ отменён.','AbortError');
     if(!data||data.engine!=='local-rules')return {...base,aiFailureKind:'unverified',aiCanUseRuleFallback:false,aiReason:'Сервер не вернул подтверждённый результат анализа.'};
-    if(data.aiEngine!=='local-ai'&&data.aiEngine!=='llama.cpp')return {...base,aiFailureKind:'unavailable',aiCanUseRuleFallback:true,aiReason:studyText(data.aiReason,350)||'Локальная модель недоступна или занята. Можно повторить анализ или отдельно открыть маршрут по правилам.'};
+    if(data.aiEngine!=='local-ai'&&data.aiEngine!=='llama.cpp'){
+      const capacity=res.headers.get('X-SPRIQ-AI-Capacity');
+      const retry=capacity==='busy'?'Qwen сейчас отвечает на другой запрос. Повторите анализ чуть позже.':capacity==='verifying'?'Сервер проверяет файлы модели перед запуском. Повторите анализ чуть позже.':null;
+      return {...base,aiFailureKind:'unavailable',aiCanUseRuleFallback:true,aiReason:retry||studyText(data.aiReason,350)||'Локальная модель недоступна или занята. Можно повторить анализ или отдельно открыть маршрут по правилам.'};
+    }
     const aiQuestions=(Array.isArray(data.aiQuestions)?data.aiQuestions:[]).slice(0,6).flatMap(raw=>{
       const item=asRecord(raw),evidence=verifiedStudyEvidence(item?.evidence??item,text),question=studyText(item?.question,400);
       return evidence&&question&&question.endsWith('?')?[{...evidence,question}]:[];

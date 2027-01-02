@@ -1,0 +1,100 @@
+name: spriq
+services:
+  web:
+    image: spriq-web:${SPRIQ_RELEASE:?Set SPRIQ_RELEASE to the Git release SHA}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: web
+    platform: linux/amd64
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    read_only: true
+    pids_limit: 128
+    mem_limit: 256m
+    user: "10002:10002"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    environment:
+      SPRIQ_DOMAIN: ${SPRIQ_DOMAIN:?Set the public DNS hostname}
+    ports:
+      - "${SPRIQ_BIND_ADDRESS:-0.0.0.0}:80:80/tcp"
+      - "${SPRIQ_BIND_ADDRESS:-0.0.0.0}:443:443/tcp"
+      - "${SPRIQ_BIND_ADDRESS:-0.0.0.0}:443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    logging: &logging
+      driver: json-file
+      options: { max-size: "8m", max-file: "3" }
+  api:
+    image: spriq-api:${SPRIQ_RELEASE:?Set SPRIQ_RELEASE to the Git release SHA}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: api
+    platform: linux/amd64
+    pull_policy: never
+    # The only public process is Caddy. Uvicorn trusts loopback only; do not
+    # add a port, a host-network setting, a Docker socket or extra workers.
+    network_mode: "service:web"
+    depends_on:
+      web:
+        condition: service_started
+        restart: true
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    pids_limit: 256
+    mem_limit: ${SPRIQ_API_MEMORY:-10g}
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      SPRIQ_ENV: production
+      SPRIQ_PUBLIC_ORIGIN: "https://${SPRIQ_DOMAIN:?Set the public DNS hostname}"
+      SPRIQ_COOKIE_SECURE: "true"
+      SPRIQ_DATA_DIR: /var/lib/spriq
+      SPRIQ_AI_THREADS: "${SPRIQ_AI_THREADS:-4}"
+      SPRIQ_STUDY_AI_PROFILE: ${SPRIQ_STUDY_AI_PROFILE:-quality}
+      SPRIQ_ISOLATED_RUNNER: "false"
+    volumes:
+      - learner-data:/var/lib/spriq
+      - local-ai:/opt/spriq/backend/speech_runtime/local_ai:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
+      - /opt/spriq/backend/speech_runtime/local_ai/state:size=8m,uid=10001,gid=10001,mode=0700,noexec,nosuid,nodev
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging: *logging
+  # Explicit maintenance command only: no Qwen downloads/build side effects.
+  provision-ai:
+    profiles: [tools]
+    image: spriq-api:${SPRIQ_RELEASE:?Set SPRIQ_RELEASE to the Git release SHA}
+    platform: linux/amd64
+    pull_policy: never
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - local-ai:/opt/spriq/backend/speech_runtime/local_ai
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    entrypoint: ["python", "/opt/spriq/scripts/setup_local_ai.py"]
+    command: ["--help"]
+volumes:
+  learner-data: {}
+  local-ai: {}
+  caddy-data: {}
+  caddy-config: {}

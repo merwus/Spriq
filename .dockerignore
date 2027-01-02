@@ -1,0 +1,31 @@
+# This project may contain real learner data and several GB of private/local assets.
+# Deny by default, including .git, working databases, model files and credentials.
+**
+!index.html
+!package.json
+!package-lock.json
+!tsconfig*.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+public/runtime/**
+!backend/
+!backend/*.py
+!backend/requirements.txt
+!backend/*manifest.json
+!scripts/
+!scripts/setup_local_ai.py
+!scripts/setup_pyodide.py
+!scripts/spriq_backup.py
+!deploy/
+!deploy/Caddyfile
+!deploy/routes.caddy
+!deploy/requirements-linux-amd64.lock
+**/.env*
+**/*.pem
+**/*.key
+**/*.db*
+**/*.jsonl
+**/__pycache__/

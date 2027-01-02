@@ -9,12 +9,12 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from storage_paths import DATA_DIR
 from typing import Any, Iterator
 
 from course_validation import CourseValidationError, validate_course, ID_RE, ASSET_RE
 
-COURSES_DB_PATH = Path(__file__).parent / "spriq_courses.db"
+COURSES_DB_PATH = DATA_DIR / "spriq_courses.db"
 HISTORY_LIMIT = 50
 # Built-in IDs are stable route identities, not claimable community program IDs.
 BUILT_IN_COURSE_IDS = frozenset({

@@ -9,15 +9,15 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
+from storage_paths import DATA_DIR
 from typing import Any, Iterator
 
-DB_PATH = Path(__file__).parent / "ege.db"
+DB_PATH = DATA_DIR / "ege.db"
 
 
 @contextmanager
 def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     try:
         with conn:
@@ -28,6 +28,8 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 def init_db() -> None:
     with get_conn() as conn:
+        # A long catalog update need not block readers of the previous revision.
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tasks (

@@ -1,0 +1,22 @@
+name: SPRIQ production smoke
+on:
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spriq-prod-smoke-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  same_origin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: bash deploy/smoke-compose.sh

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 import re
 import threading
 import time
@@ -17,13 +18,28 @@ from typing import Any
 
 try:
     from . import local_ai
+    from .ai_lifetime import GenerationStop, mark_capacity
     from .ai_guard import AiRefusal, SAFE_MODEL_INSTRUCTION, check_model_reply
 except ImportError:  # Existing backend entry point imports modules from backend/.
+    from ai_lifetime import GenerationStop, mark_capacity
     import local_ai  # type: ignore[no-redef]
     from ai_guard import AiRefusal, SAFE_MODEL_INSTRUCTION, check_model_reply
 
 
-PROFILE = "quality"
+def _study_profile(value: str) -> str:
+    if value not in {"quality", "fast"}:
+        raise ValueError("SPRIQ_STUDY_AI_PROFILE must be quality or fast")
+    return value
+
+
+# Deployment choice, not a per-request path, URL or model supplied by a caller.
+PROFILE = _study_profile(os.environ.get("SPRIQ_STUDY_AI_PROFILE", "quality"))
+
+
+def study_model_name() -> str:
+    # Called only after validated output from the explicitly requested profile.
+    return local_ai.PROFILES[PROFILE]["model"]
+
 MAX_TOKENS = 256
 TEMPERATURE = 0.15
 MAX_SOURCE_CHARS = 3000
@@ -138,23 +154,34 @@ def _model_response(system: str, data: dict[str, Any], *, max_tokens: int = MAX_
         return None
     if not _bounded_text(user, 1, MAX_MESSAGE_CHARS):
         return None
+    cancel = GenerationStop()
+    if cancel.is_set():
+        return None
+    if local_ai.generation_busy():
+        mark_capacity("busy")
+        return None
+    deadline_seconds = TIMEOUT_SECONDS if timeout_seconds is None else min(73.0, max(1.0, timeout_seconds))
+    started = time.monotonic()
     # A model cannot disclose a filesystem path or make up its own provenance.
     try:
         status = local_ai.local_ai_status()
         profile = status.get("profiles", {}).get(PROFILE, {})
         model = profile.get("model")
-        if (status.get("engine") != "llama.cpp" or status.get("busy") is True
+        if status.get("busy") is True or status.get("checking") is True:
+            mark_capacity("busy" if status.get("busy") else "verifying")
+            return None
+        if (status.get("engine") != "llama.cpp"
                 or profile.get("available") is not True or not _bounded_text(model, 1, 150, multiline=False)
                 or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+ -]{0,149}", model) is None):
             return None
     except Exception:
         return None
-    cancel = threading.Event()
-    deadline_seconds = TIMEOUT_SECONDS if timeout_seconds is None else min(73.0, max(1.0, timeout_seconds))
-    timer = threading.Timer(deadline_seconds, cancel.set)
+    remaining = deadline_seconds - (time.monotonic() - started)
+    if cancel.is_set() or remaining <= 0:
+        return None
+    timer = threading.Timer(remaining, cancel.set)
     timer.daemon = True
     iterator = None
-    started = time.monotonic()
     try:
         timer.start()
         for attempt in range(2 if retry_malformed else 1):
@@ -193,6 +220,9 @@ def _model_response(system: str, data: dict[str, Any], *, max_tokens: int = MAX_
         return None
     except AiRefusal:
         raise  # terminal; safety is never a reason to run a creative fallback
+    except local_ai.LocalAIBusy:
+        mark_capacity("busy")
+        return None
     except Exception:
         # Busy/unavailable, interruption, timeout, malformed Unicode and model
         # validation failures all take the same honest fallback path.

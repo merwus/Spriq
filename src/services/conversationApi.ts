@@ -71,8 +71,24 @@ async function request(path:string,options:RequestInit,signal:AbortSignal|undefi
   return response;
 }
 export async function getConversationStatus(signal?:AbortSignal):Promise<ConversationStatus>{
-  const response=await request('status',{method:'GET'},signal,8000);
-  try{return parseConversationStatus(await response.json());}catch(error){if(error instanceof ConversationApiError)throw error;throw invalid();}
+  // During a cold integrity check all tabs share one verification, not one multi-GB
+  // disk scan each. Retry only that specific GET, never a generation or a refusal.
+  const budget=combinedSignal(signal,60_000);
+  for(let attempt=0;;attempt++){
+    let response:Response;
+    try{response=await request('status',{method:'GET'},budget,60_000);}
+    catch(error){
+      if(!(error instanceof ConversationApiError)||error.status!==503||error.code!=='ai_verifying'||attempt>=12)throw error;
+      await new Promise<void>((resolve,reject)=>{
+        if(budget.aborted){reject(abortError(budget));return;}
+        const stop=()=>{clearTimeout(timer);reject(abortError(budget));};
+        const timer=setTimeout(()=>{budget.removeEventListener('abort',stop);resolve();},Math.min(4000,1000*(attempt+1)));
+        budget.addEventListener('abort',stop,{once:true});
+      });
+      continue;
+    }
+    try{return parseConversationStatus(await response.json());}catch(error){if(error instanceof ConversationApiError)throw error;throw invalid();}
+  }
 }
 export async function warmupConversation(profile:ConversationProfile,signal?:AbortSignal):Promise<ConversationStatus>{
   if(!PROFILES.includes(profile))throw new ConversationApiError(422,'invalid_profile','Неизвестный профиль модели.');

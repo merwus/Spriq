@@ -16,10 +16,11 @@ from fastapi.responses import FileResponse
 from auth import check_rate_limit, get_optional_user, require_current_user
 import courses_db
 from speech_routes import check_origin
+from storage_paths import DATA_DIR, course_asset_directory
 
 router = APIRouter()
-ASSET_DB_PATH = Path(__file__).parent / "spriq_assets.db"
-ASSET_ROOT = Path(os.getenv("SPRIQ_COURSE_ASSET_ROOT", str(Path(__file__).parent / "course_assets_storage")))
+ASSET_DB_PATH = DATA_DIR / "spriq_assets.db"
+ASSET_ROOT = course_asset_directory()
 MAX_ASSET_BYTES = 25 * 1024 * 1024
 MAX_OWNER_BYTES = 250 * 1024 * 1024
 MAX_OWNER_FILES = 100
@@ -205,6 +206,15 @@ async def upload_asset(request: Request, course_id: str = Form(...), file: Uploa
             with file_path.open("xb") as target:
                 created_file = True
                 target.write(raw)
+                target.flush()
+                os.fsync(target.fileno())
+            if os.name == "posix":
+                # Durably publish the new filename before the catalog transaction.
+                directory_fd = os.open(ASSET_ROOT, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
             conn.execute("INSERT INTO course_assets(id, course_id, owner_id, name, mime, size, created_at) VALUES (?,?,?,?,?,?,?)",
                          (asset_id, course_id, user["id"], name, mime, len(raw), created))
             row = conn.execute("SELECT * FROM course_assets WHERE id=?", (asset_id,)).fetchone()

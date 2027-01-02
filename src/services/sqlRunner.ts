@@ -38,7 +38,7 @@ function getAssets() {
     const timer = setTimeout(() => controller.abort(), 15_000);
     enginePromise = abortable(Promise.all([
       import('sql.js/dist/sql-wasm.js?raw'),
-      fetch('/sql-wasm.wasm', { credentials: 'omit', signal: controller.signal }).then(res => {
+      import('sql.js/dist/sql-wasm.wasm?url').then(({default: url}) => fetch(url, { credentials: 'omit', signal: controller.signal })).then(res => {
         if (!res.ok) throw Error('SQLite WASM недоступен.');
         return res.arrayBuffer();
       }),

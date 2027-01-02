@@ -17,10 +17,10 @@ import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from storage_paths import DATA_DIR
 from typing import Any, Iterator
 
-DB_PATH = Path(__file__).parent / "spriq_users.db"
+DB_PATH = DATA_DIR / "spriq_users.db"
 
 SCRYPT_N = 16384
 SCRYPT_R = 8

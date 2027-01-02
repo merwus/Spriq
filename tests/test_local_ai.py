@@ -63,6 +63,8 @@ class ValidationTests(unittest.TestCase):
             env=ai._child_env();self.assertNotIn("HF_TOKEN",env);self.assertNotIn("OPENAI_API_KEY",env);self.assertNotIn("HTTP_PROXY",env);self.assertNotIn("LLAMA_ARG_HOST",env)
 
     def test_status_exact_shape_and_no_path_or_tokens(self):
+        inventory = patch.object(ai, "_inventory", ai._Inventory(ttl=0))
+        inventory.start(); self.addCleanup(inventory.stop)
         with patch.object(ai,"_runtime_ready",return_value=False),patch.object(ai,"_valid_platform",return_value=True),patch.object(ai,"_server",None):
             status=ai.local_ai_status();self.assertFalse(status["available"]);self.assertEqual(status["engine"],"llama.cpp")
             self.assertEqual(status["defaultProfile"],"quality");self.assertIsNone(status["activeProfile"])

@@ -1,9 +1,12 @@
+import { retainFirstOfflineVisit } from './services/firstOfflineVisit'
 import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './motion.css'
 import App from './App.tsx'
 import { initializeMotionPreference } from './services/motionPreference'
+
+if (import.meta.env.PROD) retainFirstOfflineVisit()
 
 // Resolve the site preference before the first React render. The OS is never changed.
 const disposeMotionPreference=initializeMotionPreference()

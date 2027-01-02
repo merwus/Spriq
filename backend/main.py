@@ -23,7 +23,9 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from request_security import APIRequestGuard
+from request_security import APIRequestGuard, LOCAL_DEV_ORIGINS
+import deployment_security
+from storage_paths import DATA_DIR, claim_configured_data_directory
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_guard import inspect_request
@@ -36,6 +38,8 @@ from auth import (
     get_optional_user,
     require_current_user,
     set_session_cookie,
+    password_operation,
+    session_response,
     validate_avatar_color,
     validate_registration,
     validate_username,
@@ -83,8 +87,9 @@ from code_runner_routes import router as code_runner_router
 from conversation_routes import router as conversation_router
 from lesson_tutor import router as lesson_tutor_router
 from portfolio_routes import init_portfolio_db, router as portfolio_router
-from local_ai import shutdown_local_ai, local_ai_status
-from study_ai import summarize_note, suggest_defense_questions, suggest_interview, suggest_interview_roadmap, coach_project, explain_code, generate_practice_task
+from local_ai import shutdown_local_ai
+from ai_lifetime import AIRequestLifetime
+from study_ai import study_model_name, summarize_note, suggest_defense_questions, suggest_interview, suggest_interview_roadmap, coach_project, explain_code, generate_practice_task
 from media_ai import media_status, transcribe_media, extract_image_text, MediaTooLarge, MediaInvalid, MediaUnavailable, MediaBusy, MediaError
 from speech_routes import check_origin as check_local_origin
 from document_text import DocumentBusy, DocumentReadError, TEXT_EXTENSIONS, extract_document
@@ -95,6 +100,7 @@ from oge_criteria import OGE_SUBJECTS
 from scheduler import SyncBusy, get_sync_status, run_subject_sync, run_sync_cycle, start_background_scheduler
 from nlp_engine import engine
 
+claim_configured_data_directory()
 init_db()
 init_auth_db()
 init_courses_db()
@@ -114,6 +120,9 @@ app = FastAPI(
     title="Spriq API",
     description="API платформы интеллектуальных спринтов с локальными речевыми и языковыми движками",
     version="1.1.0",
+    docs_url=None if deployment_security.CONFIG.production else "/docs",
+    redoc_url=None if deployment_security.CONFIG.production else "/redoc",
+    openapi_url=None if deployment_security.CONFIG.production else "/openapi.json",
     lifespan=_app_lifespan,
 )
 
@@ -124,16 +133,13 @@ app.include_router(speech_router)
 app.include_router(code_runner_router)
 app.include_router(conversation_router)
 app.include_router(lesson_tutor_router)
+app.add_middleware(AIRequestLifetime)
 app.include_router(portfolio_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
+    # Frontend/API share an origin in production; development ports are not trusted there.
+    allow_origins=[] if deployment_security.CONFIG.production else sorted(LOCAL_DEV_ORIGINS),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-SPRIQ-Account"],
@@ -159,13 +165,13 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    if request.url.path.startswith("/api/"):
+    if request.scope["path"].startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
-    if request.url.path.startswith(("/api/auth/", "/api/user/", "/api/portfolio/", "/api/learning-feedback/")):
+    if request.scope["path"].startswith(("/api/auth/", "/api/user/", "/api/portfolio/", "/api/learning-feedback/")):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
-FEEDBACK_FILE = Path(__file__).parent / "feedback.jsonl"
+FEEDBACK_FILE = DATA_DIR / "feedback.jsonl"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
 # Arbitrary host code execution has been removed. Native code uses the opt-in isolated runner.
 
@@ -305,7 +311,8 @@ def auth_register(req: RegisterRequest, request: Request, response: Response) ->
     username, email = validate_registration(req.username, req.email, req.password)
     color = validate_avatar_color(req.avatarColor)
     try:
-        user = create_user(username=username, email=email, password=req.password, avatar_color=color)
+        with password_operation():
+            user = create_user(username=username, email=email, password=req.password, avatar_color=color)
     except sqlite3.IntegrityError:
         raise HTTPException(
             status_code=409,
@@ -313,7 +320,7 @@ def auth_register(req: RegisterRequest, request: Request, response: Response) ->
         )
     token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
     set_session_cookie(response, token)
-    return {"user": user, "token": token}
+    return session_response(user, token)
 
 
 @app.post("/api/auth/login")
@@ -323,14 +330,17 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
     # Единое сообщение об ошибке — защита от перебора логинов (user enumeration)
     if not row:
         # Comparable work to a known username, avoiding immediate existence signal.
-        hash_password(req.password)
+        with password_operation():
+            hash_password(req.password)
         raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
     if is_account_locked(row):
         raise HTTPException(
             status_code=423,
             detail="Слишком много неудачных попыток входа. Аккаунт временно заблокирован на 15 минут.",
         )
-    if not verify_password(req.password, str(row["password_hash"]), str(row["password_salt"])):
+    with password_operation():
+        valid_password = verify_password(req.password, str(row["password_hash"]), str(row["password_salt"]))
+    if not valid_password:
         record_failed_login(int(row["id"]))
         raise HTTPException(status_code=401, detail="Неверный логин/почта или пароль.")
 
@@ -340,7 +350,7 @@ def auth_login(req: LoginRequest, request: Request, response: Response) -> dict:
         raise HTTPException(423, detail="Слишком много неудачных попыток входа. Аккаунт временно заблокирован на 15 минут.") from exc
     token = create_session(user["id"], user_agent=request.headers.get("User-Agent", ""))
     set_session_cookie(response, token)
-    return {"user": user, "token": token}
+    return session_response(user, token)
 
 
 @app.post("/api/auth/logout")
@@ -581,6 +591,12 @@ def courses_rate(course_id: str, req: CourseRateRequest, request: Request) -> di
 
 
 
+@app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+async def liveness():
+    """Private proxy/container probe; never inspects SQLite, user or model state."""
+    return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/health")
 def health() -> dict:
     base = engine.status()
@@ -670,9 +686,15 @@ def exam_sync_status() -> dict:
     return get_sync_status()
 
 
+def _require_exam_maintenance(request: Request) -> None:
+    user = require_current_user(request)
+    if deployment_security.CONFIG.production and user.get("role") != "admin":
+        raise HTTPException(403, detail="На сервере источники обновляются автоматически; ручное обновление доступно администратору.")
+
+
 @app.post("/api/exam/sync")
 def exam_sync_now(request: Request, req: EgeSyncRequest | None = None) -> dict:
-    require_current_user(request)
+    _require_exam_maintenance(request)
     check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
     try:
         if req and req.subject:
@@ -694,7 +716,7 @@ def code_generate(req: CodeGenerateRequest, request: Request) -> dict:
     inspect_request("code-generate", req.model_dump())
     task = generate_practice_task(req.lang, req.topicTitle, req.level)
     if task:
-        return {"engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model"), "prompt": task, "verification": "manual"}
+        return {"engine": "local-ai", "model": study_model_name(), "prompt": task, "verification": "manual"}
     return {"engine": "local-curriculum", "prompt": f"Повторите авторское практическое задание по теме «{req.topicTitle}».", "verification": "manual"}
 
 
@@ -705,7 +727,7 @@ def code_mentor(req: CodeMentorRequest, request: Request) -> dict:
     inspect_request("code-mentor", req.model_dump())
     reply = explain_code(req.lang, req.topicTitle, req.taskPrompt, user_code=req.userCode, question=req.question)
     if reply:
-        return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
+        return {"reply": reply, "engine": "local-ai", "model": study_model_name()}
     return {"reply": "", "engine": "local-curriculum", "reason": "Локальный ИИ занят, недоступен или не дал проверяемую подсказку. Авторские подсказки остаются доступны."}
 
 
@@ -751,7 +773,7 @@ def code_pet_chat(req: PetProjectChatRequest, request: Request) -> dict:
     inspect_request("project", req.model_dump(exclude={"history"}))
     reply = coach_project(req.lang, req.currentTitle, req.spec, req.userMessage)
     if reply:
-        return {"reply": reply, "engine": "local-ai", "model": local_ai_status().get("profiles", {}).get("quality", {}).get("model")}
+        return {"reply": reply, "engine": "local-ai", "model": study_model_name()}
     return {"reply": "", "engine": "local-architect", "reason": "Локальный ИИ недоступен или занят; структурированный помощник и черновик цели продолжают работать."}
 
 
@@ -811,7 +833,7 @@ def ege_check_extended(req: EgeCheckExtendedRequest) -> dict:
 
 @app.post("/api/ege/sync")
 def ege_sync(req: EgeSyncRequest, request: Request) -> dict:
-    require_current_user(request)
+    _require_exam_maintenance(request)
     check_rate_limit(request, "exam_sync", limit=6, window_seconds=300)
     if not get_subject_meta(req.subject):
         raise HTTPException(status_code=404, detail="Неизвестный предмет ЕГЭ")

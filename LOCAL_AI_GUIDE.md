@@ -35,7 +35,10 @@ From the checkout on the Linux host, where Python 3.11+ and backend dependencies
 ```bash
 # Fast only, or both profiles (quality is preferred where available):
 python3 scripts/setup_local_ai.py --profiles fast
-python3 scripts/setup_local_ai.py --profiles quality fast
+# On a fast-only host set the study profile in the API service environment:
+export SPRIQ_STUDY_AI_PROFILE=fast
+# Alternative: install both and use the default quality profile for study.
+# python3 scripts/setup_local_ai.py --profiles quality fast
 # For speech, separately install the isolated speech environment and
 # Vosk/Piper artifacts using the speech setup instructions in README.
 cd backend
@@ -54,7 +57,8 @@ location /api/ {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    # Single Internet-facing proxy: discard any visitor-supplied forwarding chain.
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_buffering off;
     proxy_read_timeout 90s;
     proxy_send_timeout 90s;
@@ -62,6 +66,16 @@ location /api/ {
 ```
 
 Keep the backend loopback-only unless protected by a private container network and a trusted reverse proxy; set normal upload/rate limits, configure TLS/authentication appropriately, and avoid logging conversation request bodies. See official [Nginx proxy buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering) and [proxy timeouts](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). HTTPS (or localhost during development) enables browser microphone permissions. A hosting provider's request timeout must accommodate streaming and cold startup. Check `/api/conversation/status` and use the actual smoke script below before exposing the service.
+
+## Multi-user admission and capacity
+
+Use one API worker per deployment. Inference is deliberately single-slot and has **zero waiting slots**. A long study generation therefore cannot trap a second visitor behind an unbounded queue. Voice turns report a busy response (HTTP 429 before streaming or a terminal SSE error if the shared engine was taken concurrently); the visitor can retry. Study endpoints that also serve course material preserve that verified non-AI fallback, mark its real engine, and expose `X-SPRIQ-AI-Capacity: busy` or `verifying` when this was the actual reason. The custom vacancy page offers an explicitly separate non-AI route or a retry; it never presents such a route as model-generated. Adding Uvicorn workers does not increase this model's generation capacity.
+
+- Set **`SPRIQ_STUDY_AI_PROFILE=quality`** (default) or **`fast`** in the API environment. Study tools use exactly that installed model for all endpoints, including code advice and custom vacancies. Voice remains selectable by the visitor. A missing selected profile gives disclosed unavailability, never a silent substitution. Changes require restarting the backend.
+- Optional **`SPRIQ_AI_THREADS=1..4`** caps CPU inference. On Linux the effective count is the minimum of the explicit cap, CPU count, affinity and the integer CPU quota (with a floor of one thread). In a shared or constrained container start at 1–2 and measure both non-AI response time and actual Qwen generation time. The memory limits and model sizes above are separate from thread counts.
+- **`GET /api/conversation/status`** reports live busy/loading state plus `maxConcurrent:1`, `queueLimit:0`, `threads` and `requestSeconds`. Installation metadata is coalesced and cached for four seconds; a cold concurrent reader receives `503 ai_verifying` with `Retry-After: 1` rather than launching a duplicate multi-gigabyte integrity scan. The browser retries only this status GET with bounded backoff and cancellation. Generation is never automatically repeated because of overload, and always revalidates the actual model before use.
+- Leaving a non-streaming study request (notes, defense, course tutor, vacancy roadmap or code mentor) now propagates browser/proxy disconnects to Qwen, including before its first text token. The watch starts only after the actual request body ends, does not copy source material, and never competes with the streamed dialogue's own monitor. Already-running media extraction and file integrity verification are separate operations; an intermediary that keeps the upstream open prevents immediate disconnection reporting. Independent generation deadlines still apply.
+- Check **`python -B -m unittest discover -s tests -p test_hosted_ai.py -v`** and the conversation/interview browser-transport tests before changing admission policy. Fixtures cover 16 overlapping cold status polls sharing one inventory, eight concurrent checks sharing one full file digest, explicit fast profile, cgroup quotas, busy versus non-AI results, and a real chunked loopback HTTP request closed mid-generation followed by a successful second request. The model for those concurrency tests is synthetic; they do not establish production capacity. Use a staged, private deployment for real concurrency and latency measurements before increasing traffic.
 
 ## Engine operation and lifecycle
 

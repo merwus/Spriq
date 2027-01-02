@@ -1,0 +1,71 @@
+# Imported inside the single named TLS site, also exercised under private CA in CI.
+root * {$SPRIQ_WEB_ROOT:/srv/spriq}
+@compress not path /api /api/*
+encode @compress zstd gzip
+header {
+	-Server
+	X-Content-Type-Options nosniff
+	Referrer-Policy strict-origin-when-cross-origin
+	Strict-Transport-Security max-age=31536000
+	Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+	Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+}
+
+@api path /api /api/*
+handle @api {
+	request_body {
+		max_size 28MiB
+	}
+	# Caddy discards untrusted client X-Forwarded headers by default.
+	reverse_proxy {$SPRIQ_UPSTREAM:127.0.0.1:8000} {
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up Host {http.request.hostport}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+# Only return SPA HTML for actual app navigation. Missing runtimes/assets and
+# invisible files never turn into cached HTML with a 200 response.
+@hidden path_regexp hidden (^|/)[.][^/]+
+handle @hidden {
+	respond 404
+}
+@asset path /assets/*
+handle @asset {
+	header Cache-Control "public, max-age=31536000, immutable"
+	file_server
+}
+@runtime path /runtime/pyodide/0.27.3/*
+handle @runtime {
+	header Cache-Control "public, max-age=31536000, immutable"
+	file_server
+}
+@static path /fonts/* /data/* /runtime/* /assets /fonts /data /runtime
+handle @static {
+	header Cache-Control no-cache
+	file_server
+}
+@file path_regexp file [^/]+[.][^/]+$
+handle @file {
+	header Cache-Control no-cache
+	file_server
+}
+@navigate {
+	method GET HEAD
+	header Accept *text/html*
+}
+handle @navigate {
+	header Cache-Control no-cache
+	rewrite * /index.html
+	file_server
+}
+handle {
+	header Cache-Control no-cache
+	file_server
+}
+handle_errors {
+	header Cache-Control no-store
+	respond "{err.status_code}" {err.status_code}
+}

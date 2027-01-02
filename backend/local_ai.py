@@ -28,6 +28,11 @@ import threading
 import time
 from typing import Any, Iterator
 
+try:
+    from .ai_lifetime import request_stop
+except ImportError:
+    from ai_lifetime import request_stop
+
 BASE_DIR=Path(__file__).resolve().parent
 AI_ROOT=BASE_DIR/"speech_runtime"/"local_ai"
 MODEL_DIR=AI_ROOT/"models"
@@ -63,7 +68,34 @@ MAX_OUTPUT_CHARS=8000
 STARTUP_SECONDS=60
 GENERATION_SECONDS=45
 REQUEST_SECONDS=75
-THREADS=max(1,min(4,os.cpu_count() or 2,len(os.sched_getaffinity(0)) if hasattr(os,"sched_getaffinity") else 4))
+def _cpu_threads() -> int:
+    """CPU affinity alone can substantially overstate a container's CPU budget."""
+    configured = os.environ.get("SPRIQ_AI_THREADS", "4")
+    if configured not in {"1", "2", "3", "4"}:
+        raise ValueError("SPRIQ_AI_THREADS must be an integer from 1 through 4")
+    limits = [int(configured), os.cpu_count() or 1]
+    if hasattr(os, "sched_getaffinity"):
+        limits.append(len(os.sched_getaffinity(0)))
+    if sys.platform.startswith("linux"):
+        try:
+            quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+            if quota != "max" and int(quota) > 0 and int(period) > 0:
+                limits.append(max(1, int(quota) // int(period)))
+        except (OSError, ValueError):
+            for folder in ("cpu", "cpu,cpuacct"):
+                root = Path("/sys/fs/cgroup") / folder
+                try:
+                    quota = int((root / "cpu.cfs_quota_us").read_text())
+                    period = int((root / "cpu.cfs_period_us").read_text())
+                    if quota > 0 and period > 0:
+                        limits.append(max(1, quota // period))
+                    break
+                except (OSError, ValueError):
+                    continue
+    return max(1, min(limits))
+
+
+THREADS=_cpu_threads()
 IDLE_SECONDS=120
 RUNTIME_MARKER=".spriq-runtime.json"
 ENGINE="llama.cpp"
@@ -73,6 +105,9 @@ class LocalAIBusy(RuntimeError): pass
 class LocalAIError(RuntimeError): pass
 class _Cancelled(Exception): pass
 
+# Large pinned weights are hashed once per file identity, even if a status
+# probe and a cold generation arrive together (lru_cache alone is not single-flight).
+_digest_lock=threading.Lock()
 _operation=threading.Lock()
 _state=threading.RLock()
 _server: _Server | None=None
@@ -172,7 +207,8 @@ def _verified(path:Path,root:Path,spec:dict)->bool:
         before=path.stat()
         if not _under_root(path,root) or not path.is_file() or before.st_size!=spec["size"]:return False
         sampled=_sample(path,before.st_size)
-        ok=_hash_matches(str(path.resolve()),before.st_size,before.st_mtime_ns,before.st_ctime_ns,sampled,spec["sha256"])
+        with _digest_lock:
+            ok=_hash_matches(str(path.resolve()),before.st_size,before.st_mtime_ns,before.st_ctime_ns,sampled,spec["sha256"])
         after=path.stat()
         return ok and before.st_size==after.st_size and before.st_mtime_ns==after.st_mtime_ns and before.st_ctime_ns==after.st_ctime_ns and sampled==_sample(path,after.st_size)
     except (OSError,KeyError,ValueError):return False
@@ -406,8 +442,14 @@ def _wait_ready(server:_Server,deadline:float,cancel_event:Any)->None:
 
 def _ensure_server(profile:str,cancel_event:Any=None,deadline:float|None=None)->_Server:
     global _server
+    if cancel_event is None:
+        cancel_event=request_stop.get()
+    deadline=deadline or time.monotonic()+REQUEST_SECONDS
     profile=_profile_name(profile);_check_cancel(cancel_event);_cancel_timer()
     reason=_readiness(profile)
+    _check_cancel(cancel_event)
+    if time.monotonic()>=deadline:
+        raise LocalAIUnavailable("Local AI verification exceeded the startup budget")
     if reason is not None:
         with _state:active=_server
         if active is not None and active.profile==profile:_stop_server()
@@ -475,29 +517,71 @@ def _schedule_idle()->None:
         _idle_timer=threading.Timer(IDLE_SECONDS,unload);_idle_timer.daemon=True;_idle_timer.start()
 
 
+class _Inventory:
+    """Public installation metadata only. Never cache a request, output or busy state."""
+    def __init__(self, ttl: float = 4.0):
+        self.ttl=ttl
+        self.lock=threading.Lock()
+        self.snapshot=None
+
+    def get(self):
+        snapshot=self.snapshot
+        if snapshot and time.monotonic() < snapshot[0]:
+            return snapshot[1]
+        if not self.lock.acquire(blocking=False):
+            # No stale availability and no extra hashing/queued thread on a cold burst.
+            return None
+        try:
+            snapshot=self.snapshot
+            if snapshot and time.monotonic() < snapshot[0]:
+                return snapshot[1]
+            runtime=_runtime_ready()
+            reasons={name:_readiness(name,runtime) for name in PROFILES}
+            self.snapshot=(time.monotonic()+self.ttl,reasons)
+            return reasons
+        finally:
+            self.lock.release()
+
+
+_inventory=_Inventory()
+
+
+def generation_busy() -> bool:
+    # Cheap fail-fast signal; stream_chat remains the atomic admission boundary.
+    return _operation.locked()
+
+
 def local_ai_status()->dict[str,Any]:
-    runtime=_runtime_ready()
+    reasons=_inventory.get()
     with _state:
         active=_server;alive=active is not None and active.process.poll() is None
         active_profile=active.profile if alive else None;loaded=bool(alive and active.ready)
     profiles={}
     for name,spec in PROFILES.items():
-        reason=_readiness(name,runtime)
+        reason=reasons[name] if reasons is not None else "model_verification_in_progress"
         profiles[name]={"available":reason is None,"model":spec["model"],"displayName":spec["displayName"],"quantization":spec["quantization"],
                         "sizeBytes":spec["size"],"loaded":bool(loaded and active_profile==name and reason is None),"ready":bool(loaded and active_profile==name and reason is None),"reason":reason}
     default=DEFAULT_PROFILE if profiles[DEFAULT_PROFILE]["available"] or not profiles["fast"]["available"] else "fast"
     return {"available":any(p["available"] for p in profiles.values()),"engine":ENGINE,"profiles":profiles,"defaultProfile":default,
             "activeProfile":active_profile,"loading":bool(alive and not loaded),"busy":_operation.locked(),"contextTokens":CONTEXT_TOKENS,
+            "checking":reasons is None,"threads":THREADS,"maxConcurrent":1,"queueLimit":0,"requestSeconds":REQUEST_SECONDS,
             "maxOutputTokens":MAX_OUTPUT_TOKENS,"offline":True,"idleUnloadSeconds":IDLE_SECONDS,"runtimeVersion":MANIFEST.get("runtimeVersion", "b13858"),"platform":PLATFORM_ID}
 
 
 def warmup(profile:str=DEFAULT_PROFILE)->dict[str,Any]:
     profile=_profile_name(profile)
     if not _operation.acquire(blocking=False):raise LocalAIBusy("Local AI is busy")
-    try:_ensure_server(profile)
-    finally:_schedule_idle();_operation.release()
-    status=local_ai_status()
-    return {**status,"ok":bool(status["profiles"][profile]["ready"]),"profile":profile,"ready":bool(status["profiles"][profile]["ready"])}
+    try:
+        _ensure_server(profile)
+        status=local_ai_status()
+        if status.get("checking"):
+            # Another tab is verifying the full inventory. We independently
+            # checked and started this exact profile under the generation lock.
+            status.update(available=True,activeProfile=profile,loading=False)
+            status["profiles"][profile].update(available=True,ready=True,loaded=True,reason=None)
+        return {**status,"busy":False,"ok":bool(status["profiles"][profile]["ready"]),"profile":profile,"ready":bool(status["profiles"][profile]["ready"])}
+    finally:
+        _schedule_idle();_operation.release()
 
 
 def _validated_messages(messages:Any,max_tokens:Any,temperature:Any)->list[dict[str,str]]:
@@ -597,8 +681,8 @@ def stream_chat(messages:Any,*,profile:str=DEFAULT_PROFILE,max_tokens:int=96,tem
                 if not reader.is_alive():raise LocalAIError("Local AI stream interrupted")
                 continue
             if kind=="done":
-                finished=True
                 if not size:raise LocalAIError("Local AI returned no visible text")
+                finished=True
                 return
             if kind=="error":raise data
             if kind!="content":raise LocalAIError("Invalid local AI stream")
@@ -611,7 +695,9 @@ def stream_chat(messages:Any,*,profile:str=DEFAULT_PROFILE,max_tokens:int=96,tem
         stop.set()
         if server is not None and not finished:_stop_server()
         if reader is not None:reader.join(timeout=1)
-        if finished:_schedule_idle()
+        # A failed profile switch can leave the preceding healthy model alive.
+        # Its old idle timer may have fired while this operation held the slot.
+        if finished or server is None:_schedule_idle()
         _operation.release()
 
 

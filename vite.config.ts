@@ -1,13 +1,44 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// Capture the real entry's static dependency graph, not chunk-name guesses. Optional
+// routes stay available offline after use instead of competing with the first lesson.
+const shellAssets = new Set<string>();
+const collectShell: Plugin = {
+  name: 'spriq-offline-entry', apply: 'build', enforce: 'post',
+  generateBundle(_options, bundle) {
+    shellAssets.clear();
+    const visit = (name: string) => {
+      if (shellAssets.has(name)) return;
+      shellAssets.add(name);
+      const item = bundle[name];
+      if (item?.type !== 'chunk') return;
+      item.imports.forEach(visit);
+      item.viteMetadata?.importedCss.forEach(visit);
+      item.viteMetadata?.importedAssets.forEach(visit);
+    };
+    for (const item of Object.values(bundle)) {
+      if (item.type === 'chunk' && item.isEntry && item.facadeModuleId?.endsWith('/index.html')) visit(item.fileName);
+    }
+  },
+};
+
+// Keep warm installations' bounded caches when extending the static policy.
+const immutable = (cacheName: string, maxEntries: number) => ({
+  handler: 'CacheFirst' as const,
+  options: {cacheName, cacheableResponse: {statuses: [200]}, expiration: {maxEntries, maxAgeSeconds: 7776000, purgeOnQuotaError: true}},
+});
 
 export default defineConfig({
   plugins: [
     react(),
+    collectShell,
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'sql-wasm.wasm'],
+      // Do not take over a tab in the middle of an exam or unsaved edit. An
+      // installed update activates when the previous generation's tabs have closed.
+      registerType: 'prompt',
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Spriq — Интеллектуальные спринты',
         short_name: 'Spriq',
@@ -31,54 +62,52 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,wasm,woff2}'],
-        // The real TypeScript compiler is large and only needed for TS execution.
-        // Do not download it with the app shell; cache its hashed URL on first use.
-        // Pyodide mirror is up to 13.2 MiB. The runner lazily caches verified bytes
-        // on first Python execution; never precache these files with the shell.
-        // The authored exam banks are sizable but optional. Load on the first
-        // exam visit rather than with the overview; keep immutable assets offline thereafter.
-        globIgnores: ['**/html2canvas-*.js', '**/tsCompiler.worker-*.js', '**/runtime/pyodide/**', '**/exam-full-*.js', '**/interview-bank-*.js', '**/interview-roadmaps-*.js'],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        clientsClaim: true,
+        skipWaiting: false,
+        // SPRIQ routes use a hash. API documents, media and missing files must
+        // never be turned into a successful HTML response by an installed SW.
+        navigateFallbackAllowlist: [/^\/(?:index\.html)?(?:\?.*)?$/],
+        globPatterns: ['index.html', 'registerSW.js', 'assets/*.{js,css}', 'fonts/*.{css,woff2}'],
+        globIgnores: ['**/tsCompiler.worker-*.js'],
+        manifestTransforms: [async entries => {
+          if (!shellAssets.size) throw new Error('Production app shell was not identified.');
+          return {manifest: entries.filter(({url}) => !url.startsWith('assets/') || shellAssets.has(url)), warnings: []};
+        }],
         runtimeCaching: [
           {
-            // Rasterization is needed only when a learner explicitly captures a web UI.
-            urlPattern: /\/assets\/html2canvas-[^/]+\.js$/i,
-            handler: 'CacheFirst',
-            options: { cacheName: 'spriq-portfolio-renderer-v1', expiration: { maxEntries: 2, maxAgeSeconds: 7776000 } },
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/assets\/exam-full-(?:math|science|humanities|russian|english)-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
+            ...immutable('spriq-exam-mocks-2027-v1', 10),
           },
           {
-            urlPattern: /\/assets\/tsCompiler\.worker-[^/]+\.js$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'spriq-ts-compiler-v1',
-              expiration: { maxEntries: 3, maxAgeSeconds: 60 * 60 * 24 * 90 },
-            },
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/assets\/interview-(?:bank-[a-z]+|roadmaps)-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
+            ...immutable('spriq-interview-banks-v1', 12),
           },
           {
-            urlPattern: /\/assets\/exam-full-(?:math|science|humanities|russian|english)-[^/]+\.js$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'spriq-exam-mocks-2027-v1',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 90 },
-            },
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/assets\/tsCompiler\.worker-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
+            ...immutable('spriq-ts-compiler-v1', 3),
           },
           {
-            // Interview banks and roadmap metadata are optional, immutable by
-            // hashed URL, and only downloaded when visiting that tool.
-            urlPattern: /\/assets\/interview-(?:bank-[a-z]+|roadmaps)-[^/]+\.js$/i,
-            handler: 'CacheFirst',
-            options: { cacheName: 'spriq-interview-banks-v1', expiration: { maxEntries: 12, maxAgeSeconds: 7776000 } },
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/assets\/html2canvas-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
+            ...immutable('spriq-portfolio-renderer-v1', 2),
           },
           {
-            urlPattern: /\/data\/vocab\/.*\.json$/i,
+            // Only immutable public build outputs. Never match /api, query
+            // strings, other origins, unversioned scripts or private downloads.
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}\.(?:js|css|wasm)$/.test(url.pathname),
+            ...immutable('spriq-built-assets-v1', 160),
+          },
+          {
+            urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
+              /^\/data\/vocab\/(en_(?:a[012]|b[12]|c[12]|manifest)|(?:de|es|fr|zh)_vocab)\.json$/.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'spriq-vocab-v2',
-              expiration: {
-                maxEntries: 16,
-                maxAgeSeconds: 60 * 60 * 24 * 90,
-              },
+              cacheName: 'spriq-vocab-v2', cacheableResponse: {statuses: [200]},
+              expiration: {maxEntries: 16, maxAgeSeconds: 7776000, purgeOnQuotaError: true},
             },
           },
         ],
@@ -89,38 +118,43 @@ export default defineConfig({
     chunkSizeWarningLimit: 550,
     rolldownOptions: {
       output: {
-        manualChunks(rawId) {
-          const id=rawId.replaceAll(String.fromCharCode(92),'/');
-          // Course-specific data is cacheable independently from the interactive
-          // shell, and each dynamic pack import can request just its own data.
-          if (/src\/data\/(english[^/]*\.ts|languages\/englishExtraContent\.ts)$/.test(id)) return 'english-curriculum';
-          // Four world packs are imported dynamically by OtherLanguageRoute.
-          // Let Rolldown split those entry graphs naturally: forcing a pack group
-          // can capture shared metadata recursively and fetch German data eagerly.
+        codeSplitting: { groups: [
+          {
+            name: 'english-curriculum', priority: 10, includeDependenciesRecursively: false,
+            // English storage reads shared account keys; grouping those services
+            // recursively pulled ~302 kB of lesson data into the overview.
+            test: rawId => /src\/data\/(english[^/]*\.ts|languages\/englishExtraContent\.ts)$/.test(rawId.replaceAll('\\','/')),
+          },
+          { debugName: 'spriq-feature-split', name(rawId) {
+            const id=rawId.replaceAll('\\','/');
+            // Four world packs are imported dynamically by OtherLanguageRoute.
+            // Let Rolldown split those entry graphs naturally: forcing a pack group
+            // can capture shared metadata recursively and fetch German data eagerly.
 
-          if (id.includes('node_modules/@codemirror/lang-')) return undefined;
-          if (id.includes('node_modules/@codemirror') || id.includes('node_modules/@lezer/common')) {
-            return 'codemirror-core';
-          }
-          if (id.includes('node_modules/chess.js')) return 'chess';
-          if (id.includes('node_modules/sql.js')) return 'sqljs';
-          if (id.includes('node_modules/lucide-react')) return 'icons';
-          if (id.includes('src/data/mastery/') || id.includes('src/data/programmingCurriculum')) {
-            return 'curriculum-core';
-          }
-          if (id.includes('src/data/langAddonsCatalog') || id.includes('src/data/petProjectsCatalog')) {
-            return 'curriculum-addons';
-          }
-          if (id.includes('src/data/cs/')) return 'cs-handbook';
-          const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English)\.ts$/);
-          if(examBank)return 'exam-full-'+examBank[1].toLowerCase();
-          if (/src\/data\/interview(?:IndustryExpansion|Catalog|Transfer)\.ts$/.test(id)) return 'interview-bank-industry';
-          if (/src\/data\/(?:interviewSpecializations(?:Dynamic|Native)|interviewWorkspaceQuestions)\.ts$/.test(id)||id.includes('/src/data/interviewDynamic/')) return 'interview-bank-languages';
-          if (/src\/data\/interview(?:IndustryRoadmaps|NativeRoadmaps|DynamicRoadmaps|CourseIndex)\.ts$/.test(id)) return 'interview-roadmaps';
-          // Let exam metadata follow the lazy page. Forcing it into one
-          // manual chunk would recursively capture all five exam banks.
-          return undefined;
-        },
+            if (id.includes('node_modules/@codemirror/lang-')) return null;
+            if (id.includes('node_modules/@codemirror') || id.includes('node_modules/@lezer/common')) {
+              return 'codemirror-core';
+            }
+            if (id.includes('node_modules/chess.js')) return 'chess';
+            if (id.includes('node_modules/sql.js')) return 'sqljs';
+            if (id.includes('node_modules/lucide-react')) return 'icons';
+            if (id.includes('src/data/mastery/') || id.includes('src/data/programmingCurriculum')) {
+              return 'curriculum-core';
+            }
+            if (id.includes('src/data/langAddonsCatalog') || id.includes('src/data/petProjectsCatalog')) {
+              return 'curriculum-addons';
+            }
+            if (id.includes('src/data/cs/')) return 'cs-handbook';
+            const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English)\.ts$/);
+            if(examBank)return 'exam-full-'+examBank[1].toLowerCase();
+            if (/src\/data\/interview(?:IndustryExpansion|Catalog|Transfer)\.ts$/.test(id)) return 'interview-bank-industry';
+            if (/src\/data\/(?:interviewSpecializations(?:Dynamic|Native)|interviewWorkspaceQuestions)\.ts$/.test(id)||id.includes('/src/data/interviewDynamic/')) return 'interview-bank-languages';
+            if (/src\/data\/interview(?:IndustryRoadmaps|NativeRoadmaps|DynamicRoadmaps|CourseIndex)\.ts$/.test(id)) return 'interview-roadmaps';
+            // Let exam metadata follow the lazy page. Forcing it into one
+            // manual chunk would recursively capture all five exam banks.
+            return null;
+          } },
+        ] },
       },
     },
   },

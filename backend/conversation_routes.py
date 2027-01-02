@@ -458,12 +458,14 @@ def _public_status(value: Any) -> dict[str, Any]:
     for name in ("defaultProfile", "activeProfile", "loadedProfile", "profile"):
         if type(raw.get(name)) is str and raw[name] in PROFILES:
             status[name] = raw[name]
-    for name in ("busy", "loading", "loaded", "localOnly", "offline", "ready", "ok"):
+    for name in ("busy", "checking", "loading", "loaded", "localOnly", "offline", "ready", "ok"):
         if type(raw.get(name)) is bool:
             status[name] = raw[name]
-    for name in ("contextTokens", "maxOutputTokens", "idleUnloadSeconds", "contextSize", "threads"):
+    for name in ("contextTokens", "maxOutputTokens", "idleUnloadSeconds", "contextSize", "threads", "maxConcurrent", "requestSeconds"):
         if type(raw.get(name)) is int and 0 < raw[name] <= 131_072:
             status[name] = raw[name]
+    if raw.get("queueLimit") == 0 and type(raw.get("queueLimit")) is int:
+        status["queueLimit"] = 0
     if not status["available"]:
         status["reason"] = _public_reason(raw.get("reason"))
     return status
@@ -709,7 +711,10 @@ async def conversation_status(request: Request) -> JSONResponse:
     _rate_limit(request, "status", 60)
     if request.query_params:
         raise _fail(422, "invalid_fields", "Статус не принимает параметры.")
-    return JSONResponse(await run_in_threadpool(_safe_status), headers=NO_STORE)
+    status = await run_in_threadpool(_safe_status)
+    if status.get("checking"):
+        raise _fail(503, "ai_verifying", "Сервер проверяет локальные модели. Попробуйте через секунду.", **{"Retry-After": "1"})
+    return JSONResponse(status, headers=NO_STORE)
 
 
 @router.post("/warmup")

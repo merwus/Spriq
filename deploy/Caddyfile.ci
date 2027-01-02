@@ -1,0 +1,9 @@
+{
+	admin off
+	skip_install_trust
+}
+{$SPRIQ_DOMAIN} {
+	# Ephemeral CI only: no ACME requests or changes to the host trust store.
+	tls internal
+	import routes.caddy
+}

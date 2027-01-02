@@ -988,7 +988,7 @@ export function App() {
       /></Suspense></ViewBoundary>}
 
       {authOverlay.present && <AuthModal
-        key={authOverlay.cycle}
+        key={`auth-dialog:${authOverlay.cycle}`}
         closing={authOverlay.phase === 'closing'}
         open={authOpen}
         defaultColor={data.avatarColor}
@@ -997,7 +997,7 @@ export function App() {
       />}
 
       {toast && (
-        <div className="toast" role="status" key={toast.id}>
+        <div className="toast" role="status" key={`toast:${toast.id}`}>
           {toast.message}
         </div>
       )}

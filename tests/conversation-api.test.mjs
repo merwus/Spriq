@@ -103,3 +103,16 @@ test('sentence splitting handles streaming tails, decimal and Chinese punctuatio
   assert.deepEqual(extractConversationSentences('你好！今'),{sentences:['你好！'],tail:'今'});
   assert.deepEqual(extractConversationSentences(' unfinished',true),{sentences:['unfinished'],tail:''});
 });
+
+test('cold shared verification retries only its status GET; abort releases the wait',async t=>{
+  let count=0;
+  t.mock.method(globalThis,'fetch',async(url,request)=>{
+    assert.match(url,/\/status$/);assert.equal(request.method,'GET');count++;
+    return count===1?Response.json({detail:{code:'ai_verifying',message:'Проверяем модель'}},{status:503}):Response.json(status());
+  });
+  assert.equal((await getConversationStatus()).available,true);assert.equal(count,2);
+  count=0;const controller=new AbortController();const pending=getConversationStatus(controller.signal);
+  const timer=setTimeout(()=>controller.abort(),25);
+  try{await assert.rejects(pending,e=>e?.name==='AbortError');assert.equal(count,1);}
+  finally{clearTimeout(timer);}
+});
