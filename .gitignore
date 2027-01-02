@@ -47,3 +47,6 @@ __pycache__/
 
 # Verified local Pyodide runtime mirror; install explicitly with setup_pyodide.py
 public/runtime/pyodide/
+
+# Local-only storage maintenance lock
+backend/.spriq-data.lock
