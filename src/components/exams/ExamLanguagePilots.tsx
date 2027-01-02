@@ -5,8 +5,8 @@ export function ExamLanguagePilots({exam}:{exam:ExamLevel}){
  const pilot=getPilot(exam,lang);if(!pilot)return null;
  function choose(v:ExamLanguage){setLang(v);setAttempt(['','','','']);setShow(false);}
  function edit(i:number,v:string){setShow(false);setAttempt(a=>a.map((x,j)=>i===j?v:x));}
- return <details className="card exam-resources" data-testid="exam-language-pilot"><summary>Другие иностранные языки: начать подготовку</summary>
- <p>Короткий авторский практикум на чтение и письмо, не полный пробник. Для полного формата письменной и устной частей откройте комплект ФИПИ.</p>
+ return <details className="card exam-resources" data-testid="exam-language-pilot"><summary>Короткие вводные практикумы по языкам</summary>
+ <p>Короткая авторская разминка на чтение и письмо. Полные варианты SPRIQ доступны по выбранному языку в каталоге выше. Официальный формат — в комплекте ФИПИ.</p>
  <label className="exam-field">Язык практикума<select className="select" value={lang} onChange={e=>choose(e.target.value as ExamLanguage)}>{pilotLanguages(exam).map(l=><option key={l} value={l}>{names[l]}</option>)}</select></label>
  <p><a href={fipiPacket(exam,lang)!} target="_blank" rel="noreferrer">ФИПИ: {names[lang]} язык, {exam==='ege'?'ЕГЭ':'ОГЭ'} 2027 · ZIP</a></p>
  <p lang={lang} className="card-subtle">{pilot.passage}</p>

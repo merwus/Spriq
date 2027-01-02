@@ -1,3 +1,6 @@
+import {LANGUAGE_EXAM_SUBJECTS,getLanguageExamFormat} from './languageExamFormat.ts';
+import {fipiPacket} from './examLanguagePilots.ts';
+
 export type EgeSubjectId =
   | 'russian'
   | 'math_prof'
@@ -10,7 +13,8 @@ export type EgeSubjectId =
   | 'social'
   | 'geography'
   | 'literature'
-  | 'english';
+  | 'english'
+  | 'german' | 'french' | 'spanish' | 'chinese';
 
 export interface EgeSourceLink {
   id: string;
@@ -65,6 +69,17 @@ export interface EgeFullTask {
   manualReason?: string;
 }
 
+export function additionalLanguageSubjects(exam:'ege'|'oge'):EgeSubjectMeta[]{
+  const languages=[['german','de'],['french','fr'],['spanish','es'],['chinese','zh']] as const;
+  return languages.flatMap(([id,code])=>{const format=getLanguageExamFormat(exam,id),packet=fipiPacket(exam,code);if(!format||!packet)return [];
+    const name=LANGUAGE_EXAM_SUBJECTS[id].name;
+    return [{id,name:name+' язык'+(exam==='oge'?' (ОГЭ)':''),shortName:name,
+      part1Count:format.writtenTasks,part2Start:format.writtenTasks+1,totalTasks:format.writtenTasks+format.oralTasks,
+      maxPrimary:format.writtenMax+format.oralMax,rubricKey:'general_extended',
+      notes2026:'Письменная и устная части проверяются отдельно. Авторская тренировка по формату ФИПИ 2027.',
+      sources:[{id:'fipi_packet',name:'ФИПИ · комплект 2027',url:packet}]}];
+  })
+}
 export const EGE_SUBJECTS_CATALOG: EgeSubjectMeta[] = [
   {
     id: 'russian',
@@ -248,6 +263,7 @@ export const EGE_SUBJECTS_CATALOG: EgeSubjectMeta[] = [
     notes2026: 'Письменная часть: письмо (№37, 100–140 слов) и эссе-проект (№38, 200–250 слов).',
     rubricKey: 'english_essay_38',
   },
+  ...additionalLanguageSubjects('ege'),
 ];
 
 export const EGE_RUBRICS: Record<string, CriterionItem[]> = {

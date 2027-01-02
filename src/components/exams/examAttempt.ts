@@ -9,14 +9,26 @@ export function nextVariation(current:number,checked:readonly boolean[]):number{
   return current%checked.length+1;
 }
 export interface ScoreTask {taskNumber:number;correctAnswer?:string|null;answerAliases?:string[];maxPoints:number;caseSensitive?:boolean;scoring?:'positional'|'pair'|'exact'}
-export interface ExamRun {v:1;id?:string;revision:number;started:number;deadline:number|null;ended:number|null;expired:boolean;cursor:number;answers:Record<string,string>}
+export interface LanguagePhase {stage:'written'|'awaiting-oral'|'oral';writtenEndedAt:number|null;writtenExpired:boolean}
+export interface ExamRun {languagePhase?:LanguagePhase;v:1;id?:string;revision:number;started:number;deadline:number|null;ended:number|null;expired:boolean;cursor:number;answers:Record<string,string>}
 export function newRun(now:number,minutes:number|null):ExamRun {
   const id=globalThis.crypto?.randomUUID?.()??now.toString(36)+'-'+Math.random().toString(36).slice(2,14);
   return {v:1,id,revision:0,started:now,deadline:minutes!==null&&Number.isFinite(minutes)&&minutes>0?now+Math.round(minutes*60000):null,ended:null,expired:false,cursor:1,answers:{}};
 }
+/** Two independently timed parts for explicitly selected new language attempts. */
+export function newPhasedRun(now:number,writtenMinutes:number):ExamRun{return {...newRun(now,writtenMinutes),languagePhase:{stage:'written',writtenEndedAt:null,writtenExpired:false}}}
+export function closeWrittenPhase(run:ExamRun,now:number,firstOral:number):ExamRun{
+  if(run.ended!==null||run.languagePhase?.stage!=='written'||run.deadline===null)return run;
+  const expired=now>=run.deadline;
+  return {...run,deadline:null,cursor:firstOral,languagePhase:{stage:'awaiting-oral',writtenEndedAt:Math.max(run.started,expired?run.deadline:now),writtenExpired:expired},revision:run.revision+1};
+}
+export function openOralPhase(run:ExamRun,now:number,minutes:number):ExamRun{
+  if(run.ended!==null||run.languagePhase?.stage!=='awaiting-oral'||run.languagePhase.writtenEndedAt===null||now<run.languagePhase.writtenEndedAt||!Number.isFinite(minutes)||minutes<=0)return run;
+  return {...run,deadline:now+Math.round(minutes*60000),languagePhase:{...run.languagePhase,stage:'oral'},revision:run.revision+1};
+}
 /** The clock is checked at the point of submission, not only on the next timer tick. */
 export function completeExamRun(run:ExamRun,now:number):ExamRun{
-  if(run.ended!==null)return run;
+  if(run.ended!==null||run.languagePhase&&run.languagePhase.stage!=='oral')return run;
   const expired=run.deadline!==null&&now>=run.deadline;
   return {...run,ended:Math.max(run.started,expired?run.deadline!:now),expired,revision:run.revision+1};
 }
@@ -29,6 +41,12 @@ export function readRun(raw:string|null):ExamRun|null {
       !(v.deadline===null||(Number.isFinite(v.deadline)&&v.deadline>=v.started))||
       typeof v.expired!=='boolean'||!Number.isInteger(v.cursor)||v.cursor<1||v.cursor>150||
       typeof v.answers!=='object'||!v.answers||Array.isArray(v.answers)||Object.keys(v.answers).length>150) return null;
+    if(v.languagePhase!==undefined){const p=v.languagePhase;
+      if(!p||!['written','awaiting-oral','oral'].includes(p.stage)||typeof p.writtenExpired!=='boolean'||(v.ended===null&&v.expired)||(v.ended!==null&&v.deadline!==null&&(v.ended>v.deadline||v.expired&&v.ended!==v.deadline))||
+        (p.stage==='written'?(p.writtenEndedAt!==null||p.writtenExpired||v.deadline===null||v.ended!==null):!Number.isFinite(p.writtenEndedAt)||p.writtenEndedAt<v.started)||
+        (p.stage==='awaiting-oral'&&(v.deadline!==null||v.ended!==null))||
+        (p.stage==='oral'&&(v.deadline===null||v.deadline<p.writtenEndedAt||(v.ended!==null&&v.ended<p.writtenEndedAt))))return null;
+    }
     if(!Object.entries(v.answers).every(([k,s])=>/^[1-9]\d{0,2}$/.test(k)&&typeof s==='string'&&s.length<=MAX_ANSWER))return null;
     return v;
   }catch{return null;}

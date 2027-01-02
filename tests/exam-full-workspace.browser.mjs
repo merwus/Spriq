@@ -8,8 +8,8 @@ async function scenario(){
  function edit(el,v){const p=el.tagName==='TEXTAREA'?w().HTMLTextAreaElement.prototype:el.tagName==='SELECT'?w().HTMLSelectElement.prototype:w().HTMLInputElement.prototype;
    Object.getOwnPropertyDescriptor(p,'value').set.call(el,String(v));el.dispatchEvent(new (w().Event)(el.tagName==='SELECT'?'change':'input',{bubbles:true}));}
  async function section(exam,name){
-  await until(()=>nodes('button.card-interactive').some(e=>e.textContent.includes(name))||nodes('button.card-interactive').some(e=>e.textContent.includes(exam+'')&&e.textContent.includes('предметов')),'subject or section');
-  let sec=nodes('button.card-interactive').find(e=>e.textContent.includes(exam)&&e.textContent.includes('предметов'));if(sec){sec.click();await sleep(60)}
+  await until(()=>nodes('button.card-interactive').some(e=>e.textContent.includes(name))||nodes('[data-track]').some(e=>e.dataset.track===(exam==='ЕГЭ'?'ege':'oge')),'subject or section');
+  let sec=nodes('[data-track]').find(e=>e.dataset.track===(exam==='ЕГЭ'?'ege':'oge'));if(sec){sec.click();await sleep(60)}
   (await until(()=>nodes('.exam-subject-card').find(e=>e.querySelector('strong')?.textContent.trim()===name),'subject '+name)).click();await sleep(50);
  }
  const answer=async task=>{const e=await until(()=>doc().querySelector('.exam-task'),'task');
@@ -62,7 +62,7 @@ async function scenario(){
       const pick=await until(()=>doc().querySelector('.exam-list-controls select'),'picker '+subject.id);
       if(pick.options.length!==25)throw Error(kind+'/'+subject.id+' variant count '+pick.options.length);
       edit(pick,24);await sleep(45);await click('Начать полный вариант');
-      const grid=await until(()=>doc().querySelector('.exam-number-grid'),'navigator'),numbers=Array.from(grid.querySelectorAll('button'),b=>Number(b.textContent));
+      const grid=await until(()=>doc().querySelector('.exam-number-grid'),'navigator'),numbers=Array.from(grid.querySelectorAll('button'),b=>Number(b.getAttribute('aria-label')?.match(/^Задание (\d+)/u)?.[1]));
       const first=doc().querySelector('.exam-task .exam-pre')?.textContent?.trim().length;
       const disclosure=grid.closest('details');if(!disclosure.open)disclosure.querySelector('summary').click();grid.querySelector('button:last-child').click();
       await until(()=>doc().querySelector('.exam-task .badge')?.textContent==='Задание '+subject.totalTasks+' из '+subject.totalTasks,'last task '+subject.id);
@@ -70,7 +70,7 @@ async function scenario(){
       covered++;await click('Выйти');(await until(()=>doc().querySelector('[role=alertdialog] .btn-primary'),'confirm exit')).click();await click('Все предметы');
     }
   }
-  check(covered===23,'All 23 subject tracks reached through the product');
+  check(covered===30,'All 30 subject tracks reached through the product');
   await fetch('/__exam_result',{method:'POST',body:JSON.stringify({ok:true,checks,errors})});
  }catch(e){await fetch('/__exam_result',{method:'POST',body:JSON.stringify({ok:false,checks,error:String(e),text:txt().slice(0,2000)})})}
 }

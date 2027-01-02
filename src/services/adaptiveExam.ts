@@ -1,6 +1,6 @@
 /** A small, account-scoped evidence journal. Never use a viewed page or an official task number as proof of skill. */
 import {privateStudyKey,privateStudyKeys} from './privateStudyKey.ts';
-import {scoreAnswer, type ExamRun} from '../components/exams/examAttempt.ts';
+import {readRun,scoreAnswer, type ExamRun} from '../components/exams/examAttempt.ts';
 import type {EgeFullTask} from '../data/egeCatalog.ts';
 import type {ExamKind,VariantSummary} from '../data/examCatalog.ts';
 
@@ -62,6 +62,7 @@ export function evidence(exam:ExamKind,subject:string,t:EgeFullTask,input:string
 }
 export function archive(scope:string,v:VariantSummary,tasks:EgeFullTask[],run:ExamRun,store:Store=localStorage):boolean{
  if(run.ended===null)return false;
+ if(run.languagePhase){const numbered=new Set(tasks.map(t=>t.taskNumber));if(run.languagePhase.stage!=='oral'||!readRun(JSON.stringify(run))||!tasks.some(t=>t.taskNumber===run.cursor&&t.part===2)||Object.keys(run.answers).some(k=>!numbered.has(+k)))return false;}
  const id=v.id+'-'+(run.id??run.started),key=privateStudyKey(scope,'attempt',id);
  // Existing immutable checkpoints are never rewritten, including after a later curriculum revision.
  const prior=store.getItem(key);if(prior!==null){try{const x=JSON.parse(prior);return validAttempt(x)&&x.id===id&&x.exam===v.exam&&x.subject===v.subjectId&&x.ended===run.ended;}catch{return false;}}

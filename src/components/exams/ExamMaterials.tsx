@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {OralPractice} from './OralPractice';
+import {languageExamLocale} from '../../data/languageExamFormat';
 import {Download,Headphones,Square} from 'lucide-react';
 import {getSpeechPlaybackState,startSpeechPlayback,stopSpeechPlayback,subscribeSpeechPlayback} from '../../services/speechPlayback';
 import type {EgeFullTask} from '../../data/egeCatalog';
@@ -28,9 +29,11 @@ function download(a:NonNullable<ExamTask['attachments']>[number]){
   const link=document.createElement('a');link.href=url;link.download=a.name.replace(/[/\\]/g,'_');link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 export function ExamMaterials({task,review=false}:{task:ExamTask;review?:boolean}){
+  const expected=languageExamLocale(task.subject);const locale=task.audioLocale??expected;
+  const validLocale=locale&&(!expected||locale.split('-')[0].toLowerCase()===expected.split('-')[0].toLowerCase());
   const url=task.audioUrl?.startsWith('/')&&!task.audioUrl.startsWith('//')&&!task.audioUrl.includes('\\')?task.audioUrl:null;
   return <>{task.illustrationSvg&&<figure className="exam-figure"><img src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(task.illustrationSvg)} alt={'Рисунок к заданию '+task.taskNumber+': '+task.topic}/></figure>}
-    {url?<audio key={url} controls preload="none" src={url} aria-label="Аудиоматериал задания"/>:task.audioText&&<AudioText key={task.id} text={task.audioText} locale={task.audioLocale||'en-GB'}/>}
+    {url?<audio key={url} controls preload="none" src={url} aria-label="Аудиоматериал задания"/>:task.audioText&&(validLocale?<AudioText key={task.id} text={task.audioText} locale={locale!}/>:<p role="status">Учебная озвучка для языка задания недоступна.</p>)}
     {task.attachments?.length?<div className="exam-files">{task.attachments.map((a,i)=><button type="button" key={i} className="btn btn-secondary btn-sm" onClick={()=>download(a)}><Download size={15}/> {a.name}</button>)}</div>:null}
     {review&&task.audioText&&<details className="exam-disclosure"><summary>Расшифровка аудио</summary><p className="exam-pre">{task.audioText}</p></details>}</>;
 }
@@ -40,6 +43,6 @@ export function ExamResponse({task,input,setInput,disabled=false}:{task:ExamTask
     return <fieldset className="exam-options" disabled={disabled}><legend>Ваш ответ</legend>{task.options.map((o,i)=>{
       const value=indexed?String(i+1):o;return <label key={i} data-selected={input===value}><input type="radio" name={'answer-'+task.id} checked={input===value} value={value} onChange={()=>setInput(value)}/><span>{o}</span></label>})}</fieldset>;
   }
-  const oral=!task.correctAnswer&&(/устн[а-яё]* (?:часть|ответ|речь)|устная ·/iu.test(task.topic+' '+task.prompt)||/^(?:ege_english_.+_t(?:39|40|41|42)|oge_english_.+_t(?:36|37|38))$/.test(task.id));
-  return <>{oral&&!disabled&&<OralPractice taskNumber={task.taskNumber} onDone={()=>setInput(input.trim()||'Устный ответ выполнен отдельно.')}/>}<label className="exam-field">{task.correctAnswer?'Ваш ответ':'Ваше решение'}{task.correctAnswer?<input className="input" autoComplete="off" maxLength={30000} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)}/>:<textarea className="textarea" rows={6} maxLength={30000} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)} placeholder={oral?'Необязательно: тезисы устного ответа.':'Запишите ответ и ход решения.'}/>}</label></>;
+  const locale=languageExamLocale(task.subject),oral=!task.correctAnswer&&((locale&&task.part===2)||/устн[а-яё]* (?:часть|ответ|речь)|устная ·/iu.test(task.topic+' '+task.prompt)||/^(?:ege_english_.+_t(?:39|40|41|42)|oge_english_.+_t(?:36|37|38))$/.test(task.id));
+  return <>{oral&&!disabled&&<OralPractice taskNumber={task.taskNumber} onDone={()=>setInput(input.trim()||'Устный ответ выполнен отдельно.')}/>}<label className="exam-field">{task.correctAnswer?'Ваш ответ':'Ваше решение'}{task.correctAnswer?<input className="input" lang={locale} spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" maxLength={30000} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)}/>:<textarea className="textarea" lang={locale} spellCheck={false} rows={6} maxLength={30000} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)} placeholder={oral?'Необязательно: тезисы устного ответа.':'Запишите ответ и ход решения.'}/>}</label></>;
 }

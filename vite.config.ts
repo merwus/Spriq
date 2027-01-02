@@ -76,8 +76,8 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
-              /^\/assets\/exam-full-(?:math|science|humanities|russian|english)-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
-            ...immutable('spriq-exam-mocks-2027-v1', 10),
+              /^\/assets\/exam-full-(?:math|science|humanities|russian|english|german|french|spanish|chinese)-[A-Za-z0-9_-]{8}\.js$/.test(url.pathname),
+            ...immutable('spriq-exam-mocks-2027-v1', 18),
           },
           {
             urlPattern: ({sameOrigin, url}) => sameOrigin && !url.search &&
@@ -145,7 +145,7 @@ export default defineConfig({
               return 'curriculum-addons';
             }
             if (id.includes('src/data/cs/')) return 'cs-handbook';
-            const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English)\.ts$/);
+            const examBank=id.match(/src\/data\/examFull(Math|Science|Humanities|Russian|English|German|French|Spanish|Chinese)\.ts$/);
             if(examBank)return 'exam-full-'+examBank[1].toLowerCase();
             if (/src\/data\/interview(?:IndustryExpansion|Catalog|Transfer)\.ts$/.test(id)) return 'interview-bank-industry';
             if (/src\/data\/(?:interviewSpecializations(?:Dynamic|Native)|interviewWorkspaceQuestions)\.ts$/.test(id)||id.includes('/src/data/interviewDynamic/')) return 'interview-bank-languages';

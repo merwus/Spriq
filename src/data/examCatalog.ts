@@ -1,6 +1,7 @@
 import {
   EGE_RUBRICS,
   EGE_SUBJECTS_CATALOG,
+  additionalLanguageSubjects,
   type CriterionItem,
   type EgeFullTask,
   type EgeSourceLink,
@@ -11,15 +12,19 @@ import { buildScienceExam, scienceExamSpecs } from './examFullScience.ts';
 import { buildHumanitiesExam, humanitiesExamSpecs } from './examFullHumanities.ts';
 import { buildRussianExam, russianExamSpecs } from './examFullRussian.ts';
 import { buildEnglishExam, englishExamSpecs } from './examFullEnglish.ts';
+import {buildGermanExam,germanExamSpecs} from './examFullGerman.ts';
+import {buildFrenchExam,frenchExamSpecs} from './examFullFrench.ts';
+import {buildSpanishExam,spanishExamSpecs} from './examFullSpanish.ts';
+import {buildChineseExam,chineseExamSpecs} from './examFullChinese.ts';
 import type { FullExamSpec, FullExamTaskSeed } from './examFullTypes.ts';
 import { additionalExamSources } from './examExternalSources.ts';
 
 const FULL_SPECIFICATIONS: Readonly<Record<string,FullExamSpec>> = {
-  ...mathExamSpecs, ...scienceExamSpecs, ...humanitiesExamSpecs, ...russianExamSpecs, ...englishExamSpecs,
+  ...mathExamSpecs, ...scienceExamSpecs, ...humanitiesExamSpecs, ...russianExamSpecs, ...englishExamSpecs, ...germanExamSpecs, ...frenchExamSpecs, ...spanishExamSpecs, ...chineseExamSpecs,
 };
 const BUILDERS = [
   [mathExamSpecs, buildMathExam], [scienceExamSpecs, buildScienceExam],
-  [humanitiesExamSpecs, buildHumanitiesExam], [russianExamSpecs, buildRussianExam], [englishExamSpecs, buildEnglishExam],
+  [humanitiesExamSpecs, buildHumanitiesExam], [russianExamSpecs, buildRussianExam], [englishExamSpecs, buildEnglishExam], [germanExamSpecs,buildGermanExam], [frenchExamSpecs,buildFrenchExam], [spanishExamSpecs,buildSpanishExam], [chineseExamSpecs,buildChineseExam],
 ] as const;
 export const FULL_VARIANT_COUNT = 25;
 
@@ -260,8 +265,8 @@ function withFullSpec(exam:ExamKind,subject:ExamSubjectMeta):ExamSubjectMeta {
   const sources=links.filter((link,i)=>links.findIndex(other=>other.url===link.url)===i);
   return {...subject,part1Count:spec.part1Count,part2Start:spec.part2Start,totalTasks:spec.totalTasks,maxPrimary:spec.maxPrimary,notes2026:spec.notes,sources};
 }
-export const OGE_SUBJECTS_CATALOG=OGE_SUBJECTS_BASE.map(s=>withFullSpec('oge',s));
-export const ENHANCED_EGE_CATALOG=ENHANCED_EGE_BASE.map(s=>withFullSpec('ege',s));
+export const OGE_SUBJECTS_CATALOG=[...OGE_SUBJECTS_BASE,...additionalLanguageSubjects('oge')].filter(s=>getExamSpecification('oge',s.id)).map(s=>withFullSpec('oge',s));
+export const ENHANCED_EGE_CATALOG=ENHANCED_EGE_BASE.filter(s=>getExamSpecification('ege',s.id)).map(s=>withFullSpec('ege',s));
 
 export function getSubjectsForExam(exam: ExamKind): ExamSubjectMeta[] {
   return exam === 'ege' ? ENHANCED_EGE_CATALOG : OGE_SUBJECTS_CATALOG;

@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getSubjectsForExam, getVariantSummaries, buildFullVariantTasks } from '../src/data/examCatalog.ts';
+import {getLanguageExamFormat} from '../src/data/languageExamFormat.ts';
 import { EXAM_STUDY_SOURCES, getExamTopics, topicAnswerMatches } from '../src/data/examTopics.ts';
 
-test('all 23 existing exam tracks have ordered, substantive and uniquely identified lessons and graduated exercises',()=>{
-  let tracks=0,positions=0;
+test('23 original theory tracks and seven foreign-language section routes remain substantive and distinctly labeled',()=>{
+  let tracks=0,positions=0,languageSectionTracks=0;
   const unique=new Set();
   for(const exam of ['ege','oge'])for(const subject of getSubjectsForExam(exam)){
+    const lessons=getExamTopics(exam,subject.id),format=getLanguageExamFormat(exam,subject.id);
+    if(format&&!lessons.length){languageSectionTracks++;assert.equal(format.sections.length,5);assert.deepEqual(format.sections.flatMap(s=>Array.from({length:s.to-s.from+1},(_,i)=>s.from+i)),Array.from({length:subject.totalTasks},(_,i)=>i+1));assert.ok(format.sections.every(s=>s.goal.length>20));continue;}
     tracks++;
-    const lessons=getExamTopics(exam,subject.id);
     assert.ok(lessons.length>=7,exam+':'+subject.id);
     assert.equal(new Set(lessons.map(t=>t.id)).size,lessons.length);
     assert.deepEqual(lessons,getExamTopics(exam,subject.id));
@@ -31,7 +33,7 @@ test('all 23 existing exam tracks have ordered, substantive and uniquely identif
       }
     }
   }
-  assert.equal(tracks,23);
+  assert.equal(tracks,23);assert.equal(languageSectionTracks,7);
   assert.ok(unique.size>=129&&positions>=221);
   assert.ok(getExamTopics('ege','math_prof').some(t=>t.id==='derivative'));
   assert.ok(!getExamTopics('oge','math').some(t=>t.id==='derivative'));

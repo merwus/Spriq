@@ -233,6 +233,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
   const [chatEditingExisting, setChatEditingExisting] = useState(false);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('build');
   const [showDiagnostic, setShowDiagnostic] = useState(false);
+  const diagnosticLaunchRef=useRef<HTMLButtonElement>(null);
   const [lastEngine, setLastEngine] = useState<string>('');
   const [srsVersion, setSrsVersion] = useState(0);
 
@@ -1135,6 +1136,9 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
               <ArrowLeft size={14} />{' '}
               {activePetProject ? `Назад к ${baseLanguage.name}` : 'Все языки'}
             </button>
+            <button type="button" className="btn btn-secondary btn-sm" data-testid="code-diagnostic" ref={diagnosticLaunchRef} onClick={()=>setShowDiagnostic(true)}>
+              <Compass size={15}/> Проверка знаний
+            </button>
             <span className="badge badge-warning">
               <Target size={12} /> 5 готовых + до {MAX_CUSTOM_PET_PRESETS} своих • {baseLanguage.name}
             </span>
@@ -1417,6 +1421,7 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
               >
                 <ArrowLeft size={14} /> Все языки
               </button>
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="code-diagnostic" ref={diagnosticLaunchRef} onClick={()=>setShowDiagnostic(true)}><Compass size={15}/> Проверка знаний</button>
               <span className="badge badge-accent tabular">
                 {solvedInLang} / {language.topics.length} тем
               </span>
@@ -1703,11 +1708,11 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      data-testid="code-diagnostic"
+                      data-testid="code-diagnostic" ref={diagnosticLaunchRef}
                       style={{ whiteSpace: 'nowrap', height: 38 }}
                       onClick={() => setShowDiagnostic(true)}
                     >
-                      <Compass size={13} /> Диагностика уровня
+                      <Compass size={13} /> Проверка знаний
                     </button>
                     {optionalTopicsCount > 0 && (
                       <button
@@ -3114,14 +3119,20 @@ export function CodePage({ solvedIds, onSolve, learnerScope = 'guest', onOpenInt
       )}
 
       {baseLanguage && showDiagnostic && (
-        <CodeDiagnosticModal
-          langId={baseLanguage.id}
-          langName={baseLanguage.name}
-          onClose={() => setShowDiagnostic(false)}
-          onApplySkip={(skipCount) => {
-            const recommended = baseLanguage.topics[Math.min(skipCount, baseLanguage.topics.length - 1)];
+        <CodeDiagnosticModal key={learnerScope+':'+baseLanguage.id}
+          langId={baseLanguage.id} langName={baseLanguage.name} learnerScope={learnerScope}
+          activeProjectId={projectScope?.projectId}
+          onClose={() => {setShowDiagnostic(false);requestAnimationFrame(()=>diagnosticLaunchRef.current?.focus({preventScroll:true}));}}
+          onOpenTopic={id=>{
             setShowDiagnostic(false);
-            if (recommended) openTopic(recommended.id);
+            openTopic(id,'theory',activePetProject?'project':'standalone');
+            focusWorkspace();
+          }}
+          onChooseProject={id=>{
+            if(projectScope&&projectScope.projectId!==id&&!window.confirm('Выбрать рекомендованную цель? Исходники и черновики прежнего проекта останутся отдельно.'))return;
+            setShowDiagnostic(false);
+            if(projectScope?.projectId===id){setChoosingPetProject(false);setSelectedTopicId(null);setLangSubTab(null);setViewingPetProject(false);}
+            else handleSelectPetProject(id);
           }}
         />
       )}

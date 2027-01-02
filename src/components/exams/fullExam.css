@@ -64,3 +64,13 @@
  .exam-workspace .exam-actions .btn-primary{width:100%}
  .exam-workspace .exam-variation-picker{flex-wrap:wrap}
 }
+
+.exam-workspace .exam-language-sections{display:grid;gap:12px;min-width:0}
+.exam-workspace .exam-language-overview{display:grid;gap:9px;min-width:0}
+.exam-workspace .exam-language-overview :is(h2,p),.exam-workspace .exam-language-sections p{margin:0}
+.exam-workspace .exam-language-sections .exam-topic-card{display:grid;gap:8px;align-content:start;text-align:start}
+.exam-workspace .exam-language-sections .exam-topic-card strong{font-size:16px}
+.exam-workspace .exam-language-sections .exam-topic-card p{color:var(--text-secondary);font-size:13px;font-weight:400}
+.exam-timing-control{display:grid;gap:6px;min-width:0}
+.exam-workspace .exam-number-oral{font-size:9px;display:block;color:var(--text-secondary);font-weight:500;line-height:1.15}
+.exam-workspace .exam-number-grid button:has(.exam-number-oral){min-height:44px}

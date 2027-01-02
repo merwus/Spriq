@@ -45,8 +45,8 @@ try{
  check(JSON.parse(await iframe('/api/pwa-probe')).privateProbe===true,'direct API navigation is JSON and not SPA HTML');
  check((await iframe('/assets/missing-file.js')).includes('Missing'),'missing static document is not a successful app-shell navigation');
  await nav(origin+'/#/learning');await wait(()=>ev("!!document.querySelector('[data-track=ege]')"),'learning cards');await ev("document.querySelector('[data-track=ege]').click()");
- await wait(()=>ev("!!document.querySelector('.exam-subject-card')"),'exam list');await wait(async()=>Object.values(await files()).flat().filter(x=>x.includes('/exam-full-')).length===5,'exam cache');
- check(true,'visiting EGE caches all five shipped exam banks at their hashed URLs');
+ await wait(()=>ev("!!document.querySelector('.exam-subject-card')"),'exam list');await wait(async()=>Object.values(await files()).flat().filter(x=>x.includes('/exam-full-')).length===9,'exam cache');
+ check(true,'visiting EGE caches all nine shipped exam banks at their hashed URLs');
  await ev("fetch('/api/pwa-probe',{cache:'no-store'}).then(x=>x.json())");check(!Object.values(await files()).flat().some(n=>n.startsWith('/api/')),'private API data is never written to PWA caches');
  await ev("localStorage.setItem('spriq_learning_section_v1','code');localStorage.setItem('spriq_code_nav_v2:guest',JSON.stringify({hubTab:'languages',langId:'sql',langSubTab:'learn',selectedTopicId:'sql_select',topicTab:'practice',practiceKind:'standalone',viewingPetProject:false}));");
  const reload=()=>send('Page.reload',{ignoreCache:false}),editor=()=>ev("!!document.querySelector('[data-testid=code-check]') && !!document.querySelector('.cm-content')");

@@ -7,6 +7,7 @@ import { ACCOUNT_CACHE_PREFIX, accountCacheKey } from './progressSync.ts';
 import { readRun } from '../components/exams/examAttempt.ts';
 import { validateProjectBackupValue } from './projectBackupValidation.ts';
 import { PROJECT_ROUTE_STORE_PREFIX } from './projectRouteStore.ts';
+import { CODE_DIAGNOSTIC_PREFIX, diagnosticKeyParts, validateDiagnosticBackup } from './programmingDiagnosticStore.ts';
 import { LANGUAGE_WRITING_DRAFT_LIMIT, LANGUAGE_WRITING_DRAFT_PREFIX } from './languageWritingDraft.ts';
 const PREFIX = 'spriq_';
 const COURSE_DRAFT_PREFIX = 'spriq_course_draft_v2_';
@@ -31,6 +32,7 @@ function programmingScope(key: string, id?: number): boolean | null {
   const scope = id === undefined ? 'guest' : 'account:' + id;
   const encoded = encodeURIComponent(scope);
   if (LEGACY_PROGRAMMING_KEYS.has(key)) return id === undefined;
+  if(key.startsWith(CODE_DIAGNOSTIC_PREFIX))return diagnosticKeyParts(key)?.scope===scope;
   const mapPrefix = PROGRAMMING_MAP_PREFIXES.find(prefix => key.startsWith(prefix));
   if (mapPrefix) return key === mapPrefix + encoded;
   const draftPrefix = PROGRAMMING_DRAFT_PREFIXES.find(prefix => key.startsWith(prefix));
@@ -200,6 +202,7 @@ export function restoreFullBackup(rawJson: string, id?: number): number {
       const draft = JSON.parse(v);
       if (!draft || typeof draft.revision !== 'string' || !draft.answers || typeof draft.answers !== 'object' || Array.isArray(draft.answers) || v.length > 200000) throw new Error('В копии повреждён черновик теста.');
     }
+    if(k.startsWith(CODE_DIAGNOSTIC_PREFIX)&&!validateDiagnosticBackup(k,v))throw Error('Некорректная или неподдерживаемая версия диагностики. Старые данные не заменены.');
     // New programming sources and drafts have explicit account ownership.
     // Derived build caches (including the old executable preview) are never restored.
     if (PROGRAMMING_MAP_PREFIXES.some(prefix => k.startsWith(prefix))) {

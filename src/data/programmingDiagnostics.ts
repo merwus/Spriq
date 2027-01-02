@@ -1,433 +1,315 @@
-import type { ProgLangId } from './programmingCurriculum';
+/** Original SPRIQ reading/debugging assessment. Questions are not execution or grades.
+ * Each answer maps to an exact existing topic; all examples use small invented inputs.
+ */
+import type { ProgLangId } from './programmingCurriculum.ts';
 
+export {DIAGNOSTIC_VERSION} from './programmingDiagnosticIdentity.ts';
+export type DiagnosticArea='core'|'data'|'transfer';
+export const DIAGNOSTIC_AREAS:Record<DiagnosticArea,string>={core:'Основы',data:'Данные и функции',transfer:'Применение и отладка'};
 export interface DiagnosticQuestion {
-  id: string;
-  tier: 'basic' | 'mid' | 'adv';
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
+  id:string; topicId:string; area:DiagnosticArea; prompt:string; code?:string;
+  options:string[]; correctIndex:number; explanation:string;
 }
-
-export const PROG_DIAGNOSTICS: Record<ProgLangId, DiagnosticQuestion[]> = {
-  python: [
-    {
-      id: 'py_d1',
-      tier: 'basic',
-      prompt: 'Что произойдёт при `def f(x, acc=[]): acc.append(x); return acc`?',
-      options: [
-        'Каждый вызов создаёт новый пустой список',
-        'Список acc разделяется между всеми вызовами функции',
-        'Возникнет SyntaxError',
-        'Функция всегда вернёт None',
-      ],
-      correctIndex: 1,
-      explanation: 'Значение по умолчанию вычисляется один раз при определении функции; правильно использовать `acc=None`.',
-    },
-    {
-      id: 'py_d2',
-      tier: 'basic',
-      prompt: 'Какая сложность проверки `x in s`, если `s` — это `set` из N чисел?',
-      options: ['O(1) в среднем', 'O(log N)', 'O(N)', 'O(N log N)'],
-      correctIndex: 0,
-      explanation: 'set в CPython реализован на хеш-таблице — поиск по ключу в среднем O(1).',
-    },
-    {
-      id: 'py_d3',
-      tier: 'mid',
-      prompt: 'Зачем нужен `yield` вместо `return` при обработке большого файла логов?',
-      options: [
-        'Автоматически запускает несколько потоков ОС',
-        'Отдаёт элементы лениво с потреблением памяти O(1)',
-        'Компилирует код в машинный байткод',
-        'Запрещает использование циклов',
-      ],
-      correctIndex: 1,
-      explanation: 'Генератор не загружает весь файл в память целиком, а выдаёт строки по одной.',
-    },
-    {
-      id: 'py_d4',
-      tier: 'mid',
-      prompt: 'Какой контекстный менеджер гарантированно освободит ресурс даже при исключении?',
-      options: ['if/else', 'with open(...) as f:', 'lambda', 'global'],
-      correctIndex: 1,
-      explanation: 'Блок `with` вызывает `__exit__` в любом случае — при нормальном выходе и при исключении.',
-    },
-    {
-      id: 'py_d5',
-      tier: 'adv',
-      prompt: 'Что верно про GIL в стандартном CPython (без free-threaded сборки)?',
-      options: [
-        'Блокирует параллельное выполнение CPU-bound байткода в нескольких потоках',
-        'Запрещает работу asyncio',
-        'Заменяет сборщик мусора полностью',
-        'Ускоряет рекурсию в 10 раз',
-      ],
-      correctIndex: 0,
-      explanation: 'Для CPU-bound задач в CPython применяют multiprocessing или нативные расширения; I/O-задачи хорошо работают через asyncio/потоки.',
-    },
-  ],
-  sql: [
-    {
-      id: 'sql_d1',
-      tier: 'basic',
-      prompt: 'Какое условие выполнится ПОСЛЕ группировки `GROUP BY`?',
-      options: ['WHERE', 'JOIN ON', 'HAVING', 'FROM'],
-      correctIndex: 2,
-      explanation: 'WHERE фильтрует исходные строки, HAVING фильтрует уже сформированные группы.',
-    },
-    {
-      id: 'sql_d2',
-      tier: 'basic',
-      prompt: 'Что вернёт `COUNT(col)`, если в столбце 5 значений и 2 из них — `NULL`?',
-      options: ['5', '3', '2', 'NULL'],
-      correctIndex: 1,
-      explanation: '`COUNT(col)` пропускает NULL, тогда как `COUNT(*)` считает все строки.',
-    },
-    {
-      id: 'sql_d3',
-      tier: 'mid',
-      prompt: 'Что произойдёт при переносе фильтра по правой таблице из `ON` в `WHERE` у `LEFT JOIN`?',
-      options: [
-        'Ничего не изменится',
-        'Запрос ускорится без смены результата',
-        'LEFT JOIN фактически превратится в INNER JOIN',
-        'Вернутся только NULL-строки',
-      ],
-      correctIndex: 2,
-      explanation: 'WHERE отсеет строки, где правая таблица равна NULL, разрушив семантику LEFT JOIN.',
-    },
-    {
-      id: 'sql_d4',
-      tier: 'mid',
-      prompt: 'Чем `DENSE_RANK()` отличается от `RANK()` при одинаковых значениях?',
-      options: [
-        'DENSE_RANK не пропускает номера позиций после ничьей',
-        'RANK работает только без ORDER BY',
-        'DENSE_RANK всегда сортирует по возрастанию',
-        'Ничем',
-      ],
-      correctIndex: 0,
-      explanation: 'При двух лидерах RANK даст 1,1,3, а DENSE_RANK — 1,1,2.',
-    },
-    {
-      id: 'sql_d5',
-      tier: 'adv',
-      prompt: 'Какой порядок столбцов оптимален для составного B-tree индекса, если запрос: `WHERE status = ? AND created_at > ?`?',
-      options: ['(created_at, status)', '(status, created_at)', 'Порядок не влияет', 'Только HASH-индекс'],
-      correctIndex: 1,
-      explanation: 'В составном B-tree индексе первыми ставят условия равенства (=), затем диапазоны (>, <, BETWEEN).',
-    },
-  ],
-  typescript: [
-    {
-      id: 'ts_d1',
-      tier: 'basic',
-      prompt: 'Чем `unknown` безопаснее `any`?',
-      options: [
-        'unknown быстрее в runtime',
-        'unknown заставляет сузить тип перед использованием',
-        'unknown отключает проверку компилятора',
-        'Разницы нет',
-      ],
-      correctIndex: 1,
-      explanation: 'any выключает систему типов, а unknown требует type guard / сужения типа.',
-    },
-    {
-      id: 'ts_d2',
-      tier: 'basic',
-      prompt: 'Что сохраняется после компиляции TypeScript в JavaScript?',
-      options: ['interface', 'type alias', 'enum (обычный)', 'generic-параметры'],
-      correctIndex: 2,
-      explanation: 'Типы стираются (type erasure), а обычный enum порождает JS-объект.',
-    },
-    {
-      id: 'ts_d3',
-      tier: 'mid',
-      prompt: 'Для чего используется `never` в `switch` по discriminated union?',
-      options: [
-        'Чтобы гарантировать исчерпывающую проверку всех веток на этапе компиляции',
-        'Для бесконечного цикла в React',
-        'Чтобы пропустить ошибку ESLint',
-        'Для асинхронных Promise',
-      ],
-      correctIndex: 0,
-      explanation: 'Exhaustiveness check с `const _x: never = v` подсветит ошибку при добавлении нового варианта union.',
-    },
-    {
-      id: 'ts_d4',
-      tier: 'mid',
-      prompt: 'Почему типов TypeScript недостаточно для валидации JSON из HTTP-ответа?',
-      options: [
-        'JSON не поддерживает строки',
-        'Проверка типов TS исчезает в runtime — нужна runtime-схема (например, Zod)',
-        'fetch автоматически стирает типы',
-        'TypeScript проверяет только массивы',
-      ],
-      correctIndex: 1,
-      explanation: 'На границах ввода-вывода данные нужно валидировать в runtime.',
-    },
-    {
-      id: 'ts_d5',
-      tier: 'adv',
-      prompt: 'Что делает `Pick<User, "id" | "email">`?',
-      options: [
-        'Удаляет поля id и email',
-        'Создаёт новый тип только с полями id и email из User',
-        'Делает все поля необязательными',
-        'Преобразует объект в массив кортежей',
-      ],
-      correctIndex: 1,
-      explanation: 'Pick выбирает подмножество ключей; для удаления используется Omit.',
-    },
-  ],
-  go: [
-    {
-      id: 'go_d1',
-      tier: 'basic',
-      prompt: 'Чем передача ошибки в Go отличается от исключений в Python/Java?',
-      options: ['Ошибки возвращаются явным значением `error`', 'Ошибки всегда вызывают panic', 'Ошибок в Go нет', 'Все ошибки пишутся в глобальную переменную'],
-      correctIndex: 0,
-      explanation: 'Идиома Go — явный возврат `(result, err)` и обработка на месте вызова.',
-    },
-    {
-      id: 'go_d2',
-      tier: 'basic',
-      prompt: 'Как работает `defer` внутри функции?',
-      options: ['Выполняет вызов в отдельном потоке', 'Откладывает вызов до возврата из функции (LIFO)', 'Удаляет переменную', 'Повторяет цикл'],
-      correctIndex: 1,
-      explanation: 'defer складывает вызовы в стек (последний добавленный выполнится первым).',
-    },
-    {
-      id: 'go_d3',
-      tier: 'mid',
-      prompt: 'Зачем в конкурентные функции Go передают `context.Context`?',
-      options: ['Для передачи таймаута, сигнала отмены и request-scoped метаданных', 'Чтобы ускорить сортировку', 'Вместо struct', 'Для компиляции C-библиотек'],
-      correctIndex: 0,
-      explanation: 'Context предотвращает утечки горутин и зависание сетевых вызовов.',
-    },
-    {
-      id: 'go_d4',
-      tier: 'mid',
-      prompt: 'Что случится при записи в неинициализированную (`nil`) `map`?',
-      options: ['Создастся автоматически', 'Запись тихо проигнорируется', 'Runtime panic', 'Ошибка компиляции'],
-      correctIndex: 2,
-      explanation: 'Читать из nil map можно (вернётся zero value), а писать нельзя — нужно `make(map[K]V)`.',
-    },
-    {
-      id: 'go_d5',
-      tier: 'adv',
-      prompt: 'Как обнаружить гонку данных (data race) при тестировании Go-сервиса?',
-      options: ['go test -race ./...', 'go fmt', 'go doc', 'gofmt -s'],
-      correctIndex: 0,
-      explanation: 'Флаг `-race` включает Race Detector на тестах и сборках.',
-    },
-  ],
-  rust: [
-    {
-      id: 'rs_d1',
-      tier: 'basic',
-      prompt: 'Что происходит при присваивании `let b = a;` для `String`?',
-      options: ['Глубокое копирование строки', 'Перемещение владения (move): `a` больше нельзя использовать', 'Создаётся ссылка &String', 'Увеличение счётчика Arc'],
-      correctIndex: 1,
-      explanation: 'Типы без Copy перемещают владение, исключая double-free без GC.',
-    },
-    {
-      id: 'rs_d2',
-      tier: 'basic',
-      prompt: 'Какое правило заимствования (borrow checker) верно?',
-      options: [
-        'Сколько угодно `&mut T` одновременно',
-        'Либо много `&T`, либо ровно одна `&mut T` в одной области жизни',
-        'Ссылки запрещены внутри функций',
-        '&T работает только с числами',
-      ],
-      correctIndex: 1,
-      explanation: 'Aliasing XOR Mutability гарантирует отсутствие гонок данных на этапе компиляции.',
-    },
-    {
-      id: 'rs_d3',
-      tier: 'mid',
-      prompt: 'Для чего используется оператор `?` на `Result<T, E>`?',
-      options: ['Принудительно паникует', 'Распаковывает Ok(v) либо возвращает Err(e) из функции', 'Создаёт копию значения', 'Запускает async-задачу'],
-      correctIndex: 1,
-      explanation: 'Оператор `?` лаконично пробрасывает ошибки вверх с преобразованием через `From`.',
-    },
-    {
-      id: 'rs_d4',
-      tier: 'mid',
-      prompt: 'Чем `Option<T>` лучше `null`?',
-      options: ['Компилятор заставляет явно обработать отсутствие значения (`Some`/`None`)', 'Занимает 128 байт', 'Работает только в unsafe', 'Скрывает ошибки'],
-      correctIndex: 0,
-      explanation: 'Невозможно случайно разыменовать пустое значение без явного разбора.',
-    },
-    {
-      id: 'rs_d5',
-      tier: 'adv',
-      prompt: 'Что делает `Arc<Mutex<T>>` в многопоточном коде?',
-      options: [
-        'Атомарно разделяет владение между потоками и синхронизирует изменение данных',
-        'Полностью убирает блокировки',
-        'Копирует T в каждый поток',
-        'Преобразует async в sync',
-      ],
-      correctIndex: 0,
-      explanation: 'Arc даёт thread-safe подсчёт ссылок, а Mutex — эксклюзивный доступ к T.',
-    },
-  ],
-  cpp: [
-    {
-      id: 'cpp_d1',
-      tier: 'basic',
-      prompt: 'В чём суть принципа RAII в современном C++?',
-      options: [
-        'Ресурс захватывается в конструкторе и детерминированно освобождается в деструкторе',
-        'Вся память освобождается сборщиком мусора',
-        'Запрещены классы',
-        'Ошибки игнорируются',
-      ],
-      correctIndex: 0,
-      explanation: 'RAII устраняет утечки памяти, дескрипторов и мьютексов даже при исключениях.',
-    },
-    {
-      id: 'cpp_d2',
-      tier: 'basic',
-      prompt: 'Какой умный указатель стоит выбирать по умолчанию для единоличного владения?',
-      options: ['std::unique_ptr', 'std::shared_ptr', 'сырой указатель new/delete', 'void*'],
-      correctIndex: 0,
-      explanation: 'unique_ptr имеет нулевые накладные расходы и однозначно выражает владение.',
-    },
-    {
-      id: 'cpp_d3',
-      tier: 'mid',
-      prompt: 'Почему `const std::string&` предпочтительнее передачи `std::string` по значению для чтения?',
-      options: [
-        'Избегает лишнего копирования строки и аллокации в куче',
-        'Позволяет изменять строку вызывающей стороны',
-        'Работает только с числами',
-        'Уменьшает размер бинарника в 5 раз',
-      ],
-      correctIndex: 0,
-      explanation: 'Константная ссылка (или `std::string_view`) исключает ненужные копии.',
-    },
-    {
-      id: 'cpp_d4',
-      tier: 'mid',
-      prompt: 'Зачем нужен `std::move`?',
-      options: [
-        'Приводит объект к rvalue-ссылке, разрешая перемещение ресурсов вместо копирования',
-        'Удаляет файл с диска',
-        'Немедленно обнуляет память ОС',
-        'Копирует объект в другой поток',
-      ],
-      correctIndex: 0,
-      explanation: 'std::move сам не перемещает данные — он лишь разрешает вызвать move-конструктор/оператор.',
-    },
-    {
-      id: 'cpp_d5',
-      tier: 'adv',
-      prompt: 'Почему `std::vector` обычно быстрее `std::list` при обходе элементов?',
-      options: [
-        'Непрерывное размещение в памяти обеспечивает попадания в кэш процессора',
-        'Вектор не умеет хранить числа',
-        'У списка O(N) доступ к голове',
-        'Вектор всегда выделяется на стеке',
-      ],
-      correctIndex: 0,
-      explanation: 'Кэш-локальность критична на современных CPU.',
-    },
-  ],
-  java: [
-    {
-      id: 'java_d1',
-      tier: 'basic',
-      prompt: 'Чем `==` отличается от `.equals()` для строк `String`?',
-      options: [
-        '`==` сравнивает ссылки, `.equals()` — содержимое',
-        'Разницы нет',
-        '`.equals()` работает только с числами',
-        '`==` игнорирует регистр',
-      ],
-      correctIndex: 0,
-      explanation: 'Две разные ссылки с одинаковым текстом дадут `false` при `==` и `true` при `.equals()`.',
-    },
-    {
-      id: 'java_d2',
-      tier: 'basic',
-      prompt: 'Какой контракт обязан соблюдаться между `equals` и `hashCode`?',
-      options: [
-        'Если `a.equals(b)` истинно, то `a.hashCode() == b.hashCode()`',
-        'hashCode всегда должен быть отрицательным',
-        'equals не используется в HashMap',
-        'hashCode обязан быть уникальным для каждого объекта',
-      ],
-      correctIndex: 0,
-      explanation: 'Нарушение контракта ломает поиск в HashMap и HashSet.',
-    },
-    {
-      id: 'java_d3',
-      tier: 'mid',
-      prompt: 'Для чего в современной Java добавлены `record`?',
-      options: [
-        'Лаконично описывать неизменяемые носители данных (конструктор, equals, hashCode, toString)',
-        'Заменять SQL-таблицы в JVM',
-        'Запускать потоки',
-        'Отключать сборщик мусора',
-      ],
-      correctIndex: 0,
-      explanation: 'record сокращает шаблонный код для DTO и value-объектов.',
-    },
-    {
-      id: 'java_d4',
-      tier: 'mid',
-      prompt: 'Зачем нужен `try-with-resources`?',
-      options: [
-        'Автоматически вызывает `close()` для AutoCloseable ресурсов даже при исключении',
-        'Ускоряет Stream API в 10 раз',
-        'Убирает необходимость типов',
-        'Подменяет return',
-      ],
-      correctIndex: 0,
-      explanation: 'Защищает от утечек соединений БД, потоков файлов и сокетов.',
-    },
-    {
-      id: 'java_d5',
-      tier: 'adv',
-      prompt: 'Что делает JIT-компилятор (C1/C2) в JVM во время работы сервиса?',
-      options: [
-        'Профилирует горячие участки байткода и компилирует их в оптимизированный машинный код',
-        'Удаляет исходные файлы с диска',
-        'Запрещает многопоточность',
-        'Выполняет SQL-индексы',
-      ],
-      correctIndex: 0,
-      explanation: 'Именно поэтому в бенчмарках JVM важен прогрев (warmup).',
-    },
-  ],
+type Seed=readonly [topicId:string,prompt:string,code:string,answer:string,wrong1:string,wrong2:string,wrong3:string,why:string];
+function make(rows:readonly Seed[]):DiagnosticQuestion[]{
+  return rows.map(([topicId,prompt,code,answer,w1,w2,w3,explanation],i)=>{
+    const correctIndex=(i*3+1)%4;
+    const options=[w1,w2,w3];options.splice(correctIndex,0,answer);
+    return {id:topicId,topicId,area:i<4?'core':i<8?'data':'transfer',prompt,code:code||undefined,options,correctIndex,explanation};
+  });
+}
+export const DIAGNOSTIC_SOURCES:Record<ProgLangId,readonly {title:string,url:string}[]>={
+  python:[{title:'Python Tutorial',url:'https://docs.python.org/3/tutorial/'}],
+  sql:[{title:'SQLite SELECT',url:'https://www.sqlite.org/lang_select.html'},{title:'Агрегаты SQLite',url:'https://www.sqlite.org/lang_aggfunc.html'},{title:'Оконные функции SQLite',url:'https://www.sqlite.org/windowfunctions.html'}],
+  typescript:[{title:'TypeScript Handbook',url:'https://www.typescriptlang.org/docs/handbook/2/everyday-types.html'},{title:'Narrowing',url:'https://www.typescriptlang.org/docs/handbook/2/narrowing.html'}],
+  go:[{title:'Go Language Specification',url:'https://go.dev/ref/spec'}],
+  rust:[{title:'The Rust Programming Language',url:'https://doc.rust-lang.org/book/'}],
+  cpp:[{title:'Рабочий черновик стандарта C++ (N4950)',url:'https://timsong-cpp.github.io/cppwp/n4950/'}],
+  java:[{title:'Java SE 21 Language Specification',url:'https://docs.oracle.com/javase/specs/jls/se21/html/index.html'},{title:'Java 21 List API',url:'https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html'}],
 };
+export const PROG_DIAGNOSTICS:Record<ProgLangId,DiagnosticQuestion[]>={
+  python:make([
+    ['py_vars','Какой текст выведет программа?',`qty = 3
+price = 8
+print(f"{qty * price} ₽")`,'24 ₽','3 * 8 ₽','11 ₽','qty * price ₽','В фигурных скобках f-строки вычисляется выражение: 3 × 8 = 24.'],
+    ['py_arithmetic_fundamentals_v2','Что выведет этот расчёт полных коробок и остатка?',`print(17 // 5, 17 % 5)`,'3 2','3 5','3.4 2','2 3','// даёт целую часть вниз для этих положительных чисел; 17 = 3 × 5 + 2.'],
+    ['py_cond','Какой тариф выберет код при весе 10?',`weight = 10
+if weight > 10:
+    print("large")
+elif weight >= 5:
+    print("medium")
+else:
+    print("small")`,'medium','large','small','large и medium','10 не больше 10, но не меньше 5. Исполняется только одна подходящая ветка.'],
+    ['py_for','Чему равна сумма после цикла?',`total = 0
+for n in range(2, 7, 2):
+    total += n
+print(total)`,'12','18','20','9','range(2, 7, 2) даёт 2, 4, 6; сумма равна 12. Верхняя граница не включается.'],
+    ['py_strings','Какой фрагмент кода товара будет выделен?',`sku = "AB-739-X"
+print(sku[3:6])`,'739','-73','739-','73','Срез включает индексы 3, 4, 5, но не индекс 6.'],
+    ['py_lists','Что напечатается после изменения второй переменной?',`a = [2, 5]
+b = a
+b.append(8)
+print(a)`,'[2, 5, 8]','[2, 5]','[8]','Ошибка имени','Присваивание b = a не копирует список; обе переменные указывают на один изменяемый объект.'],
+    ['py_dict','Какое значение счётчика попадёт в словарь?',`counts = {"tea": 2}
+for item in ["tea", "juice", "tea"]:
+    counts[item] = counts.get(item, 0) + 1
+print(counts["tea"], counts["juice"])`,'4 1','3 0','2 1','KeyError','get возвращает текущее значение или 0 для отсутствующего ключа. Чай увеличен дважды, сок один раз.'],
+    ['py_funcs','Что вернёт второй вызов функции?',`def add(v, items=[]):
+    items.append(v)
+    return items
 
-export function evaluateDiagnosticLevel(
-  score: number,
-  total: number,
-): { level: 'Новичок' | 'Практик' | 'Уверенный'; skipCount: number; summary: string } {
-  const ratio = total > 0 ? score / total : 0;
-  if (ratio >= 0.8) {
-    return {
-      level: 'Уверенный',
-      skipCount: 8,
-      summary: 'Результат подсказывает начать примерно с девятой темы. Диагностика не доказывает освоение пропущенных уроков, они не отмечаются решёнными.',
-    };
-  }
-  if (ratio >= 0.5) {
-    return {
-      level: 'Практик',
-      skipCount: 4,
-      summary: 'Рекомендуем начать примерно с пятой темы. Пропущенные уроки остаются доступны и не отмечаются решёнными.',
-    };
-  }
-  return {
-    level: 'Новичок',
-    skipCount: 0,
-    summary: 'Лучший старт — пройти все базовые темы по порядку с реальным запуском в браузере и закреплением через повторение.',
-  };
+add(4)
+print(add(7))`,'[4, 7]','[7]','[4]','None','Значение параметра по умолчанию создаётся при определении функции. Для отдельного списка в каждом вызове используйте None и создавайте список внутри.'],
+    ['py_unit_tests_v2','Какой тест первым выявит ошибку пустого ввода?',`def average(values):
+    return sum(values) / len(values)
+
+# По условию average([]) должна вернуть 0.`,'assert average([]) == 0','assert average([4]) == 4','assert average([2,4]) == 3','assert average([0,0]) == 0','Только пустой список создаёт знаменатель 0. Этот тест сейчас вызовет ZeroDivisionError и обнаружит нарушение контракта.'],
+    ['py_except','Какой текст получится при неверном числовом вводе?',`try:
+    n = int("2x")
+    print(n)
+except ValueError:
+    print("bad")
+finally:
+    print("done")`,'bad, затем done','Только done','Только bad','2, затем done','int от этой строки вызывает ValueError; выполняется обработчик и затем finally.'],
+    ['py_gen','Когда вычислится второе значение?',`def squares():
+    for x in [2, 4, 6]:
+        yield x*x
+
+g = squares()
+print(next(g))`,'При следующем next(g)','Все квадраты вычислены при squares()','Второй квадрат уже выведен','Генератор сразу остановится навсегда','При первом next вычисляется и выдаётся 4. Выполнение приостанавливается на yield и продолжится при новом запросе.'],
+    ['py_files','Как гарантировать закрытие файла при исключении в обработке?','','Использовать with open(...) as f: и обработку внутри блока','Вызвать f.close() только после успешной обработки','Удалить ссылку на файл в except','Открывать каждый файл без закрытия','Контекстный менеджер файла закрывает его при выходе из блока, в том числе из-за исключения.'],
+  ]),
+  sql:make([
+    ['sql_select','Какие строки результата вернёт SQLite?',`WITH item(id,price) AS (VALUES (7,20),(9,35))
+SELECT id FROM item WHERE price > 20;`,'9','7','7 и 9','20 и 35','Фильтр price > 20 оставляет только строку с id=9. SELECT возвращает id, а не цену.'],
+    ['sql_and_or','Какое id останется после фильтра?',`WITH t(id,paid,kind) AS
+ (VALUES (1,1,'A'),(2,0,'A'),(3,1,'B'))
+SELECT id FROM t
+WHERE paid=1 AND (kind='A' OR kind='C');`,'1','1 и 2','1 и 3','2','Скобки ограничивают множество видов A/C, а paid=1 исключает неоплаченные строки.'],
+    ['sql_in','Какая строка попадёт в результат?',`WITH t(n) AS (VALUES (2),(5),(7))
+SELECT n FROM t WHERE n BETWEEN 3 AND 6;`,'5','2 и 5','5 и 7','Ни одной','BETWEEN включает обе границы 3 и 6. Из трёх значений подходит только 5.'],
+    ['sql_order','Какие id вернутся в указанном порядке?',`WITH t(id,price) AS (VALUES (1,30),(2,20),(3,30))
+SELECT id FROM t ORDER BY price DESC, id ASC LIMIT 2;`,'1, 3','3, 1','2, 1','1, 2','Сначала сортировка цены по убыванию, при равенстве — id по возрастанию. LIMIT берёт первые две строки.'],
+    ['sql_distinct','Сколько строк вернёт запрос?',`WITH t(region) AS (VALUES ('N'),('N'),('S'),('N'))
+SELECT DISTINCT region FROM t;`,'2','4','3','1','DISTINCT убирает повторы выбранного столбца. Остаются N и S.'],
+    ['sql_agg','Какое единственное значение вернёт SQLite?',`WITH t(n) AS (VALUES (4),(NULL),(10))
+SELECT SUM(n) FROM t;`,'14','NULL','7','3','SUM суммирует значения, отличные от NULL (4 и 10); NULL не превращает всю сумму в NULL.'],
+    ['sql_groupby','Какие пары (группа, количество) вернутся по порядку?',`WITH t(g) AS (VALUES ('B'),('A'),('B'))
+SELECT g, COUNT(*) FROM t GROUP BY g ORDER BY g;`,'(A,1), (B,2)','(B,2), (A,1)','(A,2), (B,1)','(A,3), (B,3)','GROUP BY образует две группы, COUNT(*) считает строки в каждой, ORDER BY g фиксирует порядок.'],
+    ['sql_having','Какой код группы останется?',`WITH t(g,n) AS (VALUES ('A',4),('A',5),('B',8))
+SELECT g FROM t GROUP BY g HAVING SUM(n) >= 9;`,'A','B','A и B','Ни одного','HAVING проверяет сумму сформированной группы: A = 9 проходит, B = 8 нет.'],
+    ['sql_joins','Что окажется в столбце p.amount для id=2?',`WITH u(id) AS (VALUES(1),(2)),
+p(uid,amount) AS (VALUES(1,40))
+SELECT u.id,p.amount FROM u LEFT JOIN p ON u.id=p.uid
+ORDER BY u.id;`,'NULL','0','40','Строки id=2 нет','LEFT JOIN сохраняет строку левой таблицы без пары и заполняет правые столбцы NULL.'],
+    ['sql_case','Что выведет запрос для n=0?',`SELECT CASE WHEN 0 > 0 THEN 'in'
+            WHEN 0 < 0 THEN 'out'
+            ELSE 'none' END;`,'none','in','out','NULL','Оба сравнения ложны; CASE выбирает ветку ELSE.'],
+    ['sql_rank','У трёх строк рейтинг 90, 90, 70. Что вернёт DENSE_RANK() OVER (ORDER BY score DESC) для последней?','','2','3','1','NULL','Две первые строки с равными баллами имеют ранги 1,1. DENSE_RANK нумерует следующую группу без пропуска, так что 70 получает 2.'],
+    ['sql_transactions','Таблица пуста и транзакция успешно начата. Какое число покажет COUNT(*)?',`BEGIN;
+INSERT INTO orders(id) VALUES (10);
+ROLLBACK;
+SELECT COUNT(*) FROM orders;`,'0','1','10','NULL','ROLLBACK отменяет INSERT в этой транзакции. Первоначально пустая таблица остаётся пустой.'],
+  ]),
+  typescript:make([
+    ['ts_primitives','Что произойдёт при проверке TypeScript с обычной типизацией?',`let stock: number = 4;
+stock = "4";`,'Ошибка типов: string нельзя присвоить number','stock становится числом 4 без проверки','Компилятор автоматически вызывает Number','Код объявит вторую переменную','Явная аннотация number запрещает string. TypeScript не выполняет неявное преобразование по аннотации.'],
+    ['ts_nullish_runtime_v2','Какое число получит total?',`const saved: number | null = 0;
+const total = saved ?? 8;`,'0','8','null','undefined','?? выбирает запасное значение только при null или undefined; ноль считается обычным значением.'],
+    ['ts_arrays','Какое действие исправит именно ошибку типизации?',`const durations: number[] = [15, 20];
+durations.push("25");`,'durations.push(25)','durations.push(true)','durations.push(["25"])','const durations: string[] = [15, 20]','Массив number[] принимает числа. Строка "25" отличается от числового литерала 25.'],
+    ['ts_tuples','Какую строку можно присвоить переменной без ошибок типов?',`let point: [string, number];`,'point = ["east", 7]','point = [7, "east"]','point = ["east"]','point = ["east", 7, 8]','Кортеж описывает длину и тип на каждой позиции; нужны строка и затем число.'],
+    ['ts_narrow','Что выведет вызов lengthOf(12)?',`function lengthOf(v: string | number) {
+  return typeof v === "string" ? v.length : 0;
 }
+console.log(lengthOf(12));`,'0','2','12','TypeError','Проверка typeof сужает тип. Для числа выполняется ветка : 0, обращения к length нет.'],
+    ['ts_funcs','Какой вызов допустим и вернёт 12?',`function scale(value: number, factor = 3): number {
+  return value * factor;
+}`,'scale(4)','scale("4")','scale(4, "3")','scale()','Первый числовой аргумент обязателен, второй по умолчанию равен 3. 4 × 3 = 12.'],
+    ['ts_runtime_json_v2','Как безопасно работать с неизвестным результатом JSON?',`const raw: unknown = JSON.parse(input);`,'Проверить структуру и тип каждого нужного поля перед чтением','Написать raw as User и считать данные проверенными','Заменить unknown на any','Считать JSON.parse гарантией соответствия User','JSON.parse проверяет синтаксис JSON, но не контракт приложения. Утверждение типа не добавляет проверку в рантайме.'],
+    ['ts_partial','Какое значение подходит к типу Draft?',`type Form = {name:string; age:number};
+type Draft = Partial<Form>;`,'{ age: 20 }','{ age: "20" }','{ role: "guest" }','20','Partial делает свойства необязательными, но не меняет указанные типы и не добавляет неизвестные поля.'],
+    ['ts_discriminated','Что напечатает функция для события fail?',`type ResultEvent = { kind:"ok"; count:number } |
+             { kind:"fail"; reason:string };
+function show(e:ResultEvent) {
+  return e.kind === "ok" ? String(e.count) : e.reason;
+}
+console.log(show({kind:"fail",reason:"offline"}));`,'offline','0','fail','Ошибка типов из-за count','По дискриминатору kind компилятор выбирает вариант union; в ветке fail доступно reason.'],
+    ['ts_pick','Какое поле останется доступно у PublicInfo?',`type User = {id:number; email:string; token:string};
+type PublicInfo = Pick<User, "id" | "email">;`,'id и email','token','Все три поля','Только id','Pick описывает новый тип с указанными ключами. Это само по себе не удаляет поля из объекта в рантайме.'],
+    ['ts_async','Что вернёт await getValue() внутри async-функции?',`async function getValue(): Promise<number> {
+  return 9;
+}`,'9','Promise<number> как значение','undefined','Строку "9"','async возвращает Promise, который успешно разрешается числом 9. await извлекает это значение.'],
+    ['ts_event_loop','Каков порядок вывода в обычном JS event loop?',`console.log("A");
+Promise.resolve().then(() => console.log("B"));
+console.log("C");`,'A C B','A B C','B A C','C B A','Синхронный код печатает A и C. Обработчик then выполняется в очереди микрозадач после текущего стека.'],
+  ]),
+  go:make([
+    ['go_vars','Что будет напечатано после выхода из внутреннего блока?',`x := 4
+{
+    x := 9
+    _ = x
+}
+fmt.Println(x)`,'4','9','13','Ошибка повторного объявления','Короткое объявление во внутреннем блоке создаёт отдельную переменную x; внешняя остаётся равной 4.'],
+    ['go_strings_unicode_v2','Чему равна len("ёж") в Go при UTF-8?',`fmt.Println(len("ёж"))`,'4','2','3','1','len строки считает байты. Каждая из этих двух кириллических букв занимает 2 байта UTF-8.'],
+    ['go_func','Что выведется после вызова функции?',`func inc(n int) int { return n + 1 }
+
+// в main:
+x := 8
+_ = inc(x)
+fmt.Println(x)`,'8','9','0','Ошибка компиляции','int передаётся по значению. Возвращаемый результат не присвоен x, значит x остаётся 8.'],
+    ['go_for','Какую сумму получим?',`s := 0
+for i := 1; i < 4; i++ { s += i }
+fmt.Println(s)`,'6','10','3','4','Цикл включает i=1,2,3. При i=4 условие ложно.'],
+    ['go_slice','Что выведет второй доступ к исходному слайсу?',`a := []int{1, 2, 3}
+b := a[1:]
+b[0] = 9
+fmt.Println(a[1])`,'9','2','1','Ошибка доступа','b разделяет базовый массив с a; b[0] и a[1] ссылаются на одну ячейку.'],
+    ['go_map','Что напечатает чтение отсутствующего ключа?',`m := map[string]int{"x":5}
+v, ok := m["y"]
+fmt.Println(v,ok)`,'0 false','0 true','5 false','panic','Отсутствующий ключ возвращает нулевое значение типа int и ok=false.'],
+    ['go_range','Каков результат изменения значения v в цикле?',`a := []int{2,4}
+for _, v := range a { v *= 2; _ = v }
+fmt.Println(a[0], a[1])`,'2 4','4 8','0 0','Ошибка компиляции','range над слайсом передаёт значения элементов в переменные цикла. Для изменения исходных ячеек нужен индекс.'],
+    ['go_pointer','Какое значение выведет указатель после вызова?',`func bump(p *int) { *p += 2 }
+
+// в main:
+x := 3
+bump(&x)
+fmt.Println(x)`,'5','3','2','panic','&x передаёт адрес x, а *p разыменовывает адрес и изменяет исходное значение.'],
+    ['go_error','Что делать после возвращённой ненулевой ошибки?',`value, err := parse(text)
+// parse возвращает (int,error)`,'Проверить err != nil до использования value','Использовать value и всегда игнорировать err','Вызвать panic без условия','Считать ошибку строкой и сравнивать с ""','error — отдельный результат. Если он не nil, явно обработайте сбой; не считайте value успешным результатом.'],
+    ['go_defer','Что напечатает эта функция?',`func f() {
+    x := 1
+    defer fmt.Println(x)
+    x = 7
+}`,'1','7','0','Ничего','Аргументы отложенного вызова вычисляются при defer. Печать выполнится при выходе, но со значением 1.'],
+    ['go_chan','Что покажет чтение после закрытия и опустошения канала?',`ch := make(chan int)
+close(ch)
+v, ok := <-ch
+fmt.Println(v,ok)`,'0 false','0 true','Блокировка навсегда','panic','Из закрытого и пустого канала немедленно читается нулевое значение; ok сообщает, что канал закрыт.'],
+    ['go_context','Что гарантировано после cancel() для этого контекста?',`ctx, cancel := context.WithCancel(context.Background())
+cancel()
+<-ctx.Done()`,'Чтение Done завершается; работа должна сама учитывать отмену','Все горутины процесса принудительно убиваются','Done всегда остаётся nil','Отмена равна успешному результату любой операции','cancel закрывает канал Done контекста; код в горутинах должен проверять контекст и завершаться сам.'],
+  ]),
+  rust:make([
+    ['rs_let','Как исправить ошибку присваивания?',`let n = 3;
+n = 8;`,'let mut n = 3;','let n: i32 = 3;','let &n = 3;','Убрать точку с запятой у n = 8','Переменная let по умолчанию неизменяема. mut разрешает последующее присваивание.'],
+    ['rs_types','Что напечатается при целочисленном делении?',`let n: i32 = 11;
+println!("{}", n / 4);`,'2','2.75','3','Ошибка компиляции','Оба операнда имеют целочисленный тип; целочисленное деление отбрасывает дробную часть.'],
+    ['rs_fn','Какое значение вернёт функция?',`fn triple(n: i32) -> i32 {
+    n * 3
+}
+println!("{}", triple(4));`,'12','()','4','Ошибка: нет return','Последнее выражение блока без точки с запятой становится возвращаемым значением.'],
+    ['rs_loop','Что выведет этот код?',`let mut sum = 0;
+for n in 1..4 { sum += n; }
+println!("{}", sum);`,'6','10','4','0','Диапазон 1..4 имеет элементы 1,2,3. Для включения 4 нужно ..=.'],
+    ['rs_strings_v2','Какое число выведет len для строки UTF-8?',`let s = String::from("ёж");
+println!("{}", s.len());`,'4','2','1','Ошибка','String::len считает байты UTF-8, не количество символов: две буквы по 2 байта.'],
+    ['rs_own','Что произойдёт при попытке снова использовать s?',`let s = String::from("log");
+let moved = s;
+println!("{}", s);`,'Ошибка компиляции: s перемещена','Будет напечатано log из автоматически созданной копии','Печать пустой строки','Ошибка только во время выполнения','String не реализует Copy; присваивание переносит владение. s нельзя использовать после перемещения.'],
+    ['rs_borrow','Можно ли выполнить это изменение?',`let mut n = 3;
+let p = &mut n;
+*p += 2;
+println!("{}", n);`,'Да, выведет 5','Нет, mut запрещает заимствование','Да, но n останется 3','Сбой при разыменовании','p временно заимствует n изменяемо, меняет исходное значение; заимствование больше не используется перед println.'],
+    ['rs_match','Какой результат сопоставления?',`let value: Option<i32> = None;
+let n = match value { Some(x) => x, None => 7 };
+println!("{}", n);`,'7','0','None','panic','Для None выполнится соответствующая ветка match. Она возвращает число 7.'],
+    ['rs_vec','Что вернёт безопасная проверка индекса?',`let xs = vec![3,4];
+let value = xs.get(2);`,'None','Some(&4)','0','panic','Индексы 0 и 1 существуют, индекс 2 нет. get возвращает Option, а не паникует при выходе за границу.'],
+    ['rs_result','Что произойдёт при Err из parse?',`fn read(s: &str) -> Result<i32, std::num::ParseIntError> {
+    let n: i32 = s.parse()?;
+    Ok(n+1)
+}`,'read вернёт исходную ошибку вместо вычисления n+1','n станет 0','panic неизбежна','? преобразует ошибку в Ok(0)','Оператор ? для Result завершает функцию с подходящей ошибкой, сохраняя успешное значение только для Ok.'],
+    ['rs_iter','Какую сумму вычислит итератор?',`let a = [1,2,3,4];
+let s: i32 = a.iter().copied().filter(|n| n%2==0).sum();
+println!("{}",s);`,'6','10','4','2','filter оставляет 2 и 4, суммирование потребляет ленивый итератор; 2+4=6.'],
+    ['rs_hashmap_entry','Что получится после третьего события?',`let mut counts = std::collections::HashMap::new();
+for k in ["a","b","a"] {
+    *counts.entry(k).or_insert(0) += 1;
+}
+println!("{}", counts["a"]);`,'2','1','3','panic','entry возвращает доступ к существующему значению или вставляет 0. Для ключа a выполняется два инкремента.'],
+  ]),
+  cpp:make([
+    ['cpp_auto','Какое значение выведется?',`auto boxes = 11 / 4;
+std::cout << boxes;`,'2','2.75','3','Ошибка вывода auto','Два целочисленных литерала дают целочисленное деление. auto выводит тип int.'],
+    ['cpp_control_flow_v2','Что выведет цикл C++?',`int total = 0;
+for (int i=1; i<=3; ++i) total += i*2;
+std::cout << total;`,'12','6','8','20','Цикл включает 1,2,3. Сумма 2+4+6=12.'],
+    ['cpp_range_for','Какой элемент будет выведен после цикла?',`std::vector<int> v{2,4};
+for (auto x : v) { x += 3; }
+std::cout << v[0];`,'2','5','3','Ошибка компиляции','auto x создаёт значение-копию. Для изменения элемента используйте auto& x.'],
+    ['cpp_ref','Какой результат вызова?',`void add(int& n) { n += 3; }
+// внутри main:
+int x=4;
+add(x);
+std::cout << x;`,'7','4','3','0','Параметр int& — ссылка на исходную переменную, поэтому add изменяет x.'],
+    ['cpp_vec','Что выведет программа?',`std::vector<int> v{3,5,7};
+v.pop_back();
+std::cout << v.size() << " " << v.back();`,'2 5','3 7','2 7','1 3','pop_back удаляет последний элемент 7. Остаются 3 и 5; размер 2.'],
+    ['cpp_map','Что произойдёт при чтении отсутствующего ключа через []?',`std::unordered_map<std::string,int> m;
+std::cout << m["tea"] << " " << m.size();`,'0 1','0 0','Ошибка поиска','1 1','Оператор [] для отсутствующего ключа вставляет элемент со значением int{}, то есть 0. Размер карты станет 1.'],
+    ['cpp_sort','Что выведется после сортировки?',`std::vector<int> a{8,3,5};
+std::sort(a.begin(),a.end());
+std::cout << a[1];`,'5','3','8','1','После сортировки по умолчанию a = {3,5,8}; индекс 1 содержит 5.'],
+    ['cpp_lambda','Какое значение захватила лямбда?',`int k=2;
+auto f=[k](int n){return k*n;};
+k=9;
+std::cout << f(4);`,'8','36','6','Ошибка','Захват [k] по значению сохранил k=2 при создании лямбды. Последующее изменение внешнего k не меняет копию.'],
+    ['cpp_smart','Что верно после переноса unique_ptr?',`auto p=std::make_unique<int>(6);
+auto q=std::move(p);`,'q владеет числом 6, p пуст','Оба указателя совместно владеют числом','p удалён вместе с числом','Код вызывает копирование int','Перемещение unique_ptr передаёт владение q; исходный unique_ptr становится пустым.'],
+    ['cpp_opt','Что вернёт value_or для пустого optional?',`std::optional<int> value;
+std::cout << value.value_or(15);`,'15','0','std::nullopt как текст','Исключение bad_optional_access','value_or возвращает запасной аргумент, если значения нет; value() в отличие от него может выбросить исключение.'],
+    ['cpp_stack_heap_ub','Почему нельзя пользоваться полученным указателем после возврата?',`int* f() {
+    int local=4;
+    return &local;
+}`,'Время жизни local закончилось, разыменование недопустимо','Указатель всегда содержит nullptr','local автоматически переносится в кучу','Возврат указателя продлевает жизнь local','Локальный объект уничтожается при выходе из блока. Использование висячего указателя для доступа к объекту — неопределённое поведение.'],
+    ['cpp_template','Что выведет функция при двух int?',`template<class T>
+T first(T a,T b){ return a; }
+// внутри main:
+std::cout << first(7,3);`,'7','3','10','Тип T нельзя вывести','Из обоих аргументов выводится T=int, а функция возвращает первый аргумент.'],
+  ]),
+  java:make([
+    ['java_vars','Что выведет целочисленное деление?',`var result = 11 / 4;
+System.out.println(result);`,'2','2.75','3','Ошибка var','Операнды int, деление целочисленное. var выводит локальный тип int.'],
+    ['java_if','Что выведет switch-выражение Java 21?',`int m = 2;
+String msg = switch(m) {
+  case 1 -> "red";
+  case 2 -> "blue";
+  default -> "gray";
+};
+System.out.println(msg);`,'blue','redblue','gray','red','Ветвь с -> для значения 2 возвращает blue без перехода в следующую ветвь.'],
+    ['java_loops','Чему равна сумма?',`int sum=0;
+for(int n : new int[]{2,4,6}) sum+=n;
+System.out.println(sum);`,'12','8','6','3','Цикл for-each обходит элементы 2, 4, 6; сумма 12.'],
+    ['java_arrays_bounds_v2','Какой индекс безопасно использовать для последнего элемента?',`int[] a={3,7,9};`,'a.length - 1','a.length','a.length + 1','-1','У массива длины 3 допустимы индексы 0,1,2. Последний индекс всегда length-1 у непустого массива.'],
+    ['java_list','Что произойдёт при добавлении?',`var labels=java.util.List.of("a","b");
+labels.add("c");`,'UnsupportedOperationException','Список станет [a,b,c]','Ошибка компиляции у любого List.add','Новый элемент проигнорируется','List.of даёт неизменяемый по структуре список; метод add доступен в интерфейсе, но выбрасывает исключение.'],
+    ['java_map','Чему равен результат первого чтения отсутствующего ключа?',`var counts=new java.util.HashMap<String,Integer>();
+System.out.println(counts.getOrDefault("a",0));`,'0','null','1','NoSuchElementException','Если ключа нет, getOrDefault возвращает заданный аргумент 0; вставки не происходит.'],
+    ['java_set','Сколько элементов в множестве?',`var seen=new java.util.HashSet<Integer>();
+seen.add(4); seen.add(8); seen.add(4);
+System.out.println(seen.size());`,'2','3','1','4','HashSet хранит уникальные по equals/hashCode значения; дубликат 4 не добавляется.'],
+    ['java_record','Что выведет обращение к компоненту record?',`record Point(int x,int y) {}
+// внутри main:
+Point p=new Point(2,5);
+System.out.println(p.y());`,'5','2','Point','Ошибка: y() отсутствует','Для компонентов record генерируются открытые методы доступа с совпадающими именами. y() возвращает 5.'],
+    ['java_stream','Что напечатает результат фильтра?',`long count=java.util.List.of(2,5,8)
+    .stream().filter(n->n>4).count();
+System.out.println(count);`,'2','13','3','5','Условию n>4 подходят 5 и 8. count считает элементы, не складывает их.'],
+    ['java_optional','Какое значение получит код?',`var v=java.util.Optional.<String>empty();
+System.out.println(v.orElse("guest"));`,'guest','null','Optional.empty','NoSuchElementException','orElse возвращает запасное значение для пустого Optional; get() без значения вызвал бы исключение.'],
+    ['java_except','Каков порядок сообщений?',`try {
+  Integer.parseInt("x");
+} catch(NumberFormatException e) {
+  System.out.println("bad");
+} finally {
+  System.out.println("done");
+}`,'bad, затем done','Только bad','Только done','x, затем done','parseInt выбрасывает NumberFormatException; выполняется catch, затем finally.'],
+    ['java_equals','Что покажет сравнение двух отдельных строк?',`String a=new String("cat");
+String b=new String("cat");
+System.out.println(a==b);
+System.out.println(a.equals(b));`,'false, затем true','true, затем true','true, затем false','false, затем false','Новые строки — разные объекты; == сравнивает ссылки, equals сравнивает последовательность символов.'],
+  ]),
+};

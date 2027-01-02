@@ -29,16 +29,16 @@ test('thematic numerical answers never coerce large integers or strip leading co
 });
 
 test('all displayed mock choices have a reachable keyed answer; correct key earns exact max',()=>{
-  let checked=0;
+  let checked=0,languageChoices=0;
   for(const exam of ['ege','oge'])for(const subject of getSubjectsForExam(exam))for(const variant of getVariantSummaries(exam,subject.id))for(const task of buildFullVariantTasks(exam,subject.id,variant)){
     if(task.correctAnswer!==null)assert.equal(scoreAnswer(task,task.correctAnswer).points,task.maxPoints,task.id);
     if(task.options?.length){
       const indexed=!task.options.includes(task.correctAnswer??'')&&/^\d+$/.test(task.correctAnswer??'')&&Number(task.correctAnswer)<=task.options.length;
       assert.ok(task.options.some((option,i)=>scoreAnswer(task,indexed?String(i+1):option).status==='correct'),task.id);
-      checked++;
+      if(['german','french','spanish','chinese'].includes(subject.id))languageChoices++;else checked++;
     }
   }
-  assert.equal(checked,800);
+  assert.equal(checked,800);assert.ok(languageChoices>=7*25);
 });
 
 test('multiple unsaved workshop fields survive another edit and independent concurrent updates; same-field conflict is explicit',()=>{

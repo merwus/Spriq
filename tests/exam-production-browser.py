@@ -30,10 +30,10 @@ def run(port,args,assets):
             bank_paths=lambda:page.evaluate("performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/assets/exam-full-'))")
             ok(f'{width}: no mock bank requests on learning landing',not bank_paths())
             track=page.locator('.learning-track[data-track='+exam+']')
-            expect(track).to_contain_text('25 полных пробников')
+            expect(track).to_contain_text('варианты')
             track.click()
             expect(page.locator('.exam-subject-card').first).to_be_visible()
-            ok(f'{width}: five versioned bank chunks requested only on exam entry', len({Path(s).name for s in bank_paths()})==len(assets))
+            ok(f'{width}: nine versioned bank chunks requested only on exam entry', len({Path(s).name for s in bank_paths()})==len(assets))
             page.locator('.exam-subject-card').filter(has=page.get_by_text(subject,exact=True)).click()
             expect(page.locator('.exam-list-controls select option')).to_have_count(25)
             source_panel=page.locator('.exam-resources')
@@ -65,7 +65,7 @@ def main():
     dist=root/'dist'
     assets=list((dist/'assets').glob('exam-full-*.js'))
     sw=(dist/'sw.js').read_text(encoding='utf-8')
-    assert len(assets)==5,'Missing split exam bank chunks'
+    assert len(assets)==9,'Missing split exam bank chunks'
     assert all(a.name not in sw for a in assets),'Exam bank must not enter service worker precache'
     assert 'spriq-exam-mocks-2027-v1' in sw,'Missing immutable bank runtime cache'
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(LocalApp,directory=str(dist)))
